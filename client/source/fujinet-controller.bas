@@ -1,0 +1,537 @@
+' Status-only client, adapted from Oscar Toledo G.'s IntyBASIC demo.
+    CLS
+    PRINT AT 23 COLOR 6,"INTELLIVISION"
+    PRINT AT 44 COLOR 7,"NETWORK TEST"
+    GOSUB load_digits
+    GOSUB fuji_probe
+idle:
+    WAIT
+    GOTO idle
+
+' FujiNet adapter and local FastAPI startup checks.
+' Leave the FujiNet emulator mailbox at $9C00-$9FFF unclaimed.
+CONST FN_MAGIC0 = $9C00
+CONST FN_MAGIC1 = $9C01
+CONST FN_SEQ = $9C03
+CONST FN_ACKSEQ = $9C04
+CONST FN_DEVICE = $9C05
+CONST FN_COMMAND = $9C06
+CONST FN_PARAM_COUNT = $9C07
+CONST FN_TX_LO = $9C08
+CONST FN_TX_HI = $9C09
+CONST FN_ERROR = $9C0B
+CONST FN_RX_LO = $9C0C
+CONST FN_RX_HI = $9C0D
+CONST FN_REPLY_COMMAND = $9C0E
+CONST FN_LINK = $9C0F
+CONST FN_PARAM_SIZE = $9C10
+CONST FN_PARAM_VALUE = $9C20
+CONST FN_TX = $9C40
+CONST FN_RX = $9D40
+CONST FUJI_ROW = 81
+CONST API_ROW = 101
+CONST COUNT_LABEL_ROW = 143
+CONST COUNT_ROW = 160
+CONST API_URL_LEN = 36
+
+fuji_probe: PROCEDURE
+    PRINT AT FUJI_ROW COLOR 7,"FUJINET: CHECKING "
+    PRINT AT API_ROW COLOR 7,"API: NOT TESTED   "
+    PRINT AT COUNT_LABEL_ROW COLOR 7,"CLIENT OPENS:"
+    PRINT AT COUNT_ROW + 9 COLOR 6,"-"
+    #fn_frames = 0
+    WHILE #fn_frames < 180
+        IF ((PEEK(FN_MAGIC0) AND 255) = 70) THEN
+            IF ((PEEK(FN_MAGIC1) AND 255) = 78) THEN
+                IF ((PEEK(FN_LINK) AND 255) = 1) THEN GOTO fuji_config
+            END IF
+        END IF
+        WAIT
+        #fn_frames = #fn_frames + 1
+    WEND
+    PRINT AT FUJI_ROW COLOR 7,"FUJINET: OFFLINE  "
+    RETURN
+
+fuji_config:
+    fn_dev = $70 : fn_cmd = $C4 : fn_nparams = 0 : fn_payload = 0
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN
+        PRINT AT FUJI_ROW COLOR 7,"FUJINET: NO REPLY "
+        RETURN
+    END IF
+    PRINT AT FUJI_ROW COLOR 7,"FUJINET: CONNECTED"
+    PRINT AT API_ROW COLOR 7,"API: CONTACTING   "
+    GOSUB api_check
+    RETURN
+END
+
+api_check: PROCEDURE
+    FOR fn_i = 0 TO API_URL_LEN - 1
+        POKE (FN_TX + fn_i), api_url(fn_i)
+    NEXT fn_i
+    fn_dev = $71 : fn_cmd = $4F : fn_nparams = 2 : fn_payload = API_URL_LEN
+    fn_p0 = 13 : fn_p1 = 0
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN
+        PRINT AT API_ROW COLOR 7,"API: OPEN FAILED  "
+        RETURN
+    END IF
+
+    ' The PC FujiNet HTTP client rejects an empty POST body.
+    ' Select POST-data mode, write v=1, then return to the response body.
+    fn_cmd = $4D : fn_nparams = 2 : fn_payload = 0
+    fn_p0 = 0 : fn_p1 = 4
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN GOTO api_failed
+    POKE (FN_TX),118
+    POKE (FN_TX + 1),61
+    POKE (FN_TX + 2),49
+    fn_cmd = $57 : fn_nparams = 1 : fn_payload = 3
+    fn_p0 = 3
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN GOTO api_failed
+    fn_cmd = $4D : fn_nparams = 2 : fn_payload = 0
+    fn_p0 = 0 : fn_p1 = 0
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN GOTO api_failed
+
+    ' STATUS starts the HTTP POST. Poll the same channel; do not reopen it.
+    FOR fn_attempt = 1 TO 12
+        fn_cmd = $53 : fn_nparams = 2 : fn_payload = 0
+        fn_p0 = 0 : fn_p1 = 0
+        GOSUB fuji_call
+        IF fn_ok = 0 THEN GOTO api_failed
+        IF (PEEK(FN_RX_LO) AND 255) < 4 THEN GOTO api_failed
+        IF (PEEK(FN_RX + 3) AND 255) <> 1 THEN GOTO api_failed
+        IF (PEEK(FN_RX + 1) AND 255) <> 0 THEN GOTO api_bad_reply
+        fn_count_len = PEEK(FN_RX) AND 255
+        IF fn_count_len > 19 THEN GOTO api_bad_reply
+        IF fn_count_len > 0 THEN GOTO api_read_count
+        WAIT
+    NEXT fn_attempt
+
+api_failed:
+    PRINT AT API_ROW COLOR 7,"API: NO SUCCESS   "
+    GOTO api_close
+api_bad_reply:
+    PRINT AT API_ROW COLOR 7,"API: BAD COUNT    "
+    GOTO api_close
+api_read_count:
+    fn_cmd = $52 : fn_nparams = 1 : fn_payload = 0
+    fn_p0 = fn_count_len
+    GOSUB fuji_call
+    IF fn_ok = 0 THEN GOTO api_failed
+    IF (PEEK(FN_RX_HI) AND 255) <> 0 THEN GOTO api_bad_reply
+    IF (PEEK(FN_RX_LO) AND 255) <> fn_count_len THEN GOTO api_bad_reply
+
+    FOR fn_i = 0 TO fn_count_len - 1
+        #fn_digit = PEEK(FN_RX + fn_i) AND 255
+        IF #fn_digit < 48 OR #fn_digit > 57 THEN GOTO api_bad_reply
+    NEXT fn_i
+    PRINT AT API_ROW COLOR 7,"API: RESPONDED    "
+    PRINT AT COUNT_ROW + 9 COLOR 7," "
+    IF fn_count_len <= 9 THEN
+        #digit_pos = COUNT_ROW + 10 - fn_count_len
+        FOR fn_i = 0 TO fn_count_len - 1
+            #digit_card = $0800 + ((PEEK(FN_RX + fn_i) AND 255) - 48) * 32 + 6
+            PRINT AT #digit_pos,#digit_card
+            PRINT AT #digit_pos + 1,#digit_card + 8
+            PRINT AT #digit_pos + 20,#digit_card + 16
+            PRINT AT #digit_pos + 21,#digit_card + 24
+            #digit_pos = #digit_pos + 2
+        NEXT fn_i
+    ELSE
+        #digit_pos = COUNT_ROW + (20 - fn_count_len) / 2
+        FOR fn_i = 0 TO fn_count_len - 1
+            #fn_digit = PEEK(FN_RX + fn_i) AND 255
+            PRINT AT #digit_pos + fn_i,(#fn_digit - 32) * 8 + 6
+        NEXT fn_i
+    END IF
+
+api_close:
+    fn_cmd = $43 : fn_nparams = 0 : fn_payload = 0
+    GOSUB fuji_call
+    RETURN
+END
+
+fuji_call: PROCEDURE
+    fn_ok = 0
+    POKE (FN_DEVICE),fn_dev
+    POKE (FN_COMMAND),fn_cmd
+    POKE (FN_PARAM_COUNT),fn_nparams
+    POKE (FN_TX_LO),fn_payload
+    POKE (FN_TX_HI),0
+    IF fn_nparams > 0 THEN
+        IF fn_cmd = $52 OR fn_cmd = $57 THEN
+            POKE (FN_PARAM_SIZE),2
+            POKE (FN_PARAM_VALUE + 1),0
+        ELSE
+            POKE (FN_PARAM_SIZE),1
+        END IF
+        POKE (FN_PARAM_VALUE),fn_p0
+    END IF
+    IF fn_nparams = 2 THEN
+        POKE (FN_PARAM_SIZE + 1),1
+        POKE (FN_PARAM_VALUE + 4),fn_p1
+    END IF
+    fn_seq_byte = (PEEK(FN_ACKSEQ) AND 255) + 1
+    IF fn_seq_byte = 0 THEN fn_seq_byte = 1
+    POKE (FN_SEQ),fn_seq_byte
+    #fn_frames = 0
+    WHILE #fn_frames < 900
+        IF ((PEEK(FN_ACKSEQ) AND 255) = fn_seq_byte) THEN GOTO fuji_answer
+        WAIT
+        #fn_frames = #fn_frames + 1
+    WEND
+    RETURN
+fuji_answer:
+    IF ((PEEK(FN_REPLY_COMMAND) AND 255) = $06) AND ((PEEK(FN_ERROR) AND 255) = 0) THEN
+        fn_ok = 1
+    END IF
+    RETURN
+END
+
+' ASCII for N:http://127.0.0.1:8000/launch-count, without a trailing NUL.
+api_url:
+    DATA 78,58,104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48,47,108,97,117,110,99,104,45,99,111,117,110,116
+
+' Four 8x8 cards per 16x16 digit, in row-major order.
+load_digits: PROCEDURE
+    DEFINE 0,8,digits0
+    WAIT
+    DEFINE 8,8,digits2
+    WAIT
+    DEFINE 16,8,digits4
+    WAIT
+    DEFINE 24,8,digits6
+    WAIT
+    DEFINE 32,8,digits8
+    WAIT
+    RETURN
+END
+
+digits0:
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+digits2:
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000001"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "00000001"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
+digits4:
+    BITMAP "00000000"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "00011110"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01100000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
+digits6:
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "00011111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000001"
+    BITMAP "00000000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000001"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "10000000"
+    BITMAP "00000000"
+digits8:
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000111"
+    BITMAP "00000111"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00011110"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11111000"
+    BITMAP "00000111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00011111"
+    BITMAP "00011111"
+    BITMAP "00000000"
+    BITMAP "11111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "01111000"
+    BITMAP "11100000"
+    BITMAP "11100000"
+    BITMAP "00000000"
