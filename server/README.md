@@ -1,7 +1,7 @@
 # Local FastAPI server
 
-The Intellivision MMORPG server exposes a health check and a SQLite-backed
-launch counter. There is no character storage or multiplayer logic yet.
+The Intellivision MMORPG server exposes a health check and uses SQLite to store
+player identities, avatar positions, room presence, and launch counts.
 
 ## Start it
 
@@ -36,24 +36,55 @@ another machine can't reach it by default.
 
 If port 8000 is already in use, check `/healthz` and `/docs` first. Reuse the
 existing process if it's this app. Otherwise choose an unused port (such as 8001)
-for API-only testing instead of killing an unrelated process. The prebuilt
-ROM still expects port 8000; use that port for end-to-end testing.
+and pass the matching origin to the client with `--server`.
+
+For two computers on a trusted LAN, bind to the server machine's LAN IP:
+
+```sh
+.venv/bin/python -m uvicorn main:app --host 192.168.1.20 --port 8000
+```
+
+Replace the example IP with the host's address and use
+`./client/run.sh --server http://192.168.1.20:8000` on both machines. Allow
+the clients to reach that port. Use HTTPS for connections over an untrusted
+network because player credentials are bearer tokens.
 
 ## Start the client after the server is healthy
 
 Leave FastAPI running after the health check succeeds. In a second terminal,
 from the repo root, run `./client/run.sh`. It starts the FujiNet network
-adapter, not this FastAPI server. If the ROM started before the server,
-restart the ROM after FastAPI is healthy.
+adapter, not this FastAPI server. The ROM retries its position load when the server becomes available.
 
-## Launch counter
+## Players, positions and launch counter
 
-- `POST /launch-count` adds one to the counter and returns the updated count as
-  plain text. The ROM calls it once per startup through FujiNet and displays
-  the reply. Repeating the POST counts another launch.
+- `POST /players` creates a player with a unique integer ID and returns a
+  32-character private token as plain text. SQLite stores the token's SHA-256 hash.
+- `POST /v2/room` joins or polls the room using the raw player token.
+  `POST /v2/room/{x}/{y}` commits a move and returns the same roster.
+  Each seven-byte record contains a palette slot (`A`–`O`) and two
+  three-digit coordinates. The caller is first. Each of the 15 slots is
+  unique among active players. The server remembers a returning player's
+  color and selects a free one if another active player has claimed it.
+- New players spawn apart, starting near (76, 40). A lease expires ten
+  seconds after the last check-in. A full room returns the text `FULL`
+  to the new ROM, which shows a message and retries. Rejoining restores
+  the saved position. The older `/room` routes still return the original
+  one-peer reply for earlier ROMs.
+- `POST /position` takes the raw player token and returns the saved position.
+  New players and existing profiles with no saved movement start at (76, 40).
+- `POST /position/{x}/{y}` takes the same token and saves absolute coordinates
+  for that player. The 5×7 avatar uses the existing play area, x = 0–152 and y = 0–80.
+  Both position routes return six ASCII digits, e.g. `076040`. An identical
+  save can safely be retried after a lost reply.
+- `POST /launch-count` takes the raw ASCII token in the request body. The
+  server resolves it to the player ID and increments both the player's launches
+  and the global counter in one transaction. Missing or unknown tokens receive
+  HTTP 401. A successful response contains the updated global count as plain text.
+  The ROM calls it once per startup through FujiNet in the background. Repeating the POST counts another launch.
 - `GET /launch-count` reads the current count without incrementing it.
 - The default database is `server/db.sqlite3`. Set `INTV_DB_PATH` to
-  use another file. Both endpoints create the database if it's missing.
+  use another file. The API creates missing tables automatically.
+  The existing global total is preserved when upgrading, and historical launches have no player attribution.
 
 A SQLite file committed to GitHub is a **snapshot**, not live synchronization.
 If you share it in Git, stop writes before committing it and take turns
