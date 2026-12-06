@@ -38,14 +38,13 @@ CONST SERVER_KEY = 2
 ' is only ever sent to the realm that issued it.
 CONST REALM_KEY_BASE = 16
 ' request_kind values index path_start/path_len.
-CONST REGISTER_PLAYER = 1
-CONST RECORD_LAUNCH = 2
-CONST POLL_ROOM = 3
-CONST MOVE_IN_ROOM = 4
-CONST LIST_REALMS = 5
-CONST REALM_ORIGIN = 6
-CONST LIST_CHARACTERS = 7
-CONST CREATE_CHARACTER = 8
+CONST REGISTER_PLAYER = 0
+CONST POLL_ROOM = 1
+CONST MOVE_IN_ROOM = 2
+CONST LIST_REALMS = 3
+CONST REALM_ORIGIN = 4
+CONST LIST_CHARACTERS = 5
+CONST CREATE_CHARACTER = 6
 CONST MAX_X = 152
 CONST MAX_Y = 80
 CONST STRIDE = 4
@@ -372,9 +371,6 @@ restore_avatar:
         GOTO restore_avatar
     END IF
     avatar_x = reply_x : avatar_y = reply_y
-    request_kind = RECORD_LAUNCH
-    GOSUB api_post
-    IF fn_ok THEN GOSUB api_close
 
 play:
     GOSUB room_frame
@@ -1010,17 +1006,16 @@ END
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
 
-' "/players/launch-count/v3/room/v3/realms/v3/characters" sliced per request_kind.
+' "/players/v3/room/v3/realms/v3/characters" sliced per request_kind.
 path_text:
     DATA 47,112,108,97,121,101,114,115
-    DATA 47,108,97,117,110,99,104,45,99,111,117,110,116
     DATA 47,118,51,47,114,111,111,109
     DATA 47,118,51,47,114,101,97,108,109,115
     DATA 47,118,51,47,99,104,97,114,97,99,116,101,114,115
 path_start:
-    DATA 0,0,8,21,21,29,29,39,39
+    DATA 0,8,8,16,16,26,26
 path_len:
-    DATA 0,8,13,8,8,10,10,14,14
+    DATA 8,8,8,10,10,14,14
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,

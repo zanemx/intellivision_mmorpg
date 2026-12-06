@@ -81,7 +81,7 @@ ID on first launch. Up to 15 profiles can join the same room.
 ## Server status
 
 The [FastAPI server](server/README.md) exposes a health check, player
-registration, a launch counter and per-player position reads and writes.
+registration and per-player position reads and writes.
 Its shared room assigns one of the 15 foreground colors to each active profile.
 
 ## Starting this project with Claude
@@ -93,7 +93,6 @@ Open Claude Code in the repo and paste:
 > Keep the server running in its own terminal. Then, from the repo root,
 > launch ./client/run.sh on my desktop in a second terminal. Verify the
 > avatar is visible, if observable.
-> Use GET /launch-count to verify the count without incrementing it.
 > If you cannot open a desktop window, give me the exact terminal command.
 > Don't install missing tools or change source unless I ask.
 

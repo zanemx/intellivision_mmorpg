@@ -88,8 +88,8 @@ The ROM boots to the title screen, then asks the server (the "master
 list") for its realms with `POST /v3/realms` and shows them. After you pick
 one, it fetches that realm's address, loads or registers a per-realm
 credential, lists your characters, and either shows character select or
-the creation screen. Entering the world calls `POST /v3/room` and records
-the launch with `POST /launch-count`. The disc moves the hero in four-pixel
+the creation screen. Entering the world calls `POST /v3/room`.
+The disc moves the hero in four-pixel
 steps; the ROM checks the map locally, then sends `POST /v3/room/{x}/{y}`
 and places the hero where the server says. While idle, it polls the room
 roughly twice per second. Every route and reply is in

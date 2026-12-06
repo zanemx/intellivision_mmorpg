@@ -142,6 +142,4 @@ A hero leaves the room ten seconds after its last request.
 
 ## Older routes
 
-`/v2/room`, `/room`, `/position` and `/launch-count` are unchanged from
-the first prototype and documented in `server/README.md`. The current ROM
-still calls `POST /launch-count` once per world entry.
+`/v2/room`, `/room` and `/position` are documented in `server/README.md`.

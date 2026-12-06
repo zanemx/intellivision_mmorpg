@@ -1,7 +1,7 @@
 # Local FastAPI server
 
 The Intellivision MMORPG server exposes a health check and uses SQLite to store
-player identities, avatar positions, room presence, and launch counts.
+player identities, characters, avatar positions, and room presence.
 
 ## Start it
 
@@ -75,7 +75,7 @@ The current ROM uses the `/v3` routes, documented byte by byte in
 
 The map loads when the server starts, so restart it after editing a map.
 
-## Players, positions and launch counter
+## Players and positions
 
 - `POST /players` creates a player with a unique integer ID and returns a
   32-character private token as plain text. SQLite stores the token's SHA-256 hash.
@@ -96,20 +96,12 @@ The map loads when the server starts, so restart it after editing a map.
   for that player. The 5×7 avatar uses the existing play area, x = 0–152 and y = 0–80.
   Both position routes return six ASCII digits, e.g. `076040`. An identical
   save can safely be retried after a lost reply.
-- `POST /launch-count` takes the raw ASCII token in the request body. The
-  server resolves it to the player ID and increments both the player's launches
-  and the global counter in one transaction. Missing or unknown tokens receive
-  HTTP 401. A successful response contains the updated global count as plain text.
-  The ROM calls it once per startup through FujiNet in the background. Repeating the POST counts another launch.
-- `GET /launch-count` reads the current count without incrementing it.
 - The default database is `server/db.sqlite3`. Set `INTV_DB_PATH` to
   use another file. The API creates missing tables automatically.
-  The existing global total is preserved when upgrading, and historical launches have no player attribution.
 
 A SQLite file committed to GitHub is a **snapshot**, not live synchronization.
 If you share it in Git, stop writes before committing it and take turns
-updating it; don't try to merge two binary snapshots. Separate checkouts
-running their own server count separately until they pull a newer snapshot.
+updating it; don't try to merge two binary snapshots. Each server stores its own player data.
 
 ## Starting it with Claude Code
 
@@ -121,7 +113,7 @@ Open Claude Code in the repo and paste:
 > another copy. Keep it bound to 127.0.0.1. Verify GET /healthz and tell me
 > the Swagger URL. If I ask to start the full app, leave FastAPI running and
 > launch ./client/run.sh in a second terminal after the health check. Don't
-> change the source or send POST /launch-count just to test the server.
+> change the source.
 
 The FastAPI process and the FujiNet adapter are separate. Starting one does
 not start the other.

@@ -43,16 +43,9 @@ def open_db() -> sqlite3.Connection:
     try:
         with connection:
             connection.execute("""
-                CREATE TABLE IF NOT EXISTS launch_counter (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    total INTEGER NOT NULL CHECK (total >= 0)
-                )
-            """)
-            connection.execute("""
                 CREATE TABLE IF NOT EXISTS players (
                     player_id INTEGER PRIMARY KEY,
-                    token_hash BLOB UNIQUE NOT NULL,
-                    launches INTEGER NOT NULL DEFAULT 0 CHECK (launches >= 0)
+                    token_hash BLOB UNIQUE NOT NULL
                 )
             """)
             connection.execute("""
@@ -115,13 +108,6 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/launch-count", response_class=PlainTextResponse)
-def get_launches() -> str:
-    with closing(open_db()) as connection:
-        row = connection.execute("SELECT total FROM launch_counter WHERE id = 1").fetchone()
-        return str(row[0] if row else 0)
-
-
 @app.post("/players", response_class=PlainTextResponse, status_code=201)
 def create_player() -> PlainTextResponse:
     token = secrets.token_hex(16)
@@ -151,19 +137,6 @@ def player_id(token: bytes = Depends(read_token)) -> int:
     if row:
         return row[0]
     raise HTTPException(status_code=401, detail="Unknown player credential")
-
-
-@app.post("/launch-count", response_class=PlainTextResponse)
-def record_launch(player: int = Depends(player_id)) -> str:
-    # Read the new value as part of the atomic write, before another launch can change it.
-    with closing(open_db()) as connection, connection:
-        connection.execute("UPDATE players SET launches = launches + 1 WHERE player_id = ?", (player,))
-        row = connection.execute("""
-            INSERT INTO launch_counter (id, total) VALUES (1, 1)
-            ON CONFLICT(id) DO UPDATE SET total = launch_counter.total + 1
-            RETURNING total
-        """).fetchone()
-        return str(row[0])
 
 
 def position_reply(x: int, y: int) -> str:
