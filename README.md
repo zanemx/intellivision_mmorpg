@@ -9,7 +9,7 @@ The ROM boots to a title screen, asks the server for its list of realms
 race, class and specialization) or pick your existing one. You then walk
 the training grounds with everyone else on that realm. Up to 15 players
 share the map, each in a distinct color with a class sprite (paladin,
-priest or mage). The server saves every step in SQLite, blocks walls,
+priest or mage). The server saves every step in PostgreSQL, blocks walls,
 and restores your position on the next launch.
 
 On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
@@ -65,7 +65,7 @@ The server reuses the profile's last color when it is available.
 
 The launcher keeps each profile's credential under
 `${XDG_DATA_HOME:-~/.local/share}/intellivision-mmorpg/profiles/`.
-Positions live in the server's SQLite database. Use the same profile and
+Positions live in the server's PostgreSQL database. Use the same profile and
 server address each time to resume that player.
 
 ## Play from separate computers

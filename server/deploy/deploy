@@ -17,7 +17,9 @@ if [[ -s deployed ]]; then
     [[ "$target" != "$last" ]] || exit 0
     if git --git-dir="$repo" diff --quiet "$last" "$target" -- server/ ':(top,glob)maps/*.txt'; then exit 0; fi
 fi
-if [[ $# == 0 && -f review-base && "$target" == "$(cat review-base)" ]]; then exit 0; fi
+if [[ $# == 0 && -f review-base ]] && git --git-dir="$repo" diff --quiet "$(cat review-base)" "$target" -- server/ ':(top,glob)maps/*.txt'; then
+    exit 0
+fi
 # Before review merges, main still contains the SQLite server.
 if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     echo "Candidate lacks PostgreSQL migration support" >&2
@@ -36,6 +38,17 @@ python3 -m venv "$release/venv"
     createdb -T template0 "$db"
     trap 'dropdb "$db"' EXIT
     export INTV_DATABASE_URL="dbname=$db" PARALELLIA_TEST_DATABASE=1
+    if [[ -n "$previous" ]]; then
+        # Replay the actual upgrade and exercise the rollback version on the new schema.
+        for applied in "$previous"/server/migrations/*.sql; do
+            cmp "$applied" "$release/server/migrations/${applied##*/}"
+        done
+        "$previous/venv/bin/python" "$previous/server/migrate.py"
+        "$release/venv/bin/python" "$release/server/migrate.py"
+        (cd "$previous/server" && ../venv/bin/python -m unittest discover)
+        dropdb "$db"
+        createdb -T template0 "$db"
+    fi
     cd "$release/server"
     ../venv/bin/python migrate.py
     ../venv/bin/python -m unittest discover
@@ -72,5 +85,6 @@ if ! restart || ! ready; then
     fi
     exit 1
 fi
+if [[ $# == 0 ]]; then rm -f review-base; fi
 echo "$target" > deployed.next
 mv -f deployed.next deployed
