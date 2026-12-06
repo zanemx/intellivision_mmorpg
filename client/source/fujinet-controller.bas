@@ -1,9 +1,16 @@
+' Intellivision MMORPG client.
+' Flow: title -> server list (master list) -> connect -> create or select a
+' character -> the training grounds outside Finkeep, shared with other players.
 ' The server assigns the same palette slot to a hero on every client.
+' Code stays in $5000-$6FFF; menus and data go to $A000 (below). $7000 is
+' probed by the EXEC at boot and $9C00-$9F3F is the FujiNet mailbox.
     DIM credential(32), origin(64)
-    DIM #room_xy(15), #next_xy(15), mob_players(15)
+    DIM #room_xy(15), #next_xy(15), mob_players(15), hero_class(15)
+    DIM realm_ids(8), char_name(8)
     CONST ABSENT = $FFFF
-    CONST ROOM_BYTES = 105
-    CONST GRAM_COUNT = 10
+    CONST MAX_REPLY = 129
+    CONST ROOM_RECORD = 8
+    CONST ROOM_BYTES = 120
 ' Leave the FujiNet emulator mailbox at $9C00-$9FFF unclaimed.
 CONST FN_MAGIC0 = $9C00
 CONST FN_MAGIC1 = $9C01
@@ -24,34 +31,337 @@ CONST FN_PARAM_VALUE = $9C20
 CONST FN_TX = $9C40
 CONST FN_RX = $9D40
 CONST TOKEN_LEN = 32
-CONST PLAYER_KEY = 1
 CONST SERVER_KEY = 2
+' Each realm keeps its own credential in AppKey 16 + realm id, so a token
+' is only ever sent to the realm that issued it.
+CONST REALM_KEY_BASE = 16
+' request_kind values index path_start/path_len.
 CONST REGISTER_PLAYER = 1
 CONST RECORD_LAUNCH = 2
 CONST POLL_ROOM = 3
 CONST MOVE_IN_ROOM = 4
+CONST LIST_REALMS = 5
+CONST REALM_ORIGIN = 6
+CONST LIST_CHARACTERS = 7
+CONST CREATE_CHARACTER = 8
 CONST MAX_X = 152
 CONST MAX_Y = 80
 CONST STRIDE = 4
+' read_input codes
+CONST IN_UP = 1
+CONST IN_DOWN = 2
+CONST IN_LEFT = 3
+CONST IN_RIGHT = 4
+CONST IN_BUTTON = 5
+CONST HUD_ROW = 220
 
     MODE 0,0,0,0,0
     CLS
-    DEFINE 0,GRAM_COUNT,avatar_bitmap
+    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 map tiles.
+    DEFINE 0,10,avatar_bitmap
+    WAIT
+    DEFINE 10,6,class_bitmaps
+    WAIT
+    DEFINE 16,8,tile_bitmaps
     WAIT
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT
     NEXT hero
     idle_frames = 0 : mob_count = 0 : bg_count = 0 : roster_size = 0 : was_full = 0
-connect:
-    IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
-        IF (PEEK(FN_LINK) AND 255) = 1 THEN
-            GOSUB load_profile
-            IF profile_ready THEN GOTO restore_avatar
-        END IF
-    END IF
-    GOSUB retry_delay
-    GOTO connect
+    last_input = 0 : held_frames = 0
 
+' ---- 1. Title --------------------------------------------------------------
+title:
+    CLS
+    PRINT AT 45 COLOR 6,"PARALELLIA"
+    PRINT AT 83 COLOR 2,"KINGDOM OF THE"
+    PRINT AT 103 COLOR 2,"CRIMSON FOREST"
+    PRINT AT 221 COLOR 5,"ONLINE VIA FUJINET"
+title_link:
+    IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
+        IF (PEEK(FN_LINK) AND 255) = 1 THEN GOTO title_ready
+    END IF
+    PRINT AT 141 COLOR 2,"FUJINET OFFLINE"
+    GOSUB retry_delay
+    GOTO title_link
+title_ready:
+    PRINT AT 141 COLOR 7,"  PRESS BUTTON "
+title_wait:
+    GOSUB read_input
+    IF input_code <> IN_BUTTON THEN GOTO title_wait
+
+' ---- 2. Find a server: ask the master list ---------------------------------
+find_server:
+    CLS
+    PRINT AT 2 COLOR 6,"CHOOSE A SERVER"
+    PRINT AT 82 COLOR 7,"SEARCHING..."
+    GOSUB load_master
+    IF fn_ok = 0 THEN GOTO master_failed
+    request_kind = LIST_REALMS
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO master_failed
+    ' Reply: count digit, then 16 bytes each: id(2) players(2) name(12).
+    realm_count = (PEEK(FN_RX) AND 255) - 48
+    IF realm_count = 0 OR realm_count > 8 THEN GOTO master_bad_reply
+    IF reply_len <> 1 + realm_count * 16 THEN GOTO master_bad_reply
+    PRINT AT 82 COLOR 7,"            "
+    PRINT AT 42 COLOR 5,"SERVER"
+    PRINT AT 54 COLOR 5,"ONLINE"
+    FOR menu_row = 0 TO realm_count - 1
+        record_offset = 1 + menu_row * 16
+        realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
+        text_pos = 62 + menu_row * 20
+        FOR fn_i = 0 TO 11
+            key_char = PEEK(FN_RX + record_offset + 4 + fn_i) AND 255
+            text_color = 7 : GOSUB print_char
+        NEXT fn_i
+        FOR fn_i = 0 TO 1
+            key_char = PEEK(FN_RX + record_offset + 2 + fn_i) AND 255
+            text_pos = 76 + menu_row * 20 + fn_i
+            text_color = 5 : GOSUB print_char
+        NEXT fn_i
+    NEXT menu_row
+    GOSUB api_close
+    PRINT AT 222 COLOR 6,"BUTTON: CONNECT"
+    menu_pick = 0
+pick_server:
+    FOR menu_row = 0 TO realm_count - 1
+        IF menu_row = menu_pick THEN
+            PRINT AT 61 + menu_row * 20 COLOR 6,">"
+        ELSE
+            PRINT AT 61 + menu_row * 20 COLOR 6," "
+        END IF
+    NEXT menu_row
+pick_server_input:
+    GOSUB read_input
+    IF input_code = IN_UP AND menu_pick > 0 THEN menu_pick = menu_pick - 1 : GOTO pick_server
+    IF input_code = IN_DOWN AND menu_pick < realm_count - 1 THEN menu_pick = menu_pick + 1 : GOTO pick_server
+    IF input_code <> IN_BUTTON THEN GOTO pick_server_input
+    realm_id = realm_ids(menu_pick)
+    GOTO connect_realm
+master_bad_reply:
+    GOSUB api_close
+master_failed:
+    PRINT AT 82 COLOR 2,"NO SERVER LIST"
+    PRINT AT 102 COLOR 7,"RETRYING..."
+    GOSUB retry_delay
+    GOSUB retry_delay
+    GOTO find_server
+
+' ---- 3. Connect: realm address, then this realm's credential --------------
+connect_realm:
+    CLS
+    PRINT AT 82 COLOR 7,"CONNECTING..."
+    request_kind = REALM_ORIGIN
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO connect_failed
+    ' "=" keeps the master list's own address; otherwise the reply is the origin.
+    IF reply_len = 1 AND (PEEK(FN_RX) AND 255) = 61 THEN
+        GOSUB api_close
+    ELSE
+        IF reply_len < 10 OR reply_len > 64 THEN GOSUB api_close : GOTO connect_failed
+        origin_len = reply_len
+        FOR fn_i = 0 TO origin_len - 1
+            origin(fn_i) = PEEK(FN_RX + fn_i) AND 255
+        NEXT fn_i
+        GOSUB api_close
+    END IF
+    key_id = REALM_KEY_BASE + realm_id
+    GOSUB load_credential
+    IF profile_ready = 0 THEN GOTO connect_failed
+    GOTO characters
+connect_failed:
+    PRINT AT 102 COLOR 2,"SERVER NOT FOUND"
+    GOSUB retry_delay
+    GOSUB retry_delay
+    GOTO find_server
+
+' ---- 4. Characters ---------------------------------------------------------
+characters:
+    request_kind = LIST_CHARACTERS
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO connect_failed
+    GOSUB parse_characters
+    GOSUB api_close
+    IF char_count = 255 THEN GOTO connect_failed
+    IF char_count = 0 THEN GOTO create_hero
+
+character_select:
+    CLS
+    PRINT AT 2 COLOR 6,"CHARACTER SELECT"
+    PRINT AT 61 COLOR 6,">"
+    text_pos = 62 : text_color = 6 : GOSUB print_name
+    PRINT AT 83 COLOR 7,"LEVEL "
+    PRINT AT 89 COLOR 7,<>char_level
+    option_row = 2 : option_value = race : text_pos = 92 : GOSUB print_option
+    option_row = 3 : option_value = hero_cls : text_pos = 103 : GOSUB print_option
+    option_row = 4 : option_value = spec : text_pos = 123 : GOSUB print_option
+    option_row = 1 : option_value = gender : text_pos = 112 : GOSUB print_option
+    PRINT AT 201 COLOR 6,"BUTTON: ENTER WORLD"
+select_wait:
+    GOSUB read_input
+    IF input_code <> IN_BUTTON THEN GOTO select_wait
+    GOTO enter_world
+
+' ---- 4a. Create a hero (Quicksilver-style choices) ------------------------
+create_hero:
+    char_name(0) = 65
+    FOR fn_i = 1 TO 7
+        char_name(fn_i) = 32
+    NEXT fn_i
+    gender = 0 : race = 0 : hero_cls = 0 : spec = 0
+edit_name:
+    CLS
+    PRINT AT 2 COLOR 6,"NAME YOUR HERO"
+    PRINT AT 162 COLOR 7,"UP/DOWN: LETTER"
+    PRINT AT 182 COLOR 7,"LEFT/RIGHT: MOVE"
+    PRINT AT 202 COLOR 7,"BUTTON: DONE"
+    name_pos = 0
+edit_name_draw:
+    FOR fn_i = 0 TO 7
+        key_char = char_name(fn_i)
+        IF key_char = 32 THEN key_char = 45
+        text_pos = 86 + fn_i
+        IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
+        GOSUB print_char
+    NEXT fn_i
+edit_name_input:
+    GOSUB read_input
+    key_char = char_name(name_pos)
+    IF input_code = IN_UP THEN
+        IF key_char = 32 THEN
+            key_char = 65
+        ELSEIF key_char = 90 THEN
+            key_char = 48
+        ELSEIF key_char = 57 THEN
+            key_char = 32
+        ELSE
+            key_char = key_char + 1
+        END IF
+    ELSEIF input_code = IN_DOWN THEN
+        IF key_char = 32 THEN
+            key_char = 57
+        ELSEIF key_char = 48 THEN
+            key_char = 90
+        ELSEIF key_char = 65 THEN
+            key_char = 32
+        ELSE
+            key_char = key_char - 1
+        END IF
+    ELSEIF input_code = IN_LEFT THEN
+        IF name_pos > 0 THEN name_pos = name_pos - 1
+        GOTO edit_name_draw
+    ELSEIF input_code = IN_RIGHT THEN
+        IF name_pos < 7 THEN name_pos = name_pos + 1
+        GOTO edit_name_draw
+    ELSEIF input_code = IN_BUTTON THEN
+        GOTO edit_name_done
+    ELSE
+        GOTO edit_name_input
+    END IF
+    char_name(name_pos) = key_char
+    GOTO edit_name_draw
+edit_name_done:
+    ' The name ends at the first blank and must start with a letter.
+    name_len = 0
+    FOR fn_i = 0 TO 7
+        IF char_name(fn_i) = 32 THEN EXIT FOR
+        name_len = name_len + 1
+    NEXT fn_i
+    FOR fn_i = name_len TO 7
+        char_name(fn_i) = 32
+    NEXT fn_i
+    IF name_len = 0 OR char_name(0) < 65 THEN
+        PRINT AT 121 COLOR 2,"START WITH A LETTER"
+        GOSUB retry_delay
+        GOTO edit_name
+    END IF
+
+hero_options:
+    CLS
+    PRINT AT 2 COLOR 6,"CREATE YOUR HERO"
+    PRINT AT 41 COLOR 7,"NAME"
+    PRINT AT 61 COLOR 7,"GENDER"
+    PRINT AT 81 COLOR 7,"RACE"
+    PRINT AT 101 COLOR 7,"CLASS"
+    PRINT AT 121 COLOR 7,"SPEC"
+    PRINT AT 141 COLOR 7,"CREATE"
+    text_pos = 49 : text_color = 7 : GOSUB print_name
+    FOR option_row = 1 TO 4
+        GOSUB option_get
+        text_pos = 49 + option_row * 20
+        GOSUB print_option
+    NEXT option_row
+    option_row = 1
+hero_options_draw:
+    FOR menu_row = 0 TO 5
+        IF menu_row = option_row THEN
+            PRINT AT 40 + menu_row * 20 COLOR 6,">"
+        ELSE
+            PRINT AT 40 + menu_row * 20 COLOR 6," "
+        END IF
+    NEXT menu_row
+    GOSUB option_describe
+hero_options_input:
+    GOSUB read_input
+    IF input_code = IN_UP AND option_row > 0 THEN option_row = option_row - 1 : GOTO hero_options_draw
+    IF input_code = IN_DOWN AND option_row < 5 THEN option_row = option_row + 1 : GOTO hero_options_draw
+    IF input_code = IN_LEFT OR input_code = IN_RIGHT THEN
+        IF option_row >= 1 AND option_row <= 4 THEN
+            GOSUB option_get
+            option_count = 3
+            IF option_row = 1 THEN option_count = 2
+            IF input_code = IN_RIGHT THEN
+                option_value = option_value + 1
+                IF option_value >= option_count THEN option_value = 0
+            ELSE
+                IF option_value = 0 THEN option_value = option_count
+                option_value = option_value - 1
+            END IF
+            IF option_row = 1 THEN gender = option_value
+            IF option_row = 2 THEN race = option_value
+            IF option_row = 3 THEN hero_cls = option_value
+            IF option_row = 4 THEN spec = option_value
+            text_pos = 49 + option_row * 20
+            GOSUB print_option
+            GOSUB option_describe
+        END IF
+        GOTO hero_options_input
+    END IF
+    IF input_code <> IN_BUTTON THEN GOTO hero_options_input
+    IF option_row = 0 THEN GOTO edit_name
+    IF option_row <> 5 THEN GOTO hero_options_input
+
+    PRINT AT 201 COLOR 7,"CREATING...        "
+    request_kind = CREATE_CHARACTER
+    GOSUB api_post
+    IF fn_ok = 0 THEN
+        PRINT AT 201 COLOR 2,"NO REPLY. RETRY?   "
+        GOTO hero_options_input
+    END IF
+    IF reply_len = 5 THEN
+        ' TAKEN, LIMIT or BADNM: show the server's word.
+        PRINT AT 201 COLOR 2,"SERVER SAYS:       "
+        FOR fn_i = 0 TO 4
+            key_char = PEEK(FN_RX + fn_i) AND 255
+            text_pos = 214 + fn_i : text_color = 2 : GOSUB print_char
+        NEXT fn_i
+        GOSUB api_close
+        GOSUB retry_delay
+        GOSUB retry_delay
+        IF key_char = 84 THEN GOTO characters
+        GOTO edit_name
+    END IF
+    GOSUB parse_characters
+    GOSUB api_close
+    IF char_count = 0 OR char_count = 255 THEN GOTO connect_failed
+    GOTO character_select
+
+' ---- 5. The world: training grounds outside Finkeep ----------------------------------------
+enter_world:
+    CLS
+    GOSUB draw_map
+    GOSUB draw_hud
 restore_avatar:
     request_kind = POLL_ROOM
     GOSUB exchange_room
@@ -67,15 +377,30 @@ restore_avatar:
 play:
     GOSUB room_frame
     target_x = avatar_x : target_y = avatar_y
-    IF CONT1.left THEN
+    IF CONT.left THEN
         IF target_x >= STRIDE THEN target_x = target_x - STRIDE ELSE target_x = 0
-    ELSEIF CONT1.right THEN
+    ELSEIF CONT.right THEN
         IF target_x <= MAX_X - STRIDE THEN target_x = target_x + STRIDE ELSE target_x = MAX_X
     END IF
-    IF CONT1.up THEN
+    IF CONT.up THEN
         IF target_y >= STRIDE THEN target_y = target_y - STRIDE ELSE target_y = 0
-    ELSEIF CONT1.down THEN
+    ELSEIF CONT.down THEN
         IF target_y <= MAX_Y - STRIDE THEN target_y = target_y + STRIDE ELSE target_y = MAX_Y
+    END IF
+    ' Check the map here too, so a wall bump never costs a network round trip.
+    IF target_x <> avatar_x OR target_y <> avatar_y THEN
+        GOSUB check_walkable
+        IF walk_ok = 0 THEN
+            ' Sliding: keep whichever single axis is still open.
+            target_y_save = target_y
+            target_y = avatar_y
+            GOSUB check_walkable
+            IF walk_ok = 0 THEN
+                target_x = avatar_x : target_y = target_y_save
+                GOSUB check_walkable
+                IF walk_ok = 0 THEN target_y = avatar_y
+            END IF
+        END IF
     END IF
     IF target_x = avatar_x AND target_y = avatar_y THEN
         idle_frames = idle_frames + 1
@@ -91,18 +416,46 @@ play:
 save_step:
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
-    IF position_ok = 0 OR reply_x <> target_x OR reply_y <> target_y THEN
+    IF position_ok = 0 THEN
         ' A lost reply can follow a successful save. Retry the same absolute position.
         GOSUB retry_delay
         GOTO save_step
     END IF
+    ' The server is authoritative; if it refused the step, stay where it says.
     avatar_x = reply_x : avatar_y = reply_y
     GOTO play
+
+' ---- Map drawing and collision --------------------------------------------
+
+draw_map: PROCEDURE
+    FOR cell = 0 TO 219
+        PRINT AT cell,tile_words(map_training(cell))
+    NEXT cell
+    RETURN
+END
+
+draw_hud: PROCEDURE
+    text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
+    option_row = 3 : option_value = hero_cls : text_pos = HUD_ROW + 9 : GOSUB print_option
+    RETURN
+END
+
+' Sets walk_ok when every tile under the 5x7 hero at target_x,target_y is open.
+check_walkable: PROCEDURE
+    walk_ok = 0
+    FOR walk_row = target_y / 8 TO (target_y + 6) / 8
+        FOR walk_col = target_x / 8 TO (target_x + 4) / 8
+            IF map_training(walk_row * 20 + walk_col) >= 8 THEN RETURN
+        NEXT walk_col
+    NEXT walk_row
+    walk_ok = 1
+    RETURN
+END
 
 draw_room: PROCEDURE
     ' Background heroes use the same bitmap split at the four-pixel movement grid.
     ' Reserve MOBs for tile conflicts and for positions off that grid (older saves).
-    IF bg_count OR was_full THEN CLS
+    IF bg_count OR was_full THEN GOSUB draw_map
     was_full = 0 : mob_count = 0 : bg_count = 0
     FOR hero = 0 TO 14
         IF #room_xy(hero) <> ABSENT THEN
@@ -126,6 +479,8 @@ draw_room: PROCEDURE
             SPRITE mob,0
         END IF
     NEXT mob
+    PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
+    PRINT AT HUD_ROW + 19 COLOR 5,"P"
     RETURN
 END
 
@@ -152,7 +507,12 @@ try_background: PROCEDURE
 END
 
 draw_mob: PROCEDURE
-    #card = $0800 + stic_colors(actor)
+    ' Classes 0-2 have their own sprite pair at GRAM 10-15; others use the generic hero.
+    IF hero_class(actor) < 3 THEN
+        #card = $0800 + (10 + hero_class(actor) * 2) * 8 + stic_colors(actor)
+    ELSE
+        #card = $0800 + stic_colors(actor)
+    END IF
     ' Let the rear hero's head show when two hardware sprites coincide.
     FOR behind = mob + 1 TO 7
         IF behind >= mob_count THEN EXIT FOR
@@ -194,7 +554,6 @@ exchange_room: PROCEDURE
         IF (PEEK(FN_RX) AND 255) = 70 AND (PEEK(FN_RX + 1) AND 255) = 85 THEN
             IF (PEEK(FN_RX + 2) AND 255) = 76 AND (PEEK(FN_RX + 3) AND 255) = 76 THEN
                 IF was_full = 0 THEN
-                    CLS
                     FOR mob = 0 TO 7
                         SPRITE mob,0
                     NEXT mob
@@ -206,11 +565,12 @@ exchange_room: PROCEDURE
         END IF
         GOTO room_done
     END IF
-    IF reply_len = 0 OR reply_len > ROOM_BYTES OR reply_len % 7 <> 0 THEN GOTO room_done
+    IF reply_len = 0 OR reply_len > ROOM_BYTES OR reply_len % ROOM_RECORD <> 0 THEN GOTO room_done
     FOR hero = 0 TO 14
         #next_xy(hero) = ABSENT
     NEXT hero
-    FOR record_offset = 0 TO reply_len - 1 STEP 7
+    changed = was_full
+    FOR record_offset = 0 TO reply_len - 1 STEP ROOM_RECORD
         hero = (PEEK(FN_RX + record_offset) AND 255) - 65
         IF hero > 14 THEN GOTO room_done
         IF #next_xy(hero) <> ABSENT THEN GOTO room_done
@@ -218,17 +578,20 @@ exchange_room: PROCEDURE
         GOSUB decode_pair
         IF pair_ok = 0 THEN GOTO room_done
         #next_xy(hero) = pair_x * 256 + pair_y
+        digit = (PEEK(FN_RX + record_offset + 7) AND 255) - 48
+        IF digit > 9 THEN GOTO room_done
+        IF hero_class(hero) <> digit THEN changed = 1
+        hero_class(hero) = digit
         IF record_offset = 0 THEN
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
     NEXT record_offset
     ' Publish only a completely validated snapshot.
-    changed = was_full
     FOR hero = 0 TO 14
         IF #room_xy(hero) <> #next_xy(hero) THEN changed = 1
         #room_xy(hero) = #next_xy(hero)
     NEXT hero
-    local_slot = next_local : roster_size = reply_len / 7
+    local_slot = next_local : roster_size = reply_len / ROOM_RECORD
     IF changed THEN GOSUB draw_room
     position_ok = 1
 room_done:
@@ -260,8 +623,134 @@ decode_pair: PROCEDURE
     RETURN
 END
 
-load_profile: PROCEDURE
-    profile_ready = 0
+    ASM ORG $A000
+
+' ---- Menus and text ---------------------------------------------------------
+
+' Fresh presses only; directions auto-repeat when held, the button never does.
+read_input: PROCEDURE
+    WAIT
+    input_code = 0
+    IF CONT.BUTTON THEN
+        input_code = IN_BUTTON
+    ELSEIF CONT.UP THEN
+        input_code = IN_UP
+    ELSEIF CONT.DOWN THEN
+        input_code = IN_DOWN
+    ELSEIF CONT.LEFT THEN
+        input_code = IN_LEFT
+    ELSEIF CONT.RIGHT THEN
+        input_code = IN_RIGHT
+    END IF
+    IF input_code = 0 OR input_code <> last_input THEN
+        last_input = input_code : held_frames = 0
+        RETURN
+    END IF
+    held_frames = held_frames + 1
+    IF input_code = IN_BUTTON OR held_frames < 20 THEN input_code = 0 : RETURN
+    held_frames = 14
+    RETURN
+END
+
+' Prints ASCII key_char at text_pos in text_color; unprintable bytes show as "?".
+print_char: PROCEDURE
+    IF key_char < 32 OR key_char > 126 THEN key_char = 63
+    #card = (key_char - 32) * 8 + text_color
+    PRINT AT text_pos,#card
+    RETURN
+END
+
+print_name: PROCEDURE
+    FOR fn_i = 0 TO 7
+        key_char = char_name(fn_i)
+        GOSUB print_char
+        text_pos = text_pos + 1
+    NEXT fn_i
+    RETURN
+END
+
+option_get: PROCEDURE
+    IF option_row = 1 THEN option_value = gender
+    IF option_row = 2 THEN option_value = race
+    IF option_row = 3 THEN option_value = hero_cls
+    IF option_row = 4 THEN option_value = spec
+    RETURN
+END
+
+' Prints the 7-character label for option_value of option_row at text_pos.
+print_option: PROCEDURE
+    IF option_row = 1 THEN
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"MALE   " ELSE PRINT AT text_pos COLOR 7,"FEMALE "
+    ELSEIF option_row = 2 THEN
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"HUMAN  "
+        IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"DWARF  "
+        IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"ELF    "
+    ELSEIF option_row = 3 THEN
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"PALADIN"
+        IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"PRIEST "
+        IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"MAGE   "
+    ELSE
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"TOUGH  "
+        IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"QUICK  "
+        IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"WISE   "
+    END IF
+    RETURN
+END
+
+' Two lines of help for the highlighted row of the creation screen.
+option_describe: PROCEDURE
+    PRINT AT 180 COLOR 5,"                    "
+    PRINT AT 200 COLOR 5,"                    "
+    GOSUB option_get
+    IF option_row = 0 THEN
+        PRINT AT 180 COLOR 5,"BUTTON: CHANGE NAME"
+    ELSEIF option_row = 1 THEN
+        PRINT AT 180 COLOR 5,"NO EFFECT ON STATS"
+    ELSEIF option_row = 2 THEN
+        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"FAVORED BY FATE"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"STURDY MOUNTAIN FOLK"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"GRACEFUL FOREST FOLK"
+        PRINT AT 200 COLOR 5,"NO STAT EFFECT YET"
+    ELSEIF option_row = 3 THEN
+        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"HOLY KNIGHT (TANK)" : PRINT AT 200 COLOR 5,"PROTECTS THE PARTY"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"HEALER" : PRINT AT 200 COLOR 5,"KEEPS THE PARTY UP"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 5,"DEALS MAGIC DAMAGE"
+    ELSEIF option_row = 4 THEN
+        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"HITS HARDER" : PRINT AT 200 COLOR 5,"+2 STRENGTH"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"FAST AND NIMBLE" : PRINT AT 200 COLOR 5,"+2 AGILITY"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"KEEN MIND" : PRINT AT 200 COLOR 5,"+2 INTELLIGENCE"
+    ELSE
+        PRINT AT 180 COLOR 5,"BUTTON: CREATE HERO"
+    END IF
+    RETURN
+END
+
+' Reads "<count><18-byte records>" from FN_RX; keeps the first character.
+' char_count is 255 when the reply is malformed.
+parse_characters: PROCEDURE
+    char_count = 255
+    digit = (PEEK(FN_RX) AND 255) - 48
+    IF digit > 9 THEN RETURN
+    IF reply_len <> 1 + digit * 18 THEN RETURN
+    IF digit > 0 THEN
+        gender = (PEEK(FN_RX + 5) AND 255) - 48
+        race = (PEEK(FN_RX + 6) AND 255) - 48
+        hero_cls = (PEEK(FN_RX + 7) AND 255) - 48
+        spec = (PEEK(FN_RX + 8) AND 255) - 48
+        IF gender > 1 OR race > 2 OR hero_cls > 2 OR spec > 2 THEN RETURN
+        char_level = ((PEEK(FN_RX + 9) AND 255) - 48) * 10 + (PEEK(FN_RX + 10) AND 255) - 48
+        FOR fn_i = 0 TO 7
+            char_name(fn_i) = PEEK(FN_RX + 11 + fn_i) AND 255
+        NEXT fn_i
+    END IF
+    char_count = digit
+    RETURN
+END
+
+' ---- FujiNet: AppKeys ------------------------------------------------------
+
+' Reads the master list address (AppKey 2, written by the launcher) into origin.
+load_master: PROCEDURE
     key_id = SERVER_KEY
     GOSUB read_key
     IF fn_ok = 0 THEN RETURN
@@ -277,8 +766,12 @@ load_profile: PROCEDURE
         NEXT fn_i
     END IF
     GOSUB close_key
-    IF fn_ok = 0 THEN RETURN
-    key_id = PLAYER_KEY
+    RETURN
+END
+
+' Loads the credential in AppKey key_id, registering with the realm if absent.
+load_credential: PROCEDURE
+    profile_ready = 0
     GOSUB read_key
     IF fn_ok = 0 THEN RETURN
     registering = 0
@@ -309,7 +802,7 @@ load_profile: PROCEDURE
         IF key_char > 57 AND key_char < 97 THEN RETURN
     NEXT fn_i
     IF registering THEN
-        key_id = PLAYER_KEY : key_mode = 1
+        key_mode = 1
         GOSUB open_key
         IF fn_ok = 0 THEN RETURN
         FOR fn_i = 0 TO TOKEN_LEN - 1
@@ -351,7 +844,7 @@ read_key: PROCEDURE
 END
 
 open_key: PROCEDURE
-    ' Creator $494D, app 1; separate slots for the token and server origin.
+    ' Creator $494D, app 1; key_id selects the slot.
     POKE FN_TX,$4D : POKE (FN_TX + 1),$49 : POKE (FN_TX + 2),1
     POKE (FN_TX + 3),key_id : POKE (FN_TX + 4),key_mode : POKE (FN_TX + 5),0
     fn_dev = $70 : fn_cmd = $DC : fn_nparams = 0 : fn_payload = 6
@@ -365,6 +858,8 @@ close_key: PROCEDURE
     RETURN
 END
 
+' ---- FujiNet: HTTP POST ----------------------------------------------------
+
 ' Append /ddd for one coordinate. The protected POST body stays the raw token.
 append_coord: PROCEDURE
     POKE (FN_TX + fn_payload),47
@@ -375,6 +870,14 @@ append_coord: PROCEDURE
     RETURN
 END
 
+' Append /d for one creation choice.
+append_choice: PROCEDURE
+    POKE (FN_TX + fn_payload),47
+    POKE (FN_TX + fn_payload + 1),48 + url_coord
+    fn_payload = fn_payload + 2
+    RETURN
+END
+
 ' On success leave the reply in FN_RX until the caller has consumed it.
 api_post: PROCEDURE
     POKE FN_TX,78 : POKE (FN_TX + 1),58
@@ -382,25 +885,29 @@ api_post: PROCEDURE
         POKE (FN_TX + 2 + fn_i),origin(fn_i)
     NEXT fn_i
     fn_payload = origin_len + 2
-    IF request_kind = REGISTER_PLAYER THEN
-        FOR fn_i = 0 TO 7
-            POKE (FN_TX + fn_payload + fn_i),players_path(fn_i)
+    record_offset = path_start(request_kind)
+    FOR fn_i = 0 TO path_len(request_kind) - 1
+        POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
+    NEXT fn_i
+    fn_payload = fn_payload + path_len(request_kind)
+    IF request_kind = MOVE_IN_ROOM THEN
+        url_coord = target_x : GOSUB append_coord
+        url_coord = target_y : GOSUB append_coord
+    ELSEIF request_kind = REALM_ORIGIN THEN
+        url_coord = realm_id / 10 : GOSUB append_choice
+        POKE (FN_TX + fn_payload),48 + realm_id % 10
+        fn_payload = fn_payload + 1
+    ELSEIF request_kind = CREATE_CHARACTER THEN
+        url_coord = gender : GOSUB append_choice
+        url_coord = race : GOSUB append_choice
+        url_coord = hero_cls : GOSUB append_choice
+        url_coord = spec : GOSUB append_choice
+        POKE (FN_TX + fn_payload),47
+        fn_payload = fn_payload + 1
+        FOR fn_i = 0 TO name_len - 1
+            POKE (FN_TX + fn_payload + fn_i),char_name(fn_i)
         NEXT fn_i
-        fn_payload = fn_payload + 8
-    ELSEIF request_kind = RECORD_LAUNCH THEN
-        FOR fn_i = 0 TO 12
-            POKE (FN_TX + fn_payload + fn_i),launch_path(fn_i)
-        NEXT fn_i
-        fn_payload = fn_payload + 13
-    ELSE
-        FOR fn_i = 0 TO 7
-            POKE (FN_TX + fn_payload + fn_i),room_path(fn_i)
-        NEXT fn_i
-        fn_payload = fn_payload + 8
-        IF request_kind = MOVE_IN_ROOM THEN
-            url_coord = target_x : GOSUB append_coord
-            url_coord = target_y : GOSUB append_coord
-        END IF
+        fn_payload = fn_payload + name_len
     END IF
     fn_dev = $71 : fn_cmd = $4F : fn_nparams = 2
     fn_p0 = 13 : fn_p1 = 0
@@ -410,8 +917,8 @@ api_post: PROCEDURE
     fn_p0 = 0 : fn_p1 = 4
     GOSUB fuji_call
     IF fn_ok = 0 THEN GOTO post_failed
-    IF request_kind = REGISTER_PLAYER THEN
-        ' The PC FujiNet HTTP client requires a nonempty POST body.
+    IF request_kind = REGISTER_PLAYER OR request_kind = LIST_REALMS OR request_kind = REALM_ORIGIN THEN
+        ' Public routes. The PC FujiNet HTTP client requires a nonempty POST body.
         POKE FN_TX,49 : fn_payload = 1
     ELSE
         FOR fn_i = 0 TO TOKEN_LEN - 1
@@ -435,7 +942,7 @@ api_post: PROCEDURE
         IF (PEEK(FN_RX + 3) AND 255) <> 1 THEN GOTO post_failed
         IF (PEEK(FN_RX + 1) AND 255) <> 0 THEN GOTO post_failed
         reply_len = PEEK(FN_RX) AND 255
-        IF reply_len > ROOM_BYTES THEN GOTO post_failed
+        IF reply_len > MAX_REPLY THEN GOTO post_failed
         IF reply_len > 0 THEN GOTO post_read
         GOSUB room_frame
     NEXT fn_attempt
@@ -496,15 +1003,22 @@ fuji_answer:
     RETURN
 END
 
+' ---- Data ------------------------------------------------------------------
+
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
-players_path:
-    DATA 47,112,108,97,121,101,114,115
-launch_path:
-    DATA 47,108,97,117,110,99,104,45,99,111,117,110,116
 
-room_path:
-    DATA 47,118,50,47,114,111,111,109
+' "/players/launch-count/v3/room/v3/realms/v3/characters" sliced per request_kind.
+path_text:
+    DATA 47,112,108,97,121,101,114,115
+    DATA 47,108,97,117,110,99,104,45,99,111,117,110,116
+    DATA 47,118,51,47,114,111,111,109
+    DATA 47,118,51,47,114,101,97,108,109,115
+    DATA 47,118,51,47,99,104,97,114,97,99,116,101,114,115
+path_start:
+    DATA 0,0,8,21,21,29,29,39,39
+path_len:
+    DATA 0,8,13,8,8,10,10,14,14
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
@@ -518,6 +1032,13 @@ tile_cards:
     DATA 2,3,255,255
     DATA 4,255,5,255
     DATA 6,7,8,9
+
+' BACKTAB words for map codes 0-14 (see tools/build_map.py): GRAM card and color.
+tile_words:
+    DATA $0000,$08B3,$0000,$0000,$0000,$0000,$0000,$0000
+    DATA $1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
+
+    INCLUDE "map_data.bas"
 
 avatar_bitmap:
     BITMAP "01110000"
@@ -544,3 +1065,131 @@ avatar_bitmap:
     DATA $0000,$0000,$0000,$8000
     DATA $050A,$0005,$0000,$0000
     DATA $0080,$0000,$0000,$0000
+
+' Each class: the hero, then the same hero without its head (for stacking).
+class_bitmaps:
+    ' Paladin: helm and raised sword.
+    BITMAP "01101000"
+    BITMAP "01101000"
+    BITMAP "00101000"
+    BITMAP "11111000"
+    BITMAP "11100000"
+    BITMAP "01010000"
+    BITMAP "11011000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00101000"
+    BITMAP "11111000"
+    BITMAP "11100000"
+    BITMAP "01010000"
+    BITMAP "11011000"
+    BITMAP "00000000"
+    ' Priest: hood and long robe.
+    BITMAP "01110000"
+    BITMAP "11011000"
+    BITMAP "01110000"
+    BITMAP "01110000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01110000"
+    BITMAP "01110000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "11111000"
+    BITMAP "00000000"
+    ' Mage: pointed hat and robe.
+    BITMAP "00100000"
+    BITMAP "01110000"
+    BITMAP "11111000"
+    BITMAP "01010000"
+    BITMAP "01110000"
+    BITMAP "11111000"
+    BITMAP "01110000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01010000"
+    BITMAP "01110000"
+    BITMAP "11111000"
+    BITMAP "01110000"
+    BITMAP "00000000"
+
+' GRAM 16-23: wall, tree, water, fountain, door, gate, path, training dummy.
+tile_bitmaps:
+    BITMAP "11111111"
+    BITMAP "10001000"
+    BITMAP "10001000"
+    BITMAP "11111111"
+    BITMAP "00100010"
+    BITMAP "00100010"
+    BITMAP "11111111"
+    BITMAP "10001000"
+
+    BITMAP "00111100"
+    BITMAP "01111110"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "01111110"
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00011000"
+
+    BITMAP "00000000"
+    BITMAP "01100110"
+    BITMAP "10011001"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01100110"
+    BITMAP "10011001"
+    BITMAP "00000000"
+
+    BITMAP "00011000"
+    BITMAP "01011010"
+    BITMAP "10011001"
+    BITMAP "00011000"
+    BITMAP "00111100"
+    BITMAP "11111111"
+    BITMAP "10000001"
+    BITMAP "11111111"
+
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "11011011"
+    BITMAP "11011011"
+    BITMAP "11011011"
+    BITMAP "11011111"
+    BITMAP "11011011"
+    BITMAP "11011011"
+
+    BITMAP "11111111"
+    BITMAP "01010101"
+    BITMAP "01010101"
+    BITMAP "11111111"
+    BITMAP "01010101"
+    BITMAP "01010101"
+    BITMAP "11111111"
+    BITMAP "01010101"
+
+    BITMAP "00000000"
+    BITMAP "00100000"
+    BITMAP "00000000"
+    BITMAP "00000010"
+    BITMAP "00000000"
+    BITMAP "01000000"
+    BITMAP "00000000"
+    BITMAP "00000100"
+
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00111100"
