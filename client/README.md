@@ -1,5 +1,18 @@
 # Client setup and rebuild
 
+## Join the public realm
+
+After the one-time setup below, run the command for your platform from the repo root.
+
+| Platform | Default profile | Second profile |
+| --- | --- | --- |
+| macOS | `python3 client/play.py` | `python3 client/play.py --profile roger` |
+| Linux | `./client/run.sh` | `./client/run.sh --profile roger` |
+
+Both launchers use the public HTTPS server that lists FINKEEP by default. To check your
+connection, open the [readiness check](https://paralellia.73-114-44-177.sslip.io/readyz). Once you enter the
+grounds, your hero appears on the [dashboard map and roster](https://paralellia.73-114-44-177.sslip.io/dashboard).
+
 ## One-time Linux setup
 
 You need Git, a C/C++ toolchain, GNU Make, SDL2 development files, CMake, Ninja,

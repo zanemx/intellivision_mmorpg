@@ -49,7 +49,7 @@ step until the server confirms it.
 
 ## Try three players on one computer
 
-With FastAPI running, use one terminal per client. If the default client is
+Use one terminal per client to join the hosted realm. If the default client is
 already open, start with Caleb.
 
 | Local player | Launch command |
@@ -70,35 +70,32 @@ server address each time to resume that player.
 
 ## Play from separate computers
 
-Start one FastAPI server bound to the host's LAN address using the
-[server setup instructions](server/README.md). On each computer, run the
-updated ROM against that same address. For example, if the server is at
-`192.168.1.20`, launch:
+On each computer, run the launcher for its operating system from the repo root.
+Both launchers join the same hosted realm, FINKEEP. Each computer can use its
+default profile. To host a separate realm for development, follow the
+[local server instructions](server/README.md#start-it).
 
-```sh
-./client/run.sh --server http://192.168.1.20:8000
-```
+## Public dashboard
 
-Each computer can use its default profile. The server assigns each a player
-ID on first launch. Up to 15 profiles can join the same room.
+Open the [realm dashboard](https://paralellia.73-114-44-177.sslip.io/dashboard) in a browser.
+**Overview** shows the live training grounds, active heroes, room capacity,
+and the time since the last successful Git deployment restarted the server.
+Select the short commit hash to see what changed.
 
-## Server status
-
-The [FastAPI server](server/README.md) exposes liveness and readiness checks. The game uses
-`/v1` for registration, realms, characters, the armory and room updates.
-Its shared room assigns one of the 15 foreground colors to each active profile.
+The [Database tab](https://paralellia.73-114-44-177.sslip.io/dashboard#database) opens a separate
+read-only browser for public realm records. Choose a collection, page through
+ten records at a time, or expand a character to see their stats. Quick links
+on Overview lead to [Swagger docs](https://paralellia.73-114-44-177.sslip.io/docs),
+[readiness](https://paralellia.73-114-44-177.sslip.io/readyz), and the [dashboard API](https://paralellia.73-114-44-177.sslip.io/v1/dashboard).
 
 ## Starting this project with Claude
 
 Open Claude Code in the repo and paste:
 
-> Read the root, server, and client READMEs. Start or reuse the FastAPI
-> server on 127.0.0.1:8000 and verify GET /readyz returns status ready.
-> Keep the server running in its own terminal. Then, from the repo root,
-> launch ./client/run.sh on my desktop in a second terminal. Verify the
-> avatar is visible, if observable.
-> If you cannot open a desktop window, give me the exact terminal command.
-> Don't install missing tools or change source unless I ask.
+> Read the client README and verify the hosted realm’s readiness. From the
+> repo root, launch `python3 client/play.py` on macOS or `./client/run.sh`
+> on Linux. Preserve my profile. If you cannot open a desktop window, give
+> me the launch command. Ask before installing tools or changing source.
 
-The only launcher is `client/run.sh`. The ROM source is in `client/source/`;
-the mini firmware, source, and license are in `client/bios/`.
+The ROM source is in `client/source/`. The mini firmware, source, and license
+are in `client/bios/`.

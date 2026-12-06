@@ -11,7 +11,14 @@ python3 tools/build_map.py
 ```
 
 That regenerates `client/source/map_data.bas`. The server reads the `.txt`
-file directly when it starts, so restart FastAPI after a change.
+file directly when it starts. Restart FastAPI after a local edit. Rebuild the
+ROM and commit its updated assets so clients use the same terrain.
+[ROM build instructions](../client/README.md#rebuild-the-rom)
+
+On Ironforge, a change to `maps/*.txt` on `main` triggers the deployment timer.
+After readiness succeeds, the public dashboard shows the running training
+grounds and links to the commit that restarted the realm.
+[Realm dashboard](https://paralellia.73-114-44-177.sslip.io/dashboard)
 
 ## Legend
 

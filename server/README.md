@@ -1,11 +1,14 @@
-# Local FastAPI server
+# Paralellia FastAPI server
 
 The Intellivision MMORPG server exposes a health check and uses PostgreSQL to store
 player identities, characters, avatar positions, and room presence.
 
 ## Start it
 
-You need Python 3 with the `venv` module. From the repo root:
+For local development, start with Python 3, the `venv` module, and a running
+PostgreSQL instance. Create a dedicated database owned by your development role
+(for example, `createdb paralellia` if your local role can create databases).
+The example connects over a Unix socket as the current user. From the repo root:
 
 ```sh
 cd server
@@ -56,7 +59,8 @@ network because player credentials are bearer tokens.
 ## Start the client after the server is ready
 
 Leave FastAPI running after the readiness check succeeds. In a second terminal,
-from the repo root, run `./client/run.sh`. It starts the FujiNet network
+from the repo root, run `./client/run.sh --server http://127.0.0.1:8000`
+on Linux or `python3 client/play.py --server http://127.0.0.1:8000` on macOS. It starts the FujiNet network
 adapter, not this FastAPI server. The ROM retries its position load when the server becomes available.
 
 ## Realms, characters and the training grounds
@@ -96,7 +100,7 @@ Open Claude Code in the repo and paste:
 > check whether this app is already running on port 8000 before starting
 > another copy. Keep it bound to 127.0.0.1. Verify GET /readyz and tell me
 > the Swagger URL. If I ask to start the full app, leave FastAPI running and
-> launch ./client/run.sh in a second terminal after the readiness check. Don't
+> launch the client with `--server http://127.0.0.1:8000` after the readiness check. Don't
 > change the source.
 
 The FastAPI process and the FujiNet adapter are separate. Starting one does
@@ -104,14 +108,51 @@ not start the other.
 
 ## Public realm dashboard
 
-Open `/dashboard` for the live map, active roster and realm totals. The page
-polls `GET /v1/dashboard` every five seconds. An active player is a character
-seen in the training grounds within the server's ten-second presence window.
-The React bundle and licensed Press Start 2P font are served by FastAPI.
-After changing JSX, run `npm ci && npm run build` from `server/dashboard`
-and commit the updated bundle.
+FastAPI serves the React dashboard and its Press Start 2P font at `/dashboard`.
+**Overview** polls `GET /v1/dashboard` every five seconds. The roster and map
+use the same ten-second activity window as the ROM. **Last Git restart** shows
+elapsed time and links to the deployed commit. Hover over the time for the
+exact UTC timestamp. A deployment publishes its restart record after readiness
+succeeds. An ordinary service restart preserves the previous deployment time.
 
-The **Database** tab at `/dashboard#database` lists public realm records in pages of ten.
-It reads `GET /v1/dashboard/database/{collection}?page=1`. The overview loads these
-records only when a spectator opens the Database tab. Registration entries expose
-only the associated character name, if any.
+**Database** fetches a collection only when opened. The read-only endpoint is
+`GET /v1/dashboard/database/{collection}?page=1`. Pages start at 1 and contain
+up to ten rows. The supported collection names are `characters`, `profiles`,
+`positions`, `colors`, `presence`, and `migrations`. Character rows expand to
+show stats. Profile rows expose the character association and omit login data.
+[Live database browser](https://paralellia.73-114-44-177.sslip.io/dashboard#database)
+
+After editing dashboard JSX, run these commands from `server/dashboard/` and
+commit the updated bundle alongside the source:
+
+```sh
+npm ci
+npm run build
+```
+
+## Ironforge operations
+
+Caddy accepts public HTTPS on TCP 443 and forwards game and dashboard requests
+to the `paralellia.service` system service at `127.0.0.1:18401`. The live realm
+uses PostgreSQL over a private Unix socket. Its data and credentials live
+outside the checkout.
+
+The user timer `paralellia-deploy.timer` fetches `origin/main` every minute.
+Changes under `server/` or to `maps/*.txt`, including deletions, trigger
+deployment. It stages the release, runs migrations and integration tests on
+disposable PostgreSQL databases, then migrates the live realm, switches the
+release, and restarts FastAPI. It records the SHA after `/readyz` succeeds.
+If readiness fails, it restores the previous compatible release.
+
+The user timer `paralellia-backup.timer` runs daily at 03:20 UTC. It restores
+each custom-format `pg_dump` into a disposable database before placing the
+verified dump in `~/.local/share/paralellia/backups/` for the deployment user.
+
+Run these on Ironforge as the deployment user:
+
+```sh
+systemctl --user list-timers paralellia-deploy.timer paralellia-backup.timer
+journalctl -u paralellia.service -n 50
+journalctl --user -u paralellia-deploy.service -u paralellia-backup.service -n 50
+cat ~/.local/share/paralellia/deployed
+```
