@@ -1,7 +1,7 @@
 """Cross-platform launcher (macOS and Linux): FujiNet adapter + jzIntv for one profile.
 
 Does the same job as run.sh without its Linux-only tools (ss, flock).
-Start the FastAPI server first, then one launcher per player:
+Launch one client per player to connect to the hosted realm:
 
     python3 client/play.py                     # default profile
     python3 client/play.py --profile roger     # a second player, new window
@@ -61,7 +61,7 @@ def wait_for_listener(port: int, backend: subprocess.Popen, log: Path) -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Launch one Paralellia client.")
     parser.add_argument("--profile", default="default")
-    parser.add_argument("--server", default=os.environ.get("INTV_SERVER_URL", "http://127.0.0.1:8000"),
+    parser.add_argument("--server", default=os.environ.get("INTV_SERVER_URL", "https://paralellia.73-114-44-177.sslip.io"),
                         help="master list address (default %(default)s)")
     parser.add_argument("--jzintv", default=os.environ.get(
         "JZINTV_FUJINET", TOOLS / "fujinet-jzintv" / "bin" / "jzintv"))

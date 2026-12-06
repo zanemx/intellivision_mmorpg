@@ -53,11 +53,10 @@ cmake -S fujinet-firmware -B fujinet-firmware/build-rs232 -G Ninja \
 cmake --build fujinet-firmware/build-rs232 --target fujinet
 ```
 
-Then, with the server running (see `server/README.md`), start one
-player per Terminal window from the repo root:
+Start one player per Terminal window from the repo root:
 
 ```sh
-python3 client/play.py --profile caleb
+python3 client/play.py
 python3 client/play.py --profile roger
 ```
 
@@ -66,12 +65,7 @@ python3 client/play.py --profile roger
 
 ## What the ROM calls
 
-Start the [FastAPI server](../server/README.md) first, verify `/readyz`,
-and leave it running on port 8000. Then run `./client/run.sh` in a second
-terminal. The launcher starts FujiNet only. The ROM retries loading the player while the server is unavailable.
-
-The default profile talks to `http://127.0.0.1:8000` on the machine running
-the adapter. To select a different player or server, put launcher options
+The launchers connect to the public realm at `https://paralellia.73-114-44-177.sslip.io`. To select a different player or server, put launcher options
 before any jzIntv arguments:
 
 ```sh

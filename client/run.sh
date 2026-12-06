@@ -2,7 +2,7 @@
 set -eu
 umask 077
 profile=default
-server=${INTV_SERVER_URL:-http://127.0.0.1:8000}
+server=${INTV_SERVER_URL:-https://paralellia.73-114-44-177.sslip.io}
 local_options=0
 while [ "$#" -gt 0 ]; do
     case "$1" in
