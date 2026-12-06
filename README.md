@@ -13,8 +13,10 @@ priest or mage). The server saves every step in PostgreSQL, blocks walls,
 and restores your position on the next launch.
 
 On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
-in [client/README.md](client/README.md)). In the emulator, the arrow keys
-are the controller disc and Right Shift is the action button. Menus use the disc and the button only.
+in [client/README.md](client/README.md)). Each desktop ROM window has its own
+clickable hand controller on its right. Click a side button to select and hold
+the disc to move. Arrow keys and Right Shift also work. On the console, use the
+physical controller as usual.
 
 How the client and server talk is documented in
 [docs/PROTOCOL.md](docs/PROTOCOL.md). Shared game content lives under

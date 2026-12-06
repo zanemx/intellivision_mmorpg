@@ -1,0 +1,93 @@
+--- a/src/Makefile.linux_sdl2
++++ b/src/Makefile.linux_sdl2
+@@ -88,5 +88,5 @@
+ endif
+
+-OBJS      = jzintv.$(O)
++OBJS      = jzintv.$(O) handset.$(O)
+ PROG_SDL2 = $(B)/jzintv
+ PROG_NULL = $(B)/jzintv_batch
+--- a/src/Makefile.osx_sdl2
++++ b/src/Makefile.osx_sdl2
+@@ -91,5 +91,5 @@
+ LFLAGS   += -L/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/usr/lib
+
+-OBJS       = jzintv.$(O)
++OBJS       = jzintv.$(O) handset.$(O)
+ PROG_SDL2  = $(B)/jzintv$(X)
+ PROG_NULL  = $(B)/jzintv_batch$(X)
+--- a/src/event/event_sdl.c
++++ b/src/event/event_sdl.c
+@@ -18,4 +18,5 @@
+ #include "mouse/mouse.h"
+ #include "plat/plat.h"
++#include "handset.h"
+
+ /* TODO:  Migrate Enscripten support to SDL2. */
+@@ -67,5 +68,5 @@
+     /*  Set up SDL to filter out the events we're NOT interested in...      */
+     /* -------------------------------------------------------------------- */
+-    if (!enable_mouse)
++    if (!enable_mouse && !getenv("PARALELLIA_HANDSET_IMAGE"))
+     {
+         SDL_EventState(SDL_MOUSEMOTION,         SDL_IGNORE);
+@@ -74,5 +75,5 @@
+     } else
+     {
+-        plat_pvt->mouse_enabled = true;
++        plat_pvt->mouse_enabled = enable_mouse;
+         SDL_EventState(SDL_MOUSEMOTION,         SDL_ENABLE);
+         SDL_EventState(SDL_MOUSEBUTTONDOWN,     SDL_ENABLE);
+@@ -144,4 +145,5 @@
+     while (event_queue_has_room(evt_pvt, 4) && SDL_PollEvent(&event))
+     {
++        if (handset_event(&event)) continue;
+         switch (event.type)
+         {
+--- a/src/gfx/gfx_sdl2.c
++++ b/src/gfx/gfx_sdl2.c
+@@ -34,4 +34,5 @@
+ #include "file/file.h"
+ #include "gfx/gfx_sdl2_hooks.h"
++#include "handset.h"
+
+ const double frame_delta = 0.0166;  /* Slightly faster than 60Hz.           */
+@@ -117,4 +118,5 @@
+ LOCAL void gfx_teardown_sdl_display(gfx_t *gfx)
+ {
++    handset_close();
+     if (gfx->pvt->text) SDL_DestroyTexture(gfx->pvt->text);
+     if (gfx->pvt->pixf) SDL_FreeFormat(gfx->pvt->pixf);
+@@ -440,4 +442,5 @@
+     if (!is_fullscreen)
+         gfx_set_window_bordered(gfx->pvt->wind, SDL_TRUE);
++    handset_open(gfx->pvt->wind);
+
+     return 0;
+@@ -527,5 +530,6 @@
+         dest.y = 0;
+         dest.w = tw;
+         dest.h = oh;
+     }
++    else handset_fit_game(rend, &dest, pvt->dim_x, pvt->dim_y);
+
+--- a/src/pads/pads.c
++++ b/src/pads/pads.c
+@@ -12,4 +12,5 @@
+ #include "periph/periph.h"
+ #include "pads/pads.h"
++#include "handset.h"
+
+ /* ------------------------------------------------------------------------ */
+@@ -47,4 +48,6 @@
+         /* ---------------------------------------------------------------- */
+         merged_inputs |= event_inputs[17];
++        const bool desktop_left = side_idx == 1 && pad->io_cap == PAD_INPUT_ONLY;
++        if (desktop_left) merged_inputs |= handset_buttons;
+
+         /* ---------------------------------------------------------------- */
+@@ -82,3 +85,4 @@
+         /* ---------------------------------------------------------------- */
+         uint32_t dir_flags = (0xFF & (event_inputs[15] | event_inputs[16]));
++        if (desktop_left) dir_flags |= handset_direction;
+         dir_flags = (dir_flags << 4) | (dir_flags >> 4);

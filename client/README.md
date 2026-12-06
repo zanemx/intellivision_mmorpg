@@ -13,6 +13,28 @@ Both launchers use the public HTTPS server that lists FINKEEP by default. To che
 connection, open the [readiness check](https://paralellia.73-114-44-177.sslip.io/readyz). Once you enter the
 grounds, your hero appears on the [dashboard map and roster](https://paralellia.73-114-44-177.sslip.io/dashboard).
 
+## Desktop hand controller
+
+Each windowed game opens an original-style Intellivision controller along its
+right edge. Click a side button to select, or hold and drag on the disc to
+move. The twelve keypad keys are available to ROMs that read them. The
+controller follows its game when moved, resized or minimized. Fullscreen
+hides it until you return to windowed play. Arrow keys and Right Shift also work.
+[See the controller beside a running ROM](../docs/screenshots/desktop-hand-controller.png).
+
+On first launch with the standard sibling jzIntv checkout, the launcher builds
+and caches a controller-enabled emulator in the user cache (`paralellia/`).
+The build uses SDL2 2.0.18 or newer and, on Linux, the X11 development headers
+and library. KDE Wayland uses XWayland for window placement. A custom
+`--jzintv` or `JZINTV_FUJINET` executable needs the same hooks to show the
+controller. If the build fails, the launcher reports the error and runs the
+existing emulator. [Controller artwork credit](controller/ARTWORK.md)
+
+For keyboard or physical gamepad play without the desktop panel, set
+`INTV_VIRTUAL_CONTROLLER=0` before either launch command. On an actual
+Intellivision, use the cartridge and console controller as usual. This
+feature runs entirely in the desktop emulator.
+
 ## One-time Linux setup
 
 You need Git, a C/C++ toolchain, GNU Make, SDL2 development files, CMake, Ninja,

@@ -97,7 +97,8 @@ def main() -> None:
                 cwd=fujinet.parent, stdout=log_file, stderr=subprocess.STDOUT)
         try:
             wait_for_listener(port, backend, log)
-            subprocess.run([str(args.jzintv), "-z3", f"--fujinet=127.0.0.1:{port}", *args.jzintv_args,
+            subprocess.run([sys.executable, str(CLIENT / "desktop_emulator.py"), args.profile,
+                            str(args.jzintv), "-z3", f"--fujinet=127.0.0.1:{port}", *args.jzintv_args,
                             "-e", str(CLIENT / "bios" / "miniexec.bin"),
                             "-g", str(CLIENT / "bios" / "minigrom.bin"),
                             str(CLIENT / "intv-fujinet-controller.bin")])
