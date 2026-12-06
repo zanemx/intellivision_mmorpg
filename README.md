@@ -12,8 +12,9 @@ share the map, each in a distinct color with a class sprite (paladin,
 priest or mage). The server saves every step in SQLite, blocks walls,
 and restores your position on the next launch.
 
-In the emulator, the arrow keys are the controller disc and Right Shift
-is the action button. Menus use the disc and the button only.
+On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
+in [client/README.md](client/README.md)). In the emulator, the arrow keys
+are the controller disc and Right Shift is the action button. Menus use the disc and the button only.
 
 How the client and server talk is documented in
 [docs/PROTOCOL.md](docs/PROTOCOL.md). Maps are plain text files in

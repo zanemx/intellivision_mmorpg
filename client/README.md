@@ -28,6 +28,42 @@ backend log after closing the emulator.
 Alternatively, open the bundled `intv-fujinet-controller.bin` in FujiNet Go
 with its `.cfg` beside it. FujiNet Go has its own BIOS setup.
 
+## One-time macOS setup (Apple Silicon)
+
+`run.sh` needs Linux tools, so on a Mac use `client/play.py`, which does
+the same job. Not yet tried on a real Mac; if a step fails, note the error.
+
+Install Xcode's command line tools (`xcode-select --install`) and
+[Homebrew](https://brew.sh), then from the folder that contains this repo
+(so the tools land beside it):
+
+```sh
+brew install sdl2 mbedtls@3 cmake ninja
+git clone https://github.com/FujiNetWIFI/jzintv.git fujinet-jzintv
+git clone https://github.com/FujiNetWIFI/fujinet-firmware.git
+
+make -C fujinet-jzintv/src -j8 -f Makefile.osx_sdl2 GNU_READLINE=0 LTO= \
+  ARCH="-arch arm64" MACOS_VERSION_MIN=11.0 \
+  SDL2_CFLAGS="-DUSE_SDL=2 $(sdl2-config --cflags)" \
+  SDL2_LFLAGS="$(sdl2-config --libs) -framework AppKit -framework Foundation -lobjc" \
+  ../bin/jzintv
+cmake -S fujinet-firmware -B fujinet-firmware/build-rs232 -G Ninja \
+  -DFUJINET_TARGET=RS232 -DCMAKE_BUILD_TYPE=Release \
+  -DMBEDTLS_ROOT_DIR="$(brew --prefix mbedtls@3)"
+cmake --build fujinet-firmware/build-rs232 --target fujinet
+```
+
+Then, with the server running (see `server/README.md`), start one
+player per Terminal window from the repo root:
+
+```sh
+python3 client/play.py --profile caleb
+python3 client/play.py --profile roger
+```
+
+`play.py` also works on Linux and takes the same `--profile` and
+`--server` options as `run.sh`; put jzIntv options after `--`.
+
 ## What the ROM calls
 
 Start the [FastAPI server](../server/README.md) first, verify `/healthz`,
