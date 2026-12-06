@@ -1,0 +1,7 @@
+[Unit]
+Description=Paralellia backup
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.local/share/paralellia/config/tools.env
+ExecStart=%h/.local/share/paralellia/bin/backup
+UMask=0077

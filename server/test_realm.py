@@ -1,0 +1,87 @@
+"""Run only against a newly created disposable PostgreSQL database."""
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+import json
+import os
+import socket
+import subprocess
+import sys
+from threading import Barrier
+from urllib.request import Request, urlopen
+import unittest
+
+from world import TRAINING_GROUNDS
+
+
+@contextmanager
+def server():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        base = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        process = subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "main:app", "--fd", str(listener.fileno()),
+             "--no-access-log"], pass_fds=(listener.fileno(),))
+        try:
+            with urlopen(base + "/readyz", timeout=8) as response:
+                assert json.load(response) == {"status": "ready"}
+
+            def post(path, body=b""):
+                with urlopen(Request(base + "/v1/" + path, data=body), timeout=8) as r:
+                    return r.read()
+            yield post
+        finally:
+            process.terminate()
+            process.wait(timeout=8)
+
+
+def race(jobs):
+    gate = Barrier(len(jobs))
+
+    def run(job):
+        gate.wait()
+        return job()
+
+    with ThreadPoolExecutor(len(jobs)) as pool:
+        return list(pool.map(run, jobs))
+
+
+@unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
+class RealmTest(unittest.TestCase):
+    def test_rom_and_concurrency(self):
+        with server() as post:
+            self.assertEqual(post("realms"), b"10100FINKEEP     ")
+            self.assertEqual(post("realms/1"), b"=")
+            tokens = [post("players") for _ in range(16)]
+            create = lambda n, t: post("characters/0/0/0/0/" + n, t)
+            replies = race([lambda t=t: create("HERO", t) for t in tokens[:2]])
+            self.assertEqual(replies.count(b"TAKEN"), 1)
+            winner = 1 - replies.index(b"TAKEN")
+            self.assertEqual(create("HERO", tokens[winner]), replies[winner])
+            loser = tokens[1-winner]
+            replies = race([lambda n=n: create(n, loser) for n in ("BLUE", "RED")])
+            self.assertEqual(replies.count(b"LIMIT"), 1)
+            for i, token in enumerate(tokens[2:]):
+                self.assertEqual(len(create(f"P{i}", token)), 19)
+            for token in tokens[:3]:
+                post("room", token)
+            views = [post("room", t) for t in tokens[:3]]
+            records = lambda v: {v[i:i+8] for i in range(0, len(v), 8)}
+            self.assertTrue(all(records(v) == records(views[0]) for v in views))
+            self.assertEqual(len({v[:1] for v in views}), 3)
+            x, y = int(views[0][1:4]), int(views[0][4:7])
+            nx, ny = next((x+dx,y+dy) for dx,dy in ((4,0),(-4,0),(0,4),(0,-4))
+                          if TRAINING_GROUNDS.walkable(x+dx,y+dy))
+            move = f"room/{nx}/{ny}"
+            saved = post(move, tokens[0])[:8]
+            self.assertEqual(saved[1:7], f"{nx:03}{ny:03}".encode())
+            self.assertEqual(post(move, tokens[0])[:8], saved)
+            for token in tokens[3:14]:
+                post("room", token)
+            joins = race([lambda t=t: post("room", t) for t in tokens[14:]])
+            self.assertEqual(joins.count(b"FULL"), 1)
+            roster = next(r for r in joins if r != b"FULL")
+            self.assertEqual(len(roster), 120)
+            self.assertEqual(len(set(roster[::8])), 15)
+        with server() as post:
+            self.assertEqual(post("room", tokens[0])[:8], saved)

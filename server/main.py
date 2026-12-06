@@ -1,11 +1,11 @@
-from contextlib import closing
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import sqlite3
+import psycopg
+from psycopg.rows import dict_row
 import time
 
 from typing import Annotated
@@ -18,7 +18,6 @@ from world import TRAINING_GROUNDS, TRAINING_SPAWNS
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
 ROOM_COLORS = 15
 app = FastAPI()
-DB_PATH = Path(os.environ.get("INTV_DB_PATH", Path(__file__).with_name("db.sqlite3")))
 REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("realms.json")))
 # One character per player for now; the tables and replies already allow more.
 MAX_CHARACTERS = 1
@@ -37,69 +36,8 @@ SPECIALIZATION_STAT = ("strength", "agility", "intelligence")
 SPECIALIZATION_BONUS = 2
 
 
-def open_db(timeout: float = 5) -> sqlite3.Connection:
-    connection = sqlite3.connect(DB_PATH, timeout=timeout)
-    try:
-        with connection:
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS players (
-                    player_id INTEGER PRIMARY KEY,
-                    token_hash BLOB UNIQUE NOT NULL
-                )
-            """)
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS player_positions (
-                    player_id INTEGER PRIMARY KEY REFERENCES players(player_id),
-                    x INTEGER NOT NULL CHECK (x BETWEEN 0 AND 152),
-                    y INTEGER NOT NULL CHECK (y BETWEEN 0 AND 80)
-                )
-            """)
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS room_presence (
-                    player_id INTEGER PRIMARY KEY REFERENCES players(player_id),
-                    last_seen REAL NOT NULL
-                )
-            """)
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS player_colors (
-                    player_id INTEGER PRIMARY KEY REFERENCES players(player_id),
-                    slot INTEGER NOT NULL CHECK (slot BETWEEN 0 AND 14)
-                )
-            """)
-            # Choices from the creation screen; numeric codes are listed in docs/PROTOCOL.md.
-            connection.execute("""
-                CREATE TABLE IF NOT EXISTS characters (
-                    character_id INTEGER PRIMARY KEY,
-                    player_id INTEGER NOT NULL REFERENCES players(player_id),
-                    name TEXT UNIQUE NOT NULL,
-                    gender INTEGER NOT NULL CHECK (gender BETWEEN 0 AND 1),
-                    race INTEGER NOT NULL CHECK (race BETWEEN 0 AND 2),
-                    class INTEGER NOT NULL CHECK (class BETWEEN 0 AND 2),
-                    specialization INTEGER NOT NULL CHECK (specialization BETWEEN 0 AND 2),
-                    level INTEGER NOT NULL DEFAULT 1 CHECK (level BETWEEN 1 AND 99),
-                    health INTEGER NOT NULL,
-                    armor INTEGER NOT NULL,
-                    strength INTEGER NOT NULL,
-                    agility INTEGER NOT NULL,
-                    intelligence INTEGER NOT NULL,
-                    will INTEGER NOT NULL,
-                    stamina INTEGER NOT NULL,
-                    damage_rate INTEGER NOT NULL,
-                    luck INTEGER NOT NULL,
-                    hit_rate INTEGER NOT NULL,
-                    critical_strike INTEGER NOT NULL,
-                    dodge INTEGER NOT NULL,
-                    resist_magic INTEGER NOT NULL,
-                    skill_chance INTEGER NOT NULL
-                )
-            """)
-            connection.execute(
-                "CREATE INDEX IF NOT EXISTS characters_by_player ON characters (player_id)"
-            )
-        return connection
-    except Exception:
-        connection.close()
-        raise
+def open_db(timeout: int = 5) -> psycopg.Connection:
+    return psycopg.connect(os.environ["INTV_DATABASE_URL"], connect_timeout=timeout)
 
 
 @app.get("/healthz")
@@ -110,11 +48,11 @@ async def healthz() -> dict[str, str]:
 @app.get("/readyz", responses={503: {"description": "Game database unavailable"}})
 def readyz() -> dict[str, str]:
     try:
-        with closing(open_db(timeout=1)) as connection:
+        with open_db(timeout=1) as connection:
             # Exercise a write transaction without changing a saved player.
-            connection.execute("UPDATE players SET token_hash = token_hash WHERE 0")
+            connection.execute("UPDATE players SET token_hash = token_hash WHERE FALSE")
             connection.rollback()
-    except sqlite3.Error as exc:
+    except psycopg.Error as exc:
         raise HTTPException(status_code=503, detail="Game database unavailable") from exc
     return {"status": "ready"}
 
@@ -122,8 +60,8 @@ def readyz() -> dict[str, str]:
 @app.post("/v1/players", response_class=PlainTextResponse, status_code=201)
 def create_player() -> PlainTextResponse:
     token = secrets.token_hex(16)
-    with closing(open_db()) as connection, connection:
-        connection.execute("INSERT INTO players (token_hash) VALUES (?)",
+    with open_db() as connection:
+        connection.execute("INSERT INTO players (token_hash) VALUES (%s)",
                            (sha256(token.encode("ascii")).digest(),))
     return PlainTextResponse(token, status_code=201, headers={"Cache-Control": "no-store"})
 
@@ -141,36 +79,36 @@ async def read_token(request: Request) -> bytes:
 
 
 def player_id(token: bytes = Depends(read_token)) -> int:
-    with closing(open_db()) as connection:
+    with open_db() as connection:
         row = connection.execute(
-            "SELECT player_id FROM players WHERE token_hash = ?", (sha256(token).digest(),)
+            "SELECT player_id FROM players WHERE token_hash = %s", (sha256(token).digest(),)
         ).fetchone()
     if row:
         return row[0]
     raise HTTPException(status_code=401, detail="Unknown player credential")
 
 
-def write_position(connection: sqlite3.Connection, player: int, x: int, y: int) -> None:
+def write_position(connection: psycopg.Connection, player: int, x: int, y: int) -> None:
     connection.execute("""
-        INSERT INTO player_positions (player_id, x, y) VALUES (?, ?, ?)
+        INSERT INTO player_positions (player_id, x, y) VALUES (%s, %s, %s)
         ON CONFLICT(player_id) DO UPDATE SET x = excluded.x, y = excluded.y
     """, (player, x, y))
 
 
 def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
     """Check a character into the training grounds and return the current roster."""
-    with closing(open_db()) as connection, connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with open_db() as connection:
+        connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         now = time.time()
         hero_class = first_character_class(connection, player)
         if hero_class is None:
             return "NOCHR"
-        connection.execute("DELETE FROM room_presence WHERE last_seen <= ?", (now - 10,))
+        connection.execute("DELETE FROM room_presence WHERE last_seen <= %s", (now - 10,))
         others = connection.execute("""
             SELECT r.player_id, p.x, p.y, c.slot FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
             LEFT JOIN player_colors AS c ON c.player_id = r.player_id
-            WHERE r.player_id <> ? ORDER BY r.player_id
+            WHERE r.player_id <> %s ORDER BY r.player_id
         """, (player,)).fetchall()
         if len(others) >= ROOM_COLORS:
             return "FULL"
@@ -185,7 +123,7 @@ def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
             peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
         saved = connection.execute(
-            "SELECT x, y FROM player_positions WHERE player_id = ?", (player,)
+            "SELECT x, y FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
         position = saved if saved and TRAINING_GROUNDS.walkable(*saved) else None
         if position and move and is_one_step(position, move) and TRAINING_GROUNDS.walkable(*move):
@@ -199,7 +137,7 @@ def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
         if position != saved:
             write_position(connection, player, *position)
         connection.execute("""
-            INSERT INTO room_presence (player_id, last_seen) VALUES (?, ?)
+            INSERT INTO room_presence (player_id, last_seen) VALUES (%s, %s)
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen
         """, (player, now))
         classes = {player: hero_class}
@@ -218,17 +156,17 @@ def is_one_step(start: tuple[int, int], end: tuple[int, int]) -> bool:
     return dx <= 4 and dy <= 4 and end[0] % 4 == 0 and end[1] % 4 == 0
 
 
-def first_character_class(connection: sqlite3.Connection, player: int) -> int | None:
+def first_character_class(connection: psycopg.Connection, player: int) -> int | None:
     row = connection.execute(
-        "SELECT class FROM characters WHERE player_id = ? ORDER BY character_id LIMIT 1",
+        "SELECT class FROM characters WHERE player_id = %s ORDER BY character_id LIMIT 1",
         (player,),
     ).fetchone()
     return None if row is None else row[0]
 
 
-def assign_color(connection: sqlite3.Connection, player: int, used: set[int]) -> int:
+def assign_color(connection: psycopg.Connection, player: int, used: set[int]) -> int:
     saved = connection.execute(
-        "SELECT slot FROM player_colors WHERE player_id = ?", (player,)
+        "SELECT slot FROM player_colors WHERE player_id = %s", (player,)
     ).fetchone()
     if saved and saved[0] not in used:
         return saved[0]
@@ -237,7 +175,7 @@ def assign_color(connection: sqlite3.Connection, player: int, used: set[int]) ->
     free = set(range(ROOM_COLORS)) - used
     slot = min(free, key=lambda n: (counts.get(n, 0), n))
     connection.execute("""
-        INSERT INTO player_colors (player_id, slot) VALUES (?, ?)
+        INSERT INTO player_colors (player_id, slot) VALUES (%s, %s)
         ON CONFLICT(player_id) DO UPDATE SET slot = excluded.slot
     """, (player, slot))
     return slot
@@ -279,9 +217,9 @@ def load_realms() -> list[dict]:
 @app.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
-    with closing(open_db()) as connection:
+    with open_db() as connection:
         online = connection.execute(
-            "SELECT COUNT(*) FROM room_presence WHERE last_seen > ?", (time.time() - 10,)
+            "SELECT COUNT(*) FROM room_presence WHERE last_seen > %s", (time.time() - 10,)
         ).fetchone()[0]
     records = []
     for realm in load_realms():
@@ -312,9 +250,9 @@ def character_record(row: tuple) -> str:
             f"{level:02d}{name:<8}")
 
 
-def character_list(connection: sqlite3.Connection, player: int) -> str:
+def character_list(connection: psycopg.Connection, player: int) -> str:
     rows = connection.execute(
-        f"SELECT {SUMMARY_COLUMNS} FROM characters WHERE player_id = ? "
+        f"SELECT {SUMMARY_COLUMNS} FROM characters WHERE player_id = %s "
         "ORDER BY character_id LIMIT 9", (player,),
     ).fetchall()
     return str(len(rows)) + "".join(character_record(row) for row in rows)
@@ -322,7 +260,7 @@ def character_list(connection: sqlite3.Connection, player: int) -> str:
 
 @app.post("/v1/characters", response_class=PlainTextResponse)
 def list_characters(player: int = Depends(player_id)) -> str:
-    with closing(open_db()) as connection:
+    with open_db() as connection:
         return character_list(connection, player)
 
 
@@ -340,10 +278,10 @@ def create_character(
         return "BADNM"
     stats = dict(STARTING_STATS)
     stats[SPECIALIZATION_STAT[specialization]] += SPECIALIZATION_BONUS
-    with closing(open_db()) as connection, connection:
-        connection.execute("BEGIN IMMEDIATE")
+    with open_db() as connection:
+        connection.execute("LOCK TABLE characters IN EXCLUSIVE MODE")
         owner = connection.execute(
-            "SELECT player_id, gender, race, class, specialization FROM characters WHERE name = ?",
+            "SELECT player_id, gender, race, class, specialization FROM characters WHERE name = %s",
             (name,),
         ).fetchone()
         if owner is not None:
@@ -352,14 +290,14 @@ def create_character(
                 return character_list(connection, player)
             return "TAKEN"
         count = connection.execute(
-            "SELECT COUNT(*) FROM characters WHERE player_id = ?", (player,)
+            "SELECT COUNT(*) FROM characters WHERE player_id = %s", (player,)
         ).fetchone()[0]
         if count >= MAX_CHARACTERS:
             return "LIMIT"
         columns = ["player_id", "name", "gender", "race", "class", "specialization", *stats]
         connection.execute(
             f"INSERT INTO characters ({', '.join(columns)}) "
-            f"VALUES ({', '.join('?' * len(columns))})",
+            f"VALUES ({', '.join(['%s'] * len(columns))})",
             (player, name, gender, race, hero_class, specialization, *stats.values()),
         )
         return character_list(connection, player)
@@ -374,10 +312,10 @@ SPECIALIZATIONS = ("Tough", "Quick", "Wise")
 @app.get("/v1/armory/{name}")
 def armory(name: str) -> dict:
     """Public character sheet, like Quicksilver's web character viewer."""
-    with closing(open_db()) as connection:
-        connection.row_factory = sqlite3.Row
+    with open_db() as connection:
+        connection.row_factory = dict_row
         row = connection.execute(
-            "SELECT * FROM characters WHERE name = ?", (name.upper(),)
+            "SELECT * FROM characters WHERE name = %s", (name.upper(),)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such character")

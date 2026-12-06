@@ -1,6 +1,6 @@
 # Local FastAPI server
 
-The Intellivision MMORPG server exposes a health check and uses SQLite to store
+The Intellivision MMORPG server exposes a health check and uses PostgreSQL to store
 player identities, characters, avatar positions, and room presence.
 
 ## Start it
@@ -11,6 +11,8 @@ You need Python 3 with the `venv` module. From the repo root:
 cd server
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
+export INTV_DATABASE_URL='dbname=paralellia'  # local DB owned by the connecting role
+.venv/bin/python migrate.py
 .venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
@@ -29,7 +31,7 @@ curl -fsS http://127.0.0.1:8000/healthz
 curl -fsS http://127.0.0.1:8000/readyz
 ```
 
-Liveness returns HTTP 200 with `{"status":"ok"}`. Readiness checks SQLite write
+Liveness returns HTTP 200 with `{"status":"ok"}`. Readiness checks PostgreSQL write
 access and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 if unavailable. Open
 [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoint or
 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) to see the schema.
@@ -82,13 +84,9 @@ The current ROM uses the `/v1` routes, documented byte by byte in
 ## Player storage
 
 - `POST /v1/players` creates a player and returns a 32-character private token.
-  SQLite stores the token's SHA-256 hash.
-- The default database is `server/db.sqlite3`. Set `INTV_DB_PATH` to
-  use another file. The API creates missing tables automatically.
-
-A SQLite file committed to GitHub is a **snapshot**, not live synchronization.
-If you share it in Git, stop writes before committing it and take turns
-updating it; don't try to merge two binary snapshots. Each server stores its own player data.
+  PostgreSQL stores the token's SHA-256 hash. Run migrate.py before starting each release.
+  Keep live data and database credentials outside the checkout. Existing SQLite snapshots
+  can be retained for archival purposes.
 
 ## Starting it with Claude Code
 

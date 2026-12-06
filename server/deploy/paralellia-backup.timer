@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up Paralellia daily
+[Timer]
+OnCalendar=*-*-* 03:20:00 UTC
+Persistent=true
+[Install]
+WantedBy=timers.target

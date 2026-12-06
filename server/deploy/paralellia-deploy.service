@@ -1,0 +1,7 @@
+[Unit]
+Description=Paralellia deploy
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.local/share/paralellia/config/tools.env
+ExecStart=%h/.local/share/paralellia/bin/deploy
+UMask=0077

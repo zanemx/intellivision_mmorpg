@@ -1,0 +1,11 @@
+[Unit]
+Description=Paralellia realm
+[Service]
+WorkingDirectory=%h/.local/share/paralellia/current/server
+EnvironmentFile=%h/.local/share/paralellia/config/paralellia.env
+ExecStart=%h/.local/share/paralellia/current/venv/bin/uvicorn main:app --host 127.0.0.1 --port 18401 --no-access-log
+NoNewPrivileges=yes
+Restart=on-failure
+UMask=0077
+[Install]
+WantedBy=default.target

@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "${PARALELLIA_HOME:-$HOME/.local/share/paralellia}"
+base=$PWD
+exec 9>deploy.lock
+flock -n 9 || exit 0
+repo=$base/upstream.git
+git --git-dir="$repo" fetch --quiet origin +refs/heads/main:refs/remotes/origin/main
+target=$(git --git-dir="$repo" rev-parse "refs/remotes/origin/main^{commit}")
+if [[ $# == 1 ]]; then
+    target=$(git --git-dir="$repo" rev-parse --verify "$1^{commit}")
+fi
+previous=$(readlink current || true)
+if [[ -s deployed ]]; then
+    last=$(cat deployed)
+    [[ "$target" != "$last" ]] || exit 0
+    if git --git-dir="$repo" diff --quiet "$last" "$target" -- server/ ':(top,glob)maps/*.txt'; then exit 0; fi
+fi
+# Before review merges, main still contains the SQLite server.
+if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
+    echo "Candidate lacks PostgreSQL migration support" >&2
+    exit 1
+fi
+release=$(mktemp -d "$base/releases/$target.XXXXXX")
+git --git-dir="$repo" archive "$target" server maps | tar -x -C "$release"
+python3 -m venv "$release/venv"
+"$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"
+(
+    set -a
+    source config/paralellia_test.env
+    set +a
+    db="paralellia_test_$(date +%s)_$$"
+    createdb -T template0 "$db"
+    trap 'dropdb "$db"' EXIT
+    export INTV_DATABASE_URL="dbname=$db" PARALELLIA_TEST_DATABASE=1
+    cd "$release/server"
+    ../venv/bin/python migrate.py
+    ../venv/bin/python -m unittest discover
+)
+(
+    set -a
+    source config/paralellia.env
+    cd "$release/server"
+    ../venv/bin/python migrate.py
+)
+switch_release() {
+    ln -sfn "$1" current.next
+    mv -Tf current.next current
+}
+restart() {
+    if [[ ${PARALELLIA_SYSTEM_UNIT:-0} == 1 ]]; then systemctl restart paralellia.service
+    else systemctl --user restart paralellia.service; fi
+}
+ready() {
+    for attempt in {1..20}; do
+        if curl --max-time 2 -fsS http://127.0.0.1:18401/readyz 2>/dev/null | python3 -c 'import sys,json; assert json.load(sys.stdin)["status"]=="ready"' 2>/dev/null; then return 0; fi
+        sleep 0.5
+    done
+    return 1
+}
+switch_release "$release"
+if ! restart || ! ready; then
+    echo "Readiness failed for $target" >&2
+    if [[ -n "$previous" ]]; then
+        switch_release "$previous"
+        restart && ready || { echo "Rollback readiness failed" >&2; exit 1; }
+        echo "Previous release restored" >&2
+    fi
+    exit 1
+fi
+echo "$target" > deployed.next
+mv -f deployed.next deployed

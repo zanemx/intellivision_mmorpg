@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+cd "${PARALELLIA_HOME:-$HOME/.local/share/paralellia}"
+out=$(mktemp backups/.dump.XXXXXX)
+trap 'rm -f "$out"' EXIT
+(
+    set -a
+    source config/paralellia.env
+    pg_dump --format=custom --file="$out"
+)
+(
+    set -a
+    source config/paralellia_test.env
+    db="paralellia_restore_$(date +%s)_$$"
+    createdb -T template0 "$db"
+    trap 'dropdb "$db"' EXIT
+    pg_restore --exit-on-error --single-transaction --no-owner --no-acl --dbname="$db" "$out"
+    psql -X -v ON_ERROR_STOP=1 -d "$db" -qc 'SELECT count(*) FROM players' >/dev/null
+)
+mv "$out" "backups/realm-$(date -u +%Y%m%dT%H%M%SZ).dump"
