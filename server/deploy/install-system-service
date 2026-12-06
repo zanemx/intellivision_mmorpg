@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# Run once as root after the staging release passes readiness.
+set -euo pipefail
+account=zanemx
+realm_user=paralellia-api
+home_dir=$(getent passwd "$account" | cut -d: -f6)
+base=$home_dir/.local/share/paralellia
+[[ $EUID == 0 && -x "$base/current/venv/bin/uvicorn" ]]
+if ! id "$realm_user" >/dev/null 2>&1; then
+    useradd --system --no-create-home --shell /usr/sbin/nologin "$realm_user"
+fi
+setfacl -m "u:$realm_user:--x" "$home_dir" "$home_dir/.local" "$home_dir/.local/share" "$base" "$base/releases"
+setfacl -Rm "u:$realm_user:rX" "$(readlink -f "$base/current")"
+cat > /etc/systemd/system/paralellia.service <<UNIT
+[Unit]
+Description=Paralellia realm
+After=docker.service
+[Service]
+User=$realm_user
+WorkingDirectory=$base/current/server
+EnvironmentFile=$base/config/paralellia.env
+ExecStart=$base/current/venv/bin/uvicorn main:app --host 127.0.0.1 --port 18401 --no-access-log
+Restart=always
+RestartSec=2
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+UMask=0077
+[Install]
+WantedBy=multi-user.target
+UNIT
+cat > /etc/polkit-1/rules.d/60-paralellia-restart.rules <<'RULE'
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.systemd1.manage-units" &&
+        action.lookup("unit") == "paralellia.service" &&
+        action.lookup("verb") == "restart" && subject.user == "zanemx")
+        return polkit.Result.YES;
+});
+RULE
+systemctl daemon-reload
+as_owner() { runuser -u "$account" -- env XDG_RUNTIME_DIR="/run/user/$(id -u "$account")" systemctl --user "$@"; }
+as_owner stop paralellia-deploy.timer
+as_owner disable --now paralellia.service
+if systemctl enable --now paralellia.service && curl --retry 8 --retry-all-errors -fsS http://127.0.0.1:18401/readyz; then
+    touch "$base/config/system-mode"
+else
+    systemctl disable --now paralellia.service
+    as_owner enable --now paralellia.service
+    as_owner start paralellia-deploy.timer
+    exit 1
+fi
+as_owner start paralellia-deploy.timer

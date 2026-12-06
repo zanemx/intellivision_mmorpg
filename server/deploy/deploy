@@ -17,6 +17,7 @@ if [[ -s deployed ]]; then
     [[ "$target" != "$last" ]] || exit 0
     if git --git-dir="$repo" diff --quiet "$last" "$target" -- server/ ':(top,glob)maps/*.txt'; then exit 0; fi
 fi
+if [[ $# == 0 && -f review-base && "$target" == "$(cat review-base)" ]]; then exit 0; fi
 # Before review merges, main still contains the SQLite server.
 if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     echo "Candidate lacks PostgreSQL migration support" >&2
@@ -24,6 +25,7 @@ if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
 git --git-dir="$repo" archive "$target" server maps | tar -x -C "$release"
+# The tracked legacy save stays in Git and is never served or imported.
 python3 -m venv "$release/venv"
 "$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"
 (
@@ -49,7 +51,7 @@ switch_release() {
     mv -Tf current.next current
 }
 restart() {
-    if [[ ${PARALELLIA_SYSTEM_UNIT:-0} == 1 ]]; then systemctl restart paralellia.service
+    if [[ -f config/system-mode ]]; then systemctl restart paralellia.service
     else systemctl --user restart paralellia.service; fi
 }
 ready() {
@@ -59,6 +61,7 @@ ready() {
     done
     return 1
 }
+if [[ -f config/system-mode ]]; then setfacl -Rm u:paralellia-api:rX "$release"; fi
 switch_release "$release"
 if ! restart || ! ready; then
     echo "Readiness failed for $target" >&2
