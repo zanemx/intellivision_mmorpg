@@ -22,6 +22,10 @@ How the client and server talk is documented in
 
 ## Run the client
 
+If you pull an update while playing, ask Claude to restart the running game
+servers and ROM windows with the same profiles. The [pull instructions](CLAUDE.md#when-caleb-pulls-the-repo)
+also apply when you ran the pull yourself.
+
 1. In terminal 1, start FastAPI using [server/README.md](server/README.md).
    Leave it running at `127.0.0.1:8000`.
 2. In terminal 2, from the repo root, verify the server and start the client:

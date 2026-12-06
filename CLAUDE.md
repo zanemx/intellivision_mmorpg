@@ -19,13 +19,43 @@ anything that crosses the network.
 - Work on a branch and open a pull request. Never push to `main`.
 - Any change to a route or reply format updates `docs/PROTOCOL.md` in the
   same pull request.
-- Game routes use `/v1`. The liveness and readiness probes are `/healthz` and `/readyz`.
+- Put every game endpoint under `/v1/`, including new features. The two
+  unversioned probes are `GET /healthz` and `GET /readyz`. Get Roger's
+  explicit approval before introducing a new API version or a compatibility
+  route. If a proposed change would break an existing ROM, explain what
+  players would experience and ask Roger before changing the protocol.
+- Check the route policy locally with `server/.venv/bin/python -m unittest
+  discover -s server -p test_api_routes.py` from the repo root.
 - Don't commit `server/db.sqlite3` changes made while testing. Use
   `INTV_DB_PATH=/tmp/test.db` for a throwaway database.
 - After editing a map, run `python3 tools/build_map.py` and rebuild the ROM.
 - After editing `client/source/*.bas`, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.
+- After a gameplay change, tell Caleb what he should see and give him a
+  short emulator test with the buttons to press and the expected result.
+
+## When Caleb pulls the repo
+
+Every successful pull requires a restart of each local game server and ROM
+session that was running from this checkout, even if Git says it is already
+up to date. If Caleb says he already pulled, do this before testing.
+
+1. Identify this checkout's running servers, ROM windows and launcher-owned
+   FujiNet adapters. Record each server's address, port and database, and each
+   client's profile, server address and launch options. If nothing was running,
+   leave everything stopped.
+2. After the pull, close those ROM sessions and stop those server processes,
+   including any reload parents. Verify their processes and launcher-owned
+   adapters have exited and their listening ports have been released.
+   Use the identified processes so other projects and external adapters stay available.
+3. Start each previously running server from the pulled checkout with its
+   original settings. Wait for `GET /readyz` to return HTTP 200. Then reopen
+   each previously running ROM with the same profile and server address,
+   using the pulled ROM and its matching `.cfg`.
+4. Verify the replacement processes are running and the game windows opened.
+   Tell Caleb which commit is running and which servers and profiles restarted.
+   Report any restart failure before calling the game ready to test.
 
 ## Intellivision limits to respect
 
