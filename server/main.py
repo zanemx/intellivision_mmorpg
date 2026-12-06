@@ -337,6 +337,22 @@ def dashboard():
     return FileResponse(DASHBOARD_FILES / "index.html", headers={"Cache-Control": "no-cache"})
 
 
+# A release owns its marker, so rollback restores the previous deployment time.
+_GIT_RESTART = Path(__file__).resolve().parent.parent / "git-restart.json"
+
+
+def last_git_restart():
+    try:
+        record = json.loads(_GIT_RESTART.read_text())
+        commit = record["commit"]
+        restarted_at = record["restarted_at"]
+        if re.fullmatch(r"[0-9a-f]{40}", commit) and type(restarted_at) is int and restarted_at > 0:
+            return {"commit": commit, "restarted_at": restarted_at}
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
+
+
 _dashboard_lock = Lock()
 _dashboard_snapshot = None
 _dashboard_expires = 0.0
@@ -367,6 +383,7 @@ def dashboard_state():
                 _dashboard_snapshot = {
                     "updated": int(now), "capacity": ROOM_COLORS,
                     "profiles": profiles, "heroes": heroes,
+                    "last_git_restart": last_git_restart(),
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": TRAINING_GROUNDS.rows,
                     "players": [{"name": name, "class": CLASSES[cls], "level": level,

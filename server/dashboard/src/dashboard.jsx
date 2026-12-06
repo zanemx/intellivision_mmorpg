@@ -80,7 +80,21 @@ function useRealm() {
         });
         if (!r.ok) throw Error();
         const data = await r.json();
-        if (active) set({ data, failed: false });
+        if (active)
+          set((previous) => {
+            const sha = data.last_git_restart?.commit;
+            return {
+              data,
+              failed: false,
+              lastSeenCommit: sha || previous.lastSeenCommit,
+              noticedCommit:
+                sha &&
+                previous.lastSeenCommit &&
+                sha !== previous.lastSeenCommit
+                  ? sha
+                  : previous.noticedCommit,
+            };
+          });
       } catch {
         if (active) set((s) => ({ ...s, failed: true }));
       } finally {
@@ -113,7 +127,9 @@ function Metric({ icon, label, value, extra }) {
   );
 }
 function App() {
-  const { data, failed } = useRealm();
+  const { data, failed, noticedCommit } = useRealm();
+  const restart = data?.last_git_restart;
+  const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
   const count = data?.players.length;
   const refreshed = data
@@ -239,6 +255,37 @@ function App() {
                   </small>
                 </div>
               )}
+            </section>
+            <section
+              className="panel deployment"
+              aria-live="polite"
+              aria-atomic="true"
+            >
+              <div className="panelhead">
+                <h2>Last Git restart</h2>
+                {restart ? (
+                  <>
+                    {noticedCommit === restart.commit && (
+                      <strong>Server restarted for a new release</strong>
+                    )}
+                    <time dateTime={restartDate.toISOString()}>
+                      {restartDate.toISOString().slice(0, 19).replace("T", " ")}{" "}
+                      UTC
+                    </time>
+                    <a
+                      href={`https://github.com/zanemx/intellivision_mmorpg/commit/${restart.commit}`}
+                    >
+                      Commit {restart.commit.slice(0, 7)}
+                    </a>
+                  </>
+                ) : (
+                  <small>
+                    {data
+                      ? "No confirmed Git restart recorded."
+                      : "Waiting for deployment data…"}
+                  </small>
+                )}
+              </div>
             </section>
             <section className="panel links">
               <div className="panelhead">

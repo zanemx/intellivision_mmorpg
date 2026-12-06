@@ -73,6 +73,9 @@ ready() {
     return 1
 }
 if [[ -f config/system-mode ]]; then setfacl -Rm u:paralellia-api:rX "$release"; fi
+# Prepare public metadata before promotion; publish only after readiness succeeds.
+printf '{"commit":"%s","restarted_at":%s}\n' "$target" "$(date +%s)" > "$release/git-restart.next"
+chmod 644 "$release/git-restart.next"
 switch_release "$release"
 if ! restart || ! ready; then
     echo "Readiness failed for $target" >&2
@@ -83,6 +86,7 @@ if ! restart || ! ready; then
     fi
     exit 1
 fi
+mv "$release/git-restart.next" "$release/git-restart.json"
 if [[ $# == 0 ]]; then rm -f review-base; fi
 echo "$target" > deployed.next
 mv -f deployed.next deployed

@@ -82,6 +82,20 @@ footer i {
   display: inline-block;
 }
 .status.warn,
+.deployment time,
+.deployment small,
+.deployment strong {
+  display: block;
+  margin-top: 8px;
+}
+.deployment a {
+  color: var(--gold);
+  font: 13px monospace;
+}
+.deployment strong {
+  color: var(--mint);
+  font-size: 14px;
+}
 .notice {
   color: #ffb182;
 }
@@ -343,6 +357,20 @@ footer i {
   height: 5px;
   color: var(--mint);
   margin-right: 6px;
+}
+.deployment time,
+.deployment small,
+.deployment strong {
+  display: block;
+  margin-top: 8px;
+}
+.deployment a {
+  color: var(--gold);
+  font: 13px monospace;
+}
+.deployment strong {
+  color: var(--mint);
+  font-size: 14px;
 }
 .notice {
   padding: 8px 0 16px;
