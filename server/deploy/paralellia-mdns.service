@@ -1,0 +1,8 @@
+[Unit]
+Description=Advertise Paralellia to LAN clients using Bonjour
+[Service]
+ExecStart=/usr/bin/avahi-publish-address --no-fail --no-reverse paralellia.local 10.0.0.128
+Restart=on-failure
+RestartSec=5
+[Install]
+WantedBy=default.target

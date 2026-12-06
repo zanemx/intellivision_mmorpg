@@ -2,8 +2,9 @@
     admin off
     auto_https disable_redirects
 }
-https://paralellia.home.arpa {
+https://paralellia.local, https://paralellia.home.arpa {
     bind 10.0.0.128
     tls internal
+    redir / /readyz 302
     reverse_proxy 127.0.0.1:18401
 }
