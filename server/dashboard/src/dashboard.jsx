@@ -113,6 +113,67 @@ function useRealm() {
   }, []);
   return state;
 }
+function RealmNotifications({ data }) {
+  const previous = React.useRef(null);
+  const [notice, setNotice] = useState(null);
+  useEffect(() => {
+    if (!data?.server_instance || !Array.isArray(data.events)) return;
+    const last = previous.current;
+    previous.current = data;
+    if (!last) return;
+    const seen = new Set(last.events.map((event) => event.id));
+    const arrivals = [];
+    let registrations = 0;
+    for (const event of data.events) {
+      if (seen.has(event.id)) continue;
+      if (event.kind === "arrival") arrivals.push(event.name);
+      if (event.kind === "registration") registrations++;
+    }
+    const messages = [];
+    if (last.server_instance !== data.server_instance)
+      messages.push("The realm server restarted.");
+    if (registrations)
+      messages.push(
+        registrations === 1
+          ? "A new player registered."
+          : `${registrations} new players registered.`,
+      );
+    if (arrivals.length)
+      messages.push(
+        `${arrivals.slice(0, 3).join(", ")}${arrivals.length > 3 ? " and " + (arrivals.length - 3) + " more" : ""} entered the training grounds.`,
+      );
+    if (messages.length) setNotice(messages);
+  }, [data]);
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(null), 12000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  return (
+    <div className="realm-notifications">
+      <div role="status" aria-live="polite" aria-atomic="true">
+        {notice && (
+          <div className="realm-notice">
+            <div>
+              <span className="label gold">Realm activity</span>
+              {notice.map((message) => (
+                <p key={message}>{message}</p>
+              ))}
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss realm notification"
+              onClick={() => setNotice(null)}
+            >
+              ×
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Metric({ icon, label, value, extra }) {
   return (
     <div className="metric">
@@ -180,6 +241,7 @@ function App() {
           </span>
         </div>
       </header>
+      <RealmNotifications data={data} />
       <main>
         {database ? (
           <Database />

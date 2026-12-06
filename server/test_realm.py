@@ -21,7 +21,8 @@ def server():
         base = f"http://127.0.0.1:{listener.getsockname()[1]}"
         process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "main:app", "--fd", str(listener.fileno()),
-             "--no-access-log"], pass_fds=(listener.fileno(),))
+             "--no-access-log"], pass_fds=(listener.fileno(),),
+            env={k: v for k, v in os.environ.items() if k != "INVOCATION_ID"})
         try:
             with urlopen(base + "/readyz", timeout=8) as response:
                 assert json.load(response) == {"status": "ready"}
@@ -69,6 +70,7 @@ class RealmTest(unittest.TestCase):
             loser = tokens[1-winner]
             replies = race([lambda n=n: create(n, loser) for n in ("BLUE", "RED")])
             self.assertEqual(replies.count(b"LIMIT"), 1)
+            loser_name = ("BLUE", "RED")[1 - replies.index(b"LIMIT")]
             for i, token in enumerate(tokens[2:]):
                 self.assertEqual(len(create(f"P{i}", token)), 19)
             for token in tokens[:3]:
@@ -87,6 +89,11 @@ class RealmTest(unittest.TestCase):
                 self.assertTrue(all(set(row) == fields for row in records["rows"]))
             self.assertIn({"version": "001_realm.sql"}, dashboard("/database/migrations")["rows"])
             snapshot = dashboard()
+            self.assertEqual(sum(e["kind"] == "registration" and e["name"] is None
+                                 for e in snapshot["events"]), 16)
+            arrival_names = [e["name"] for e in snapshot["events"] if e["kind"] == "arrival"]
+            self.assertCountEqual(arrival_names, ["HERO", "P0", loser_name])
+            instance = snapshot["server_instance"]
             self.assertEqual(snapshot["profiles"], 16)
             self.assertEqual(snapshot["heroes"], 16)
             self.assertEqual(snapshot["capacity"], 15)
@@ -114,3 +121,6 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(len(set(roster[::8])), 15)
         with server() as (post, dashboard):
             self.assertEqual(post("room", tokens[0])[:8], saved)
+            after = dashboard()
+            self.assertNotEqual(after["server_instance"], instance)
+            self.assertEqual(sum(e["kind"] == "arrival" for e in after["events"]), 15)

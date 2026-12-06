@@ -358,6 +358,8 @@ def last_git_restart():
     return None
 
 
+# systemd supplies one identifier for the lifetime of a service invocation.
+_server_instance = os.environ.get("INVOCATION_ID") or secrets.token_hex(16)
 _dashboard_lock = Lock()
 _dashboard_snapshot = None
 _dashboard_expires = 0.0
@@ -385,7 +387,14 @@ def dashboard_state():
                     profiles, heroes = db.execute("""
                         SELECT (SELECT COUNT(*) FROM players), (SELECT COUNT(*) FROM characters)
                     """).fetchone()
+                    events = db.execute("""
+                        SELECT event_id, kind, character_name FROM dashboard_events
+                        ORDER BY event_id DESC LIMIT 128
+                    """).fetchall()
                 _dashboard_snapshot = {
+                    "server_instance": _server_instance,
+                    "events": [{"id": str(event_id), "kind": kind, "name": name}
+                               for event_id, kind, name in reversed(events)],
                     "updated": int(now), "capacity": ROOM_COLORS,
                     "profiles": profiles, "heroes": heroes,
                     "last_git_restart": last_git_restart(),

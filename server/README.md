@@ -166,3 +166,9 @@ journalctl -u paralellia.service -n 50
 journalctl --user -u paralellia-deploy.service -u paralellia-backup.service -n 50
 cat ~/.local/share/paralellia/deployed
 ```
+
+
+While either dashboard tab is open, in-page notifications announce new registrations,
+characters entering the room, and server restarts. The first snapshot sets the
+baseline. Subsequent five-second polls compare a rolling window of 128 public
+game events and the running service instance. Registrations are anonymous.

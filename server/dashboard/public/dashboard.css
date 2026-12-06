@@ -553,3 +553,37 @@ footer i {
   height: 10px;
   margin-right: 8px;
 }
+
+.realm-notifications {
+  position: fixed;
+  bottom: 16px;
+  right: 16px;
+  width: min(350px, calc(100% - 32px));
+  z-index: 10;
+  pointer-events: none;
+}
+.realm-notice {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--gold);
+  background: var(--panel);
+  box-shadow: 0 4px 16px #0008;
+}
+.realm-notice p {
+  margin: 4px 0 0;
+  font-size: 14px;
+}
+.realm-notice button {
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  border: 0;
+  cursor: pointer;
+  line-height: 1;
+  padding: 3px;
+}
