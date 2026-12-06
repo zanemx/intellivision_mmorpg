@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { RealmMap, colors } from "./map";
+import { Database } from "./database";
 
 const glyphs = {
   tower: [
@@ -141,6 +142,14 @@ function restartAge(date) {
 }
 
 function App() {
+  const [database, setDatabase] = useState(
+    () => window.location.hash === "#database",
+  );
+  useEffect(() => {
+    const changed = () => setDatabase(window.location.hash === "#database");
+    window.addEventListener("hashchange", changed);
+    return () => window.removeEventListener("hashchange", changed);
+  }, []);
   const { data, failed, noticedCommit } = useRealm();
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
@@ -157,7 +166,14 @@ function App() {
             <Icon name="tower" />
             PARALELLIA
           </div>
-          <span className="nav">Realm dashboard</span>
+          <nav className="dashboard-tabs" aria-label="Dashboard views">
+            <a href="#overview" aria-current={database ? undefined : "page"}>
+              Overview
+            </a>
+            <a href="#database" aria-current={database ? "page" : undefined}>
+              Database
+            </a>
+          </nav>
           <span className={"status " + (failed ? "warn" : "")}>
             <i />
             {failed ? "Feed offline" : data ? "Realm online" : "Connecting"}
@@ -165,168 +181,176 @@ function App() {
         </div>
       </header>
       <main>
-        <div className="title">
-          <div>
-            <h1>Realm overview</h1>
-            <p>Live from the training grounds of Finkeep Castle.</p>
-          </div>
-          <div className="stamp">
-            <span className="label">Last snapshot</span>
-            <time>{refreshed}</time>
-          </div>
-        </div>
-        {failed && (
-          <div role="alert" className="notice">
-            Realm data is unavailable.{" "}
-            {data ? "Showing the last successful snapshot." : "Reconnecting…"}
-          </div>
-        )}
-        <section className="metrics" aria-label="Realm totals">
-          <Metric
-            icon="hero"
-            label="Players online"
-            value={count}
-            extra={data ? " / " + data.capacity : ""}
-          />
-          <Metric icon="gem" label="Characters" value={data?.heroes} />
-          <Metric
-            icon="flag"
-            label="Registered profiles"
-            value={data?.profiles}
-          />
-        </section>
-        <div className="layout">
-          <section className="panel map-panel">
-            <div className="panelhead">
-              <div className="label gold">Realm map</div>
-              <h2>Training grounds</h2>
-            </div>
-            <div className="map-inset">
-              {data ? (
-                <RealmMap data={data} selected={selected} />
-              ) : (
-                <div className="placeholder">Waiting for terrain…</div>
-              )}
-            </div>
-            <div className="legend">
-              <span>
-                <b className="marker" /> Player
-              </span>
-              <span>
-                <b className="path" /> Path
-              </span>
-              <span>
-                <b className="water" /> Water
-              </span>
-              <span className="zone">{data?.realm ?? "—"}</span>
-            </div>
-          </section>
-          <aside>
-            <section className="panel">
-              <div className="panelhead inline">
-                <h2>Player roster</h2>
-                <span className="counter">{count ?? "—"}</span>
+        {database ? (
+          <Database />
+        ) : (
+          <>
+            <div className="title">
+              <div>
+                <h1>Realm overview</h1>
+                <p>Live from the training grounds of Finkeep Castle.</p>
               </div>
-              {count ? (
-                <ul className="players">
-                  {data.players.map((p) => (
-                    <li key={p.name}>
-                      <button
-                        aria-pressed={selected === p.name}
-                        onClick={() =>
-                          setSelected(selected === p.name ? null : p.name)
-                        }
-                      >
-                        <span
-                          className="avatar"
-                          style={{ color: colors[p.slot] }}
-                        >
-                          <Icon name="hero" />
-                        </span>
-                        <span>
-                          <strong>{p.name}</strong>
-                          <small>
-                            Lv. {p.level} · {p.class}
-                          </small>
-                        </span>
-                        <code>
-                          {p.x}, {p.y}
-                        </code>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <div className="empty">
-                  <Icon name="hero" />
-                  <strong>
-                    {data ? "No active players" : "Waiting for roster"}
-                  </strong>
-                  <small>
-                    {data
-                      ? "Heroes appear here when they enter the grounds."
-                      : "Checking realm presence…"}
-                  </small>
+              <div className="stamp">
+                <span className="label">Last snapshot</span>
+                <time>{refreshed}</time>
+              </div>
+            </div>
+            {failed && (
+              <div role="alert" className="notice">
+                Realm data is unavailable.{" "}
+                {data
+                  ? "Showing the last successful snapshot."
+                  : "Reconnecting…"}
+              </div>
+            )}
+            <section className="metrics" aria-label="Realm totals">
+              <Metric
+                icon="hero"
+                label="Players online"
+                value={count}
+                extra={data ? " / " + data.capacity : ""}
+              />
+              <Metric icon="gem" label="Characters" value={data?.heroes} />
+              <Metric
+                icon="flag"
+                label="Registered profiles"
+                value={data?.profiles}
+              />
+            </section>
+            <div className="layout">
+              <section className="panel map-panel">
+                <div className="panelhead">
+                  <div className="label gold">Realm map</div>
+                  <h2>Training grounds</h2>
                 </div>
-              )}
-            </section>
-            <section
-              className="panel deployment"
-              aria-live="polite"
-              aria-atomic="true"
-            >
-              <div className="panelhead">
-                <h2>Last Git restart</h2>
-                {restart ? (
-                  <>
-                    {noticedCommit === restart.commit && (
-                      <strong>Server restarted for a new release</strong>
+                <div className="map-inset">
+                  {data ? (
+                    <RealmMap data={data} selected={selected} />
+                  ) : (
+                    <div className="placeholder">Waiting for terrain…</div>
+                  )}
+                </div>
+                <div className="legend">
+                  <span>
+                    <b className="marker" /> Player
+                  </span>
+                  <span>
+                    <b className="path" /> Path
+                  </span>
+                  <span>
+                    <b className="water" /> Water
+                  </span>
+                  <span className="zone">{data?.realm ?? "—"}</span>
+                </div>
+              </section>
+              <aside>
+                <section className="panel">
+                  <div className="panelhead inline">
+                    <h2>Player roster</h2>
+                    <span className="counter">{count ?? "—"}</span>
+                  </div>
+                  {count ? (
+                    <ul className="players">
+                      {data.players.map((p) => (
+                        <li key={p.name}>
+                          <button
+                            aria-pressed={selected === p.name}
+                            onClick={() =>
+                              setSelected(selected === p.name ? null : p.name)
+                            }
+                          >
+                            <span
+                              className="avatar"
+                              style={{ color: colors[p.slot] }}
+                            >
+                              <Icon name="hero" />
+                            </span>
+                            <span>
+                              <strong>{p.name}</strong>
+                              <small>
+                                Lv. {p.level} · {p.class}
+                              </small>
+                            </span>
+                            <code>
+                              {p.x}, {p.y}
+                            </code>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <div className="empty">
+                      <Icon name="hero" />
+                      <strong>
+                        {data ? "No active players" : "Waiting for roster"}
+                      </strong>
+                      <small>
+                        {data
+                          ? "Heroes appear here when they enter the grounds."
+                          : "Checking realm presence…"}
+                      </small>
+                    </div>
+                  )}
+                </section>
+                <section
+                  className="panel deployment"
+                  aria-live="polite"
+                  aria-atomic="true"
+                >
+                  <div className="panelhead">
+                    <h2>Last Git restart</h2>
+                    {restart ? (
+                      <>
+                        {noticedCommit === restart.commit && (
+                          <strong>Server restarted for a new release</strong>
+                        )}
+                        <time
+                          className="restart-age"
+                          dateTime={restartDate.toISOString()}
+                          title={restartDate.toUTCString()}
+                        >
+                          {restartAge(restartDate)}
+                        </time>
+                        <a
+                          href={`https://github.com/zanemx/intellivision_mmorpg/commit/${restart.commit}`}
+                        >
+                          Commit {restart.commit.slice(0, 7)}
+                        </a>
+                      </>
+                    ) : (
+                      <small>
+                        {data
+                          ? "No confirmed Git restart recorded."
+                          : "Waiting for deployment data…"}
+                      </small>
                     )}
-                    <time
-                      className="restart-age"
-                      dateTime={restartDate.toISOString()}
-                      title={restartDate.toUTCString()}
-                    >
-                      {restartAge(restartDate)}
-                    </time>
-                    <a
-                      href={`https://github.com/zanemx/intellivision_mmorpg/commit/${restart.commit}`}
-                    >
-                      Commit {restart.commit.slice(0, 7)}
+                  </div>
+                </section>
+                <section className="panel links">
+                  <div className="panelhead">
+                    <h2>Quick links</h2>
+                  </div>
+                  {[
+                    ["Swagger docs", "/docs"],
+                    ["Realm readiness", "/readyz"],
+                    ["Dashboard API", "/v1/dashboard"],
+                  ].map(([name, url]) => (
+                    <a key={url} href={url}>
+                      {name}
+                      <span aria-hidden="true">↗</span>
                     </a>
-                  </>
-                ) : (
-                  <small>
-                    {data
-                      ? "No confirmed Git restart recorded."
-                      : "Waiting for deployment data…"}
-                  </small>
-                )}
-              </div>
-            </section>
-            <section className="panel links">
-              <div className="panelhead">
-                <h2>Quick links</h2>
-              </div>
-              {[
-                ["Swagger docs", "/docs"],
-                ["Realm readiness", "/readyz"],
-                ["Dashboard API", "/v1/dashboard"],
-              ].map(([name, url]) => (
-                <a key={url} href={url}>
-                  {name}
-                  <span aria-hidden="true">↗</span>
-                </a>
-              ))}
-            </section>
-          </aside>
-        </div>
-        <footer>
-          <span>
-            <i /> Updates every 5 seconds
-          </span>
-          <span>Intellivision · FujiNet</span>
-        </footer>
+                  ))}
+                </section>
+              </aside>
+            </div>
+            <footer>
+              <span>
+                <i /> Updates every 5 seconds
+              </span>
+              <span>Intellivision · FujiNet</span>
+            </footer>
+          </>
+        )}
       </main>
     </>
   );

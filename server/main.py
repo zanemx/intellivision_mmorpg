@@ -11,10 +11,11 @@ from threading import Lock
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Request
+from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from catalog import Collection, PAGE_SIZE, QUERIES
 from world import TRAINING_GROUNDS, TRAINING_SPAWNS
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
@@ -321,6 +322,10 @@ def armory(name: str) -> dict:
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such character")
+    return character_sheet(row)
+
+
+def character_sheet(row):
     sheet = {key: row[key] for key in ("name", "level", *STARTING_STATS)}
     sheet.update(gender=GENDERS[row["gender"]], race=RACES[row["race"]],
                  hero_class=CLASSES[row["class"]],
@@ -396,3 +401,29 @@ def dashboard_state():
         if _dashboard_snapshot is None:
             raise HTTPException(status_code=503, detail="Realm snapshot unavailable")
         return _dashboard_snapshot
+
+
+@app.get("/v1/dashboard/database/{collection}")
+def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=2147483647)] = 1):
+    if collection == "characters":
+        table = "characters"
+        fields = ", ".join(("name", "level", "gender", "race", "class", "specialization", *STARTING_STATS))
+        query = f"SELECT {fields} FROM characters ORDER BY name"
+    else:
+        table, query = QUERIES[collection]
+    try:
+        with open_db(timeout=2) as db:
+            db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+            db.execute("SET LOCAL statement_timeout = '2s'")
+            total = db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+            pages = max(1, (total + PAGE_SIZE - 1) // PAGE_SIZE)
+            current = min(page, pages)
+            db.row_factory = dict_row
+            rows = db.execute(query + " LIMIT %s OFFSET %s",
+                              (PAGE_SIZE, (current - 1) * PAGE_SIZE)).fetchall()
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Realm records unavailable") from None
+    if collection == "characters":
+        rows = [character_sheet(row) for row in rows]
+    return {"collection": collection, "page": current, "pages": pages, "page_size": PAGE_SIZE,
+            "total": total, "rows": rows}

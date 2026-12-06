@@ -29,8 +29,8 @@ def server():
             def post(path, body=b""):
                 with urlopen(Request(base + "/v1/" + path, data=body), timeout=8) as r:
                     return r.read()
-            def dashboard():
-                with urlopen(base + "/v1/dashboard", timeout=8) as response:
+            def dashboard(suffix=""):
+                with urlopen(base + "/v1/dashboard" + suffix, timeout=8) as response:
                     return json.load(response)
             yield post, dashboard
         finally:
@@ -55,7 +55,12 @@ class RealmTest(unittest.TestCase):
         with server() as (post, dashboard):
             self.assertEqual(post("realms"), b"10100FINKEEP     ")
             self.assertEqual(post("realms/1"), b"=")
+            empty = dashboard("/database/characters")
+            self.assertEqual((empty["total"], empty["page"], empty["rows"]), (0, 1, []))
             tokens = [post("players") for _ in range(16)]
+            profile_page = dashboard("/database/profiles?page=2")
+            self.assertEqual(profile_page["rows"], [{"name": None}] * 6)
+
             create = lambda n, t: post("characters/0/0/0/0/" + n, t)
             replies = race([lambda t=t: create("HERO", t) for t in tokens[:2]])
             self.assertEqual(replies.count(b"TAKEN"), 1)
@@ -69,6 +74,18 @@ class RealmTest(unittest.TestCase):
             for token in tokens[:3]:
                 post("room", token)
             views = [post("room", t) for t in tokens[:3]]
+            first = dashboard("/database/characters")
+            last = dashboard("/database/characters?page=999")
+            self.assertEqual([first["pages"], last["page"], last["total"]], [2, 2, 16])
+            names = [r["name"] for r in first["rows"] + last["rows"]]
+            self.assertEqual(names, sorted(set(names)))
+            self.assertEqual(len(names), 16)
+            for collection, fields in (("colors", {"name", "slot"}), ("positions", {"name", "x", "y"}),
+                                       ("presence", {"name", "last_seen"})):
+                records = dashboard("/database/" + collection)
+                self.assertEqual(records["total"], 3)
+                self.assertTrue(all(set(row) == fields for row in records["rows"]))
+            self.assertIn({"version": "001_realm.sql"}, dashboard("/database/migrations")["rows"])
             snapshot = dashboard()
             self.assertEqual(snapshot["profiles"], 16)
             self.assertEqual(snapshot["heroes"], 16)

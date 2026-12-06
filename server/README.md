@@ -110,3 +110,8 @@ seen in the training grounds within the server's ten-second presence window.
 The React bundle and licensed Press Start 2P font are served by FastAPI.
 After changing JSX, run `npm ci && npm run build` from `server/dashboard`
 and commit the updated bundle.
+
+The **Database** tab at `/dashboard#database` lists public realm records in pages of ten.
+It reads `GET /v1/dashboard/database/{collection}?page=1`. The overview loads these
+records only when a spectator opens the Database tab. Registration entries expose
+only the associated character name, if any.

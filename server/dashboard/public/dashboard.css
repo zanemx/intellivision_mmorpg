@@ -419,3 +419,137 @@ footer i {
     font-size: 14px;
   }
 }
+
+.dashboard-tabs {
+  align-self: stretch;
+  display: flex;
+  gap: 20px;
+}
+.dashboard-tabs a {
+  display: grid;
+  align-content: center;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+  font-size: 14px;
+}
+.dashboard-tabs a[aria-current="page"] {
+  color: var(--gold);
+  border-color: var(--gold);
+}
+.catalog {
+  margin-bottom: 38px;
+}
+.catalog table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+.catalog th {
+  background: #142022;
+  color: var(--muted);
+  text-transform: uppercase;
+  font: 600 11px monospace;
+  letter-spacing: 1px;
+}
+.catalog td,
+.catalog th {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+.catalog td:first-child {
+  font-weight: 600;
+}
+.catalog footer {
+  align-items: center;
+  padding: 14px 18px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.catalog .controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.catalog button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: #233033;
+  padding: 7px 11px;
+}
+.catalog button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.catalog .message {
+  text-align: center;
+  color: var(--muted);
+  padding: 30px 16px;
+}
+.catalog-scroll {
+  overflow-x: auto;
+}
+@media (max-width: 600px) {
+  .bar {
+    height: auto;
+    padding-top: 14px;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .dashboard-tabs {
+    order: 3;
+    width: 100%;
+    height: 40px;
+  }
+  .catalog td,
+  .catalog th {
+    padding: 10px;
+  }
+}
+.catalog-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.catalog-head label {
+  color: var(--muted);
+  font: 12px monospace;
+}
+.catalog-head select {
+  background: var(--bg);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  padding: 8px 12px;
+  font: inherit;
+}
+.catalog summary {
+  cursor: pointer;
+  color: var(--gold);
+}
+.catalog dl {
+  display: grid;
+  gap: 3px;
+  max-width: 320px;
+  font-size: 13px;
+}
+.catalog dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.catalog dt {
+  color: var(--muted);
+  font-weight: 400;
+  text-transform: capitalize;
+}
+.catalog dd {
+  margin: 0;
+}
+.slot-swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+}
