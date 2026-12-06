@@ -11,7 +11,8 @@ anything that crosses the network.
 - **Client (`client/`) and game design**: Caleb, working with Claude.
   Caleb's design document lives at `docs/GDD.docx` once added; he is its
   only editor.
-- **Maps (`maps/`)**: shared. The server reads them at startup and
+- **Game content (`content/`)** is shared. Maps live in `content/maps/`.
+  The server reads maps at startup and
   `tools/build_map.py` turns them into ROM data.
 
 ## Rules

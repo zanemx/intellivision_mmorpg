@@ -12,12 +12,13 @@ if [[ $# == 1 ]]; then
     target=$(git --git-dir="$repo" rev-parse --verify "$1^{commit}")
 fi
 previous=$(readlink current || true)
+release_paths=(server content)
 if [[ -s deployed ]]; then
     last=$(cat deployed)
     [[ "$target" != "$last" ]] || exit 0
-    if git --git-dir="$repo" diff --quiet "$last" "$target" -- server/ ':(top,glob)maps/*.txt'; then exit 0; fi
+    if git --git-dir="$repo" diff --quiet "$last" "$target" -- "${release_paths[@]}"; then exit 0; fi
 fi
-if [[ $# == 0 && -f review-base ]] && git --git-dir="$repo" diff --quiet "$(cat review-base)" "$target" -- server/ ':(top,glob)maps/*.txt'; then
+if [[ $# == 0 && -f review-base ]] && git --git-dir="$repo" diff --quiet "$(cat review-base)" "$target" -- "${release_paths[@]}"; then
     exit 0
 fi
 if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
@@ -25,7 +26,7 @@ if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     exit 1
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
-git --git-dir="$repo" archive "$target" server maps | tar -x -C "$release"
+git --git-dir="$repo" archive "$target" "${release_paths[@]}" | tar -x -C "$release"
 python3 -m venv "$release/venv"
 "$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"
 (

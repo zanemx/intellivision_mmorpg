@@ -1,4 +1,4 @@
-"""Text maps shared by the server and the ROM build (see maps/README.md)."""
+"""Text maps shared by the server and the ROM build (see content/maps/README.md)."""
 
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,7 +13,7 @@ HERO_WIDTH = 5
 HERO_HEIGHT = 7
 WALKABLE = frozenset(".:S")
 LEGEND = frozenset(".:S#T~FdgX")
-MAPS_DIR = Path(__file__).resolve().parent.parent / "maps"
+MAPS_DIR = Path(__file__).resolve().parent.parent / "content" / "maps"
 
 
 @dataclass(frozen=True)

@@ -17,8 +17,8 @@ in [client/README.md](client/README.md)). In the emulator, the arrow keys
 are the controller disc and Right Shift is the action button. Menus use the disc and the button only.
 
 How the client and server talk is documented in
-[docs/PROTOCOL.md](docs/PROTOCOL.md). Maps are plain text files in
-[maps/](maps/README.md).
+[docs/PROTOCOL.md](docs/PROTOCOL.md). Shared game content lives under
+`content/`. Maps are plain text files in [content/maps/](content/maps/README.md).
 
 ## Run the client
 

@@ -80,7 +80,7 @@ The current ROM uses the `/v1` routes, documented byte by byte in
 - `POST /v1/room` joins or polls the training grounds. Each eight-byte record
   contains a color slot, coordinates and a class digit. The caller appears first.
 - `POST /v1/room/{x}/{y}` saves a legal four-pixel step and returns the roster.
-  The server checks the map in `maps/training_grounds.txt` and restores a
+  The server checks the map in `content/maps/training_grounds.txt` and restores a
   returning character's saved position. Restart the server after editing a map.
 - A room holds 15 heroes. A full room replies `FULL`, and an inactive player's
   slot becomes available after ten seconds.
@@ -138,11 +138,21 @@ uses PostgreSQL over a private Unix socket. Its data and credentials live
 outside the checkout.
 
 The user timer `paralellia-deploy.timer` fetches `origin/main` every minute.
-Changes under `server/` or to `maps/*.txt`, including deletions, trigger
+Changes under `server/` or `content/`, including deletions, trigger
 deployment. It stages the release, runs migrations and integration tests on
 disposable PostgreSQL databases, then migrates the live realm, switches the
 release, and restarts FastAPI. It records the SHA after `/readyz` succeeds.
 If readiness fails, it restores the previous compatible release.
+
+When upgrading Ironforge from the old top-level maps layout, refresh the
+timer's installed deploy script once. After the content move lands on
+`main`, run these commands from the updated checkout as the deployment user:
+
+```sh
+deploy_bin="$HOME/.local/share/paralellia/bin/deploy"
+install -m 0755 server/deploy/deploy "$deploy_bin.next" && mv -T "$deploy_bin.next" "$deploy_bin"
+systemctl --user start paralellia-deploy.service
+```
 
 The user timer `paralellia-backup.timer` runs daily at 03:20 UTC. It restores
 each custom-format `pg_dump` into a disposable database before placing the

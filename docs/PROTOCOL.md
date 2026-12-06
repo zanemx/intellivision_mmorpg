@@ -115,7 +115,7 @@ formulas are designed.
 
 ## Training grounds room
 
-The map is `maps/training_grounds.txt` (see `maps/README.md`). Hero
+The map is `content/maps/training_grounds.txt` (see `content/maps/README.md`). Hero
 positions are the top-left pixel of the 5×7 sprite, x 0–152 and y 0–80,
 on a 4-pixel grid.
 
