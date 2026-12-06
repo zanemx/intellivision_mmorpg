@@ -22,12 +22,16 @@ How the client and server talk is documented in
 
 ## Run the client
 
+If you pull an update while playing, ask Claude to restart the running game
+servers and ROM windows with the same profiles. The [pull instructions](CLAUDE.md#when-caleb-pulls-the-repo)
+also apply when you ran the pull yourself.
+
 1. In terminal 1, start FastAPI using [server/README.md](server/README.md).
    Leave it running at `127.0.0.1:8000`.
 2. In terminal 2, from the repo root, verify the server and start the client:
 
    ```sh
-   curl -fsS http://127.0.0.1:8000/healthz && ./client/run.sh
+   curl -fsS http://127.0.0.1:8000/readyz && ./client/run.sh
    ```
 
 The client launcher starts FujiNet (the network adapter), not FastAPI.
@@ -80,8 +84,8 @@ ID on first launch. Up to 15 profiles can join the same room.
 
 ## Server status
 
-The [FastAPI server](server/README.md) exposes a health check, player
-registration, a launch counter and per-player position reads and writes.
+The [FastAPI server](server/README.md) exposes liveness and readiness checks. The game uses
+`/v1` for registration, realms, characters, the armory and room updates.
 Its shared room assigns one of the 15 foreground colors to each active profile.
 
 ## Starting this project with Claude
@@ -89,11 +93,10 @@ Its shared room assigns one of the 15 foreground colors to each active profile.
 Open Claude Code in the repo and paste:
 
 > Read the root, server, and client READMEs. Start or reuse the FastAPI
-> server on 127.0.0.1:8000 and verify GET /healthz returns status ok.
+> server on 127.0.0.1:8000 and verify GET /readyz returns status ready.
 > Keep the server running in its own terminal. Then, from the repo root,
 > launch ./client/run.sh on my desktop in a second terminal. Verify the
 > avatar is visible, if observable.
-> Use GET /launch-count to verify the count without incrementing it.
 > If you cannot open a desktop window, give me the exact terminal command.
 > Don't install missing tools or change source unless I ask.
 

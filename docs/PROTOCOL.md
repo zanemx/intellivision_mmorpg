@@ -11,7 +11,7 @@ zero-padded decimal.
 
 ## Authentication
 
-- `POST /players` (body: any single byte) creates an account and returns a
+- `POST /v1/players` (body: any single byte) creates an account and returns a
   32-character lowercase hex token. The server stores only its SHA-256 hash.
 - Protected routes take the raw 32-byte token as the request body. A
   missing or unknown token gets HTTP 401.
@@ -21,24 +21,24 @@ zero-padded decimal.
 - AppKey key `02` holds the master-list address (written by
   `client/run.sh`); absent means `http://127.0.0.1:8000`.
 
-Public routes (`/players`, `/v3/realms…`) still need a non-empty body,
+Public routes (`/v1/players`, `/v1/realms…`) still need a non-empty body,
 because the FujiNet PC HTTP client refuses an empty POST.
 
 ## Flow
 
 1. ROM boots, waits for the FujiNet link, shows the title.
-2. `POST /v3/realms` on the master list → server list screen.
-3. `POST /v3/realms/{id}` → address of the chosen realm.
-4. Load this realm's token, or `POST /players` and save it.
-5. `POST /v3/characters` → character select, or the creation screen,
-   which sends `POST /v3/characters/{g}/{r}/{c}/{s}/{name}`.
-6. `POST /v3/room` to enter the training grounds, then
-   `POST /v3/room/{x}/{y}` per step and `POST /v3/room` about twice a
+2. `POST /v1/realms` on the master list → server list screen.
+3. `POST /v1/realms/{id}` → address of the chosen realm.
+4. Load this realm's token, or `POST /v1/players` and save it.
+5. `POST /v1/characters` → character select, or the creation screen,
+   which sends `POST /v1/characters/{g}/{r}/{c}/{s}/{name}`.
+6. `POST /v1/room` to enter the training grounds, then
+   `POST /v1/room/{x}/{y}` per step and `POST /v1/room` about twice a
    second while idle.
 
 ## Server list (master list)
 
-### `POST /v3/realms` (public)
+### `POST /v1/realms` (public)
 
 `<count>` (one digit, 1–8) followed by one 16-byte record per realm:
 
@@ -55,7 +55,7 @@ Without that file the server lists only itself, named by `INTV_REALM_NAME`
 (default `FINKEEP`). Only a realm with origin `"self"` reports a player
 count; remote realms show `--` until game servers report to the master list.
 
-### `POST /v3/realms/{id}` (public)
+### `POST /v1/realms/{id}` (public)
 
 The realm's origin, e.g. `http://203.0.113.5:8000`, or `=` meaning "the
 server you are already talking to". Unknown id: HTTP 404.
@@ -75,7 +75,7 @@ Names are 1–8 characters, `A`–`Z` and `0`–`9`, starting with a letter, and
 unique on the realm. Each player may have `MAX_CHARACTERS` characters
 (currently 1); the reply format already allows up to 9.
 
-### `POST /v3/characters` (token)
+### `POST /v1/characters` (token)
 
 `<count>` (one digit) followed by one 18-byte record per character:
 
@@ -91,7 +91,7 @@ unique on the realm. Each player may have `MAX_CHARACTERS` characters
 
 Example: `10001000001CALEB   `
 
-### `POST /v3/characters/{gender}/{race}/{class}/{specialization}/{name}` (token)
+### `POST /v1/characters/{gender}/{race}/{class}/{specialization}/{name}` (token)
 
 Creates a character and replies with the same list format. A retried
 request that matches the caller's existing character returns the list
@@ -105,7 +105,7 @@ again rather than an error. Otherwise errors are five-letter words:
 
 Out-of-range codes get HTTP 422.
 
-### `GET /armory/{name}` (public, JSON)
+### `GET /v1/armory/{name}` (public, JSON)
 
 The full character sheet for web pages, like Quicksilver's character
 viewer: level, health, armor, strength, agility, intelligence, will,
@@ -119,7 +119,7 @@ The map is `maps/training_grounds.txt` (see `maps/README.md`). Hero
 positions are the top-left pixel of the 5×7 sprite, x 0–152 and y 0–80,
 on a 4-pixel grid.
 
-### `POST /v3/room` and `POST /v3/room/{x}/{y}` (token)
+### `POST /v1/room` and `POST /v1/room/{x}/{y}` (token)
 
 The second form asks to move to (x, y). The server ignores a move that is
 more than one 4-pixel step on either axis, off the grid, or into an
@@ -140,8 +140,8 @@ Other replies: `FULL` (15 heroes already present; the ROM retries) and
 
 A hero leaves the room ten seconds after its last request.
 
-## Older routes
+## Server probes
 
-`/v2/room`, `/room`, `/position` and `/launch-count` are unchanged from
-the first prototype and documented in `server/README.md`. The current ROM
-still calls `POST /launch-count` once per world entry.
+- `GET /healthz` returns HTTP 200 and `{"status":"ok"}` when the API is running.
+- `GET /readyz` returns HTTP 200 and `{"status":"ready"}` when the game can open
+  its SQLite database and execute a write transaction. A database failure returns HTTP 503.

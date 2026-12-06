@@ -13,11 +13,10 @@ from typing import Annotated
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Request
 from fastapi.responses import PlainTextResponse
 
-from world import TRAINING_GROUNDS, TRAINING_SPAWNS, GameMap
+from world import TRAINING_GROUNDS, TRAINING_SPAWNS
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
 ROOM_COLORS = 15
-SPAWNS = [(x, y) for y in (40, 24, 56, 8, 72) for x in (76, 88, 64, 100, 52)]
 app = FastAPI()
 DB_PATH = Path(os.environ.get("INTV_DB_PATH", Path(__file__).with_name("db.sqlite3")))
 REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("realms.json")))
@@ -38,21 +37,14 @@ SPECIALIZATION_STAT = ("strength", "agility", "intelligence")
 SPECIALIZATION_BONUS = 2
 
 
-def open_db() -> sqlite3.Connection:
-    connection = sqlite3.connect(DB_PATH, timeout=5)
+def open_db(timeout: float = 5) -> sqlite3.Connection:
+    connection = sqlite3.connect(DB_PATH, timeout=timeout)
     try:
         with connection:
             connection.execute("""
-                CREATE TABLE IF NOT EXISTS launch_counter (
-                    id INTEGER PRIMARY KEY CHECK (id = 1),
-                    total INTEGER NOT NULL CHECK (total >= 0)
-                )
-            """)
-            connection.execute("""
                 CREATE TABLE IF NOT EXISTS players (
                     player_id INTEGER PRIMARY KEY,
-                    token_hash BLOB UNIQUE NOT NULL,
-                    launches INTEGER NOT NULL DEFAULT 0 CHECK (launches >= 0)
+                    token_hash BLOB UNIQUE NOT NULL
                 )
             """)
             connection.execute("""
@@ -115,14 +107,19 @@ async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/launch-count", response_class=PlainTextResponse)
-def get_launches() -> str:
-    with closing(open_db()) as connection:
-        row = connection.execute("SELECT total FROM launch_counter WHERE id = 1").fetchone()
-        return str(row[0] if row else 0)
+@app.get("/readyz", responses={503: {"description": "Game database unavailable"}})
+def readyz() -> dict[str, str]:
+    try:
+        with closing(open_db(timeout=1)) as connection:
+            # Exercise a write transaction without changing a saved player.
+            connection.execute("UPDATE players SET token_hash = token_hash WHERE 0")
+            connection.rollback()
+    except sqlite3.Error as exc:
+        raise HTTPException(status_code=503, detail="Game database unavailable") from exc
+    return {"status": "ready"}
 
 
-@app.post("/players", response_class=PlainTextResponse, status_code=201)
+@app.post("/v1/players", response_class=PlainTextResponse, status_code=201)
 def create_player() -> PlainTextResponse:
     token = secrets.token_hex(16)
     with closing(open_db()) as connection, connection:
@@ -153,44 +150,6 @@ def player_id(token: bytes = Depends(read_token)) -> int:
     raise HTTPException(status_code=401, detail="Unknown player credential")
 
 
-@app.post("/launch-count", response_class=PlainTextResponse)
-def record_launch(player: int = Depends(player_id)) -> str:
-    # Read the new value as part of the atomic write, before another launch can change it.
-    with closing(open_db()) as connection, connection:
-        connection.execute("UPDATE players SET launches = launches + 1 WHERE player_id = ?", (player,))
-        row = connection.execute("""
-            INSERT INTO launch_counter (id, total) VALUES (1, 1)
-            ON CONFLICT(id) DO UPDATE SET total = launch_counter.total + 1
-            RETURNING total
-        """).fetchone()
-        return str(row[0])
-
-
-def position_reply(x: int, y: int) -> str:
-    # Two fixed-width decimal coordinates fit in one FujiNet mailbox read.
-    return f"{x:03d}{y:03d}"
-
-
-@app.post("/position", response_class=PlainTextResponse)
-def load_position(player: int = Depends(player_id)) -> str:
-    with closing(open_db()) as connection:
-        row = connection.execute(
-            "SELECT x, y FROM player_positions WHERE player_id = ?", (player,)
-        ).fetchone()
-    return position_reply(*(row or (76, 40)))
-
-
-@app.post("/position/{x}/{y}", response_class=PlainTextResponse)
-def save_position(
-    x: Annotated[int, PathParam(ge=0, le=152)],
-    y: Annotated[int, PathParam(ge=0, le=80)],
-    player: int = Depends(player_id),
-) -> str:
-    with closing(open_db()) as connection, connection:
-        write_position(connection, player, x, y)
-    return position_reply(x, y)
-
-
 def write_position(connection: sqlite3.Connection, player: int, x: int, y: int) -> None:
     connection.execute("""
         INSERT INTO player_positions (player_id, x, y) VALUES (?, ?, ?)
@@ -198,24 +157,14 @@ def write_position(connection: sqlite3.Connection, player: int, x: int, y: int) 
     """, (player, x, y))
 
 
-def sync_room(
-    player: int, move: tuple[int, int] | None = None, *, legacy: bool = False,
-    world: GameMap | None = None,
-) -> str:
-    """Check a player into the shared room and return the roster.
-
-    With a world map (the /v3 routes), moves into walls or longer than one
-    step are ignored, saved positions inside walls respawn, and each record
-    ends with the hero's class digit.
-    """
-    spawns = SPAWNS if world is None else TRAINING_SPAWNS
+def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
+    """Check a character into the training grounds and return the current roster."""
     with closing(open_db()) as connection, connection:
         connection.execute("BEGIN IMMEDIATE")
         now = time.time()
-        if world is not None:
-            hero_class = first_character_class(connection, player)
-            if hero_class is None:
-                return "NOCHR"
+        hero_class = first_character_class(connection, player)
+        if hero_class is None:
+            return "NOCHR"
         connection.execute("DELETE FROM room_presence WHERE last_seen <= ?", (now - 10,))
         others = connection.execute("""
             SELECT r.player_id, p.x, p.y, c.slot FROM room_presence AS r
@@ -224,8 +173,6 @@ def sync_room(
             WHERE r.player_id <> ? ORDER BY r.player_id
         """, (player,)).fetchall()
         if len(others) >= ROOM_COLORS:
-            if legacy:
-                raise HTTPException(status_code=409, detail="Room is full")
             return "FULL"
 
         used = {slot for _, _, _, slot in others if slot is not None}
@@ -240,18 +187,14 @@ def sync_room(
         saved = connection.execute(
             "SELECT x, y FROM player_positions WHERE player_id = ?", (player,)
         ).fetchone()
-        if world is None:
-            position = move or saved
-        else:
-            # The map is authoritative: a blocked or oversized move leaves the hero in place.
-            position = saved if saved and world.walkable(*saved) else None
-            if position and move and world.walkable(*move) and is_one_step(position, move):
-                position = move
+        position = saved if saved and TRAINING_GROUNDS.walkable(*saved) else None
+        if position and move and is_one_step(position, move) and TRAINING_GROUNDS.walkable(*move):
+            position = move
         if position is None:
             position = next(
-                ((x, y) for x, y in spawns
+                ((x, y) for x, y in TRAINING_SPAWNS
                  if all(abs(px - x) >= 5 or abs(py - y) >= 7 for _, px, py, _ in peers)),
-                spawns[0],
+                TRAINING_SPAWNS[0],
             )
         if position != saved:
             write_position(connection, player, *position)
@@ -259,19 +202,13 @@ def sync_room(
             INSERT INTO room_presence (player_id, last_seen) VALUES (?, ?)
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen
         """, (player, now))
-        if world is not None:
-            classes = {player: hero_class}
-            for _, _, _, peer_id in peers:
-                peer_class = first_character_class(connection, peer_id)
-                # Heroes from older ROMs have no character; draw them with the generic sprite.
-                classes[peer_id] = 9 if peer_class is None else peer_class
-    if legacy:
-        return position_reply(*position) + (position_reply(*peers[0][1:3]) if peers else "")
+        classes = {player: hero_class}
+        for _, _, _, peer_id in peers:
+            peer_class = first_character_class(connection, peer_id)
+            classes[peer_id] = 9 if peer_class is None else peer_class
     roster = [(color, *position, player), *peers]
-    if world is None:
-        return "".join(chr(65 + slot) + position_reply(x, y) for slot, x, y, _ in roster)
     return "".join(
-        chr(65 + slot) + position_reply(x, y) + str(classes[pid]) for slot, x, y, pid in roster
+        f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
     )
 
 
@@ -306,46 +243,18 @@ def assign_color(connection: sqlite3.Connection, player: int, used: set[int]) ->
     return slot
 
 
-@app.post("/v2/room", response_class=PlainTextResponse)
-def room_roster(player: int = Depends(player_id)) -> str:
+@app.post("/v1/room", response_class=PlainTextResponse)
+def training_roster(player: int = Depends(player_id)) -> str:
     return sync_room(player)
 
 
-@app.post("/v2/room/{x}/{y}", response_class=PlainTextResponse)
-def move_with_roster(
-    x: Annotated[int, PathParam(ge=0, le=152)],
-    y: Annotated[int, PathParam(ge=0, le=80)],
-    player: int = Depends(player_id),
-) -> str:
-    return sync_room(player, (x, y))
-
-
-@app.post("/room", response_class=PlainTextResponse)
-def check_in(player: int = Depends(player_id)) -> str:
-    return sync_room(player, legacy=True)
-
-
-@app.post("/room/{x}/{y}", response_class=PlainTextResponse)
-def move_in_room(
-    x: Annotated[int, PathParam(ge=0, le=152)],
-    y: Annotated[int, PathParam(ge=0, le=80)],
-    player: int = Depends(player_id),
-) -> str:
-    return sync_room(player, (x, y), legacy=True)
-
-
-@app.post("/v3/room", response_class=PlainTextResponse)
-def training_roster(player: int = Depends(player_id)) -> str:
-    return sync_room(player, world=TRAINING_GROUNDS)
-
-
-@app.post("/v3/room/{x}/{y}", response_class=PlainTextResponse)
+@app.post("/v1/room/{x}/{y}", response_class=PlainTextResponse)
 def training_move(
     x: Annotated[int, PathParam(ge=0, le=152)],
     y: Annotated[int, PathParam(ge=0, le=80)],
     player: int = Depends(player_id),
 ) -> str:
-    return sync_room(player, (x, y), world=TRAINING_GROUNDS)
+    return sync_room(player, (x, y))
 
 
 # ---- Server list ("master list") -------------------------------------------
@@ -367,7 +276,7 @@ def load_realms() -> list[dict]:
     return realms[:8]
 
 
-@app.post("/v3/realms", response_class=PlainTextResponse)
+@app.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
     with closing(open_db()) as connection:
@@ -382,7 +291,7 @@ def list_realms() -> str:
     return str(len(records)) + "".join(records)
 
 
-@app.post("/v3/realms/{realm_id}", response_class=PlainTextResponse)
+@app.post("/v1/realms/{realm_id}", response_class=PlainTextResponse)
 def realm_origin(realm_id: Annotated[int, PathParam(ge=1, le=99)]) -> str:
     for realm in load_realms():
         if realm["id"] == realm_id:
@@ -397,7 +306,7 @@ SUMMARY_COLUMNS = "character_id, name, gender, race, class, specialization, leve
 
 
 def character_record(row: tuple) -> str:
-    # 18 bytes: what the ROM needs for character select. Full sheets come from /armory.
+    # 18 bytes: what the ROM needs for character select. Full sheets come from /v1/armory.
     character_id, name, gender, race, hero_class, specialization, level = row
     return (f"{character_id % 10000:04d}{gender}{race}{hero_class}{specialization}"
             f"{level:02d}{name:<8}")
@@ -411,13 +320,13 @@ def character_list(connection: sqlite3.Connection, player: int) -> str:
     return str(len(rows)) + "".join(character_record(row) for row in rows)
 
 
-@app.post("/v3/characters", response_class=PlainTextResponse)
+@app.post("/v1/characters", response_class=PlainTextResponse)
 def list_characters(player: int = Depends(player_id)) -> str:
     with closing(open_db()) as connection:
         return character_list(connection, player)
 
 
-@app.post("/v3/characters/{gender}/{race}/{hero_class}/{specialization}/{name}",
+@app.post("/v1/characters/{gender}/{race}/{hero_class}/{specialization}/{name}",
           response_class=PlainTextResponse)
 def create_character(
     gender: Annotated[int, PathParam(ge=0, le=1)],
@@ -462,7 +371,7 @@ CLASSES = ("Paladin", "Priest", "Mage")
 SPECIALIZATIONS = ("Tough", "Quick", "Wise")
 
 
-@app.get("/armory/{name}")
+@app.get("/v1/armory/{name}")
 def armory(name: str) -> dict:
     """Public character sheet, like Quicksilver's web character viewer."""
     with closing(open_db()) as connection:
