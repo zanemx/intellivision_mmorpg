@@ -1,0 +1,15 @@
+{
+  "name": "paralellia-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/dashboard.jsx --bundle --minify --outfile=public/dashboard.js"
+  },
+  "dependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0"
+  }
+}

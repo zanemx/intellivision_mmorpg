@@ -102,3 +102,12 @@ Open Claude Code in the repo and paste:
 
 The FastAPI process and the FujiNet adapter are separate. Starting one does
 not start the other.
+
+## Public realm dashboard
+
+Open `/dashboard` for the live map, active roster and realm totals. The page
+polls `GET /v1/dashboard` every five seconds. An active player is a character
+seen in the training grounds within the server's ten-second presence window.
+The React bundle and licensed Press Start 2P font are served by FastAPI.
+After changing JSX, run `npm ci && npm run build` from `server/dashboard`
+and commit the updated bundle.

@@ -15,7 +15,9 @@ class ApiRoutePolicyTest(unittest.TestCase):
             if getattr(endpoint, "__module__", None) == "fastapi.applications":
                 continue
             with self.subTest(path=route.path):
-                if route.path in {"/healthz", "/readyz"}:
+                if route.path == "/dashboard/assets":
+                    self.assertEqual(route.name, "dashboard-assets")
+                elif route.path in {"/healthz", "/readyz", "/dashboard"}:
                     self.assertEqual(route.methods, {"GET"})
                 else:
                     self.assertTrue(route.path.startswith("/v1/"), "Game endpoints must use /v1/")

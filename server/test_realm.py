@@ -29,7 +29,10 @@ def server():
             def post(path, body=b""):
                 with urlopen(Request(base + "/v1/" + path, data=body), timeout=8) as r:
                     return r.read()
-            yield post
+            def dashboard():
+                with urlopen(base + "/v1/dashboard", timeout=8) as response:
+                    return json.load(response)
+            yield post, dashboard
         finally:
             process.terminate()
             process.wait(timeout=8)
@@ -49,7 +52,7 @@ def race(jobs):
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
     def test_rom_and_concurrency(self):
-        with server() as post:
+        with server() as (post, dashboard):
             self.assertEqual(post("realms"), b"10100FINKEEP     ")
             self.assertEqual(post("realms/1"), b"=")
             tokens = [post("players") for _ in range(16)]
@@ -66,6 +69,15 @@ class RealmTest(unittest.TestCase):
             for token in tokens[:3]:
                 post("room", token)
             views = [post("room", t) for t in tokens[:3]]
+            snapshot = dashboard()
+            self.assertEqual(snapshot["profiles"], 16)
+            self.assertEqual(snapshot["heroes"], 16)
+            self.assertEqual(snapshot["capacity"], 15)
+            self.assertEqual(len(snapshot["players"]), 3)
+            self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y"}
+                                for p in snapshot["players"]))
+            self.assertEqual({(p["slot"], p["x"], p["y"]) for p in snapshot["players"]},
+                             {(v[0]-65, int(v[1:4]), int(v[4:7])) for v in views})
             records = lambda v: {v[i:i+8] for i in range(0, len(v), 8)}
             self.assertTrue(all(records(v) == records(views[0]) for v in views))
             self.assertEqual(len({v[:1] for v in views}), 3)
@@ -83,5 +95,5 @@ class RealmTest(unittest.TestCase):
             roster = next(r for r in joins if r != b"FULL")
             self.assertEqual(len(roster), 120)
             self.assertEqual(len(set(roster[::8])), 15)
-        with server() as post:
+        with server() as (post, dashboard):
             self.assertEqual(post("room", tokens[0])[:8], saved)

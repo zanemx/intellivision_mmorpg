@@ -7,11 +7,13 @@ import secrets
 import psycopg
 from psycopg.rows import dict_row
 import time
+from threading import Lock
 
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.staticfiles import StaticFiles
 
 from world import TRAINING_GROUNDS, TRAINING_SPAWNS
 
@@ -324,3 +326,56 @@ def armory(name: str) -> dict:
                  hero_class=CLASSES[row["class"]],
                  specialization=SPECIALIZATIONS[row["specialization"]])
     return sheet
+
+
+DASHBOARD_FILES = Path(__file__).with_name("dashboard") / "public"
+app.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
+
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard():
+    return FileResponse(DASHBOARD_FILES / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+_dashboard_lock = Lock()
+_dashboard_snapshot = None
+_dashboard_expires = 0.0
+
+
+@app.get("/v1/dashboard")
+def dashboard_state():
+    """Share one short-lived public snapshot across spectators on this worker."""
+    global _dashboard_snapshot, _dashboard_expires
+    with _dashboard_lock:
+        if time.monotonic() >= _dashboard_expires:
+            try:
+                with open_db(timeout=2) as db:
+                    db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                    db.execute("SET LOCAL statement_timeout = '2s'")
+                    now = time.time()
+                    rows = db.execute("""
+                        SELECT h.name, h.class, h.level, c.slot, p.x, p.y
+                        FROM room_presence r
+                        JOIN characters h USING (player_id)
+                        JOIN player_colors c USING (player_id)
+                        JOIN player_positions p USING (player_id)
+                        WHERE r.last_seen > %s ORDER BY h.name
+                    """, (now - 10,)).fetchall()
+                    profiles, heroes = db.execute("""
+                        SELECT (SELECT COUNT(*) FROM players), (SELECT COUNT(*) FROM characters)
+                    """).fetchone()
+                _dashboard_snapshot = {
+                    "updated": int(now), "capacity": ROOM_COLORS,
+                    "profiles": profiles, "heroes": heroes,
+                    "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
+                    "map": TRAINING_GROUNDS.rows,
+                    "players": [{"name": name, "class": CLASSES[cls], "level": level,
+                                 "slot": slot, "x": x, "y": y}
+                                for name, cls, level, slot, x, y in rows],
+                }
+            except psycopg.Error:
+                _dashboard_snapshot = None
+            _dashboard_expires = time.monotonic() + 3
+        if _dashboard_snapshot is None:
+            raise HTTPException(status_code=503, detail="Realm snapshot unavailable")
+        return _dashboard_snapshot

@@ -1,0 +1,270 @@
+import React, { useEffect, useState } from "react";
+import { createRoot } from "react-dom/client";
+import { RealmMap, colors } from "./map";
+
+const glyphs = {
+  tower: [
+    "11011011",
+    "11111111",
+    "01111110",
+    "01100110",
+    "01111110",
+    "01100110",
+    "11100111",
+    "11100111",
+  ],
+  hero: [
+    "0011100",
+    "0111110",
+    "0011100",
+    "0001000",
+    "0111110",
+    "1101011",
+    "0011100",
+    "0110110",
+  ],
+  gem: ["0011100", "0111110", "1111111", "0111110", "0011100", "0001000"],
+  flag: [
+    "1100000",
+    "1111110",
+    "1111100",
+    "1111110",
+    "1100000",
+    "1100000",
+    "1100000",
+  ],
+  book: ["1110111", "1010101", "1010101", "1010101", "1111111", "0001000"],
+};
+function Icon({ name }) {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 8 8"
+      className="pixel-icon"
+      shapeRendering="crispEdges"
+    >
+      {glyphs[name].flatMap((row, y) =>
+        [...row].map((v, x) =>
+          v === "1" ? (
+            <rect
+              key={y * 8 + x}
+              x={x}
+              y={y}
+              width="1"
+              height="1"
+              fill="currentColor"
+            />
+          ) : null,
+        ),
+      )}
+    </svg>
+  );
+}
+function useRealm() {
+  const [state, set] = useState({ data: null, failed: false });
+  useEffect(() => {
+    let active = true,
+      timer;
+    const controller = new AbortController();
+    async function refresh() {
+      const request = new AbortController();
+      const timeout = setTimeout(() => request.abort(), 7000);
+      function cancel() {
+        request.abort();
+      }
+      controller.signal.addEventListener("abort", cancel, { once: true });
+      try {
+        const r = await fetch("/v1/dashboard", {
+          signal: request.signal,
+          cache: "no-store",
+        });
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (active) set({ data, failed: false });
+      } catch {
+        if (active) set((s) => ({ ...s, failed: true }));
+      } finally {
+        clearTimeout(timeout);
+        controller.signal.removeEventListener("abort", cancel);
+        if (active) timer = setTimeout(refresh, 5000);
+      }
+    }
+    refresh();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
+  return state;
+}
+function Metric({ icon, label, value, extra }) {
+  return (
+    <div className="metric">
+      <span className="metric-icon">
+        <Icon name={icon} />
+      </span>
+      <div>
+        <div className="label">{label}</div>
+        <strong>{value ?? "—"}</strong>
+        {extra && <small>{extra}</small>}
+      </div>
+    </div>
+  );
+}
+function App() {
+  const { data, failed } = useRealm();
+  const [selected, setSelected] = useState(null);
+  const count = data?.players.length;
+  const refreshed = data
+    ? new Date(data.updated * 1000).toISOString().slice(11, 19) + " UTC"
+    : "Waiting for data";
+  return (
+    <>
+      <header>
+        <div className="bar">
+          <div className="brand">
+            <Icon name="tower" />
+            PARALELLIA
+          </div>
+          <span className="nav">Realm dashboard</span>
+          <span className={"status " + (failed ? "warn" : "")}>
+            <i />
+            {failed ? "Feed offline" : data ? "Realm online" : "Connecting"}
+          </span>
+        </div>
+      </header>
+      <main>
+        <div className="title">
+          <div>
+            <h1>Realm overview</h1>
+            <p>Live from the training grounds of Finkeep Castle.</p>
+          </div>
+          <div className="stamp">
+            <span className="label">Last snapshot</span>
+            <time>{refreshed}</time>
+          </div>
+        </div>
+        {failed && (
+          <div role="alert" className="notice">
+            Realm data is unavailable.{" "}
+            {data ? "Showing the last successful snapshot." : "Reconnecting…"}
+          </div>
+        )}
+        <section className="metrics" aria-label="Realm totals">
+          <Metric
+            icon="hero"
+            label="Players online"
+            value={count}
+            extra={data ? " / " + data.capacity : ""}
+          />
+          <Metric icon="gem" label="Characters" value={data?.heroes} />
+          <Metric
+            icon="flag"
+            label="Registered profiles"
+            value={data?.profiles}
+          />
+        </section>
+        <div className="layout">
+          <section className="panel map-panel">
+            <div className="panelhead">
+              <div className="label gold">Realm map</div>
+              <h2>Training grounds</h2>
+            </div>
+            <div className="map-inset">
+              {data ? (
+                <RealmMap data={data} selected={selected} />
+              ) : (
+                <div className="placeholder">Waiting for terrain…</div>
+              )}
+            </div>
+            <div className="legend">
+              <span>
+                <b className="marker" /> Player
+              </span>
+              <span>
+                <b className="path" /> Path
+              </span>
+              <span>
+                <b className="water" /> Water
+              </span>
+              <span className="zone">{data?.realm ?? "—"}</span>
+            </div>
+          </section>
+          <aside>
+            <section className="panel">
+              <div className="panelhead inline">
+                <h2>Player roster</h2>
+                <span className="counter">{count ?? "—"}</span>
+              </div>
+              {count ? (
+                <ul className="players">
+                  {data.players.map((p) => (
+                    <li key={p.name}>
+                      <button
+                        aria-pressed={selected === p.name}
+                        onClick={() =>
+                          setSelected(selected === p.name ? null : p.name)
+                        }
+                      >
+                        <span
+                          className="avatar"
+                          style={{ color: colors[p.slot] }}
+                        >
+                          <Icon name="hero" />
+                        </span>
+                        <span>
+                          <strong>{p.name}</strong>
+                          <small>
+                            Lv. {p.level} · {p.class}
+                          </small>
+                        </span>
+                        <code>
+                          {p.x}, {p.y}
+                        </code>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="empty">
+                  <Icon name="hero" />
+                  <strong>
+                    {data ? "No active players" : "Waiting for roster"}
+                  </strong>
+                  <small>
+                    {data
+                      ? "Heroes appear here when they enter the grounds."
+                      : "Checking realm presence…"}
+                  </small>
+                </div>
+              )}
+            </section>
+            <section className="panel links">
+              <div className="panelhead">
+                <h2>Quick links</h2>
+              </div>
+              {[
+                ["Swagger docs", "/docs"],
+                ["Realm readiness", "/readyz"],
+                ["Dashboard API", "/v1/dashboard"],
+              ].map(([name, url]) => (
+                <a key={url} href={url}>
+                  {name}
+                  <span aria-hidden="true">↗</span>
+                </a>
+              ))}
+            </section>
+          </aside>
+        </div>
+        <footer>
+          <span>
+            <i /> Updates every 5 seconds
+          </span>
+          <span>Intellivision · FujiNet</span>
+        </footer>
+      </main>
+    </>
+  );
+}
+createRoot(document.getElementById("root")).render(<App />);
