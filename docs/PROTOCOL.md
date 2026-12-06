@@ -1,0 +1,147 @@
+# Client–server protocol
+
+This is the contract between the Intellivision ROM (`client/`) and the
+FastAPI server (`server/`). **Any change to a route or reply format must
+update this file in the same pull request.**
+
+Every game request is an HTTP `POST` made by FujiNet. Replies are short
+plain ASCII with fixed-width fields, because the ROM parses them byte by
+byte from the FujiNet mailbox (at most 129 bytes per reply). Numbers are
+zero-padded decimal.
+
+## Authentication
+
+- `POST /players` (body: any single byte) creates an account and returns a
+  32-character lowercase hex token. The server stores only its SHA-256 hash.
+- Protected routes take the raw 32-byte token as the request body. A
+  missing or unknown token gets HTTP 401.
+- The ROM keeps one token **per realm** in FujiNet AppKey
+  creator `494d`, app `01`, key `16 + realm id`, so a token is only ever
+  sent to the realm that issued it.
+- AppKey key `02` holds the master-list address (written by
+  `client/run.sh`); absent means `http://127.0.0.1:8000`.
+
+Public routes (`/players`, `/v3/realms…`) still need a non-empty body,
+because the FujiNet PC HTTP client refuses an empty POST.
+
+## Flow
+
+1. ROM boots, waits for the FujiNet link, shows the title.
+2. `POST /v3/realms` on the master list → server list screen.
+3. `POST /v3/realms/{id}` → address of the chosen realm.
+4. Load this realm's token, or `POST /players` and save it.
+5. `POST /v3/characters` → character select, or the creation screen,
+   which sends `POST /v3/characters/{g}/{r}/{c}/{s}/{name}`.
+6. `POST /v3/room` to enter the training grounds, then
+   `POST /v3/room/{x}/{y}` per step and `POST /v3/room` about twice a
+   second while idle.
+
+## Server list (master list)
+
+### `POST /v3/realms` (public)
+
+`<count>` (one digit, 1–8) followed by one 16-byte record per realm:
+
+| Bytes | Field |
+| --- | --- |
+| 2 | realm id, 01–99 |
+| 2 | players online, `00`–`99`, or `--` when unknown |
+| 12 | name, space padded |
+
+Example: `10102FINKEEP     `
+
+Realms come from `server/realms.json` (see `server/realms.example.json`).
+Without that file the server lists only itself, named by `INTV_REALM_NAME`
+(default `FINKEEP`). Only a realm with origin `"self"` reports a player
+count; remote realms show `--` until game servers report to the master list.
+
+### `POST /v3/realms/{id}` (public)
+
+The realm's origin, e.g. `http://203.0.113.5:8000`, or `=` meaning "the
+server you are already talking to". Unknown id: HTTP 404.
+
+## Characters
+
+Codes used everywhere:
+
+| Field | 0 | 1 | 2 |
+| --- | --- | --- | --- |
+| gender | Male | Female | |
+| race | Human | Dwarf | Elf |
+| class | Paladin (tank) | Priest (healer) | Mage (DPS) |
+| specialization | Tough (+2 strength) | Quick (+2 agility) | Wise (+2 intelligence) |
+
+Names are 1–8 characters, `A`–`Z` and `0`–`9`, starting with a letter, and
+unique on the realm. Each player may have `MAX_CHARACTERS` characters
+(currently 1); the reply format already allows up to 9.
+
+### `POST /v3/characters` (token)
+
+`<count>` (one digit) followed by one 18-byte record per character:
+
+| Bytes | Field |
+| --- | --- |
+| 4 | character id (mod 10000) |
+| 1 | gender |
+| 1 | race |
+| 1 | class |
+| 1 | specialization |
+| 2 | level |
+| 8 | name, space padded |
+
+Example: `10001000001CALEB   `
+
+### `POST /v3/characters/{gender}/{race}/{class}/{specialization}/{name}` (token)
+
+Creates a character and replies with the same list format. A retried
+request that matches the caller's existing character returns the list
+again rather than an error. Otherwise errors are five-letter words:
+
+| Reply | Meaning |
+| --- | --- |
+| `TAKEN` | Another player has that name |
+| `LIMIT` | This player already has the maximum number of characters |
+| `BADNM` | The name breaks the rules above |
+
+Out-of-range codes get HTTP 422.
+
+### `GET /armory/{name}` (public, JSON)
+
+The full character sheet for web pages, like Quicksilver's character
+viewer: level, health, armor, strength, agility, intelligence, will,
+stamina, damage rate, luck, hit rate, critical strike, dodge, resist magic
+and skill chance. The starting values are placeholders until the stat
+formulas are designed.
+
+## Training grounds room
+
+The map is `maps/training_grounds.txt` (see `maps/README.md`). Hero
+positions are the top-left pixel of the 5×7 sprite, x 0–152 and y 0–80,
+on a 4-pixel grid.
+
+### `POST /v3/room` and `POST /v3/room/{x}/{y}` (token)
+
+The second form asks to move to (x, y). The server ignores a move that is
+more than one 4-pixel step on either axis, off the grid, or into an
+unwalkable tile, and keeps the hero where it was. A saved position inside a
+wall respawns at the nearest free spot by the `S` tiles.
+
+Reply: one 8-byte record per active hero, the caller first:
+
+| Bytes | Field |
+| --- | --- |
+| 1 | color slot `A`–`O` (unique among active heroes) |
+| 3 | x |
+| 3 | y |
+| 1 | class digit; `9` = a hero from an older ROM with no character |
+
+Other replies: `FULL` (15 heroes already present; the ROM retries) and
+`NOCHR` (the player has no character yet).
+
+A hero leaves the room ten seconds after its last request.
+
+## Older routes
+
+`/v2/room`, `/room`, `/position` and `/launch-count` are unchanged from
+the first prototype and documented in `server/README.md`. The current ROM
+still calls `POST /launch-count` once per world entry.

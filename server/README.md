@@ -55,6 +55,26 @@ Leave FastAPI running after the health check succeeds. In a second terminal,
 from the repo root, run `./client/run.sh`. It starts the FujiNet network
 adapter, not this FastAPI server. The ROM retries its position load when the server becomes available.
 
+## Realms, characters and the training grounds
+
+The current ROM uses the `/v3` routes, documented byte by byte in
+[docs/PROTOCOL.md](../docs/PROTOCOL.md):
+
+- `POST /v3/realms` is the master list of servers. Without
+  `server/realms.json` it lists only this server, named by
+  `INTV_REALM_NAME` (default `FINKEEP`). Copy `realms.example.json` to
+  `realms.json` to list more, and point `INTV_REALMS_PATH` elsewhere if
+  needed.
+- `POST /v3/characters` lists the player's characters, and
+  `POST /v3/characters/{gender}/{race}/{class}/{spec}/{name}` creates one
+  (currently one per player) with the full starting stat sheet.
+- `GET /armory/{name}` returns a character sheet as JSON for web pages.
+- `POST /v3/room` and `/v3/room/{x}/{y}` work like `/v2/room` but use the
+  map in `maps/training_grounds.txt`: steps into walls or longer than one
+  step are ignored, and each record ends with the hero's class digit.
+
+The map loads when the server starts, so restart it after editing a map.
+
 ## Players, positions and launch counter
 
 - `POST /players` creates a player with a unique integer ID and returns a

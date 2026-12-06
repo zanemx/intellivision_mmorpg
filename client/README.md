@@ -28,6 +28,42 @@ backend log after closing the emulator.
 Alternatively, open the bundled `intv-fujinet-controller.bin` in FujiNet Go
 with its `.cfg` beside it. FujiNet Go has its own BIOS setup.
 
+## One-time macOS setup (Apple Silicon)
+
+`run.sh` needs Linux tools, so on a Mac use `client/play.py`, which does
+the same job. Not yet tried on a real Mac; if a step fails, note the error.
+
+Install Xcode's command line tools (`xcode-select --install`) and
+[Homebrew](https://brew.sh), then from the folder that contains this repo
+(so the tools land beside it):
+
+```sh
+brew install sdl2 mbedtls@3 cmake ninja
+git clone https://github.com/FujiNetWIFI/jzintv.git fujinet-jzintv
+git clone https://github.com/FujiNetWIFI/fujinet-firmware.git
+
+make -C fujinet-jzintv/src -j8 -f Makefile.osx_sdl2 GNU_READLINE=0 LTO= \
+  ARCH="-arch arm64" MACOS_VERSION_MIN=11.0 \
+  SDL2_CFLAGS="-DUSE_SDL=2 $(sdl2-config --cflags)" \
+  SDL2_LFLAGS="$(sdl2-config --libs) -framework AppKit -framework Foundation -lobjc" \
+  ../bin/jzintv
+cmake -S fujinet-firmware -B fujinet-firmware/build-rs232 -G Ninja \
+  -DFUJINET_TARGET=RS232 -DCMAKE_BUILD_TYPE=Release \
+  -DMBEDTLS_ROOT_DIR="$(brew --prefix mbedtls@3)"
+cmake --build fujinet-firmware/build-rs232 --target fujinet
+```
+
+Then, with the server running (see `server/README.md`), start one
+player per Terminal window from the repo root:
+
+```sh
+python3 client/play.py --profile caleb
+python3 client/play.py --profile roger
+```
+
+`play.py` also works on Linux and takes the same `--profile` and
+`--server` options as `run.sh`; put jzIntv options after `--`.
+
 ## What the ROM calls
 
 Start the [FastAPI server](../server/README.md) first, verify `/healthz`,
@@ -48,12 +84,16 @@ before any jzIntv arguments:
 each time. Each origin gets a separate SD directory inside the profile so a
 different server cannot receive an existing player's credential. Launch different profiles in separate terminals to play on one computer.
 
-On first boot, the ROM registers via `POST /players`, saves the private token
-in a FujiNet AppKey, and verifies it by reading it back. Each boot enters the room with `POST /v2/room` and records
-the launch with `POST /launch-count`. The arrows or controller disc move the
-avatar in four-pixel steps. Each `POST /v2/room/{x}/{y}` sends the same token
-and the avatar moves when the server confirms the save. While idle, the ROM
-polls the room roughly twice per second. Both requests return all active players with their assigned colors.
+The ROM boots to the title screen, then asks the server (the "master
+list") for its realms with `POST /v3/realms` and shows them. After you pick
+one, it fetches that realm's address, loads or registers a per-realm
+credential, lists your characters, and either shows character select or
+the creation screen. Entering the world calls `POST /v3/room` and records
+the launch with `POST /launch-count`. The disc moves the hero in four-pixel
+steps; the ROM checks the map locally, then sends `POST /v3/room/{x}/{y}`
+and places the hero where the server says. While idle, it polls the room
+roughly twice per second. Every route and reply is in
+[docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The ROM draws up to eight hardware sprites directly. In a larger room it
 draws additional heroes with background tiles. When crowded tiles or off-grid
 positions require more sprites, the excess sprites alternate across frames.
@@ -63,19 +103,29 @@ Copying a profile to another machine transfers its identity. Keep profile
 backups and optional adapter debug logs private.
 
 For FujiNet Go or an existing `FUJINET_BOIP` backend, the adapter owns the
-SD directory. The ROM uses creator `494d`, app `01`, key `01` for the
-credential and key `02` for the server origin (ASCII bytes, up to 64 bytes,
-no trailing slash or newline). An absent server key selects localhost.
+SD directory. The ROM uses creator `494d`, app `01`, key `02` for the
+master-list origin (ASCII bytes, up to 64 bytes, no trailing slash or
+newline) and key `16 + realm id` for each realm's credential. An absent
+server key selects localhost. The first prototype's credential in key `01`
+is no longer read, so an existing profile registers again on first launch.
 Use separate SD storage for each profile and server on an external adapter.
 
 ## Rebuild the ROM
 
-Run from `client/source/` with IntyBASIC and SDK1600 installed:
+If you changed a map, first regenerate its ROM data with
+`python3 tools/build_map.py`. Then, from the repo root, with IntyBASIC
+(1.5 or later) and as1600 (from SDK1600 or jzIntv) installed:
 
 ```sh
-/path/to/IntyBASIC/intybasic fujinet-controller.bas /tmp/intv-net.asm /path/to/IntyBASIC
-/path/to/sdk1600/bin/as1600 -o ../intv-fujinet-controller.bin /tmp/intv-net.asm
+python3 tools/build_rom.py --intybasic /path/to/IntyBASIC --as1600 /path/to/as1600
 ```
+
+The ROM keeps its larger arrays in JLP cartridge RAM, so it needs a
+JLP-capable cartridge or emulator. The script builds with `--jlp`, stops
+IntyBASIC's startup from clearing JLP RAM over the FujiNet mailbox
+($9C00-$9F3F), and adds `fujinet = 1` to the `.cfg` so the FujiNet cart
+keeps the mailbox inside JLP's memory window. jzIntv turns JLP on from
+the `.cfg`, so `run.sh` needs no extra flags.
 
 Keep the generated `.bin` and `.cfg` together. The ROM is adapted from
 Oscar Toledo G.'s IntyBASIC demo; see `source/LICENSE`. The mailbox and HTTP

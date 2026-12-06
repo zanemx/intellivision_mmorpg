@@ -1,9 +1,24 @@
 # Intellivision MMORPG
 
-A homebrew MMORPG experiment for the original Intellivision. Use the arrow
-keys or controller disc to move your hero. Up to 15 players share the black
-playfield. Each active player has a distinct color that everyone sees.
-FastAPI saves each step in SQLite and restores your position on the next launch.
+**Paralellia**: a homebrew MMORPG for the original Intellivision, played
+online through FujiNet. Heroes start in the training grounds outside
+Finkeep Castle, in the Kingdom of the Crimson Forest.
+
+The ROM boots to a title screen, asks the server for its list of realms
+("find a server"), connects, and has you create a hero (name, gender,
+race, class and specialization) or pick your existing one. You then walk
+the training grounds with everyone else on that realm. Up to 15 players
+share the map, each in a distinct color with a class sprite (paladin,
+priest or mage). The server saves every step in SQLite, blocks walls,
+and restores your position on the next launch.
+
+On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
+in [client/README.md](client/README.md)). In the emulator, the arrow keys
+are the controller disc and Right Shift is the action button. Menus use the disc and the button only.
+
+How the client and server talk is documented in
+[docs/PROTOCOL.md](docs/PROTOCOL.md). Maps are plain text files in
+[maps/](maps/README.md).
 
 ## Run the client
 
