@@ -126,6 +126,20 @@ function Metric({ icon, label, value, extra }) {
     </div>
   );
 }
+function restartAge(date) {
+  const minutes = Math.max(
+    0,
+    Math.floor((Date.now() - date.getTime()) / 60000),
+  );
+  if (minutes === 0) return "Just now";
+  if (minutes < 60)
+    return minutes === 1 ? "1 minute ago" : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? "1 hour ago" : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? "1 day ago" : `${days} days ago`;
+}
+
 function App() {
   const { data, failed, noticedCommit } = useRealm();
   const restart = data?.last_git_restart;
@@ -268,9 +282,12 @@ function App() {
                     {noticedCommit === restart.commit && (
                       <strong>Server restarted for a new release</strong>
                     )}
-                    <time dateTime={restartDate.toISOString()}>
-                      {restartDate.toISOString().slice(0, 19).replace("T", " ")}{" "}
-                      UTC
+                    <time
+                      className="restart-age"
+                      dateTime={restartDate.toISOString()}
+                      title={restartDate.toUTCString()}
+                    >
+                      {restartAge(restartDate)}
                     </time>
                     <a
                       href={`https://github.com/zanemx/intellivision_mmorpg/commit/${restart.commit}`}

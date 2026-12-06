@@ -82,20 +82,6 @@ footer i {
   display: inline-block;
 }
 .status.warn,
-.deployment time,
-.deployment small,
-.deployment strong {
-  display: block;
-  margin-top: 8px;
-}
-.deployment a {
-  color: var(--gold);
-  font: 13px monospace;
-}
-.deployment strong {
-  color: var(--mint);
-  font-size: 14px;
-}
 .notice {
   color: #ffb182;
 }
@@ -363,6 +349,13 @@ footer i {
 .deployment strong {
   display: block;
   margin-top: 8px;
+}
+.deployment .restart-age {
+  color: var(--ink);
+  font:
+    600 20px/1.4 system-ui,
+    sans-serif;
+  margin-bottom: 4px;
 }
 .deployment a {
   color: var(--gold);
