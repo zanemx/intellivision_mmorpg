@@ -26,12 +26,14 @@ In a second terminal:
 
 ```sh
 curl -fsS http://127.0.0.1:8000/healthz
+curl -fsS http://127.0.0.1:8000/readyz
 ```
 
-Expect HTTP 200 and `{"status":"ok"}`. Open
+Liveness returns HTTP 200 with `{"status":"ok"}`. Readiness checks SQLite write
+access and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 if unavailable. Open
 [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoint or
 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) to see the schema.
-The route is `/healthz`, not `/health`. The server binds to localhost, so
+The server binds to localhost, so
 another machine can't reach it by default.
 
 If port 8000 is already in use, check `/healthz` and `/docs` first. Reuse the
@@ -49,53 +51,38 @@ Replace the example IP with the host's address and use
 the clients to reach that port. Use HTTPS for connections over an untrusted
 network because player credentials are bearer tokens.
 
-## Start the client after the server is healthy
+## Start the client after the server is ready
 
-Leave FastAPI running after the health check succeeds. In a second terminal,
+Leave FastAPI running after the readiness check succeeds. In a second terminal,
 from the repo root, run `./client/run.sh`. It starts the FujiNet network
 adapter, not this FastAPI server. The ROM retries its position load when the server becomes available.
 
 ## Realms, characters and the training grounds
 
-The current ROM uses the `/v3` routes, documented byte by byte in
+The current ROM uses the `/v1` routes, documented byte by byte in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md):
 
-- `POST /v3/realms` is the master list of servers. Without
+- `POST /v1/realms` is the master list of servers. Without
   `server/realms.json` it lists only this server, named by
   `INTV_REALM_NAME` (default `FINKEEP`). Copy `realms.example.json` to
   `realms.json` to list more, and point `INTV_REALMS_PATH` elsewhere if
   needed.
-- `POST /v3/characters` lists the player's characters, and
-  `POST /v3/characters/{gender}/{race}/{class}/{spec}/{name}` creates one
+- `POST /v1/characters` lists the player's characters, and
+  `POST /v1/characters/{gender}/{race}/{class}/{spec}/{name}` creates one
   (currently one per player) with the full starting stat sheet.
-- `GET /armory/{name}` returns a character sheet as JSON for web pages.
-- `POST /v3/room` and `/v3/room/{x}/{y}` work like `/v2/room` but use the
-  map in `maps/training_grounds.txt`: steps into walls or longer than one
-  step are ignored, and each record ends with the hero's class digit.
+- `GET /v1/armory/{name}` returns a character sheet as JSON for web pages.
+- `POST /v1/room` joins or polls the training grounds. Each eight-byte record
+  contains a color slot, coordinates and a class digit. The caller appears first.
+- `POST /v1/room/{x}/{y}` saves a legal four-pixel step and returns the roster.
+  The server checks the map in `maps/training_grounds.txt` and restores a
+  returning character's saved position. Restart the server after editing a map.
+- A room holds 15 heroes. A full room replies `FULL`, and an inactive player's
+  slot becomes available after ten seconds.
 
-The map loads when the server starts, so restart it after editing a map.
+## Player storage
 
-## Players and positions
-
-- `POST /players` creates a player with a unique integer ID and returns a
-  32-character private token as plain text. SQLite stores the token's SHA-256 hash.
-- `POST /v2/room` joins or polls the room using the raw player token.
-  `POST /v2/room/{x}/{y}` commits a move and returns the same roster.
-  Each seven-byte record contains a palette slot (`A`–`O`) and two
-  three-digit coordinates. The caller is first. Each of the 15 slots is
-  unique among active players. The server remembers a returning player's
-  color and selects a free one if another active player has claimed it.
-- New players spawn apart, starting near (76, 40). A lease expires ten
-  seconds after the last check-in. A full room returns the text `FULL`
-  to the new ROM, which shows a message and retries. Rejoining restores
-  the saved position. The older `/room` routes still return the original
-  one-peer reply for earlier ROMs.
-- `POST /position` takes the raw player token and returns the saved position.
-  New players and existing profiles with no saved movement start at (76, 40).
-- `POST /position/{x}/{y}` takes the same token and saves absolute coordinates
-  for that player. The 5×7 avatar uses the existing play area, x = 0–152 and y = 0–80.
-  Both position routes return six ASCII digits, e.g. `076040`. An identical
-  save can safely be retried after a lost reply.
+- `POST /v1/players` creates a player and returns a 32-character private token.
+  SQLite stores the token's SHA-256 hash.
 - The default database is `server/db.sqlite3`. Set `INTV_DB_PATH` to
   use another file. The API creates missing tables automatically.
 
@@ -110,9 +97,9 @@ Open Claude Code in the repo and paste:
 > Read server/README.md. Help me start the local FastAPI server from the
 > server folder. Reuse the existing virtual environment if it exists, and
 > check whether this app is already running on port 8000 before starting
-> another copy. Keep it bound to 127.0.0.1. Verify GET /healthz and tell me
+> another copy. Keep it bound to 127.0.0.1. Verify GET /readyz and tell me
 > the Swagger URL. If I ask to start the full app, leave FastAPI running and
-> launch ./client/run.sh in a second terminal after the health check. Don't
+> launch ./client/run.sh in a second terminal after the readiness check. Don't
 > change the source.
 
 The FastAPI process and the FujiNet adapter are separate. Starting one does

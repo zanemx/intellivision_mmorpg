@@ -27,7 +27,7 @@ How the client and server talk is documented in
 2. In terminal 2, from the repo root, verify the server and start the client:
 
    ```sh
-   curl -fsS http://127.0.0.1:8000/healthz && ./client/run.sh
+   curl -fsS http://127.0.0.1:8000/readyz && ./client/run.sh
    ```
 
 The client launcher starts FujiNet (the network adapter), not FastAPI.
@@ -80,8 +80,8 @@ ID on first launch. Up to 15 profiles can join the same room.
 
 ## Server status
 
-The [FastAPI server](server/README.md) exposes a health check, player
-registration and per-player position reads and writes.
+The [FastAPI server](server/README.md) exposes liveness and readiness checks. The game uses
+`/v1` for registration, realms, characters, the armory and room updates.
 Its shared room assigns one of the 15 foreground colors to each active profile.
 
 ## Starting this project with Claude
@@ -89,7 +89,7 @@ Its shared room assigns one of the 15 foreground colors to each active profile.
 Open Claude Code in the repo and paste:
 
 > Read the root, server, and client READMEs. Start or reuse the FastAPI
-> server on 127.0.0.1:8000 and verify GET /healthz returns status ok.
+> server on 127.0.0.1:8000 and verify GET /readyz returns status ready.
 > Keep the server running in its own terminal. Then, from the repo root,
 > launch ./client/run.sh on my desktop in a second terminal. Verify the
 > avatar is visible, if observable.

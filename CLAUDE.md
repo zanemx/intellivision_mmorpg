@@ -19,8 +19,7 @@ anything that crosses the network.
 - Work on a branch and open a pull request. Never push to `main`.
 - Any change to a route or reply format updates `docs/PROTOCOL.md` in the
   same pull request.
-- Keep the older routes (`/room`, `/v2/room`, `/position`) working until
-  Roger retires them; old ROMs still use them.
+- Game routes use `/v1`. The liveness and readiness probes are `/healthz` and `/readyz`.
 - Don't commit `server/db.sqlite3` changes made while testing. Use
   `INTV_DB_PATH=/tmp/test.db` for a throwaway database.
 - After editing a map, run `python3 tools/build_map.py` and rebuild the ROM.

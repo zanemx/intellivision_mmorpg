@@ -1006,16 +1006,16 @@ END
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
 
-' "/players/v3/room/v3/realms/v3/characters" sliced per request_kind.
+' /v1/players/v1/room/v1/realms/v1/characters sliced per request_kind.
 path_text:
-    DATA 47,112,108,97,121,101,114,115
-    DATA 47,118,51,47,114,111,111,109
-    DATA 47,118,51,47,114,101,97,108,109,115
-    DATA 47,118,51,47,99,104,97,114,97,99,116,101,114,115
+    DATA 47,118,49,47,112,108,97,121,101,114,115
+    DATA 47,118,49,47,114,111,111,109
+    DATA 47,118,49,47,114,101,97,108,109,115
+    DATA 47,118,49,47,99,104,97,114,97,99,116,101,114,115
 path_start:
-    DATA 0,8,8,16,16,26,26
+    DATA 0,11,11,19,19,29,29
 path_len:
-    DATA 8,8,8,10,10,14,14
+    DATA 11,8,8,10,10,14,14
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,

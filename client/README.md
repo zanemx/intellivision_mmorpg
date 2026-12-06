@@ -66,7 +66,7 @@ python3 client/play.py --profile roger
 
 ## What the ROM calls
 
-Start the [FastAPI server](../server/README.md) first, verify `/healthz`,
+Start the [FastAPI server](../server/README.md) first, verify `/readyz`,
 and leave it running on port 8000. Then run `./client/run.sh` in a second
 terminal. The launcher starts FujiNet only. The ROM retries loading the player while the server is unavailable.
 
@@ -85,12 +85,12 @@ each time. Each origin gets a separate SD directory inside the profile so a
 different server cannot receive an existing player's credential. Launch different profiles in separate terminals to play on one computer.
 
 The ROM boots to the title screen, then asks the server (the "master
-list") for its realms with `POST /v3/realms` and shows them. After you pick
+list") for its realms with `POST /v1/realms` and shows them. After you pick
 one, it fetches that realm's address, loads or registers a per-realm
 credential, lists your characters, and either shows character select or
-the creation screen. Entering the world calls `POST /v3/room`.
+the creation screen. Entering the world calls `POST /v1/room`.
 The disc moves the hero in four-pixel
-steps; the ROM checks the map locally, then sends `POST /v3/room/{x}/{y}`
+steps; the ROM checks the map locally, then sends `POST /v1/room/{x}/{y}`
 and places the hero where the server says. While idle, it polls the room
 roughly twice per second. Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
