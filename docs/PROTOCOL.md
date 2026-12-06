@@ -144,4 +144,4 @@ A hero leaves the room ten seconds after its last request.
 
 - `GET /healthz` returns HTTP 200 and `{"status":"ok"}` when the API is running.
 - `GET /readyz` returns HTTP 200 and `{"status":"ready"}` when the game can open
-  its SQLite database and execute a write transaction. A database failure returns HTTP 503.
+  its PostgreSQL database and execute a write check on the players table. A database failure returns HTTP 503.

@@ -26,8 +26,9 @@ anything that crosses the network.
   players would experience and ask Roger before changing the protocol.
 - Check the route policy locally with `server/.venv/bin/python -m unittest
   discover -s server -p test_api_routes.py` from the repo root.
-- Don't commit `server/db.sqlite3` changes made while testing. Use
-  `INTV_DB_PATH=/tmp/test.db` for a throwaway database.
+- Run realm integration tests against a new, disposable PostgreSQL database.
+  Point `INTV_DATABASE_URL` at it, run `server/migrate.py`, then set
+  `PARALELLIA_TEST_DATABASE=1` before running the tests from `server/`.
 - After editing a map, run `python3 tools/build_map.py` and rebuild the ROM.
 - After editing `client/source/*.bas`, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new

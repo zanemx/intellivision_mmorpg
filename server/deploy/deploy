@@ -20,14 +20,12 @@ fi
 if [[ $# == 0 && -f review-base ]] && git --git-dir="$repo" diff --quiet "$(cat review-base)" "$target" -- server/ ':(top,glob)maps/*.txt'; then
     exit 0
 fi
-# Before review merges, main still contains the SQLite server.
 if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     echo "Candidate lacks PostgreSQL migration support" >&2
     exit 1
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
 git --git-dir="$repo" archive "$target" server maps | tar -x -C "$release"
-# The tracked legacy save stays in Git and is never served or imported.
 python3 -m venv "$release/venv"
 "$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"
 (

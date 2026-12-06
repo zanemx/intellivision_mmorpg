@@ -85,8 +85,7 @@ The current ROM uses the `/v1` routes, documented byte by byte in
 
 - `POST /v1/players` creates a player and returns a 32-character private token.
   PostgreSQL stores the token's SHA-256 hash. Run migrate.py before starting each release.
-  Keep live data and database credentials outside the checkout. Existing SQLite snapshots
-  can be retained for archival purposes.
+  Keep live data and database credentials outside the checkout.
 
 ## Starting it with Claude Code
 
