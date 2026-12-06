@@ -24,13 +24,18 @@ anything that crosses the network.
 - Don't commit `server/db.sqlite3` changes made while testing. Use
   `INTV_DB_PATH=/tmp/test.db` for a throwaway database.
 - After editing a map, run `python3 tools/build_map.py` and rebuild the ROM.
-- After editing `client/source/*.bas`, rebuild the ROM and commit the new
+- After editing `client/source/*.bas`, rebuild with `tools/build_rom.py`
+  (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.
 
 ## Intellivision limits to respect
 
-- 8-bit RAM is nearly full (220 of 228 bytes). Reuse variables or move
-  data into 16-bit variables before adding arrays.
+- The ROM uses JLP RAM. Put new arrays and most new variables in 16-bit
+  (`#name`) form so they land in JLP RAM ($8040-$9BFF, about 7,000 words).
+  8-bit scratch RAM is 78 of 228 bytes; keep it for hot scalars.
+- `tools/build_rom.py` stops IntyBASIC's startup from clearing JLP RAM past
+  $9BFF (doing so erases the FujiNet mailbox) and adds `fujinet = 1` to the
+  `.cfg` so the cartridge keeps the mailbox inside JLP's window.
 - Code lives at $5000–$6FFF and $A000–$BFFF (`ASM ORG $A000` in the
   source). Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).

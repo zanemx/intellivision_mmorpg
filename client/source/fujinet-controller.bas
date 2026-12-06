@@ -4,9 +4,11 @@
 ' The server assigns the same palette slot to a hero on every client.
 ' Code stays in $5000-$6FFF; menus and data go to $A000 (below). $7000 is
 ' probed by the EXEC at boot and $9C00-$9F3F is the FujiNet mailbox.
-    DIM credential(32), origin(64)
-    DIM #room_xy(15), #next_xy(15), mob_players(15), hero_class(15)
-    DIM realm_ids(8), char_name(8)
+' Build with tools/build_rom.py: arrays live in JLP RAM ($8040-$9BFF), so the
+' ROM needs --jlp plus the mailbox-safe startup patch that script applies.
+    DIM #credential(32), #origin(64)
+    DIM #room_xy(15), #next_xy(15), #mob_players(15), #hero_class(15)
+    DIM #realm_ids(8), #char_name(8)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -109,7 +111,7 @@ find_server:
     PRINT AT 54 COLOR 5,"ONLINE"
     FOR menu_row = 0 TO realm_count - 1
         record_offset = 1 + menu_row * 16
-        realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
+        #realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
         text_pos = 62 + menu_row * 20
         FOR fn_i = 0 TO 11
             key_char = PEEK(FN_RX + record_offset + 4 + fn_i) AND 255
@@ -137,7 +139,7 @@ pick_server_input:
     IF input_code = IN_UP AND menu_pick > 0 THEN menu_pick = menu_pick - 1 : GOTO pick_server
     IF input_code = IN_DOWN AND menu_pick < realm_count - 1 THEN menu_pick = menu_pick + 1 : GOTO pick_server
     IF input_code <> IN_BUTTON THEN GOTO pick_server_input
-    realm_id = realm_ids(menu_pick)
+    realm_id = #realm_ids(menu_pick)
     GOTO connect_realm
 master_bad_reply:
     GOSUB api_close
@@ -162,7 +164,7 @@ connect_realm:
         IF reply_len < 10 OR reply_len > 64 THEN GOSUB api_close : GOTO connect_failed
         origin_len = reply_len
         FOR fn_i = 0 TO origin_len - 1
-            origin(fn_i) = PEEK(FN_RX + fn_i) AND 255
+            #origin(fn_i) = PEEK(FN_RX + fn_i) AND 255
         NEXT fn_i
         GOSUB api_close
     END IF
@@ -205,9 +207,9 @@ select_wait:
 
 ' ---- 4a. Create a hero (Quicksilver-style choices) ------------------------
 create_hero:
-    char_name(0) = 65
+    #char_name(0) = 65
     FOR fn_i = 1 TO 7
-        char_name(fn_i) = 32
+        #char_name(fn_i) = 32
     NEXT fn_i
     gender = 0 : race = 0 : hero_cls = 0 : spec = 0
 edit_name:
@@ -219,7 +221,7 @@ edit_name:
     name_pos = 0
 edit_name_draw:
     FOR fn_i = 0 TO 7
-        key_char = char_name(fn_i)
+        key_char = #char_name(fn_i)
         IF key_char = 32 THEN key_char = 45
         text_pos = 86 + fn_i
         IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
@@ -227,7 +229,7 @@ edit_name_draw:
     NEXT fn_i
 edit_name_input:
     GOSUB read_input
-    key_char = char_name(name_pos)
+    key_char = #char_name(name_pos)
     IF input_code = IN_UP THEN
         IF key_char = 32 THEN
             key_char = 65
@@ -259,19 +261,19 @@ edit_name_input:
     ELSE
         GOTO edit_name_input
     END IF
-    char_name(name_pos) = key_char
+    #char_name(name_pos) = key_char
     GOTO edit_name_draw
 edit_name_done:
     ' The name ends at the first blank and must start with a letter.
     name_len = 0
     FOR fn_i = 0 TO 7
-        IF char_name(fn_i) = 32 THEN EXIT FOR
+        IF #char_name(fn_i) = 32 THEN EXIT FOR
         name_len = name_len + 1
     NEXT fn_i
     FOR fn_i = name_len TO 7
-        char_name(fn_i) = 32
+        #char_name(fn_i) = 32
     NEXT fn_i
-    IF name_len = 0 OR char_name(0) < 65 THEN
+    IF name_len = 0 OR #char_name(0) < 65 THEN
         PRINT AT 121 COLOR 2,"START WITH A LETTER"
         GOSUB retry_delay
         GOTO edit_name
@@ -466,14 +468,14 @@ draw_room: PROCEDURE
             IF painted THEN
                 bg_count = bg_count + 1
             ELSE
-                mob_players(mob_count) = hero : mob_count = mob_count + 1
+                #mob_players(mob_count) = hero : mob_count = mob_count + 1
             END IF
         END IF
     NEXT hero
     mob_page = 0
     FOR mob = 0 TO 7
         IF mob < mob_count THEN
-            actor = mob_players(mob)
+            actor = #mob_players(mob)
             GOSUB draw_mob
         ELSE
             SPRITE mob,0
@@ -508,15 +510,15 @@ END
 
 draw_mob: PROCEDURE
     ' Classes 0-2 have their own sprite pair at GRAM 10-15; others use the generic hero.
-    IF hero_class(actor) < 3 THEN
-        #card = $0800 + (10 + hero_class(actor) * 2) * 8 + stic_colors(actor)
+    IF #hero_class(actor) < 3 THEN
+        #card = $0800 + (10 + #hero_class(actor) * 2) * 8 + stic_colors(actor)
     ELSE
         #card = $0800 + stic_colors(actor)
     END IF
     ' Let the rear hero's head show when two hardware sprites coincide.
     FOR behind = mob + 1 TO 7
         IF behind >= mob_count THEN EXIT FOR
-        IF #room_xy(mob_players(behind)) = #room_xy(actor) THEN
+        IF #room_xy(#mob_players(behind)) = #room_xy(actor) THEN
             #card = #card + 8
             EXIT FOR
         END IF
@@ -532,7 +534,7 @@ room_frame: PROCEDURE
     IF mob_count > 8 THEN
         mob_page = 1 - mob_page
         FOR mob = 0 TO mob_count - 9
-            actor = mob_players(mob + mob_page * 8)
+            actor = #mob_players(mob + mob_page * 8)
             GOSUB draw_mob
         NEXT mob
     END IF
@@ -580,8 +582,8 @@ exchange_room: PROCEDURE
         #next_xy(hero) = pair_x * 256 + pair_y
         digit = (PEEK(FN_RX + record_offset + 7) AND 255) - 48
         IF digit > 9 THEN GOTO room_done
-        IF hero_class(hero) <> digit THEN changed = 1
-        hero_class(hero) = digit
+        IF #hero_class(hero) <> digit THEN changed = 1
+        #hero_class(hero) = digit
         IF record_offset = 0 THEN
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
@@ -662,7 +664,7 @@ END
 
 print_name: PROCEDURE
     FOR fn_i = 0 TO 7
-        key_char = char_name(fn_i)
+        key_char = #char_name(fn_i)
         GOSUB print_char
         text_pos = text_pos + 1
     NEXT fn_i
@@ -740,7 +742,7 @@ parse_characters: PROCEDURE
         IF gender > 1 OR race > 2 OR hero_cls > 2 OR spec > 2 THEN RETURN
         char_level = ((PEEK(FN_RX + 9) AND 255) - 48) * 10 + (PEEK(FN_RX + 10) AND 255) - 48
         FOR fn_i = 0 TO 7
-            char_name(fn_i) = PEEK(FN_RX + 11 + fn_i) AND 255
+            #char_name(fn_i) = PEEK(FN_RX + 11 + fn_i) AND 255
         NEXT fn_i
     END IF
     char_count = digit
@@ -758,11 +760,11 @@ load_master: PROCEDURE
     IF origin_len = 0 THEN
         origin_len = 21
         FOR fn_i = 0 TO origin_len - 1
-            origin(fn_i) = default_server(fn_i)
+            #origin(fn_i) = default_server(fn_i)
         NEXT fn_i
     ELSE
         FOR fn_i = 0 TO origin_len - 1
-            origin(fn_i) = PEEK(FN_RX + 2 + fn_i) AND 255
+            #origin(fn_i) = PEEK(FN_RX + 2 + fn_i) AND 255
         NEXT fn_i
     END IF
     GOSUB close_key
@@ -780,7 +782,7 @@ load_credential: PROCEDURE
     ELSE
         IF key_len <> TOKEN_LEN THEN RETURN
         FOR fn_i = 0 TO TOKEN_LEN - 1
-            credential(fn_i) = PEEK(FN_RX + 2 + fn_i) AND 255
+            #credential(fn_i) = PEEK(FN_RX + 2 + fn_i) AND 255
         NEXT fn_i
     END IF
     GOSUB close_key
@@ -791,13 +793,13 @@ load_credential: PROCEDURE
         IF fn_ok = 0 THEN RETURN
         IF reply_len <> TOKEN_LEN THEN GOTO invalid_token_reply
         FOR fn_i = 0 TO TOKEN_LEN - 1
-            credential(fn_i) = PEEK(FN_RX + fn_i) AND 255
+            #credential(fn_i) = PEEK(FN_RX + fn_i) AND 255
         NEXT fn_i
         GOSUB api_close
     END IF
 
     FOR fn_i = 0 TO TOKEN_LEN - 1
-        key_char = credential(fn_i)
+        key_char = #credential(fn_i)
         IF key_char < 48 OR key_char > 102 THEN RETURN
         IF key_char > 57 AND key_char < 97 THEN RETURN
     NEXT fn_i
@@ -806,7 +808,7 @@ load_credential: PROCEDURE
         GOSUB open_key
         IF fn_ok = 0 THEN RETURN
         FOR fn_i = 0 TO TOKEN_LEN - 1
-            POKE (FN_TX + fn_i),credential(fn_i)
+            POKE (FN_TX + fn_i),#credential(fn_i)
         NEXT fn_i
         fn_cmd = $DE : fn_payload = TOKEN_LEN
         GOSUB fuji_call
@@ -815,7 +817,7 @@ load_credential: PROCEDURE
         GOSUB read_key
         IF fn_ok = 0 OR key_len <> TOKEN_LEN THEN RETURN
         FOR fn_i = 0 TO TOKEN_LEN - 1
-            IF (PEEK(FN_RX + 2 + fn_i) AND 255) <> credential(fn_i) THEN RETURN
+            IF (PEEK(FN_RX + 2 + fn_i) AND 255) <> #credential(fn_i) THEN RETURN
         NEXT fn_i
         GOSUB close_key
         registering = 0
@@ -882,7 +884,7 @@ END
 api_post: PROCEDURE
     POKE FN_TX,78 : POKE (FN_TX + 1),58
     FOR fn_i = 0 TO origin_len - 1
-        POKE (FN_TX + 2 + fn_i),origin(fn_i)
+        POKE (FN_TX + 2 + fn_i),#origin(fn_i)
     NEXT fn_i
     fn_payload = origin_len + 2
     record_offset = path_start(request_kind)
@@ -905,7 +907,7 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload),47
         fn_payload = fn_payload + 1
         FOR fn_i = 0 TO name_len - 1
-            POKE (FN_TX + fn_payload + fn_i),char_name(fn_i)
+            POKE (FN_TX + fn_payload + fn_i),#char_name(fn_i)
         NEXT fn_i
         fn_payload = fn_payload + name_len
     END IF
@@ -922,7 +924,7 @@ api_post: PROCEDURE
         POKE FN_TX,49 : fn_payload = 1
     ELSE
         FOR fn_i = 0 TO TOKEN_LEN - 1
-            POKE (FN_TX + fn_i),credential(fn_i)
+            POKE (FN_TX + fn_i),#credential(fn_i)
         NEXT fn_i
         fn_payload = TOKEN_LEN
     END IF

@@ -76,14 +76,20 @@ Use separate SD storage for each profile and server on an external adapter.
 
 ## Rebuild the ROM
 
-If you changed a map, first regenerate its ROM data from the repo root
-with `python3 tools/build_map.py`. Then run from `client/source/` with
-IntyBASIC (1.5 or later) and SDK1600 installed:
+If you changed a map, first regenerate its ROM data with
+`python3 tools/build_map.py`. Then, from the repo root, with IntyBASIC
+(1.5 or later) and as1600 (from SDK1600 or jzIntv) installed:
 
 ```sh
-/path/to/IntyBASIC/intybasic fujinet-controller.bas /tmp/intv-net.asm /path/to/IntyBASIC
-/path/to/sdk1600/bin/as1600 -o ../intv-fujinet-controller.bin /tmp/intv-net.asm
+python3 tools/build_rom.py --intybasic /path/to/IntyBASIC --as1600 /path/to/as1600
 ```
+
+The ROM keeps its larger arrays in JLP cartridge RAM, so it needs a
+JLP-capable cartridge or emulator. The script builds with `--jlp`, stops
+IntyBASIC's startup from clearing JLP RAM over the FujiNet mailbox
+($9C00-$9F3F), and adds `fujinet = 1` to the `.cfg` so the FujiNet cart
+keeps the mailbox inside JLP's memory window. jzIntv turns JLP on from
+the `.cfg`, so `run.sh` needs no extra flags.
 
 Keep the generated `.bin` and `.cfg` together. The ROM is adapted from
 Oscar Toledo G.'s IntyBASIC demo; see `source/LICENSE`. The mailbox and HTTP
