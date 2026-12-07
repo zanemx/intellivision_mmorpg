@@ -2,11 +2,11 @@
   "1": {
     "map": "training_grounds",
     "name": "Training Grounds",
-    "exits": {"g": {"area": 2, "arrival": [76, 72]}}
+    "exits": {"g": {"area": 2, "arrival": [72, 72]}}
   },
   "2": {
     "map": "courtyard",
     "name": "Finkeep Courtyard",
-    "exits": {"g": {"area": 1, "arrival": [76, 8]}}
+    "exits": {"g": {"area": 1, "arrival": [72, 8]}}
   }
 }

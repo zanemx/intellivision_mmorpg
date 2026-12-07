@@ -154,17 +154,31 @@ class RealmTest(unittest.TestCase):
             for attempt in range(2):
                 self.assertEqual(post("cross/1/76/4/2", token), b"OK")
             self.assertEqual(post("play/1/76/8", token), b"RELOAD")
-            self.assertEqual(post("play/2", token), room[:1] + b"076072" + room[7:8])
+            self.assertEqual(post("play/2", token), room[:1] + b"072072" + room[7:8])
             self.assertNotIn(room[:1], post("play/1", tokens[1])[::8])
         with server() as (post, dashboard):
             training_roster = post("play/1", tokens[1])
             online = dashboard()["players"]
             hero = next(p for p in online if p["slot"] == room[0] - 65)
-            self.assertEqual((hero["area_id"], hero["x"], hero["y"]), (2, 76, 72))
+            self.assertEqual((hero["area_id"], hero["x"], hero["y"]), (2, 72, 72))
             self.assertEqual({p["slot"] for p in online},
                              {slot - 65 for slot in training_roster[::8]} | {hero["slot"]})
             self.assertTrue(all(p["area_id"] == 1 for p in online if p != hero))
             self.assertEqual(post("map", token), courtyard)
             self.assertEqual(post("gate/2/76/76", token), training)
             self.assertEqual(post("cross/2/76/76/1", token), b"OK")
-            self.assertEqual(post("play/1", token)[:8], room[:1] + b"076008" + room[7:8])
+            self.assertEqual(post("play/1", token)[:8], room[:1] + b"072008" + room[7:8])
+
+            # Card-grid cartridges step whole cards and may report a short walk at once.
+            def at(path):
+                return post(path, token)[1:7]
+            self.assertEqual(at("play/1/72/16"), b"072016")  # one card
+            self.assertEqual(at("play/1/72/40"), b"072040")  # three cards along the path
+            self.assertEqual(at("play/1/8/40"), b"072040")  # eight cards is too far
+            self.assertEqual(at("play/1/48/48"), b"072040")  # water is never walkable
+            self.assertEqual(at("play/1/76/40"), b"076040")  # older half steps still work
+            self.assertEqual(at("play/1/72/40"), b"072040")
+            self.assertEqual(at("play/1/72/8"), b"072008")  # four cards back to the gate
+            self.assertEqual(post("gate/1/72/0", token)[:2], b"02")  # one card onto the gate
+            self.assertEqual(post("cross/1/72/0/2", token), b"OK")
+            self.assertEqual(post("play/2", token)[1:7], b"072072")
