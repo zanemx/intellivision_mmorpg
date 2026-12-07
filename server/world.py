@@ -67,6 +67,7 @@ class Exit:
 
 @dataclass(frozen=True)
 class Area:
+    name: str
     layout: GameMap
     spawns: list[tuple[int, int]]
     exits: dict[str, Exit]
@@ -94,7 +95,8 @@ def load_areas(directory: Path) -> dict[int, Area]:
         exits = {tile: Exit(link["area"], tuple(link["arrival"])) for tile, link in spec["exits"].items()}
         if any(tile not in {"d", "g"} or not any(tile in row for row in layout.rows) for tile in exits):
             raise ValueError(f"Invalid exit tile in {layout.name}")
-        areas[area_id] = Area(layout, layout.spawn_points(), exits, packet)
+        name = spec.get("name", layout.name.replace("_", " ").title())
+        areas[area_id] = Area(name, layout, layout.spawn_points(), exits, packet)
     for area in areas.values():
         for link in area.exits.values():
             if (link.area not in areas or areas[link.area] is area or

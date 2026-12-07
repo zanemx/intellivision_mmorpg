@@ -81,7 +81,8 @@ default profile. To host a separate realm for development, follow the
 ## Public dashboard
 
 Open the [realm dashboard](https://paralellia.73-114-44-177.sslip.io/dashboard) in a browser.
-**Overview** shows the live training grounds, active heroes, room capacity,
+**Overview** lets you browse each map or select an online hero to follow them across rooms.
+It shows realm-wide player counts, capacity,
 and the time since the last successful Git deployment restarted the server.
 Select the short commit hash to see what changed.
 

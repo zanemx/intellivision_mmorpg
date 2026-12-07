@@ -98,7 +98,12 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(snapshot["heroes"], 16)
             self.assertEqual(snapshot["capacity"], 15)
             self.assertEqual(len(snapshot["players"]), 3)
-            self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y"}
+            self.assertTrue(all(p["area_id"] == 1 for p in snapshot["players"]))
+            areas = {a["id"]: a for a in snapshot["areas"]}
+            self.assertEqual(areas[1]["map"], snapshot["map"])
+            self.assertEqual(areas[2]["name"], "Finkeep Courtyard")
+            self.assertNotEqual(areas[2]["map"], areas[1]["map"])
+            self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))
             self.assertEqual({(p["slot"], p["x"], p["y"]) for p in snapshot["players"]},
                              {(v[0]-65, int(v[1:4]), int(v[4:7])) for v in views})
@@ -150,6 +155,13 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("play/2", token), room[:1] + b"076072" + room[7:8])
             self.assertNotIn(room[:1], post("play/1", tokens[1])[::8])
         with server() as (post, dashboard):
+            training_roster = post("play/1", tokens[1])
+            online = dashboard()["players"]
+            hero = next(p for p in online if p["slot"] == room[0] - 65)
+            self.assertEqual((hero["area_id"], hero["x"], hero["y"]), (2, 76, 72))
+            self.assertEqual({p["slot"] for p in online},
+                             {slot - 65 for slot in training_roster[::8]} | {hero["slot"]})
+            self.assertTrue(all(p["area_id"] == 1 for p in online if p != hero))
             self.assertEqual(post("map", token), courtyard)
             self.assertEqual(post("gate/2/76/76", token), training)
             self.assertEqual(post("cross/2/76/76/1", token), b"OK")

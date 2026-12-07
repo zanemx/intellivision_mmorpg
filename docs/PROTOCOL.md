@@ -165,6 +165,15 @@ Other replies: `FULL` (15 heroes already present; the ROM retries) and
 
 A hero leaves the room ten seconds after its last request.
 
+## Public dashboard
+
+`GET /v1/dashboard` returns a realm-wide snapshot. Each entry in `players`
+is an online hero with a numeric `area_id` and coordinates local to that area.
+`areas` lists every configured area, including empty ones, with its numeric
+`id`, display `name`, and tile rows in `map`. The top-level `map` still
+contains the training grounds layout. The roster uses the same ten-second
+presence window as the realm. Valid gate activity refreshes active presence.
+
 ## Server probes
 
 - `GET /healthz` returns HTTP 200 and `{"status":"ok"}` when the API is running.

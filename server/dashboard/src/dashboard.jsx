@@ -140,7 +140,7 @@ function RealmNotifications({ data }) {
       );
     if (arrivals.length)
       messages.push(
-        `${arrivals.slice(0, 3).join(", ")}${arrivals.length > 3 ? " and " + (arrivals.length - 3) + " more" : ""} entered the training grounds.`,
+        `${arrivals.slice(0, 3).join(", ")}${arrivals.length > 3 ? " and " + (arrivals.length - 3) + " more" : ""} entered the realm.`,
       );
     if (messages.length) setNotice(messages);
   }, [data]);
@@ -215,6 +215,10 @@ function App() {
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
+  const [mapId, setMapId] = useState(1);
+  const followed = data?.players.find((player) => player.name === selected);
+  const areas = data?.areas ?? [];
+  const area = areas.find((item) => item.id === (followed?.area_id ?? mapId)) ?? areas[0];
   const count = data?.players.length;
   const refreshed = data
     ? new Date(data.updated * 1000).toISOString().slice(11, 19) + " UTC"
@@ -250,7 +254,6 @@ function App() {
             <div className="title">
               <div>
                 <h1>Realm overview</h1>
-                <p>Live from the training grounds of Finkeep Castle.</p>
               </div>
               <div className="stamp">
                 <span className="label">Last snapshot</span>
@@ -282,12 +285,29 @@ function App() {
             <div className="layout">
               <section className="panel map-panel">
                 <div className="panelhead">
-                  <div className="label gold">Realm map</div>
-                  <h2>Training grounds</h2>
+                  <label className="label gold" htmlFor="realm-map">Realm map</label>
+                  <select
+                    id="realm-map"
+                    value={area?.id ?? ""}
+                    disabled={!area}
+                    onChange={(event) => {
+                      setSelected(null);
+                      setMapId(Number(event.target.value));
+                    }}
+                  >
+                    {!area && <option value="">Loading maps…</option>}
+                    {areas.map((item) => (
+                      <option key={item.id} value={item.id}>{item.name}</option>
+                    ))}
+                  </select>
                 </div>
                 <div className="map-inset">
-                  {data ? (
-                    <RealmMap data={data} selected={selected} />
+                  {area ? (
+                    <RealmMap
+                      area={area}
+                      players={data.players.filter((player) => player.area_id === area.id)}
+                      selected={selected}
+                    />
                   ) : (
                     <div className="placeholder">Waiting for terrain…</div>
                   )}
@@ -317,9 +337,10 @@ function App() {
                         <li key={p.name}>
                           <button
                             aria-pressed={selected === p.name}
-                            onClick={() =>
-                              setSelected(selected === p.name ? null : p.name)
-                            }
+                            onClick={() => {
+                              setMapId(p.area_id);
+                              setSelected(selected === p.name ? null : p.name);
+                            }}
                           >
                             <span
                               className="avatar"
@@ -332,6 +353,7 @@ function App() {
                               <small>
                                 Lv. {p.level} · {p.class}
                               </small>
+                              <small>{areas.find((item) => item.id === p.area_id)?.name}</small>
                             </span>
                             <code>
                               {p.x}, {p.y}
@@ -348,7 +370,7 @@ function App() {
                       </strong>
                       <small>
                         {data
-                          ? "Heroes appear here when they enter the grounds."
+                          ? "Heroes appear here when they enter the realm."
                           : "Checking realm presence…"}
                       </small>
                     </div>

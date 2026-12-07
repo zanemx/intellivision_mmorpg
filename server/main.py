@@ -233,13 +233,18 @@ def use_gate(player: int, source: int, x: int, y: int, destination: int | None =
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         saved = connection.execute("SELECT x, y, area_id FROM player_positions WHERE player_id = %s",
                                    (player,)).fetchone()
-        if saved and destination == saved[2] and saved[:2] == link.arrival:
-            return "OK"  # The client may have lost the first acknowledgement.
-        if not saved or source != saved[2] or not is_one_step(saved[:2], (x, y)):
+        # A confirmation can be retried after the first acknowledgement was lost.
+        arrived = saved and destination == saved[2] and saved[:2] == link.arrival
+        if not arrived and (not saved or source != saved[2] or not is_one_step(saved[:2], (x, y))):
             return "BLOCKED"
+        now = time.time()
+        connection.execute("""
+            UPDATE room_presence SET last_seen = %s WHERE player_id = %s AND last_seen > %s
+        """, (now, player, now - 10))
         if destination is None:
             return AREAS[link.area].packet
-        write_position(connection, player, *link.arrival, link.area)
+        if not arrived:
+            write_position(connection, player, *link.arrival, link.area)
     return "OK"
 
 
@@ -432,12 +437,12 @@ def dashboard_state():
                     db.execute("SET LOCAL statement_timeout = '2s'")
                     now = time.time()
                     rows = db.execute("""
-                        SELECT h.name, h.class, h.level, c.slot, p.x, p.y
+                        SELECT h.name, h.class, h.level, c.slot, p.x, p.y, p.area_id
                         FROM room_presence r
                         JOIN characters h USING (player_id)
                         JOIN player_colors c USING (player_id)
                         JOIN player_positions p USING (player_id)
-                        WHERE r.last_seen > %s AND p.area_id = 1 ORDER BY h.name
+                        WHERE r.last_seen > %s ORDER BY h.name
                     """, (now - 10,)).fetchall()
                     profiles, heroes = db.execute("""
                         SELECT (SELECT COUNT(*) FROM players), (SELECT COUNT(*) FROM characters)
@@ -455,9 +460,11 @@ def dashboard_state():
                     "last_git_restart": last_git_restart(),
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": TRAINING_GROUNDS.rows,
+                    "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows}
+                              for area_id, area in sorted(AREAS.items())],
                     "players": [{"name": name, "class": CLASSES[cls], "level": level,
-                                 "slot": slot, "x": x, "y": y}
-                                for name, cls, level, slot, x, y in rows],
+                                 "slot": slot, "x": x, "y": y, "area_id": area_id}
+                                for name, cls, level, slot, x, y, area_id in rows],
                 }
             except psycopg.Error:
                 _dashboard_snapshot = None

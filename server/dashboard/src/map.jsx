@@ -130,19 +130,18 @@ function paint(ctx, rows, players, selected) {
   }
 }
 
-export function RealmMap({ data, selected }) {
+export function RealmMap({ area, players, selected }) {
   const canvas = useRef(null);
   useEffect(() => {
-    if (data)
-      paint(canvas.current.getContext("2d"), data.map, data.players, selected);
-  }, [data, selected]);
+    paint(canvas.current.getContext("2d"), area.map, players, selected);
+  }, [area, players, selected]);
   return (
     <canvas
       ref={canvas}
       width="320"
       height="176"
       role="img"
-      aria-label="Training grounds terrain and active player positions"
+      aria-label={`${area.name} map, ${players.length} ${players.length === 1 ? "player" : "players"} here`}
     />
   );
 }

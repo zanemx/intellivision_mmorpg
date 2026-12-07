@@ -110,8 +110,9 @@ not start the other.
 ## Public realm dashboard
 
 FastAPI serves the React dashboard and its Press Start 2P font at `/dashboard`.
-**Overview** polls `GET /v1/dashboard` every five seconds. The roster and map
-use the same ten-second activity window as the ROM. **Last Git restart** shows
+**Overview** polls `GET /v1/dashboard` every five seconds. The roster counts active heroes across every area using the same ten-second
+activity window as the ROM. Select a map to see its occupants, or select a
+hero to follow them through a gate. **Last Git restart** shows
 elapsed time and links to the deployed commit. Hover over the time for the
 exact UTC timestamp. A deployment publishes its restart record after readiness
 succeeds. An ordinary service restart preserves the previous deployment time.
