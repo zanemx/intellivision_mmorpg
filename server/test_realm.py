@@ -102,6 +102,8 @@ class RealmTest(unittest.TestCase):
             areas = {a["id"]: a for a in snapshot["areas"]}
             self.assertEqual(areas[1]["map"], snapshot["map"])
             self.assertEqual(areas[2]["name"], "Finkeep Courtyard")
+            self.assertEqual(areas[1]["connections"], [2])
+            self.assertEqual(areas[2]["connections"], [1])
             self.assertNotEqual(areas[2]["map"], areas[1]["map"])
             self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))

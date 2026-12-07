@@ -170,7 +170,9 @@ A hero leaves the room ten seconds after its last request.
 `GET /v1/dashboard` returns a realm-wide snapshot. Each entry in `players`
 is an online hero with a numeric `area_id` and coordinates local to that area.
 `areas` lists every configured area, including empty ones, with its numeric
-`id`, display `name`, and tile rows in `map`. The top-level `map` still
+`id`, display `name`, tile rows in `map`, and `connections`, the distinct
+destination area IDs reachable through its exits. A two-way connection appears
+in both areas. The top-level `map` still
 contains the training grounds layout. The roster uses the same ten-second
 presence window as the realm. Valid gate activity refreshes active presence.
 

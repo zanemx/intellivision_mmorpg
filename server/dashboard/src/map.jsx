@@ -19,7 +19,7 @@ export const colors = [
 ];
 const tile = 16;
 
-function paint(ctx, rows, players, selected) {
+function paint(ctx, rows) {
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
@@ -114,34 +114,23 @@ function paint(ctx, rows, players, selected) {
       }
     }),
   );
-  for (const p of players) {
-    const x = p.x * 2 + 5,
-      y = p.y * 2 + 7;
-    if (p.name === selected) {
-      ctx.strokeStyle = "#fff5bf";
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - 6.5, y - 6.5, 13, 13);
-    }
-    rect(x - 3, y - 4, 6, 8, "#203031");
-    rect(x - 4, y - 2, 8, 4, "#203031");
-    rect(x - 2, y - 3, 4, 6, colors[p.slot]);
-    rect(x - 3, y - 1, 6, 2, colors[p.slot]);
-    rect(x - 1, y - 2, 2, 2, "#fff8d7");
-  }
 }
 
 export function RealmMap({ area, players, selected }) {
   const canvas = useRef(null);
   useEffect(() => {
-    paint(canvas.current.getContext("2d"), area.map, players, selected);
-  }, [area, players, selected]);
+    paint(canvas.current.getContext("2d"), area.map);
+  }, [area]);
   return (
-    <canvas
-      ref={canvas}
-      width="320"
-      height="176"
-      role="img"
-      aria-label={`${area.name} map, ${players.length} ${players.length === 1 ? "player" : "players"} here`}
-    />
+    <div className="atlas-terrain" role="img"
+      aria-label={`${area.name} map, ${players.length} ${players.length === 1 ? "player" : "players"} here`}>
+      <canvas ref={canvas} width="320" height="176" aria-hidden="true" />
+      {players.map((p) => (
+        <span key={p.name} title={p.name}
+          className={"atlas-hero" + (p.name === selected ? " selected" : "")}
+          style={{ left: `${(p.x + 2.5) / 160 * 100}%`, top: `${(p.y + 3.5) / 88 * 100}%`,
+                   backgroundColor: colors[p.slot] }} />
+      ))}
+    </div>
   );
 }

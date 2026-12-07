@@ -460,7 +460,8 @@ def dashboard_state():
                     "last_git_restart": last_git_restart(),
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": TRAINING_GROUNDS.rows,
-                    "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows}
+                    "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows,
+                               "connections": sorted({link.area for link in area.exits.values()})}
                               for area_id, area in sorted(AREAS.items())],
                     "players": [{"name": name, "class": CLASSES[cls], "level": level,
                                  "slot": slot, "x": x, "y": y, "area_id": area_id}
