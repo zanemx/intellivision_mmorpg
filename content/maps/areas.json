@@ -1,0 +1,10 @@
+{
+  "1": {
+    "map": "training_grounds",
+    "exits": {"g": {"area": 2, "arrival": [76, 72]}}
+  },
+  "2": {
+    "map": "courtyard",
+    "exits": {"g": {"area": 1, "arrival": [76, 8]}}
+  }
+}

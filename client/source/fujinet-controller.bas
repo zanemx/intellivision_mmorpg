@@ -9,6 +9,7 @@
     DIM #credential(32), #origin(64)
     DIM #room_xy(15), #next_xy(15), #mob_players(15), #hero_class(15)
     DIM #realm_ids(8), #char_name(8)
+    DIM #area_tiles(220), #pending_pairs(110)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -45,6 +46,9 @@ CONST LIST_REALMS = 3
 CONST REALM_ORIGIN = 4
 CONST LIST_CHARACTERS = 5
 CONST CREATE_CHARACTER = 6
+CONST LOAD_MAP = 7
+CONST PREVIEW_GATE = 8
+CONST CROSS_GATE = 9
 CONST MAX_X = 152
 CONST MAX_Y = 80
 CONST STRIDE = 4
@@ -361,11 +365,35 @@ hero_options_input:
 ' ---- 5. The world: training grounds outside Finkeep ----------------------------------------
 enter_world:
     CLS
+    PRINT AT 84 COLOR 7,"LOADING MAP"
+load_current_area:
+    request_kind = LOAD_MAP
+    GOSUB fetch_map
+    IF map_ok = 0 THEN
+        PRINT AT 82 COLOR 7,"MAP UNAVAILABLE"
+        GOSUB retry_delay
+        GOTO load_current_area
+    END IF
+show_area:
+    area_id = pending_area
+    FOR cell = 0 TO 109
+        #area_tiles(cell * 2) = #pending_pairs(cell) / 9
+        #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
+    NEXT cell
+    FOR hero = 0 TO 14
+        #room_xy(hero) = ABSENT
+    NEXT hero
+    FOR mob = 0 TO 7
+        SPRITE mob,0
+    NEXT mob
+    mob_count = 0 : bg_count = 0 : roster_size = 0 : was_full = 0
+    CLS
     GOSUB draw_map
     GOSUB draw_hud
 restore_avatar:
     request_kind = POLL_ROOM
     GOSUB exchange_room
+    IF reload_area THEN GOTO load_current_area
     IF position_ok = 0 THEN
         GOSUB retry_delay
         GOTO restore_avatar
@@ -388,6 +416,7 @@ play:
     ' Check the map here too, so a wall bump never costs a network round trip.
     IF target_x <> avatar_x OR target_y <> avatar_y THEN
         GOSUB check_walkable
+        IF gate_hit THEN GOTO try_gate
         IF walk_ok = 0 THEN
             ' Sliding: keep whichever single axis is still open.
             target_y_save = target_y
@@ -405,6 +434,7 @@ play:
         IF idle_frames < 22 THEN GOTO play
         request_kind = POLL_ROOM
         GOSUB exchange_room
+        IF reload_area THEN GOTO load_current_area
         IF position_ok THEN
             avatar_x = reply_x : avatar_y = reply_y
         END IF
@@ -414,6 +444,7 @@ play:
 save_step:
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
+    IF reload_area THEN GOTO load_current_area
     IF position_ok = 0 THEN
         ' A lost reply can follow a successful save. Retry the same absolute position.
         GOSUB retry_delay
@@ -423,11 +454,65 @@ save_step:
     avatar_x = reply_x : avatar_y = reply_y
     GOTO play
 
+try_gate:
+    request_kind = PREVIEW_GATE
+    GOSUB fetch_map
+    IF map_ok = 0 THEN GOTO gate_failed
+    IF pending_area = area_id THEN GOTO gate_failed
+confirm_gate:
+    request_kind = CROSS_GATE
+    GOSUB api_post
+    IF fn_ok THEN
+        gate_ack = 0
+        IF reply_len = 2 THEN
+            IF (PEEK(FN_RX) AND 255) = 79 AND (PEEK(FN_RX + 1) AND 255) = 75 THEN gate_ack = 1
+        END IF
+        IF reply_len = 7 AND (PEEK(FN_RX) AND 255) = 66 THEN gate_ack = 2
+        GOSUB api_close
+        IF gate_ack = 1 THEN GOTO show_area
+        IF gate_ack = 2 THEN GOTO load_current_area
+    END IF
+    ' A lost acknowledgement may follow a successful crossing.
+    GOSUB retry_delay
+    GOTO confirm_gate
+gate_failed:
+    PRINT AT HUD_ROW COLOR 7,"GATE CLOSED - RETRY "
+    GOSUB retry_delay
+    FOR cell = HUD_ROW TO 239
+        PRINT AT cell,0
+    NEXT cell
+    GOSUB draw_hud
+    GOSUB draw_room
+    GOTO play
+
+fetch_map: PROCEDURE
+    map_ok = 0
+    GOSUB api_post
+    IF fn_ok = 0 THEN RETURN
+    IF reply_len <> 112 THEN GOTO map_done
+    digit = (PEEK(FN_RX) AND 255) - 48
+    IF digit > 9 THEN GOTO map_done
+    pending_area = digit * 10
+    digit = (PEEK(FN_RX + 1) AND 255) - 48
+    IF digit > 9 THEN GOTO map_done
+    pending_area = pending_area + digit
+    IF pending_area = 0 THEN GOTO map_done
+    FOR cell = 0 TO 109
+        digit = PEEK(FN_RX + 2 + cell) AND 255
+        IF digit < 33 OR digit > 113 THEN GOTO map_done
+        #pending_pairs(cell) = digit - 33
+    NEXT cell
+    map_ok = 1
+map_done:
+    GOSUB api_close
+    RETURN
+END
+
 ' ---- Map drawing and collision --------------------------------------------
 
 draw_map: PROCEDURE
     FOR cell = 0 TO 219
-        PRINT AT cell,tile_words(map_training(cell))
+        PRINT AT cell,tile_words(#area_tiles(cell))
     NEXT cell
     RETURN
 END
@@ -440,10 +525,12 @@ END
 
 ' Sets walk_ok when every tile under the 5x7 hero at target_x,target_y is open.
 check_walkable: PROCEDURE
-    walk_ok = 0
+    walk_ok = 0 : gate_hit = 0
     FOR walk_row = target_y / 8 TO (target_y + 6) / 8
         FOR walk_col = target_x / 8 TO (target_x + 4) / 8
-            IF map_training(walk_row * 20 + walk_col) >= 8 THEN RETURN
+            tile = #area_tiles(walk_row * 20 + walk_col)
+            IF tile = 6 OR tile = 7 THEN gate_hit = 1
+            IF tile >= 2 THEN RETURN
         NEXT walk_col
     NEXT walk_row
     walk_ok = 1
@@ -545,9 +632,10 @@ retry_delay: PROCEDURE
 END
 
 exchange_room: PROCEDURE
-    position_ok = 0 : idle_frames = 0
+    position_ok = 0 : idle_frames = 0 : reload_area = 0
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO room_failed
+    IF reply_len = 6 AND (PEEK(FN_RX) AND 255) = 82 THEN reload_area = 1 : GOTO room_done
     IF reply_len = 4 THEN
         IF (PEEK(FN_RX) AND 255) = 70 AND (PEEK(FN_RX + 1) AND 255) = 85 THEN
             IF (PEEK(FN_RX + 2) AND 255) = 76 AND (PEEK(FN_RX + 3) AND 255) = 76 THEN
@@ -888,9 +976,13 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
-    IF request_kind = MOVE_IN_ROOM THEN
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
+        url_coord = area_id : GOSUB append_coord
+    END IF
+    IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
         url_coord = target_x : GOSUB append_coord
         url_coord = target_y : GOSUB append_coord
+        IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
     ELSEIF request_kind = REALM_ORIGIN THEN
         url_coord = realm_id / 10 : GOSUB append_choice
         POKE (FN_TX + fn_payload),48 + realm_id % 10
@@ -1006,16 +1098,18 @@ END
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
 
-' /v1/players/v1/room/v1/realms/v1/characters sliced per request_kind.
 path_text:
-    DATA 47,118,49,47,112,108,97,121,101,114,115
-    DATA 47,118,49,47,114,111,111,109
-    DATA 47,118,49,47,114,101,97,108,109,115
-    DATA 47,118,49,47,99,104,97,114,97,99,116,101,114,115
+    DATA 47,118,49,47,112,108,97,121,101,114,115   ' /v1/players
+    DATA 47,118,49,47,112,108,97,121   ' /v1/play
+    DATA 47,118,49,47,114,101,97,108,109,115   ' /v1/realms
+    DATA 47,118,49,47,99,104,97,114,97,99,116,101,114,115   ' /v1/characters
+    DATA 47,118,49,47,109,97,112   ' /v1/map
+    DATA 47,118,49,47,103,97,116,101   ' /v1/gate
+    DATA 47,118,49,47,99,114,111,115,115   ' /v1/cross
 path_start:
-    DATA 0,11,11,19,19,29,29
+    DATA 0,0,0,19,19,29,29,43,50,58
 path_len:
-    DATA 11,8,8,10,10,14,14
+    DATA 11,8,8,10,10,14,14,7,8,9
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
@@ -1030,12 +1124,9 @@ tile_cards:
     DATA 4,255,5,255
     DATA 6,7,8,9
 
-' BACKTAB words for map codes 0-14 (see tools/build_map.py): GRAM card and color.
+' Ground, path, wall, tree, water, fountain, door, gate and training dummy.
 tile_words:
-    DATA $0000,$08B3,$0000,$0000,$0000,$0000,$0000,$0000
-    DATA $1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
-
-    INCLUDE "map_data.bas"
+    DATA $0000,$08B3,$1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
 
 avatar_bitmap:
     BITMAP "01110000"

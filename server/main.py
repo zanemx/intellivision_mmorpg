@@ -16,7 +16,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from catalog import Collection, PAGE_SIZE, QUERIES
-from world import TRAINING_GROUNDS, TRAINING_SPAWNS
+from world import AREAS, TRAINING_GROUNDS
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
 ROOM_COLORS = 15
@@ -91,15 +91,15 @@ def player_id(token: bytes = Depends(read_token)) -> int:
     raise HTTPException(status_code=401, detail="Unknown player credential")
 
 
-def write_position(connection: psycopg.Connection, player: int, x: int, y: int) -> None:
+def write_position(connection: psycopg.Connection, player: int, x: int, y: int, area_id: int) -> None:
     connection.execute("""
-        INSERT INTO player_positions (player_id, x, y) VALUES (%s, %s, %s)
-        ON CONFLICT(player_id) DO UPDATE SET x = excluded.x, y = excluded.y
-    """, (player, x, y))
+        INSERT INTO player_positions (player_id, x, y, area_id) VALUES (%s, %s, %s, %s)
+        ON CONFLICT(player_id) DO UPDATE SET x = excluded.x, y = excluded.y, area_id = excluded.area_id
+    """, (player, x, y, area_id))
 
 
-def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
-    """Check a character into the training grounds and return the current roster."""
+def sync_room(player: int, move: tuple[int, int] | None = None, area_id: int | None = None) -> str:
+    """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         now = time.time()
@@ -107,8 +107,17 @@ def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
         if hero_class is None:
             return "NOCHR"
         connection.execute("DELETE FROM room_presence WHERE last_seen <= %s", (now - 10,))
+        saved = connection.execute(
+            "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
+        ).fetchone()
+        saved_area = saved[2] if saved else 1
+        if area_id is not None and area_id != saved_area:
+            return "RELOAD"
+        # Earlier cartridges can display only the training grounds.
+        area_id = area_id or 1
+        area = AREAS[area_id]
         others = connection.execute("""
-            SELECT r.player_id, p.x, p.y, c.slot FROM room_presence AS r
+            SELECT r.player_id, p.x, p.y, c.slot, p.area_id FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
             LEFT JOIN player_colors AS c ON c.player_id = r.player_id
             WHERE r.player_id <> %s ORDER BY r.player_id
@@ -116,29 +125,28 @@ def sync_room(player: int, move: tuple[int, int] | None = None) -> str:
         if len(others) >= ROOM_COLORS:
             return "FULL"
 
-        used = {slot for _, _, _, slot in others if slot is not None}
+        used = {slot for _, _, _, slot, _ in others if slot is not None}
         # Allocate missing assignments for pre-upgrade players while holding the room lock.
         peers = []
-        for peer_id, x, y, slot in others:
+        for peer_id, x, y, slot, peer_area in others:
             if slot is None:
                 slot = assign_color(connection, peer_id, used)
                 used.add(slot)
-            peers.append((slot, x, y, peer_id))
+            if peer_area == area_id:
+                peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
-        saved = connection.execute(
-            "SELECT x, y FROM player_positions WHERE player_id = %s", (player,)
-        ).fetchone()
-        position = saved if saved and TRAINING_GROUNDS.walkable(*saved) else None
-        if position and move and is_one_step(position, move) and TRAINING_GROUNDS.walkable(*move):
+        previous = saved[:2] if saved and saved_area == area_id else None
+        position = previous if previous and area.layout.walkable(*previous) else None
+        if position and move and is_one_step(position, move) and area.layout.walkable(*move):
             position = move
         if position is None:
             position = next(
-                ((x, y) for x, y in TRAINING_SPAWNS
+                ((x, y) for x, y in area.spawns
                  if all(abs(px - x) >= 5 or abs(py - y) >= 7 for _, px, py, _ in peers)),
-                TRAINING_SPAWNS[0],
+                area.spawns[0],
             )
-        if position != saved:
-            write_position(connection, player, *position)
+        if position != previous:
+            write_position(connection, player, *position, area_id)
         connection.execute("""
             INSERT INTO room_presence (player_id, last_seen) VALUES (%s, %s)
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen
@@ -196,6 +204,53 @@ def training_move(
     player: int = Depends(player_id),
 ) -> str:
     return sync_room(player, (x, y))
+
+
+@app.post("/v1/map", response_class=PlainTextResponse)
+def current_map(player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        saved = connection.execute("SELECT area_id FROM player_positions WHERE player_id = %s",
+                                   (player,)).fetchone()
+    return AREAS[saved[0] if saved else 1].packet
+
+
+@app.post("/v1/play/{area_id}", response_class=PlainTextResponse)
+def area_roster(area_id: int, player: int = Depends(player_id)) -> str:
+    return sync_room(player, area_id=area_id)
+
+
+@app.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
+def area_move(area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
+    return sync_room(player, (x, y), area_id)
+
+
+def use_gate(player: int, source: int, x: int, y: int, destination: int | None = None) -> str:
+    area = AREAS.get(source)
+    link = area.exit_at(x, y) if area else None
+    if link is None or (destination is not None and destination != link.area):
+        return "BLOCKED"
+    with open_db() as connection:
+        connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
+        saved = connection.execute("SELECT x, y, area_id FROM player_positions WHERE player_id = %s",
+                                   (player,)).fetchone()
+        if saved and destination == saved[2] and saved[:2] == link.arrival:
+            return "OK"  # The client may have lost the first acknowledgement.
+        if not saved or source != saved[2] or not is_one_step(saved[:2], (x, y)):
+            return "BLOCKED"
+        if destination is None:
+            return AREAS[link.area].packet
+        write_position(connection, player, *link.arrival, link.area)
+    return "OK"
+
+
+@app.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
+def preview_gate(source: int, x: int, y: int, player: int = Depends(player_id)) -> str:
+    return use_gate(player, source, x, y)
+
+
+@app.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
+def cross_gate(source: int, x: int, y: int, destination: int, player: int = Depends(player_id)) -> str:
+    return use_gate(player, source, x, y, destination)
 
 
 # ---- Server list ("master list") -------------------------------------------
@@ -382,7 +437,7 @@ def dashboard_state():
                         JOIN characters h USING (player_id)
                         JOIN player_colors c USING (player_id)
                         JOIN player_positions p USING (player_id)
-                        WHERE r.last_seen > %s ORDER BY h.name
+                        WHERE r.last_seen > %s AND p.area_id = 1 ORDER BY h.name
                     """, (now - 10,)).fetchall()
                     profiles, heroes = db.execute("""
                         SELECT (SELECT COUNT(*) FROM players), (SELECT COUNT(*) FROM characters)

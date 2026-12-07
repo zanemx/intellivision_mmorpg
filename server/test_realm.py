@@ -124,3 +124,33 @@ class RealmTest(unittest.TestCase):
             after = dashboard()
             self.assertNotEqual(after["server_instance"], instance)
             self.assertEqual(sum(e["kind"] == "arrival" for e in after["events"]), 15)
+
+            # Newer cartridges share the same hero, color and saved position.
+            token = tokens[0]
+            self.assertEqual(post("gate/1/76/4", token), b"BLOCKED")
+            room = post("play/1", token)
+            x, y = int(room[1:4]), int(room[4:7])
+            for axis, goal in (("y", 32), ("x", 76), ("y", 8)):
+                while (x if axis == "x" else y) != goal:
+                    if axis == "x":
+                        x += 4 if x < goal else -4
+                    else:
+                        y += 4 if y < goal else -4
+                    self.assertEqual(post(f"play/1/{x}/{y}", token)[1:7], f"{x:03}{y:03}".encode())
+            training = post("map", token)
+            courtyard = post("gate/1/76/4", token)
+            self.assertEqual(len(courtyard), 112)
+            self.assertEqual(courtyard[:2], b"02")
+            self.assertTrue(all(33 <= c <= 113 for c in courtyard[2:]))
+            self.assertEqual(post("map", token), training)
+            self.assertEqual(post("cross/1/76/4/3", token), b"BLOCKED")
+            for attempt in range(2):
+                self.assertEqual(post("cross/1/76/4/2", token), b"OK")
+            self.assertEqual(post("play/1/76/8", token), b"RELOAD")
+            self.assertEqual(post("play/2", token), room[:1] + b"076072" + room[7:8])
+            self.assertNotIn(room[:1], post("play/1", tokens[1])[::8])
+        with server() as (post, dashboard):
+            self.assertEqual(post("map", token), courtyard)
+            self.assertEqual(post("gate/2/76/76", token), training)
+            self.assertEqual(post("cross/2/76/76/1", token), b"OK")
+            self.assertEqual(post("play/1", token)[:8], room[:1] + b"076008" + room[7:8])

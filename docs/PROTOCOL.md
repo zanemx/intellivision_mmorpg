@@ -32,9 +32,9 @@ because the FujiNet PC HTTP client refuses an empty POST.
 4. Load this realm's token, or `POST /v1/players` and save it.
 5. `POST /v1/characters` → character select, or the creation screen,
    which sends `POST /v1/characters/{g}/{r}/{c}/{s}/{name}`.
-6. `POST /v1/room` to enter the training grounds, then
-   `POST /v1/room/{x}/{y}` per step and `POST /v1/room` about twice a
-   second while idle.
+6. Fetch the saved area with `POST /v1/map`. Poll `POST /v1/play/{area}`
+   while idle and append `/{x}/{y}` for each step.
+7. At a gate, fetch the destination, validate the layout and confirm the crossing.
 
 ## Server list (master list)
 
@@ -113,7 +113,32 @@ stamina, damage rate, luck, hit rate, critical strike, dodge, resist magic
 and skill chance. The starting values are placeholders until the stat
 formulas are designed.
 
-## Training grounds room
+## Server-loaded areas
+
+These POST routes take the player token as the body. Content and links are
+loaded at realm startup from `content/maps/areas.json`. Map packets are 112 ASCII
+bytes. The first two are a decimal area ID (01–99). Each remaining byte encodes
+two tiles in row-major order, left tile first. Subtract 33, then divide by 9 for
+the first tile index and take the remainder for the second. Valid bytes are
+33–113. Tile indices 0 through 8 correspond to `.:#T~FdgX`. The server sends
+`S` spawn markers as path tiles.
+
+| Route | Reply and behavior |
+| --- | --- |
+| `/v1/map` | Saved area's map packet. A new character starts in area 01. |
+| `/v1/play/{area}` or `/v1/play/{area}/{x}/{y}` | Same movement and eight-byte roster records as below, limited to heroes in the caller's area. A stale area ID returns `RELOAD`. |
+| `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
+| `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
+
+The ROM validates the complete preview before sending the crossing request.
+A truncated or unavailable preview leaves the source room playable. A lost
+confirmation reply retries the same crossing. The server keeps palette slots
+unique across the 15 active players in the realm.
+
+## Original training grounds routes
+
+Earlier cartridges use the routes below. Entering with an earlier cartridge
+returns a hero saved elsewhere to a training grounds spawn.
 
 The map is `content/maps/training_grounds.txt` (see `content/maps/README.md`). Hero
 positions are the top-left pixel of the 5×7 sprite, x 0–152 and y 0–80,

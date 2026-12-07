@@ -13,7 +13,7 @@ JLP and FujiNet coexist, and this script applies both:
 
 Usage, from the repo root:
     python3 tools/build_rom.py [--intybasic DIR] [--as1600 PATH]
-or set INTYBASIC_DIR and AS1600. Run tools/build_map.py first if a map changed.
+or set INTYBASIC_DIR and AS1600.
 """
 
 import argparse

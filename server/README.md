@@ -77,12 +77,13 @@ The current ROM uses the `/v1` routes, documented byte by byte in
   `POST /v1/characters/{gender}/{race}/{class}/{spec}/{name}` creates one
   (currently one per player) with the full starting stat sheet.
 - `GET /v1/armory/{name}` returns a character sheet as JSON for web pages.
-- `POST /v1/room` joins or polls the training grounds. Each eight-byte record
-  contains a color slot, coordinates and a class digit. The caller appears first.
-- `POST /v1/room/{x}/{y}` saves a legal four-pixel step and returns the roster.
-  The server checks the map in `content/maps/training_grounds.txt` and restores a
-  returning character's saved position. Restart the server after editing a map.
-- A room holds 15 heroes. A full room replies `FULL`, and an inactive player's
+- `POST /v1/map` returns the saved area's layout from `content/maps/`.
+  Restart the realm to publish map edits. The next entry fetches the new layout.
+- `POST /v1/play/{area}` polls the area's roster. Adding `/{x}/{y}` requests a
+  four-pixel step. PostgreSQL stores the hero's area and coordinates.
+- Gate previews deliver the destination layout. The ROM validates it before
+  confirming the crossing. Older cartridges use the original training grounds routes.
+- The realm holds 15 active heroes. A full realm replies `FULL`, and an inactive player's
   slot becomes available after ten seconds.
 
 ## Player storage

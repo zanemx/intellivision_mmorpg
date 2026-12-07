@@ -117,11 +117,12 @@ The ROM boots to the title screen, then asks the server (the "master
 list") for its realms with `POST /v1/realms` and shows them. After you pick
 one, it fetches that realm's address, loads or registers a per-realm
 credential, lists your characters, and either shows character select or
-the creation screen. Entering the world calls `POST /v1/room`.
+the creation screen. Entering the world fetches the saved area from `POST /v1/map`.
 The disc moves the hero in four-pixel
-steps; the ROM checks the map locally, then sends `POST /v1/room/{x}/{y}`
+steps; the ROM checks the map locally, then sends `POST /v1/play/{area}/{x}/{y}`
 and places the hero where the server says. While idle, it polls the room
-roughly twice per second. Every route and reply is in
+roughly twice per second. Walk north through the training grounds gate to enter
+Finkeep courtyard. Walk south through the courtyard gate to return. Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The ROM draws up to eight hardware sprites directly. In a larger room it
 draws additional heroes with background tiles. When crowded tiles or off-grid
@@ -141,8 +142,7 @@ Use separate SD storage for each profile and server on an external adapter.
 
 ## Rebuild the ROM
 
-If you changed a map, first regenerate its ROM data with
-`python3 tools/build_map.py`. Then, from the repo root, with IntyBASIC
+To rebuild after a client code or tile artwork change, run from the repo root with IntyBASIC
 (1.5 or later) and as1600 (from SDK1600 or jzIntv) installed:
 
 ```sh

@@ -12,8 +12,7 @@ anything that crosses the network.
   Caleb's design document lives at `docs/GDD.docx` once added; he is its
   only editor.
 - **Game content (`content/`)** is shared. Maps live in `content/maps/`.
-  The server reads maps at startup and
-  `tools/build_map.py` turns them into ROM data.
+  The server reads maps and exits at startup. The ROM fetches the active area through FujiNet.
 
 ## Rules
 
@@ -30,7 +29,7 @@ anything that crosses the network.
 - Run realm integration tests against a new, disposable PostgreSQL database.
   Point `INTV_DATABASE_URL` at it, run `server/migrate.py`, then set
   `PARALELLIA_TEST_DATABASE=1` before running the tests from `server/`.
-- After editing a map, run `python3 tools/build_map.py` and rebuild the ROM.
+- After editing a map, restart the test realm and re-enter that area in the emulator.
 - After editing `client/source/*.bas`, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.

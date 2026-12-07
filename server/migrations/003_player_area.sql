@@ -1,0 +1,2 @@
+ALTER TABLE player_positions ADD COLUMN area_id SMALLINT NOT NULL DEFAULT 1
+    CHECK (area_id BETWEEN 1 AND 99);

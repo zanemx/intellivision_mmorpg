@@ -1,6 +1,7 @@
-"""Text maps shared by the server and the ROM build (see content/maps/README.md)."""
+"""Server-owned room layouts (see content/maps/README.md)."""
 
 from dataclasses import dataclass
+import json
 from pathlib import Path
 
 COLUMNS = 20
@@ -54,5 +55,54 @@ class GameMap:
         return sorted(points, key=lambda p: ((p[0] - center_x) ** 2 + (p[1] - center_y) ** 2, p))
 
 
-TRAINING_GROUNDS = GameMap.load(MAPS_DIR / "training_grounds.txt")
-TRAINING_SPAWNS = TRAINING_GROUNDS.spawn_points()
+# Two base-nine tiles fit into one printable byte of a FujiNet reply.
+PALETTE = ".:#T~FdgX"
+
+
+@dataclass(frozen=True)
+class Exit:
+    area: int
+    arrival: tuple[int, int]
+
+
+@dataclass(frozen=True)
+class Area:
+    layout: GameMap
+    spawns: list[tuple[int, int]]
+    exits: dict[str, Exit]
+    packet: str
+
+    def exit_at(self, x: int, y: int) -> Exit | None:
+        if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
+            return None
+        blocked = {self.layout.rows[row][col]
+                   for row in range(y // 8, (y + HERO_HEIGHT - 1) // 8 + 1)
+                   for col in range(x // 8, (x + HERO_WIDTH - 1) // 8 + 1)} - WALKABLE
+        return self.exits.get(blocked.pop()) if len(blocked) == 1 else None
+
+
+def load_areas(directory: Path) -> dict[int, Area]:
+    areas = {}
+    for key, spec in json.loads((directory / "areas.json").read_text()).items():
+        area_id = int(key)
+        if not 1 <= area_id <= 99 or area_id in areas:
+            raise ValueError(f"Invalid area ID {key}")
+        layout = GameMap.load(directory / (spec["map"] + ".txt"))
+        tiles = [PALETTE.index(t) for t in "".join(layout.rows).replace("S", ":")]
+        packet = f"{area_id:02d}" + "".join(
+            chr(33 + first * 9 + second) for first, second in zip(tiles[::2], tiles[1::2]))
+        exits = {tile: Exit(link["area"], tuple(link["arrival"])) for tile, link in spec["exits"].items()}
+        if any(tile not in {"d", "g"} or not any(tile in row for row in layout.rows) for tile in exits):
+            raise ValueError(f"Invalid exit tile in {layout.name}")
+        areas[area_id] = Area(layout, layout.spawn_points(), exits, packet)
+    for area in areas.values():
+        for link in area.exits.values():
+            if (link.area not in areas or areas[link.area] is area or
+                    any(n % STRIDE for n in link.arrival) or not areas[link.area].layout.walkable(*link.arrival)):
+                raise ValueError(f"Invalid exit destination in {area.layout.name}")
+    return areas
+
+
+AREAS = load_areas(MAPS_DIR)
+TRAINING_GROUNDS = AREAS[1].layout
+TRAINING_SPAWNS = AREAS[1].spawns

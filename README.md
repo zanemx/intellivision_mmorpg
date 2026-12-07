@@ -7,10 +7,11 @@ Finkeep Castle, in the Kingdom of the Crimson Forest.
 The ROM boots to a title screen, asks the server for its list of realms
 ("find a server"), connects, and has you create a hero (name, gender,
 race, class and specialization) or pick your existing one. You then walk
-the training grounds with everyone else on that realm. Up to 15 players
-share the map, each in a distinct color with a class sprite (paladin,
+the training grounds and can enter Finkeep courtyard through the north gate.
+FujiNet fetches each area when you enter. Up to 15 players share the realm,
+each in a distinct color with a class sprite (paladin,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,
-and restores your position on the next launch.
+and restores your area and position on the next launch.
 
 On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
 in [client/README.md](client/README.md)). Each desktop ROM window has its own
