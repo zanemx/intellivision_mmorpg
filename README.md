@@ -92,6 +92,10 @@ ten records at a time, or expand a character to see their stats. Quick links
 on Overview lead to [Swagger docs](https://paralellia.73-114-44-177.sslip.io/docs),
 [readiness](https://paralellia.73-114-44-177.sslip.io/readyz), and the [dashboard API](https://paralellia.73-114-44-177.sslip.io/v1/dashboard).
 
+The **Features** tab at `/dashboard#features` displays the [feature backlog](server/dashboard/public/backlog.md)
+and [technical debt](server/dashboard/public/techdebt.md). Edit either Markdown file to update the tab.
+Wrap completed items in `~~double tildes~~` to strike them out.
+
 ## Starting this project with Claude
 
 Open Claude Code in the repo and paste:

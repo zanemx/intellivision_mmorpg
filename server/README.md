@@ -170,7 +170,7 @@ cat ~/.local/share/paralellia/deployed
 ```
 
 
-While either dashboard tab is open, in-page notifications announce new registrations,
+While any dashboard tab is open, in-page notifications announce new registrations,
 characters entering the room, and server restarts. The first snapshot sets the
 baseline. Subsequent five-second polls compare a rolling window of 128 public
 game events and the running service instance. Registrations are anonymous.

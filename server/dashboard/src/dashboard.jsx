@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
 import { Database } from "./database";
+import { Features } from "./features";
 
 const glyphs = {
   tower: [
@@ -206,12 +207,16 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
+const tabs = ["Overview", "Database", "Features"];
+
+function currentView() {
+  return tabs.find((tab) => window.location.hash === "#" + tab.toLowerCase()) ?? "Overview";
+}
+
 function App() {
-  const [database, setDatabase] = useState(
-    () => window.location.hash === "#database",
-  );
+  const [view, setView] = useState(currentView);
   useEffect(() => {
-    const changed = () => setDatabase(window.location.hash === "#database");
+    const changed = () => setView(currentView());
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
@@ -233,12 +238,11 @@ function App() {
             PARALELLIA
           </div>
           <nav className="dashboard-tabs" aria-label="Dashboard views">
-            <a href="#overview" aria-current={database ? undefined : "page"}>
-              Overview
-            </a>
-            <a href="#database" aria-current={database ? "page" : undefined}>
-              Database
-            </a>
+            {tabs.map((tab) => (
+              <a key={tab} href={"#" + tab.toLowerCase()} aria-current={view === tab ? "page" : undefined}>
+                {tab}
+              </a>
+            ))}
           </nav>
           <span className={"status " + (failed ? "warn" : "")}>
             <i />
@@ -248,7 +252,9 @@ function App() {
       </header>
       <RealmNotifications data={data} />
       <main>
-        {database ? (
+        {view === "Features" ? (
+          <Features />
+        ) : view === "Database" ? (
           <Database />
         ) : (
           <>

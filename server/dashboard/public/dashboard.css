@@ -462,6 +462,34 @@ footer i {
   color: var(--gold);
   border-color: var(--gold);
 }
+.feature-documents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+  align-items: start;
+  gap: 20px;
+  margin-bottom: 38px;
+}
+.feature-document {
+  padding: clamp(16px, 3vw, 28px);
+  overflow-wrap: anywhere;
+}
+.feature-document h3 {
+  margin: 20px 0 6px;
+  font-size: 16px;
+  color: var(--gold);
+}
+.feature-document ul {
+  padding-left: 1.25em;
+}
+.feature-document li + li {
+  margin-top: 9px;
+}
+.feature-document > :last-child {
+  margin-bottom: 0;
+}
+.feature-document del {
+  color: var(--muted);
+}
 .catalog {
   margin-bottom: 38px;
 }
