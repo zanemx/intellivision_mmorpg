@@ -16,10 +16,14 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from catalog import Collection, PAGE_SIZE, QUERIES
-from world import AREAS, TRAINING_GROUNDS
+from world import AREAS, CARD, TRAINING_GROUNDS
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
 ROOM_COLORS = 15
+# A card-grid ROM reports its card after each step; steps taken while a request
+# was in flight arrive together, so a move may be a short walk (at most this many
+# cards along open ground).
+MAX_CARD_STEPS = 4
 app = FastAPI()
 REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("realms.json")))
 # One character per player for now; the tables and replies already allow more.
@@ -137,7 +141,8 @@ def sync_room(player: int, move: tuple[int, int] | None = None, area_id: int | N
         color = assign_color(connection, player, used)
         previous = saved[:2] if saved and saved_area == area_id else None
         position = previous if previous and area.layout.walkable(*previous) else None
-        if position and move and is_one_step(position, move) and area.layout.walkable(*move):
+        if position and move and area.layout.walkable(*move) and (
+                is_one_step(position, move) or area.layout.card_path(position, move, MAX_CARD_STEPS)):
             position = move
         if position is None:
             position = next(
@@ -165,6 +170,12 @@ def is_one_step(start: tuple[int, int], end: tuple[int, int]) -> bool:
     # One controller step moves up to four pixels on each axis, on the four-pixel grid.
     dx, dy = abs(end[0] - start[0]), abs(end[1] - start[1])
     return dx <= 4 and dy <= 4 and end[0] % 4 == 0 and end[1] % 4 == 0
+
+
+def is_card_step(start: tuple[int, int], end: tuple[int, int]) -> bool:
+    # A card-grid ROM steps one whole card up, down, left or right, e.g. onto a gate.
+    dx, dy = abs(end[0] - start[0]), abs(end[1] - start[1])
+    return (dx, dy) in ((CARD, 0), (0, CARD)) and end[0] % CARD == 0 and end[1] % CARD == 0
 
 
 def first_character_class(connection: psycopg.Connection, player: int) -> int | None:
@@ -235,7 +246,8 @@ def use_gate(player: int, source: int, x: int, y: int, destination: int | None =
                                    (player,)).fetchone()
         # A confirmation can be retried after the first acknowledgement was lost.
         arrived = saved and destination == saved[2] and saved[:2] == link.arrival
-        if not arrived and (not saved or source != saved[2] or not is_one_step(saved[:2], (x, y))):
+        if not arrived and (not saved or source != saved[2] or not (
+                is_one_step(saved[:2], (x, y)) or is_card_step(saved[:2], (x, y)))):
             return "BLOCKED"
         now = time.time()
         connection.execute("""

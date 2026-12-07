@@ -9,6 +9,8 @@ ROWS = 11
 MAX_X = 152
 MAX_Y = 80
 STRIDE = 4
+# One background card. Card-grid ROMs move a whole card per step.
+CARD = 8
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
@@ -50,9 +52,29 @@ class GameMap:
             raise ValueError(f"map {self.name} has no S spawn tile")
         center_x = sum(x for x, _ in marks) / len(marks)
         center_y = sum(y for _, y in marks) / len(marks)
-        points = [(x, y) for y in range(0, MAX_Y + 1, STRIDE)
-                  for x in range(0, MAX_X + 1, STRIDE) if self.walkable(x, y)]
+        # Whole cards, so card-grid ROMs start aligned (older ROMs accept these too).
+        points = [(x, y) for y in range(0, MAX_Y + 1, CARD)
+                  for x in range(0, MAX_X + 1, CARD) if self.walkable(x, y)]
         return sorted(points, key=lambda p: ((p[0] - center_x) ** 2 + (p[1] - center_y) ** 2, p))
+
+    def card_path(self, start: tuple[int, int], end: tuple[int, int], limit: int) -> bool:
+        """True when end is a card reachable from start in at most `limit` one-card
+        steps (up, down, left or right) through walkable cards. An off-grid start
+        (saved by an older ROM) begins from the card holding its top-left corner."""
+        if end[0] % CARD or end[1] % CARD or not self.walkable(*end):
+            return False
+        goal = (end[0] // CARD, end[1] // CARD)
+        frontier = {(start[0] // CARD, start[1] // CARD)}
+        seen = set(frontier)
+        for _ in range(limit + 1):
+            if goal in frontier:
+                return True
+            frontier = {(c + dc, r + dr) for c, r in frontier
+                        for dc, dr in ((1, 0), (-1, 0), (0, 1), (0, -1))
+                        if (c + dc, r + dr) not in seen
+                        and self.walkable((c + dc) * CARD, (r + dr) * CARD)}
+            seen |= frontier
+        return False
 
 
 # Two base-nine tiles fit into one printable byte of a FujiNet reply.
@@ -100,7 +122,7 @@ def load_areas(directory: Path) -> dict[int, Area]:
     for area in areas.values():
         for link in area.exits.values():
             if (link.area not in areas or areas[link.area] is area or
-                    any(n % STRIDE for n in link.arrival) or not areas[link.area].layout.walkable(*link.arrival)):
+                    any(n % CARD for n in link.arrival) or not areas[link.area].layout.walkable(*link.arrival)):
                 raise ValueError(f"Invalid exit destination in {area.layout.name}")
     return areas
 

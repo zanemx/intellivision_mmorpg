@@ -118,15 +118,19 @@ list") for its realms with `POST /v1/realms` and shows them. After you pick
 one, it fetches that realm's address, loads or registers a per-realm
 credential, lists your characters, and either shows character select or
 the creation screen. Entering the world fetches the saved area from `POST /v1/map`.
-The disc moves the hero in four-pixel
-steps; the ROM checks the map locally, then sends `POST /v1/play/{area}/{x}/{y}`
-and places the hero where the server says. While idle, it polls the room
-roughly twice per second. Walk north through the training grounds gate to enter
-Finkeep courtyard. Walk south through the courtyard gate to return. Every route and reply is in
+Heroes stand on 8×8 background cards and move one card at a time (up,
+down, left or right). Your hero starts sliding the moment you press the
+disc: a hardware sprite carries it to the next card, then it is drawn back
+into the background and the sprite is freed. Holding the disc keeps it
+walking. The ROM reports your card with `POST /v1/play/{area}/{x}/{y}` in the
+background and moves you back only if the server refuses the move. Other
+heroes stand as background cards too and slide over with a sprite when the
+roster shows they moved, so all 15 can be on screen without flicker. While
+idle, the ROM polls the room roughly twice per second. The status bar on the
+top row shows your name and level, with the player count at the right. Walk
+north through the training grounds gate to enter Finkeep courtyard. Walk
+south through the courtyard gate to return. Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
-The ROM draws up to eight hardware sprites directly. In a larger room it
-draws additional heroes with background tiles. When crowded tiles or off-grid
-positions require more sprites, the excess sprites alternate across frames.
 The save directory lives under
 `${XDG_DATA_HOME:-~/.local/share}/intellivision-mmorpg/profiles/<profile>/`.
 Copying a profile to another machine transfers its identity. Keep profile

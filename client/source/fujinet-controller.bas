@@ -7,7 +7,8 @@
 ' Build with tools/build_rom.py: arrays live in JLP RAM ($8040-$9BFF), so the
 ' ROM needs --jlp plus the mailbox-safe startup patch that script applies.
     DIM #credential(32), #origin(64)
-    DIM #room_xy(15), #next_xy(15), #mob_players(15), #hero_class(15)
+    DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
+    DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #pending_pairs(110)
     CONST ABSENT = $FFFF
@@ -51,14 +52,15 @@ CONST PREVIEW_GATE = 8
 CONST CROSS_GATE = 9
 CONST MAX_X = 152
 CONST MAX_Y = 80
-CONST STRIDE = 4
 ' read_input codes
 CONST IN_UP = 1
 CONST IN_DOWN = 2
 CONST IN_LEFT = 3
 CONST IN_RIGHT = 4
 CONST IN_BUTTON = 5
-CONST HUD_ROW = 220
+CONST HUD_ROW = 0
+' Frames per pixel while walking: 1 crosses a card in 8 frames.
+CONST WALK_FRAMES = 1
 
     MODE 0,0,0,0,0
     CLS
@@ -69,10 +71,8 @@ CONST HUD_ROW = 220
     WAIT
     DEFINE 16,8,tile_bitmaps
     WAIT
-    FOR hero = 0 TO 14
-        #room_xy(hero) = ABSENT
-    NEXT hero
-    idle_frames = 0 : mob_count = 0 : bg_count = 0 : roster_size = 0 : was_full = 0
+    GOSUB reset_world
+    in_world = 0 : idle_frames = 0
     last_input = 0 : held_frames = 0
 
 ' ---- 1. Title --------------------------------------------------------------
@@ -362,11 +362,18 @@ hero_options_input:
     IF char_count = 0 OR char_count = 255 THEN GOTO connect_failed
     GOTO character_select
 
-' ---- 5. The world: training grounds outside Finkeep ----------------------------------------
+' ---- 5. The world -----------------------------------------------------------
+' Heroes stand on 8x8 background cards. A step slides a hardware sprite to the
+' next card, then the hero is drawn back into the background and the sprite is
+' freed, so every standing hero is visible without flicker. Your own steps start
+' at once (room_frame runs them every frame, even while FujiNet is busy) and the
+' main loop reports your card to the server, which only corrects a refused move.
+' Map rows sit on screen rows 1-11; row 0 is the status bar.
 enter_world:
     CLS
     PRINT AT 84 COLOR 7,"LOADING MAP"
 load_current_area:
+    in_world = 0
     request_kind = LOAD_MAP
     GOSUB fetch_map
     IF map_ok = 0 THEN
@@ -375,21 +382,16 @@ load_current_area:
         GOTO load_current_area
     END IF
 show_area:
+    in_world = 0
     area_id = pending_area
     FOR cell = 0 TO 109
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
         #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
     NEXT cell
-    FOR hero = 0 TO 14
-        #room_xy(hero) = ABSENT
-    NEXT hero
-    FOR mob = 0 TO 7
-        SPRITE mob,0
-    NEXT mob
-    mob_count = 0 : bg_count = 0 : roster_size = 0 : was_full = 0
+    GOSUB reset_world
     CLS
-    GOSUB draw_map
     GOSUB draw_hud
+    GOSUB draw_map
 restore_avatar:
     request_kind = POLL_ROOM
     GOSUB exchange_room
@@ -398,63 +400,44 @@ restore_avatar:
         GOSUB retry_delay
         GOTO restore_avatar
     END IF
-    avatar_x = reply_x : avatar_y = reply_y
+    ' Snap to the card grid. An off-grid save (older ROMs) is corrected by the first sync.
+    me_col = reply_x / 8 : me_row = reply_y / 8
+    me_x = me_col * 8 : me_y = me_row * 8
+    sent_x = reply_x : sent_y = reply_y
+    local_ready = 1 : in_world = 1
+    ecell = me_row * 20 + me_col : GOSUB draw_cell
 
 play:
     GOSUB room_frame
-    target_x = avatar_x : target_y = avatar_y
-    IF CONT.left THEN
-        IF target_x >= STRIDE THEN target_x = target_x - STRIDE ELSE target_x = 0
-    ELSEIF CONT.right THEN
-        IF target_x <= MAX_X - STRIDE THEN target_x = target_x + STRIDE ELSE target_x = MAX_X
-    END IF
-    IF CONT.up THEN
-        IF target_y >= STRIDE THEN target_y = target_y - STRIDE ELSE target_y = 0
-    ELSEIF CONT.down THEN
-        IF target_y <= MAX_Y - STRIDE THEN target_y = target_y + STRIDE ELSE target_y = MAX_Y
-    END IF
-    ' Check the map here too, so a wall bump never costs a network round trip.
-    IF target_x <> avatar_x OR target_y <> avatar_y THEN
-        GOSUB check_walkable
-        IF gate_hit THEN GOTO try_gate
-        IF walk_ok = 0 THEN
-            ' Sliding: keep whichever single axis is still open.
-            target_y_save = target_y
-            target_y = avatar_y
-            GOSUB check_walkable
-            IF walk_ok = 0 THEN
-                target_x = avatar_x : target_y = target_y_save
-                GOSUB check_walkable
-                IF walk_ok = 0 THEN target_y = avatar_y
-            END IF
-        END IF
-    END IF
-    IF target_x = avatar_x AND target_y = avatar_y THEN
-        idle_frames = idle_frames + 1
-        IF idle_frames < 22 THEN GOTO play
-        request_kind = POLL_ROOM
-        GOSUB exchange_room
-        IF reload_area THEN GOTO load_current_area
-        IF position_ok THEN
-            avatar_x = reply_x : avatar_y = reply_y
-        END IF
-        GOTO play
-    END IF
+    IF gate_request THEN GOTO try_gate
+    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    idle_frames = idle_frames + 1
+    IF idle_frames < 22 THEN GOTO play
+    request_kind = POLL_ROOM
+    GOSUB exchange_room
+    IF reload_area THEN GOTO load_current_area
+    GOTO play
 
-save_step:
+sync_step:
+    ' Report the card we are on (or walking to). Steps taken while this request
+    ' is in flight are sent by the next pass; the server accepts short paths.
+    target_x = me_col * 8 : target_y = me_row * 8
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
     IF reload_area THEN GOTO load_current_area
     IF position_ok = 0 THEN
-        ' A lost reply can follow a successful save. Retry the same absolute position.
+        ' A lost reply can follow a successful save; the next pass resends.
         GOSUB retry_delay
-        GOTO save_step
+        GOTO play
     END IF
-    ' The server is authoritative; if it refused the step, stay where it says.
-    avatar_x = reply_x : avatar_y = reply_y
+    sent_x = reply_x : sent_y = reply_y
+    IF reply_x <> target_x OR reply_y <> target_y THEN GOSUB snap_to_server
     GOTO play
 
 try_gate:
+    ' The server checks the gate against our saved card, so sync first.
+    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
     IF map_ok = 0 THEN GOTO gate_failed
@@ -478,11 +461,8 @@ confirm_gate:
 gate_failed:
     PRINT AT HUD_ROW COLOR 7,"GATE CLOSED - RETRY "
     GOSUB retry_delay
-    FOR cell = HUD_ROW TO 239
-        PRINT AT cell,0
-    NEXT cell
     GOSUB draw_hud
-    GOSUB draw_room
+    gate_request = 0
     GOTO play
 
 fetch_map: PROCEDURE
@@ -508,118 +488,244 @@ map_done:
     RETURN
 END
 
-' ---- Map drawing and collision --------------------------------------------
+' ---- World drawing -----------------------------------------------------------
+
+reset_world: PROCEDURE
+    FOR hero = 0 TO 14
+        #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
+    NEXT hero
+    FOR mob = 0 TO 7
+        SPRITE mob,0
+        #anim_hero(mob) = ABSENT
+    NEXT mob
+    roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
+    local_slot = 255
+    RETURN
+END
 
 draw_map: PROCEDURE
-    FOR cell = 0 TO 219
-        PRINT AT cell,tile_words(#area_tiles(cell))
-    NEXT cell
+    FOR ecell = 0 TO 219
+        GOSUB draw_cell
+    NEXT ecell
     RETURN
 END
 
+' Status bar: name and level on the left; the right side is kept for a target.
 draw_hud: PROCEDURE
+    FOR cell = HUD_ROW TO HUD_ROW + 19
+        PRINT AT cell,0
+    NEXT cell
     text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
-    option_row = 3 : option_value = hero_cls : text_pos = HUD_ROW + 9 : GOSUB print_option
+    PRINT AT HUD_ROW + 9 COLOR 7,"LV"
+    PRINT AT HUD_ROW + 11 COLOR 7,<>char_level
     RETURN
 END
 
-' Sets walk_ok when every tile under the 5x7 hero at target_x,target_y is open.
-check_walkable: PROCEDURE
-    walk_ok = 0 : gate_hit = 0
-    FOR walk_row = target_y / 8 TO (target_y + 6) / 8
-        FOR walk_col = target_x / 8 TO (target_x + 4) / 8
-            tile = #area_tiles(walk_row * 20 + walk_col)
-            IF tile = 6 OR tile = 7 THEN gate_hit = 1
-            IF tile >= 2 THEN RETURN
-        NEXT walk_col
-    NEXT walk_row
-    walk_ok = 1
-    RETURN
-END
-
-draw_room: PROCEDURE
-    ' Background heroes use the same bitmap split at the four-pixel movement grid.
-    ' Reserve MOBs for tile conflicts and for positions off that grid (older saves).
-    IF bg_count OR was_full THEN GOSUB draw_map
-    was_full = 0 : mob_count = 0 : bg_count = 0
-    FOR hero = 0 TO 14
-        IF #room_xy(hero) <> ABSENT THEN
-            painted = 0
-            IF roster_size > 8 THEN
-                IF bg_count < roster_size - 8 THEN GOSUB try_background
-            END IF
-            IF painted THEN
-                bg_count = bg_count + 1
-            ELSE
-                #mob_players(mob_count) = hero : mob_count = mob_count + 1
-            END IF
-        END IF
-    NEXT hero
-    mob_page = 0
-    FOR mob = 0 TO 7
-        IF mob < mob_count THEN
-            actor = #mob_players(mob)
-            GOSUB draw_mob
-        ELSE
-            SPRITE mob,0
-        END IF
-    NEXT mob
-    PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
-    PRINT AT HUD_ROW + 19 COLOR 5,"P"
-    RETURN
-END
-
-try_background: PROCEDURE
-    px = #room_xy(hero) / 256 : py = #room_xy(hero) AND 255
-    IF (px AND 3) OR (py AND 3) THEN RETURN
-    cell = (py / 8) * 20 + px / 8
-    phase_index = (px AND 4) + (py AND 4) * 2
-    ' Check every occupied tile before writing any of them.
-    FOR quad = 0 TO 3
-        IF tile_cards(phase_index + quad) <> 255 THEN
-            IF PEEK($0200 + cell + tile_offsets(quad)) AND $0800 THEN RETURN
-        END IF
-    NEXT quad
-    FOR quad = 0 TO 3
-        tile = tile_cards(phase_index + quad)
-        IF tile <> 255 THEN
-            #card = $0800 + tile * 8 + stic_colors(hero)
-            PRINT AT cell + tile_offsets(quad),#card
-        END IF
-    NEXT quad
-    painted = 1
-    RETURN
-END
-
-draw_mob: PROCEDURE
-    ' Classes 0-2 have their own sprite pair at GRAM 10-15; others use the generic hero.
-    IF #hero_class(actor) < 3 THEN
-        #card = $0800 + (10 + #hero_class(actor) * 2) * 8 + stic_colors(actor)
+' BACKTAB word for hero slot eh, in its class bitmap and palette color.
+hero_card: PROCEDURE
+    IF #hero_class(eh) < 3 THEN
+        #ecard = $0800 + (10 + #hero_class(eh) * 2) * 8 + stic_colors(eh)
     ELSE
-        #card = $0800 + stic_colors(actor)
+        #ecard = $0800 + stic_colors(eh)
     END IF
-    ' Let the rear hero's head show when two hardware sprites coincide.
-    FOR behind = mob + 1 TO 7
-        IF behind >= mob_count THEN EXIT FOR
-        IF #room_xy(#mob_players(behind)) = #room_xy(actor) THEN
-            #card = #card + 8
-            EXIT FOR
-        END IF
-    NEXT behind
-    SPRITE mob,$0208 + #room_xy(actor) / 256,$0108 + (#room_xy(actor) AND 255),#card
+    RETURN
+END
+
+' Redraws map card ecell: a standing hero if one is there, else the map tile.
+' Your own hero wins when several share a card.
+draw_cell: PROCEDURE
+    #ecard = tile_words(#area_tiles(ecell))
+    FOR ei = 0 TO 14
+        IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
+    NEXT ei
+    IF local_ready THEN
+        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
+    END IF
+    PRINT AT ecell + 20,#ecard
     RETURN
 END
 
 room_frame: PROCEDURE
     WAIT
-    ' A dense group can occupy the same background tiles. Alternate just the
-    ' excess MOBs across frames, including while waiting on FujiNet.
-    IF mob_count > 8 THEN
-        mob_page = 1 - mob_page
-        FOR mob = 0 TO mob_count - 9
-            actor = #mob_players(mob + mob_page * 8)
-            GOSUB draw_mob
-        NEXT mob
+    IF in_world = 0 THEN RETURN
+    GOSUB step_local
+    GOSUB step_remotes
+    RETURN
+END
+
+' ---- Your hero ----------------------------------------------------------------
+
+step_local: PROCEDURE
+    IF local_ready = 0 OR local_slot > 14 THEN RETURN
+    IF moving = 0 THEN
+        GOSUB try_start_move
+        IF moving THEN GOSUB place_me_sprite
+        RETURN
+    END IF
+    walk_tick = walk_tick + 1
+    IF walk_tick < WALK_FRAMES THEN RETURN
+    walk_tick = 0
+    IF me_x < me_col * 8 THEN me_x = me_x + 1
+    IF me_x > me_col * 8 THEN me_x = me_x - 1
+    IF me_y < me_row * 8 THEN me_y = me_y + 1
+    IF me_y > me_row * 8 THEN me_y = me_y - 1
+    IF me_x = me_col * 8 AND me_y = me_row * 8 THEN
+        ' Arrived. Keep sliding if the disc is still held; otherwise stand here.
+        moving = 0
+        GOSUB try_start_move
+        IF moving = 0 THEN
+            SPRITE 0,0
+            ecell = me_row * 20 + me_col : GOSUB draw_cell
+            RETURN
+        END IF
+    END IF
+    GOSUB place_me_sprite
+    RETURN
+END
+
+' Starts a one-card step in the disc's direction when that card is open.
+' A diagonal tries the horizontal step first. Walking into a gate asks the
+' main loop to cross instead.
+try_start_move: PROCEDURE
+    IF gate_request THEN RETURN
+    try_col = me_col : try_row = me_row
+    IF CONT.LEFT THEN
+        IF me_col > 0 THEN try_col = me_col - 1
+    ELSEIF CONT.RIGHT THEN
+        IF me_col < 19 THEN try_col = me_col + 1
+    END IF
+    IF try_col <> me_col THEN
+        etile = #area_tiles(me_row * 20 + try_col)
+        IF etile < 2 THEN GOTO begin_move
+        IF etile = 6 OR etile = 7 THEN
+            gate_col = try_col : gate_row = me_row : gate_request = 1
+            RETURN
+        END IF
+        try_col = me_col
+    END IF
+    IF CONT.UP THEN
+        IF me_row > 0 THEN try_row = me_row - 1
+    ELSEIF CONT.DOWN THEN
+        IF me_row < 10 THEN try_row = me_row + 1
+    END IF
+    IF try_row = me_row THEN RETURN
+    etile = #area_tiles(try_row * 20 + me_col)
+    IF etile = 6 OR etile = 7 THEN
+        gate_col = me_col : gate_row = try_row : gate_request = 1
+        RETURN
+    END IF
+    IF etile >= 2 THEN RETURN
+begin_move:
+    ' Leave the old card first, so whatever else stands there shows again.
+    moving = 1 : walk_tick = 0
+    ecell = me_row * 20 + me_col
+    me_col = try_col : me_row = try_row
+    GOSUB draw_cell
+    RETURN
+END
+
+place_me_sprite: PROCEDURE
+    eh = local_slot : GOSUB hero_card
+    SPRITE 0,$0208 + me_x,$0108 + me_y + 8,#ecard
+    RETURN
+END
+
+' The server refused a move: stand where it says.
+snap_to_server: PROCEDURE
+    SPRITE 0,0
+    moving = 0
+    ecell = me_row * 20 + me_col
+    me_col = reply_x / 8 : me_row = reply_y / 8
+    me_x = me_col * 8 : me_y = me_row * 8
+    GOSUB draw_cell
+    ecell = me_row * 20 + me_col : GOSUB draw_cell
+    RETURN
+END
+
+' ---- Other heroes ---------------------------------------------------------------
+
+' Sprites 1-7 slide other heroes between cards.
+step_remotes: PROCEDURE
+    FOR ea = 1 TO 7
+        IF #anim_hero(ea) <> ABSENT THEN
+            IF #anim_x(ea) < #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) + 1
+            IF #anim_x(ea) > #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) - 1
+            IF #anim_y(ea) < #anim_ty(ea) THEN #anim_y(ea) = #anim_y(ea) + 1
+            IF #anim_y(ea) > #anim_ty(ea) THEN #anim_y(ea) = #anim_y(ea) - 1
+            eh = #anim_hero(ea)
+            IF #anim_x(ea) = #anim_tx(ea) AND #anim_y(ea) = #anim_ty(ea) THEN
+                #anim_hero(ea) = ABSENT
+                SPRITE ea,0
+                ecell = (#anim_ty(ea) / 8) * 20 + #anim_tx(ea) / 8
+                #shown(eh) = ecell
+                GOSUB draw_cell
+            ELSE
+                GOSUB hero_card
+                SPRITE ea,$0208 + #anim_x(ea),$0108 + #anim_y(ea) + 8,#ecard
+            END IF
+        END IF
+    NEXT ea
+    RETURN
+END
+
+' Brings the screen in line with the roster in #room_xy. A hero that moved up
+' to three cards in a straight line slides there; anything else just appears.
+update_remotes: PROCEDURE
+    FOR rh = 0 TO 14
+        IF rh <> local_slot THEN
+            IF #room_xy(rh) = ABSENT THEN
+                #new_cell = ABSENT
+            ELSE
+                #new_cell = ((#room_xy(rh) AND 255) / 8) * 20 + (#room_xy(rh) / 256) / 8
+            END IF
+            ra = 0
+            FOR ea = 1 TO 7
+                IF #anim_hero(ea) = rh THEN ra = ea
+            NEXT ea
+            IF ra THEN
+                IF (#anim_ty(ra) / 8) * 20 + #anim_tx(ra) / 8 <> #new_cell THEN
+                    ' Changed course mid-slide: finish at the new card without sliding.
+                    #anim_hero(ra) = ABSENT : SPRITE ra,0
+                    #shown(rh) = #new_cell
+                    IF #new_cell <> ABSENT THEN ecell = #new_cell : GOSUB draw_cell
+                END IF
+            ELSEIF #shown(rh) <> #new_cell THEN
+                #old_cell = #shown(rh)
+                IF #old_cell = ABSENT OR #new_cell = ABSENT THEN
+                    #shown(rh) = #new_cell
+                    IF #old_cell <> ABSENT THEN ecell = #old_cell : GOSUB draw_cell
+                    IF #new_cell <> ABSENT THEN ecell = #new_cell : GOSUB draw_cell
+                ELSE
+                    GOSUB start_remote_slide
+                END IF
+            END IF
+        END IF
+    NEXT rh
+    IF local_slot <= 14 THEN #shown(local_slot) = ABSENT
+    PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
+    PRINT AT HUD_ROW + 19 COLOR 5,"P"
+    RETURN
+END
+
+start_remote_slide: PROCEDURE
+    ox = (#old_cell % 20) * 8 : oy = (#old_cell / 20) * 8
+    nx = (#new_cell % 20) * 8 : ny = (#new_cell / 20) * 8
+    ra = 0
+    IF ox = nx OR oy = ny THEN
+        IF ox + 24 >= nx AND nx + 24 >= ox AND oy + 24 >= ny AND ny + 24 >= oy THEN
+            FOR ea = 1 TO 7
+                IF #anim_hero(ea) = ABSENT THEN ra = ea
+            NEXT ea
+        END IF
+    END IF
+    #shown(rh) = ABSENT
+    ecell = #old_cell : GOSUB draw_cell
+    IF ra THEN
+        #anim_hero(ra) = rh
+        #anim_x(ra) = ox : #anim_y(ra) = oy : #anim_tx(ra) = nx : #anim_ty(ra) = ny
+    ELSE
+        #shown(rh) = #new_cell
+        ecell = #new_cell : GOSUB draw_cell
     END IF
     RETURN
 END
@@ -640,10 +746,7 @@ exchange_room: PROCEDURE
         IF (PEEK(FN_RX) AND 255) = 70 AND (PEEK(FN_RX + 1) AND 255) = 85 THEN
             IF (PEEK(FN_RX + 2) AND 255) = 76 AND (PEEK(FN_RX + 3) AND 255) = 76 THEN
                 IF was_full = 0 THEN
-                    FOR mob = 0 TO 7
-                        SPRITE mob,0
-                    NEXT mob
-                    mob_count = 0 : was_full = 1
+                    was_full = 1
                     PRINT AT 85 COLOR 7,"ROOM FULL"
                     PRINT AT 105 COLOR 7,"RETRYING"
                 END IF
@@ -655,7 +758,6 @@ exchange_room: PROCEDURE
     FOR hero = 0 TO 14
         #next_xy(hero) = ABSENT
     NEXT hero
-    changed = was_full
     FOR record_offset = 0 TO reply_len - 1 STEP ROOM_RECORD
         hero = (PEEK(FN_RX + record_offset) AND 255) - 65
         IF hero > 14 THEN GOTO room_done
@@ -666,29 +768,33 @@ exchange_room: PROCEDURE
         #next_xy(hero) = pair_x * 256 + pair_y
         digit = (PEEK(FN_RX + record_offset + 7) AND 255) - 48
         IF digit > 9 THEN GOTO room_done
-        IF #hero_class(hero) <> digit THEN changed = 1
-        #hero_class(hero) = digit
+        #next_class(hero) = digit
         IF record_offset = 0 THEN
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
     NEXT record_offset
     ' Publish only a completely validated snapshot.
     FOR hero = 0 TO 14
-        IF #room_xy(hero) <> #next_xy(hero) THEN changed = 1
         #room_xy(hero) = #next_xy(hero)
+        IF #next_xy(hero) <> ABSENT THEN #hero_class(hero) = #next_class(hero)
     NEXT hero
     local_slot = next_local : roster_size = reply_len / ROOM_RECORD
-    IF changed THEN GOSUB draw_room
     position_ok = 1
+    IF was_full THEN
+        was_full = 0
+        GOSUB draw_map
+    END IF
+    GOSUB update_remotes
 room_done:
     GOSUB api_close
 room_failed:
     IF position_ok = 0 AND was_full = 0 AND roster_size > 1 THEN
+        ' Lost contact: show only our own hero until the server answers again.
         FOR hero = 0 TO 14
             IF hero <> local_slot THEN #room_xy(hero) = ABSENT
         NEXT hero
         roster_size = 1
-        GOSUB draw_room
+        GOSUB update_remotes
     END IF
     RETURN
 END

@@ -33,7 +33,7 @@ because the FujiNet PC HTTP client refuses an empty POST.
 5. `POST /v1/characters` → character select, or the creation screen,
    which sends `POST /v1/characters/{g}/{r}/{c}/{s}/{name}`.
 6. Fetch the saved area with `POST /v1/map`. Poll `POST /v1/play/{area}`
-   while idle and append `/{x}/{y}` for each step.
+   while idle and append `/{x}/{y}` to report the hero's card after it moves.
 7. At a gate, fetch the destination, validate the layout and confirm the crossing.
 
 ## Server list (master list)
@@ -129,6 +129,26 @@ the first tile index and take the remainder for the second. Valid bytes are
 | `/v1/play/{area}` or `/v1/play/{area}/{x}/{y}` | Same movement and eight-byte roster records as below, limited to heroes in the caller's area. A stale area ID returns `RELOAD`. |
 | `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
+
+### Card-grid movement
+
+The current ROM moves heroes a whole 8×8 card at a time (up, down, left or
+right) and animates the step locally, so it reports its card *after* moving
+rather than asking first. A move to (x, y) is accepted when (x, y) is walkable
+and either:
+
+- one older 4-pixel step from the saved position (earlier cartridges), or
+- card-aligned (x and y multiples of 8) and reachable in at most
+  `MAX_CARD_STEPS` (4) one-card steps through walkable cards. Steps taken
+  while the previous request was in flight arrive as one short walk. An
+  off-grid saved position counts from the card holding its top-left corner.
+
+Otherwise the server keeps the saved position and the ROM moves its hero back
+there. A gate request may also be one card step onto the gate tile. Spawn
+points and gate arrivals are card-aligned, so older cartridges stay on the
+grid too. Positions saved off the grid by earlier cartridges are snapped by
+the ROM on entry: it reports the card under the hero's top-left corner, which
+is a legal older-style step.
 
 The ROM validates the complete preview before sending the crossing request.
 A truncated or unavailable preview leaves the source room playable. A lost
