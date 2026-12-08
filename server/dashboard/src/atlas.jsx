@@ -1,5 +1,6 @@
 import React, { useMemo } from "react";
 import dagre from "@dagrejs/dagre";
+import { AtlasViewport } from "./atlas-viewport";
 import { RealmMap } from "./map";
 
 const width = 152, height = 112;
@@ -32,7 +33,7 @@ export function RealmAtlas({ areas, players, selected }) {
   const groups = useMemo(() => layoutAtlas(areas), [areas]);
   const catalog = new Map(areas.map((area) => [String(area.id), area]));
   return (
-    <div className="realm-atlas">
+    <AtlasViewport>
       {groups.map((graph) => {
         const size = graph.graph();
         return (
@@ -73,6 +74,6 @@ export function RealmAtlas({ areas, players, selected }) {
           </svg>
         );
       })}
-    </div>
+    </AtlasViewport>
   );
 }

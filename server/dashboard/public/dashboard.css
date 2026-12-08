@@ -187,16 +187,48 @@ h2 {
 .gold + h2 {
   margin-top: 5px;
 }
-.realm-atlas {
+.realm-atlas { margin: 0 16px; }
+.atlas-controls, .atlas-buttons {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.atlas-controls {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+  color: var(--muted);
+}
+.atlas-buttons button {
+  min-width: 36px;
+  min-height: 36px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  background: #233033;
+  color: var(--ink);
+  cursor: pointer;
+}
+.atlas-buttons button:hover:enabled { border-color: var(--gold); }
+.atlas-buttons button:disabled { opacity: 0.45; cursor: default; }
+.atlas-zoom { min-width: 4ch; text-align: center; font: 13px monospace; }
+.atlas-viewport {
+  overflow: clip;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+  background: radial-gradient(#31413d 1px, transparent 1px) 0 0 / 14px 14px, #132020;
+  border: 1px solid var(--line);
+}
+.atlas-viewport:active { cursor: grabbing; }
+.atlas-viewport:focus-visible { outline: 2px solid var(--gold); }
+.atlas-scene {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: 16px;
-  margin: 0 16px;
   padding: 12px;
-  background: radial-gradient(#31413d 1px, transparent 1px) 0 0 / 14px 14px, #132020;
-  border: 1px solid var(--line);
+  transform-origin: 0 0;
 }
 .atlas-group { display: block; max-width: 100%; height: auto; }
 .atlas-room {
