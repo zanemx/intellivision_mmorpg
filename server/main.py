@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
+from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
 from world_data.registry import WorldRegistry
@@ -119,7 +120,8 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 
 
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
-              combat_world: WorldRegistry | None = None, direction: int = 0, serial: int = 0) -> str:
+              combat_world: WorldRegistry | None = None, direction: int = 0, serial: int = 0,
+              audio: bool = False) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -210,7 +212,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         roster = [(color, *position, player), *peers]
         if forest is not None:
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now)
+                                   direction, serial, now, audio)
             return prefix + "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
                                     for slot, x, y, pid in roster)
     return "".join(
@@ -280,8 +282,8 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
-                fight: bool = False, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None)
+                fight: bool = False, audio: bool = False, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None, audio=audio)
 
 
 @router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
@@ -298,10 +300,6 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
     return area.objects_packet
-
-
-def wolf_quest_ready(quest, defeats: int) -> bool:
-    return quest.id == "wolf_problem" and len(quest.objectives) == 1 and defeats >= quest.objectives[0].count
 
 
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
@@ -331,7 +329,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                 ON CONFLICT DO NOTHING
             """, quest)
         active = connection.execute("""
-            SELECT defeats,completed FROM character_quests WHERE character_id=%s AND quest_id=%s
+            SELECT defeats,completed,objective_counts FROM character_quests WHERE character_id=%s AND quest_id=%s
             FOR UPDATE
         """, quest).fetchone()
         definition = world.quests[dialogue.quest_id]
@@ -340,9 +338,10 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         section = dialogue.offer
         turn_in = False
         if active:
-            defeats, completed = active
+            defeats, completed, counts = active
+            totals = objective_totals(definition, saved_counts(definition.id, counts, defeats))
             turn_in = (not completed and not accept and npc.id == definition.turn_in_npc_id
-                       and wolf_quest_ready(definition, defeats))
+                       and all(done == need for done, need in totals))
             section = dialogue.active
             if completed:
                 section = dialogue.completed
@@ -395,14 +394,20 @@ def journal_field(text: str) -> str:
 def quest_journal(world: LiveWorld, page: JournalPage, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         rows = connection.execute("""
-            SELECT q.entry_id, q.quest_id FROM character_quests q
+            SELECT q.entry_id, q.quest_id, q.objective_counts, q.defeats FROM character_quests q
             JOIN characters c USING (character_id) WHERE c.player_id = %s AND NOT q.completed
             ORDER BY q.entry_id LIMIT 5 OFFSET %s
         """, (player, page * 4)).fetchall()
     records = []
-    for entry, quest_id in rows[:4]:
+    for entry, quest_id, counts, defeats in rows[:4]:
         quest = world.quests.get(quest_id)
-        records.append(f"{entry:010d}" + journal_field(quest.name if quest else quest_id))
+        label = quest_id
+        if quest:
+            totals = objective_totals(quest, saved_counts(quest_id, counts, defeats))
+            progress = f"{sum(done for done, _ in totals)}/{sum(need for _, need in totals)}"
+            width = max(0, 19 - len(progress))
+            label = f"{quest.name[:width].rstrip()} {progress}".strip()
+        records.append(f"{entry:010d}" + journal_field(label))
     return ("L1" if len(rows) > 4 else "L0") + "".join(records)
 
 
@@ -411,7 +416,7 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT q.quest_id,q.defeats FROM character_quests q JOIN characters c USING (character_id)
+            SELECT q.quest_id,q.defeats,q.objective_counts FROM character_quests q JOIN characters c USING (character_id)
             WHERE c.player_id = %s AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
     if row is None:
@@ -424,13 +429,15 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
         lines = []
         if quest.description:
             lines.extend(textwrap.wrap(quest.description, 20))
-        for objective in quest.objectives:
+        totals = objective_totals(quest, saved_counts(quest.id, row[2], row[1]))
+        for objective, (done, need) in zip(quest.objectives, totals):
             monster = world.monsters[objective.monster_id].name
             zone = world.zones[objective.zone_id].name
             lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
-            count = f"{row[1]}/{objective.count}" if quest.id == "wolf_problem" else str(objective.count)
-            lines.extend(textwrap.wrap(f"{count} in {zone}", 20))
-        lines.extend(["Ready to turn in" if wolf_quest_ready(quest, row[1]) else "Return to", *textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20)])
+            lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
+        ready = all(done == need for done, need in totals)
+        lines.append("Ready to turn in" if ready else "Return to")
+        lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
         lines.extend(textwrap.wrap(f"{quest.rewards.gold} gold / {quest.rewards.experience} XP", 20))
     start = page * 5
     if start >= len(lines):
@@ -453,8 +460,8 @@ def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               fight: bool = False, d: Annotated[int, Query(ge=0, le=4)] = 0,
-              s: Annotated[int, Query(ge=0, le=999)] = 0, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s)
+              s: Annotated[int, Query(ge=0, le=999)] = 0, audio: bool = False, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s, audio)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None) -> str:

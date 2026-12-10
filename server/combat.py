@@ -2,6 +2,7 @@
 from collections import deque
 from dataclasses import dataclass
 
+from quest_progress import credit_defeat
 from world import CARD
 from world_data.schemas.map import WALKABLE
 
@@ -19,6 +20,7 @@ class Wolf:
     target: int | None
     next_step: float
     next_bite: float
+    deaths: int = 0
 
 
 @dataclass
@@ -75,9 +77,9 @@ class Forest:
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
         self.spec = world.monsters["forest_wolf"]
-        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite)
-                 for hx, hy, x, y, hp, target, step, bite in db.execute("""
-                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite
+        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite, deaths)
+                 for hx, hy, x, y, hp, target, step, bite, deaths in db.execute("""
+                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count
                      FROM forest_wolves WHERE area_id=%s""", (area_id,))}
         for pos in homes:
             home = pos.x, pos.y
@@ -184,17 +186,12 @@ class Forest:
                         (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
                 wolf.next_step = now + RESPAWN
-                quest = self.world.quests.get("wolf_problem")
-                if quest:
-                    for obj in quest.objectives:
-                        if obj.monster_id == "forest_wolf" and obj.zone_id == self.room.zone_id:
-                            self.db.execute("""UPDATE character_quests SET defeats=LEAST(defeats+1,%s)
-                                WHERE character_id=%s AND quest_id=%s AND NOT completed""", (obj.count, cid, quest.id))
-                            break
+                wolf.deaths += 1
+                credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id)
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
-    def packet(self, player, pos, direction, serial, now):
+    def packet(self, player, pos, direction, serial, now, audio=False):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction
@@ -222,14 +219,16 @@ class Forest:
             result = previous
         self.save()
         cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
-        return f"!{hp:03}{en:03}{expected:03}{result}{cells}!"
+        header = "#" if audio else "!"
+        deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio else ""
+        return f"{header}{hp:03}{en:03}{expected:03}{result}{deaths}{cells}!"
 
     def save(self):
         for w in self.wolves:
             self.db.execute("""INSERT INTO forest_wolves
-                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
-                next_step=excluded.next_step,next_bite=excluded.next_bite""",
-                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite))
+                next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count""",
+                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths))

@@ -579,7 +579,11 @@ reset_world: PROCEDURE
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
-    #fx_cell = ABSENT : #bolt_pixels = 0 : #button_held = 1
+    #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
+    #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
+    #death_seen = ABSENT : #deaths_waiting = 0
+    SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
+    SOUND 4,9,$28
     local_slot = 255
     RETURN
 END
@@ -662,6 +666,7 @@ room_frame: PROCEDURE
     IF in_world = 0 THEN RETURN
     IF #combat AND local_ready THEN GOSUB attack_input
     GOSUB effect_frame
+    GOSUB sound_frame
     GOSUB step_local
     GOSUB step_remotes
     RETURN
@@ -888,7 +893,7 @@ exchange_room: PROCEDURE
         END IF
         GOTO room_done
     END IF
-    IF (PEEK(FN_RX) AND 255) = 33 THEN
+    IF (PEEK(FN_RX) AND 255) = 33 OR (PEEK(FN_RX) AND 255) = 35 THEN
         GOSUB read_combat
         IF position_ok = 0 THEN GOTO room_done
         GOTO publish_roster
@@ -965,7 +970,7 @@ END
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 7
+    FOR fn_i = 0 TO 15
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -982,7 +987,7 @@ append_fight: PROCEDURE
     RETURN
 END
 fight_query:
-    DATA 63,102,105,103,104,116,61,49
+    DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
 
 read_combat: PROCEDURE
     IF reply_len < 16 THEN RETURN
@@ -998,7 +1003,12 @@ read_combat: PROCEDURE
     IF #next_hp > 100 OR #next_energy > 100 THEN RETURN
     #i = 7 : GOSUB three_digits : #next_serial = #value
     #result = (PEEK(FN_RX + 10) AND 255) - 48
-    #i = 11 : #incoming_count = 0
+    #i = 11 : #incoming_count = 0 : #incoming_deaths = ABSENT
+    IF (PEEK(FN_RX) AND 255) = 35 THEN
+        #incoming_deaths = (PEEK(FN_RX + #i) AND 255) - 48
+        IF #incoming_deaths > 63 THEN RETURN
+        #i = #i + 1
+    END IF
     WHILE #i < reply_len
         IF (PEEK(FN_RX + #i) AND 255) = 33 THEN GOTO combat_roster
         IF #incoming_count >= 28 OR #i + 1 >= reply_len THEN RETURN
@@ -1028,6 +1038,11 @@ combat_roster:
     IF #legacy_wolves THEN
         #legacy_wolves = 0 : GOSUB refresh_wolf_spawns
     END IF
+    ' Baseline on entry. Only a fully validated newer snapshot can queue a howl.
+    IF #incoming_deaths <> ABSENT AND #death_seen <> ABSENT THEN
+        #deaths_waiting = #deaths_waiting + ((#incoming_deaths - #death_seen) AND 63)
+    END IF
+    #death_seen = #incoming_deaths
     #old_count = #wolf_count : #wolf_count = 0
     IF #old_count THEN
         FOR #i = 0 TO #old_count - 1
@@ -1062,11 +1077,14 @@ three_digits: PROCEDURE
 END
 
 attack_input: PROCEDURE
+    ' Keypad contacts share side-button bits on the physical controller.
+    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE OR CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN RETURN
     IF CONT.BUTTON = 0 THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc THEN RETURN
     #shot = #facing
+    IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
         ' Show the cast immediately, including a tap made midway through a step.
         #bolt_x = me_x : #bolt_y = me_y
@@ -1076,6 +1094,8 @@ attack_input: PROCEDURE
 END
 
 start_effect: PROCEDURE
+    ' A second accepted attack may overtake the last frame of a long projectile.
+    IF #fx_hit THEN #hit_frames = 6
     IF #fx_cell <> ABSENT THEN
         ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
     END IF
@@ -1121,11 +1141,37 @@ effect_frame: PROCEDURE
     IF #fx_ticks THEN RETURN
     ecell = #fx_cell : #fx_cell = ABSENT
     IF #fx_hit THEN
+        #hit_frames = 6
         #fx_cell = ecell : #fx_hit = 0 : #fx_art = (42-32)*8+2 : #fx_ticks = 8
     END IF
     GOSUB draw_cell
     RETURN
 END
+sound_frame: PROCEDURE
+    ' PSG A: a rising cast. PSG B: a brief noisy impact. PSG C: a falling howl.
+    IF #cast_frames THEN
+        #cast_frames = #cast_frames - 1
+        SOUND 0,70 + #cast_frames * 18,#cast_frames
+    END IF
+    IF #hit_frames THEN
+        #hit_frames = #hit_frames - 1
+        SOUND 1,720 - #hit_frames * 95,#hit_frames * 2
+    END IF
+    IF #deaths_waiting AND (#howl_frames = 0) THEN
+        IF #fx_hit = 0 AND #hit_frames < 3 THEN
+            #deaths_waiting = #deaths_waiting - 1 : #howl_frames = 26
+        END IF
+    END IF
+    IF #howl_frames THEN
+        #howl_frames = #howl_frames - 1
+        #howl_period = 790 - #howl_frames * 20 + (#howl_frames AND 2) * 9
+        #howl_volume = #howl_frames / 3 + 3
+        IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
+        SOUND 2,#howl_period,#howl_volume
+    END IF
+    RETURN
+END
+
 bolt_bitmap:
     BITMAP "00010000"
     BITMAP "00010000"

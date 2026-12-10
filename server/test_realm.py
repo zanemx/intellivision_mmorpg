@@ -278,7 +278,7 @@ class RealmTest(unittest.TestCase):
                 db.execute("INSERT INTO player_positions (player_id, area_id, x, y) VALUES (%s,3,72,40)", (player,))
             post("accept/3/8/5", owner)
             record = post("journal/0", owner)
-            self.assertEqual(record[12:].rstrip(), b"The Wolf Problem")
+            self.assertEqual(record[12:].rstrip(), b"The Wolf Problem 0/3")
             entry = record[2:12].decode()
             review = post(f"quest/{entry}/0", owner)
             self.assertEqual((len(review), review[:1]), (121, b"D"))
@@ -485,3 +485,45 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(reply[1:7], b"046011")
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
+
+    def test_objective_counts_and_room_death_audio(self):
+        with TemporaryDirectory() as folder:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(folder) / "world")
+            boar = yaml.safe_load((custom / "monsters/forest_wolf.yaml").read_text())
+            boar.update(id="boar", name="Boar")
+            (custom / "monsters/boar.yaml").write_text(yaml.safe_dump(boar))
+            quest = yaml.safe_load((custom / "quests/wolf_problem.yaml").read_text())
+            quest.update(id="forest_watch", name="Forest Watch")
+            quest["objectives"] = [dict(quest["objectives"][0], monster_id="boar", count=1),
+                                   dict(quest["objectives"][0], count=2)]
+            (custom / "quests/forest_watch.yaml").write_text(yaml.safe_dump(quest))
+            with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+                fighter, observer = post("players"), post("players")
+                for token, name, x in [(fighter, "STRIKE", 40), (observer, "WATCH", 80)]:
+                    post(f"characters/0/0/2/0/{name}", token)
+                    cid, pid = db.execute("UPDATE characters SET level=6 WHERE name=%s RETURNING character_id,player_id",
+                                          (name,)).fetchone()
+                    db.execute("INSERT INTO player_positions VALUES (%s,%s,16,4)", (pid, x))
+                    if token == fighter:
+                        db.execute("INSERT INTO character_quests(character_id,quest_id,defeats) "
+                                   "VALUES (%s,'wolf_problem',1)", (cid,))
+                        entry = db.execute("INSERT INTO character_quests(character_id,quest_id) "
+                                           "VALUES (%s,'forest_watch') RETURNING entry_id", (cid,)).fetchone()[0]
+                poll = "play/4?fight=1&audio=1"
+                self.assertTrue(post(poll, observer).startswith(b"#10010000100"))
+                self.assertIn(b"The Wolf Problem 1/3", post("journal/0", fighter))
+                for serial in (1, 2, 3):
+                    db.execute("UPDATE characters SET attack_ready=0 WHERE name='STRIKE'")
+                    shot = f"play/4/40/16?fight=1&audio=1&d=2&s={serial}"
+                    response = post(shot, fighter)
+                    self.assertEqual(response[10:12], b"61" if serial == 3 else b"60")
+                self.assertEqual(post(shot, fighter)[10:12], b"61")  # Lost reply, same kill.
+                self.assertEqual(post(poll, observer)[10:12], b"01")
+                self.assertTrue(post("play/4?fight=1", observer).startswith(b"!"))
+                journal = post("journal/0", fighter)
+                self.assertIn(b"The Wolf Problem 2/3", journal)
+                self.assertIn(b"Forest Watch 1/3", journal)
+                details = post(f"quest/{entry}/0", fighter)
+                self.assertIn(b"0/1 in Wolf Forest", details)
+                self.assertIn(b"1/2 in Wolf Forest", details)
+                self.assertNotIn(b"Ready to turn in", details)

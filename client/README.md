@@ -254,5 +254,8 @@ returns to its original spawn after three minutes, once that tile is free.
 
 
 After accepting *The Wolf Problem*, open the journal with keypad **1** to
-check your kills. At **3/3**, speak to the Village Elder for **50 gold and
+see the current and required counts beside each active quest. Select a quest
+to see each objective. A cast makes a rising tone as you fire, a confirmed hit
+makes a short impact sound, and a dying wolf gives a falling howl that nearby
+players in the room can hear. At **3/3**, speak to the Village Elder for **50 gold and
 100 XP**. He remembers the turn-in on later visits.

@@ -191,7 +191,10 @@ take the standard player credential and operate on the caller's character.
 | `/v1/abandon/{entry}` | `OK` once this acceptance is absent from the caller's journal. Retaking the quest creates a fresh ID, so resending an old request is safe. |
 
 Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
-Detail rows describe the objective, turn-in NPC, and authored reward. At 3/3,
+Each active list row reserves the end of its 20-character label for current/required
+progress (for example, `The Wolf Problem 1/3`). For several objectives the list
+sums their capped counts. Detail pages show each objective’s individual counts,
+the turn-in NPC, and the authored reward. At 3/3,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
@@ -307,3 +310,13 @@ On the first room admission after the ten-second presence timeout, the realm
 also restores health for elapsed offline time at the character’s Will rate,
 up to 100. It consumes the saved timestamp in that transaction. Energy uses
 online time only.
+
+
+Combat cartridges can add `&audio=1` to both forms of the `?fight=1` request.
+The reply then starts with `#` and inserts one byte after the result digit,
+before the list of wolves. Subtract ASCII 48 for the room’s cumulative wolf
+deaths modulo 64. The ROM takes its first validated snapshot as a baseline.
+Later increases trigger death sounds, including kills by other heroes. A
+retried hit retains its result and death count. With 28 wolves and 15 heroes
+the extended reply fills the 129-byte mailbox exactly. The ROM also accepts
+the original `!` reply from earlier realms.
