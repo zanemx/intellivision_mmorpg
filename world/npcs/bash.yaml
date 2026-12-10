@@ -1,0 +1,8 @@
+id: bash
+name: Bash
+map_id: village_exterior
+position: {x: 10, y: 5}
+sprite: assets/sprites/classes/warrior.png
+dialogue_id: bash
+quest_ids:
+  - bash_wolf_hunt

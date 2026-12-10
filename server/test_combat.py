@@ -70,25 +70,27 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(self.forest.attack((3, 1), 12, 2, 4, 4), 4)
         self.assertEqual(wolf.health, 2)
 
-    def test_individual_three_minute_respawn(self):
+    def test_individual_one_second_respawn(self):
         wolf = self.wolf
         wolf.pos, wolf.health = (5, 4), 2
         self.forest.attack((5, 3), 11, 0, 2, 10)
-        self.assertEqual((wolf.health, wolf.next_step), (0, 190))
-        self.forest.advance(189.99)
+        self.assertEqual((wolf.health, wolf.next_step), (0, 11))
+        self.forest.advance(10.99)
         self.assertEqual(wolf.health, 0)
-        self.forest.advance(190)
+        self.forest.advance(11)
         self.assertEqual((wolf.pos, wolf.health, wolf.target), (wolf.home, 6, None))
 
     def test_respawn_waits_for_free_spawn(self):
         wolf = self.wolf
-        wolf.health, wolf.next_step = 0, 180
+        wolf.health, wolf.next_step = 0, 180  # Pending deadline from an older save.
         hero = Hero(wolf.home, 6, 100, 19)
         self.forest.heroes = {12: hero}
-        self.forest.advance(180)
+        self.forest.advance(0)
+        self.assertEqual(wolf.next_step, 1)
+        self.forest.advance(1)
         self.assertEqual(wolf.health, 0)
         hero.pos = (6, 3)
-        self.forest.advance(180.5)
+        self.forest.advance(1.5)
         self.assertEqual((wolf.pos, wolf.health), (wolf.home, 6))
 
     def test_chase_stops_at_another_hero_in_a_corridor(self):

@@ -8,6 +8,7 @@ from shutil import copytree
 import socket
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
@@ -355,12 +356,14 @@ class RealmTest(unittest.TestCase):
                 db.execute("UPDATE characters SET attack_ready=0 WHERE character_id=%s", (cid,))
                 shoot(serial)
             self.assertEqual(wolf(), (0, None))
+            # Measure the deadline against the lethal request, independent of test latency.
+            delay_ms = db.execute("""SELECT round(w.next_step * 1000)::bigint - r.vitals_ms
+                FROM forest_wolves w JOIN room_presence r ON r.player_id=%s
+                WHERE w.home_x=5 AND w.area_id=4""", (pid,)).fetchone()[0]
+            self.assertIn(delay_ms, (1000, 1001))
             shoot(3)
             defeats = db.execute("SELECT defeats FROM character_quests WHERE character_id=%s", (cid,)).fetchone()
             self.assertEqual(defeats, (1,))
-            delay = db.execute("SELECT next_step-extract(epoch from now()) FROM forest_wolves WHERE home_x=5").fetchone()[0]
-            self.assertGreater(delay, 178)
-            self.assertLessEqual(delay, 180)
             db.execute("UPDATE forest_wolves SET next_step=0 WHERE home_x=5")
             poll()
             self.assertEqual(wolf(), (6, None))
@@ -439,7 +442,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
 
-    def test_wolf_turn_in_from_three_kills(self):
+    def test_elder_and_bash_wolf_quests(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/2/0/ELDERQA", token)
@@ -450,8 +453,17 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("accept/3/8/5", token)
             entry = post("journal/0", token)[2:12].decode()
             self.assertIn(b"Take the north path", post(talk, token))
+            bash = "talk/3/10/5/0"
+            cards = [code for pair in post("objects/3", token)[2:] for code in divmod(pair - 33, 9)]
+            self.assertEqual(cards[5*20 + 8:5*20 + 11], [5, 0, 7])  # Elder, open road, Bash.
+            offer = post(bash, token)
+            self.assertTrue(offer.startswith(b"OBash "))
+            self.assertIn(b"four in Wolf Forest.", offer)
+            self.assertIn(b"I'll keep the sheep", post("accept/3/10/5", token))
             serial = 0
-            for kills, (x, y) in enumerate([(5, 3), (13, 5), (6, 8)], 1):
+            for kills, (x, y) in enumerate([(5, 3), (13, 5), (6, 8), (5, 3)], 1):
+                if kills == 4:
+                    time.sleep(1)  # The first wolf must be available for a second kill.
                 db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=4 WHERE player_id=%s",
                            (x * 8, (y-1) * 8, pid))
                 post("play/4?fight=1", token)
@@ -461,7 +473,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     hit = post(f"play/4/{x*8}/{(y-1)*8}?fight=1&d=2&s={serial}", token)
                     self.assertEqual(hit[10:11], b"6")
                 review = post(f"quest/{entry}/0", token)
-                self.assertIn(f"{kills}/3 in Wolf Forest".encode(), review)
+                self.assertIn(f"{min(kills, 3)}/3 in Wolf Forest".encode(), review)
+                self.assertIn(f"Bash's Wolf Hunt {kills}/4".encode(), post("journal/0", token))
+                if kills == 3:
+                    db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
+                    self.assertIn(b"I'll keep the sheep", post(bash, token))
             self.assertIn(b"Ready to turn in", review)
             self.assertEqual(post(talk, token), b"BLOCKED")
             db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
@@ -469,11 +485,16 @@ class QuestAndRecoveryTest(unittest.TestCase):
             replies = race([lambda: post(talk, token), lambda: post(talk, token)])
             self.assertEqual(sum(b"50 gold / 100 XP" in r for r in replies), 1)
             self.assertEqual(sum(b"Safe travels" in r for r in replies), 1)
-            self.assertEqual(post("journal/0", token), b"L0")
+            self.assertIn(b"Bash's Wolf Hunt 4/4", post("journal/0", token))
             post(f"abandon/{entry}", token)
             self.assertIn(b"Safe travels", post("accept/3/8/5", token))
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                         (cid,)).fetchone(), (50, 100))
+            self.assertIn(b"I owe you for that.", post(bash, token))
+            self.assertIn(b"The flock's out!", post(bash, token))
+            self.assertEqual(post("journal/0", token), b"L0")
+            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                        (cid,)).fetchone(), (100, 200))
 
     def test_offline_health_catchup(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

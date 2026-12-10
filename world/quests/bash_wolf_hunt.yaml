@@ -1,0 +1,11 @@
+id: bash_wolf_hunt
+name: Bash's Wolf Hunt
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 4
+turn_in_npc_id: bash
+rewards:
+  gold: 50
+  experience: 100

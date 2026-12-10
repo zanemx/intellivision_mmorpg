@@ -1,0 +1,24 @@
+id: bash
+name: Bash Dialogue
+quest_id: bash_wolf_hunt
+offer:
+  lines:
+    - "Wolves took a ewe"
+    - "last night. Hunt"
+    - "four in Wolf Forest."
+  choices:
+    accept: "Count me in."
+    decline: "Maybe later."
+active:
+  lines:
+    - "Take the north road."
+    - "I'll keep the sheep"
+    - "penned till dusk."
+turn_in:
+  lines:
+    - "Four wolves down?"
+    - "I owe you for that."
+completed:
+  lines:
+    - "Hear those bells?"
+    - "The flock's out!"

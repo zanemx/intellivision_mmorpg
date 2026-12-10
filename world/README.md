@@ -124,7 +124,7 @@ snake_case sprite IDs and `null` for pending artwork. Each cartridge sprite
 is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
-Wolves pursue heroes and respawn at their original positions three minutes
+Wolves pursue heroes and respawn at their original positions one second
 after defeat, once the spawn is free. The Paladin uses the Warrior silhouette in
 the player's assigned color for both standing and movement. Reuse a supported
 sprite path to place another figure with the same appearance. For a new
@@ -147,6 +147,8 @@ a quest saves it for that character and switches the NPC to the active text.
 required count. The quest names its turn-in NPC and sets the reward to
 50 gold and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
 supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages.
+Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
+When both quests are active, a forest wolf kill advances both until each reaches its goal.
 
 ## Validating a definition
 

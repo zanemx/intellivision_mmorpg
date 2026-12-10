@@ -8,7 +8,7 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
-RESPAWN = 180
+RESPAWN = 1
 FULL_HEALTH = 100
 
 
@@ -114,6 +114,9 @@ class Forest:
         for wolf in self.wolves:
             if wolf.target not in self.heroes:
                 wolf.target = None
+            if not wolf.health:
+                # Old saves can still have a three-minute respawn pending.
+                wolf.next_step = min(wolf.next_step, now + RESPAWN)
             if not self.heroes and not self.bystanders and wolf.health:
                 wolf.pos = wolf.home
                 wolf.next_step = now
