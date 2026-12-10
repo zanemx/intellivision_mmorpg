@@ -10,7 +10,7 @@
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
-    DIM #area_tiles(220), #pending_pairs(110)
+    DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -50,6 +50,7 @@ CONST CREATE_CHARACTER = 6
 CONST LOAD_MAP = 7
 CONST PREVIEW_GATE = 8
 CONST CROSS_GATE = 9
+CONST LOAD_FIGURES = 10
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -64,12 +65,14 @@ CONST WALK_FRAMES = 1
 
     MODE 0,0,0,0,0
     CLS
-    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 map tiles.
+    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
     WAIT
     DEFINE 16,8,tile_bitmaps
+    WAIT
+    DEFINE 24,2,figure_bitmaps
     WAIT
     GOSUB reset_world
     in_world = 0 : idle_frames = 0
@@ -388,6 +391,23 @@ show_area:
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
         #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
     NEXT cell
+    FOR cell = 0 TO 219
+        #base_cards(cell) = tile_words(#area_tiles(cell))
+    NEXT cell
+    ' The optional figure layer shares the map packet format. The terrain
+    ' stays usable on older realms or if the figure request fails.
+    request_kind = LOAD_FIGURES
+    GOSUB fetch_map
+    IF map_ok AND pending_area = area_id THEN
+        FOR ecell = 0 TO 219
+            IF (ecell AND 1) THEN
+                etile = #pending_pairs(ecell / 2) % 9
+            ELSE
+                etile = #pending_pairs(ecell / 2) / 9
+            END IF
+            IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
+        NEXT ecell
+    END IF
     GOSUB reset_world
     CLS
     GOSUB draw_hud
@@ -504,8 +524,9 @@ reset_world: PROCEDURE
 END
 
 draw_map: PROCEDURE
+    ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
-        GOSUB draw_cell
+        PRINT AT ecell + 20,#base_cards(ecell)
     NEXT ecell
     RETURN
 END
@@ -534,7 +555,7 @@ END
 ' Redraws map card ecell: a standing hero if one is there, else the map tile.
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
-    #ecard = tile_words(#area_tiles(ecell))
+    #ecard = #base_cards(ecell)
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
@@ -1082,7 +1103,7 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
-    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind = LOAD_FIGURES THEN
         url_coord = area_id : GOSUB append_coord
     END IF
     IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
@@ -1212,10 +1233,11 @@ path_text:
     DATA 47,118,49,47,109,97,112   ' /v1/map
     DATA 47,118,49,47,103,97,116,101   ' /v1/gate
     DATA 47,118,49,47,99,114,111,115,115   ' /v1/cross
+    DATA 47,118,49,47,102,105,103,117,114,101,115   ' /v1/figures
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58
+    DATA 0,0,0,19,19,29,29,43,50,58,67
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9
+    DATA 11,8,8,10,10,14,14,7,8,9,11
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
@@ -1233,6 +1255,14 @@ tile_cards:
 ' Ground, path, wall, tree, water, fountain, door, gate and training dummy.
 tile_words:
     DATA $0000,$08B3,$1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
+
+' Figure codes: terrain, elder (white), wolf (gray), warrior (yellow).
+figure_words:
+    DATA 0,$08C7,$18C8,$0856
+
+figure_bitmaps:
+    INCLUDE "village_elder.bas"
+    INCLUDE "forest_wolf.bas"
 
 avatar_bitmap:
     BITMAP "01110000"
@@ -1262,23 +1292,8 @@ avatar_bitmap:
 
 ' Each class: the hero, then the same hero without its head (for stacking).
 class_bitmaps:
-    ' Paladin: helm and raised sword.
-    BITMAP "01101000"
-    BITMAP "01101000"
-    BITMAP "00101000"
-    BITMAP "11111000"
-    BITMAP "11100000"
-    BITMAP "01010000"
-    BITMAP "11011000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00101000"
-    BITMAP "11111000"
-    BITMAP "11100000"
-    BITMAP "01010000"
-    BITMAP "11011000"
-    BITMAP "00000000"
+    ' The Paladin uses the world's warrior silhouette in the player's own color.
+    INCLUDE "warrior.bas"
     ' Priest: hood and long robe.
     BITMAP "01110000"
     BITMAP "11011000"

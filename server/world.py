@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from world_data.registry import WorldRegistry
+from world_data.schemas import MapDefinition
 from world_data.schemas.map import COLUMNS, ROWS, PALETTE, WALKABLE
 
 # One background card. Card-grid ROMs move a whole card per step.
@@ -74,6 +75,7 @@ class Area:
     spawns: tuple[tuple[int, int], ...]
     exits: Mapping[tuple[int, int], Exit]
     packet: str
+    figure_packet: str
 
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
@@ -90,6 +92,41 @@ class Area:
 Areas = Mapping[int, Area]
 START_AREA_ID = 1  # Shared by saved positions and the original training room routes.
 
+# Cartridge figure codes, independent of terrain and collision.
+_FIGURES = MappingProxyType({
+    "assets/sprites/npcs/village_elder.png": 1,
+    "assets/sprites/monsters/forest_wolf.png": 2,
+    "assets/sprites/classes/warrior.png": 3,
+})
+
+
+def _figure_code(sprite: str | None, category: str) -> int:
+    if sprite is None:
+        return 0
+    if "/" not in sprite:
+        sprite = f"assets/sprites/{category}/{sprite}.png"
+    return _FIGURES.get(sprite, 0)
+
+
+def _figure_tiles(world: WorldRegistry, room: MapDefinition) -> list[int]:
+    tiles = [0] * (ROWS * COLUMNS)
+    for group in room.monster_spawns:
+        code = _figure_code(world.monsters[group.monster_id].sprite, "monsters")
+        if code:
+            for pos in group.positions:
+                tiles[pos.y * COLUMNS + pos.x] = code
+    for npc in world.npcs.values():
+        if npc.map_id == room.id:
+            code = _figure_code(npc.sprite, "npcs")
+            if code:
+                tiles[npc.position.y * COLUMNS + npc.position.x] = code
+    return tiles
+
+
+def _pack_cards(area_id: int, cards: list[int]) -> str:
+    return f"{area_id:02d}" + "".join(
+        chr(33 + first * 9 + second) for first, second in zip(cards[::2], cards[1::2]))
+
 
 def build_areas(world: WorldRegistry) -> Areas:
     """Compile only maps assigned a permanent ROM area ID."""
@@ -99,15 +136,14 @@ def build_areas(world: WorldRegistry) -> Areas:
             continue
         layout = GameMap(room.terrain)
         tiles = [PALETTE.index(tile) for tile in "".join(layout.rows).replace("S", ":")]
-        packet = f"{room.area_id:02d}" + "".join(
-            chr(33 + first * 9 + second) for first, second in zip(tiles[::2], tiles[1::2]))
         exits = {}
         for gate in room.transitions:
             target = world.maps[gate.to_map_id]
             arrival = target.spawn_points[gate.to_spawn_id]
             exits[gate.at.x, gate.at.y] = Exit(target.area_id, (arrival.x * CARD, arrival.y * CARD))
         areas[room.area_id] = Area(room.name, layout, tuple(layout.spawn_points()),
-                                   MappingProxyType(exits), packet)
+                                   MappingProxyType(exits), _pack_cards(room.area_id, tiles),
+                                   _pack_cards(room.area_id, _figure_tiles(world, room)))
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
     return MappingProxyType(areas)

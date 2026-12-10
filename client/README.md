@@ -147,10 +147,13 @@ Use separate SD storage for each profile and server on an external adapter.
 
 ## Rebuild the ROM
 
-To rebuild after a client code or tile artwork change, run from the repo root with IntyBASIC
-(1.5 or later) and as1600 (from SDK1600 or jzIntv) installed:
+To rebuild after a client code or artwork change, run from the repo root with
+IntyBASIC (1.5 or later), as1600 (from SDK1600 or jzIntv), and Python's Pillow
+package installed. The builder converts the three PNG masks in
+`world/assets/sprites/` to native 8×8 GRAM cards before compiling.
 
 ```sh
+python3 -m pip install -r tools/requirements.txt  # in your build virtual environment
 python3 tools/build_rom.py --intybasic /path/to/IntyBASIC --as1600 /path/to/as1600
 ```
 

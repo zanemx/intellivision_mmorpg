@@ -243,6 +243,14 @@ def area_roster(areas: LiveAreas, area_id: int, player: int = Depends(player_id)
     return sync_room(areas, player, area_id=area_id)
 
 
+@router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
+def area_figures(areas: LiveAreas, area_id: int) -> str:
+    area = areas.get(area_id)
+    if area is None:
+        raise HTTPException(status_code=404, detail="Unknown area")
+    return area.figure_packet
+
+
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
     return sync_room(areas, player, (x, y), area_id)

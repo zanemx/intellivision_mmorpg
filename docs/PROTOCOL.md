@@ -126,9 +126,17 @@ the first tile index and take the remainder for the second. Valid bytes are
 | Route | Reply and behavior |
 | --- | --- |
 | `/v1/map` | Saved area's map packet. A new character starts in area 01. |
+| `/v1/figures/{area}` | Static figures for this numbered area. Uses the same 112-byte layout as a terrain map. Unknown area IDs return HTTP 404. |
 | `/v1/play/{area}` or `/v1/play/{area}/{x}/{y}` | Same movement and eight-byte roster records as below, limited to heroes in the caller's area. A stale area ID returns `RELOAD`. |
 | `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
+
+On area entry the new ROM requests the figure layer once. Each cell selects
+the terrain (0), Village Elder (1), Forest Wolf (2), or Warrior (3). A standing
+player draws over a figure. Movement and gate detection always use the terrain.
+Rooms on servers that lack the figure route remain playable. The ROM also uses
+terrain for unrecognized figure codes or a missing, malformed, or wrong-area
+figure packet. Older cartridges continue fetching the original terrain packets.
 
 ### Card-grid movement
 

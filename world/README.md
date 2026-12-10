@@ -63,10 +63,15 @@ layouts. A monster spawn marks a possible placement for one monster.
 NPCs, monsters, and classes reference shared artwork with a PNG path relative
 to the world root, for example `sprite: assets/sprites/npcs/village_elder.png`.
 Use the permanent sprite ID as the filename. The schema also accepts older
-snake_case sprite IDs and `null` for pending artwork. The initial sprites are
-32×32 transparent pixel art. The Intellivision client compiles its display
-graphics into the ROM. Using these PNGs on the console requires a ROM graphics
-conversion and rendering step.
+snake_case sprite IDs and `null` for pending artwork. Each cartridge sprite
+is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
+converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
+Village Exterior and the wolves at the authored Forest Entrance spawn points.
+These are stationary figures. The Paladin uses the Warrior silhouette in
+the player's assigned color for both standing and movement.
+
+Emulator screenshots show the [Village Elder beside a Paladin](../docs/screenshots/village-elder.png)
+and [three Forest Wolves at Forest Entrance](../docs/screenshots/forest-wolves.png).
 
 Restart the realm after editing YAML. The ROM fetches the updated layout
 on re-entry and the dashboard atlas lists the current playable areas.

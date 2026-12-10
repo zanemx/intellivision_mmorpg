@@ -217,7 +217,13 @@ class RealmTest(unittest.TestCase):
             row = definition["terrain"][0]
             replacement = "#" if row[0] == "T" else "T"
             definition["terrain"][0] = replacement + row[1:]
+            definition["monster_spawns"] = [
+                {"monster_id": "forest_wolf", "positions": [{"x": 1, "y": 1}, {"x": 2, "y": 1}]}]
             source.write_text(yaml.safe_dump(definition))
+            elder = custom / "npcs/village_elder.yaml"
+            npc = yaml.safe_load(elder.read_text())
+            npc.update(map_id="finkeep_courtyard", position={"x": 2, "y": 1})
+            elder.write_text(yaml.safe_dump(npc))
             with server(custom) as (post, dashboard):
                 second_tile = (courtyard[2] - 33) % 9
                 pair = 33 + ".:#T~FdgX".index(replacement) * 9 + second_tile
@@ -227,3 +233,7 @@ class RealmTest(unittest.TestCase):
                 self.assertEqual(post("play/2", token)[1:7], b"072008")
                 maps = {area["id"]: area for area in dashboard()["areas"]}
                 self.assertEqual(maps[2]["map"][0][0], replacement)
+                figures = post("figures/2", token)
+                self.assertEqual((len(figures), figures[:2]), (112, b"02"))
+                cards = [code for pair in figures[2:] for code in divmod(pair - 33, 9)]
+                self.assertEqual(cards[21:23], [2, 1])  # The Elder draws over the second wolf.

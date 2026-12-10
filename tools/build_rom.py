@@ -24,13 +24,32 @@ import subprocess
 import sys
 import tempfile
 
+from PIL import Image
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "client" / "source"
 OUTPUT = ROOT / "client" / "intv-fujinet-controller"
+SPRITES = ROOT / "world" / "assets" / "sprites"
 
 JLP_CLEAR = "\tMVII #$1F40,R1\t\t; Words of 16 bits\n\tMVII #$8040,R4\t\t; 16-bit scratch RAM\n"
 SAFE_CLEAR = ("\tMVII #$1BC0,R1\t\t; $8040-$9BFF only: $9C00-$9F3F is the FujiNet mailbox\n"
               "\tMVII #$8040,R4\t\t; 16-bit scratch RAM\n")
+
+
+def bitmap_rows(path: Path) -> str:
+    """One native GRAM card: transparent pixels and one opaque foreground ink."""
+    with Image.open(path) as image:
+        if image.size != (8, 8):
+            raise ValueError(f"{path}: expected an 8x8 GRAM card")
+        pixels = image.convert("RGBA")
+    colors = {pixels.getpixel((x, y)) for y in range(8) for x in range(8)}
+    if {color[3] for color in colors} != {0, 255} or sum(c[3] == 255 for c in colors) != 1:
+        raise ValueError(f"{path}: expected one solid ink and transparent background")
+    lines = []
+    for y in range(8):
+        bits = "".join("1" if pixels.getpixel((x, y))[3] else "0" for x in range(8))
+        lines.append(f'    BITMAP "{bits}"\n')
+    return "".join(lines)
 
 
 def main() -> None:
@@ -42,13 +61,22 @@ def main() -> None:
     args = parser.parse_args()
     if not args.intybasic or not args.as1600:
         sys.exit("Give --intybasic and --as1600, or set INTYBASIC_DIR and AS1600.")
-    intybasic_dir = Path(args.intybasic)
+    intybasic_dir = Path(args.intybasic).resolve()
     compiler = intybasic_dir / "intybasic"
 
     with tempfile.TemporaryDirectory() as work:
-        asm = Path(work) / "game.asm"
+        build = Path(work)
+        shutil.copyfile(SOURCE / "fujinet-controller.bas", build / "fujinet-controller.bas")
+        for asset in ("classes/warrior", "npcs/village_elder", "monsters/forest_wolf"):
+            sprite = SPRITES / (asset + ".png")
+            rows = bitmap_rows(sprite)
+            if asset == "classes/warrior":
+                # Class cards are paired with a headless version for stacked heroes.
+                rows += '    BITMAP "00000000"\n' * 2 + "".join(rows.splitlines(keepends=True)[2:])
+            (build / (sprite.stem + ".bas")).write_text(rows, encoding="ascii")
+        asm = build / "game.asm"
         subprocess.run([str(compiler), "--jlp", "fujinet-controller.bas", str(asm),
-                        str(intybasic_dir)], cwd=SOURCE, check=True)
+                        str(intybasic_dir)], cwd=build, check=True)
         text = asm.read_text(encoding="latin-1")
         if text.count(JLP_CLEAR) != 1:
             sys.exit("Could not find IntyBASIC's JLP RAM clear to patch; check the IntyBASIC version.")

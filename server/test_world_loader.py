@@ -1,6 +1,7 @@
 from dataclasses import fields
 import os
 from pathlib import Path
+from struct import unpack
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -66,6 +67,8 @@ class WorldLoaderTest(unittest.TestCase):
                 self.assertEqual(sprite, f"assets/sprites/{category}/{name}.png")
                 with (WORLD / sprite).open("rb") as image:
                     self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
+                    self.assertEqual(image.read(8), b"\x00\x00\x00\rIHDR")
+                    self.assertEqual(unpack(">II", image.read(8)), (8, 8))
 
     def test_empty_world_and_non_content_files(self):
         self.assertTrue(all(not group for group in vars(self.loader.load()).values()))
