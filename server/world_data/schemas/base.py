@@ -3,7 +3,11 @@ from typing import Annotated, TypeVar
 from pydantic import AfterValidator, BaseModel, BeforeValidator, ConfigDict, StringConstraints
 
 
-WorldId = Annotated[str, StringConstraints(pattern=r"^[a-z][a-z0-9]*(_[a-z0-9]+)*$")]
+_ID_PATTERN = r"[a-z][a-z0-9]*(_[a-z0-9]+)*"
+WorldId = Annotated[str, StringConstraints(pattern=rf"^{_ID_PATTERN}$")]
+SpriteRef = WorldId | Annotated[
+    str, StringConstraints(pattern=rf"^assets/sprites/(npcs|monsters|classes)/{_ID_PATTERN}\.png$"),
+]
 DisplayText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 T = TypeVar("T")

@@ -1,10 +1,10 @@
 from pydantic import PositiveInt
 
-from .base import IdList, WorldDefinition, WorldId
+from .base import IdList, SpriteRef, WorldDefinition
 
 
 class CharacterClassDefinition(WorldDefinition):
-    sprite: WorldId | None = None
+    sprite: SpriteRef | None = None
     max_health: PositiveInt
     starting_item_ids: IdList
     skill_ids: IdList

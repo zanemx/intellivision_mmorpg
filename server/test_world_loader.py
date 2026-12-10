@@ -56,6 +56,17 @@ class WorldLoaderTest(unittest.TestCase):
                 with self.subTest(path=path):
                     self.assertEqual(definition.id, path.stem)
 
+    def test_shipped_sprites_reference_packaged_pngs(self):
+        content = WorldLoader(WORLD).load()
+        for group, category, name in ((content.npcs, "npcs", "village_elder"),
+                                      (content.monsters, "monsters", "forest_wolf"),
+                                      (content.classes, "classes", "warrior")):
+            with self.subTest(name=name):
+                sprite = group[WORLD / category / f"{name}.yaml"].sprite
+                self.assertEqual(sprite, f"assets/sprites/{category}/{name}.png")
+                with (WORLD / sprite).open("rb") as image:
+                    self.assertEqual(image.read(8), b"\x89PNG\r\n\x1a\n")
+
     def test_empty_world_and_non_content_files(self):
         self.assertTrue(all(not group for group in vars(self.loader.load()).values()))
         (self.root / "maps").mkdir()

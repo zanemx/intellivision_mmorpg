@@ -59,6 +59,15 @@ class WorldSchemaTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             MapDefinition.model_validate({**map_fields(), "spawn_points": {"Bad ID": {"x": 3, "y": 0}}})
 
+    def test_sprite_accepts_world_png_paths_and_legacy_ids(self):
+        fields = {**COMMON, "max_health": 6, "attack": 2, "loot_table_id": "wolf"}
+        for ref in (None, "forest_wolf", "assets/sprites/monsters/forest_wolf.png"):
+            self.assertEqual(MonsterDefinition(**fields, sprite=ref).sprite, ref)
+        for ref in ("/assets/sprites/monsters/wolf.png", "assets/sprites/../wolf.png",
+                    "assets/sprites/monsters/ForestWolf.png", "assets/sprites/monsters/wolf.jpg"):
+            with self.subTest(ref=ref), self.assertRaises(ValidationError):
+                MonsterDefinition(**fields, sprite=ref)
+
     def test_quest_objective_and_rewards(self):
         objective = {"type": "defeat", "zone_id": "forest", "monster_id": "wolf", "count": 3}
         quest = QuestDefinition(**COMMON, objectives=[objective], turn_in_npc_id="elder",

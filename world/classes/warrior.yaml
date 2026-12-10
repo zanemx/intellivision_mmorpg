@@ -1,6 +1,6 @@
 id: warrior
 name: Warrior
-sprite: null  # Placeholder until the Warrior has artwork.
+sprite: assets/sprites/classes/warrior.png
 max_health: 12
 starting_item_ids:
   - iron_sword

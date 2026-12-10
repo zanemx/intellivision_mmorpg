@@ -58,8 +58,15 @@ Each transition identifies one source tile (`at`), a destination map
 previews a crossing when the hero bumps a linked door or gate. Link both
 tiles for a two-tile gate, and give every ROM destination an `area_id`.
 An unlinked door stays closed. The village and forest use placeholder
-layouts. A monster spawn marks a possible
-placement for one monster. A null `sprite` means artwork is pending.
+layouts. A monster spawn marks a possible placement for one monster.
+
+NPCs, monsters, and classes reference shared artwork with a PNG path relative
+to the world root, for example `sprite: assets/sprites/npcs/village_elder.png`.
+Use the permanent sprite ID as the filename. The schema also accepts older
+snake_case sprite IDs and `null` for pending artwork. The initial sprites are
+32×32 transparent pixel art. The Intellivision client compiles its display
+graphics into the ROM. Using these PNGs on the console requires a ROM graphics
+conversion and rendering step.
 
 Restart the realm after editing YAML. The ROM fetches the updated layout
 on re-entry and the dashboard atlas lists the current playable areas.
@@ -240,6 +247,7 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 | --- | --- |
 | `zones/` | Logical regions with shared gameplay rules. One zone may contain multiple maps. |
 | `maps/` | Physical playable environments, including terrain, collision data, spawn points, and transitions between maps. |
+| `assets/sprites/` | Shared PNG artwork grouped under `npcs/`, `monsters/`, and `classes/`. |
 | `npcs/` | Non-player character definitions. |
 | `quests/` | Quest definitions, including objectives and rewards. |
 | `dialogue/` | Conversation text and dialogue choices. |

@@ -2,7 +2,7 @@ id: village_elder
 name: Village Elder
 map_id: village_exterior
 position: {x: 8, y: 5}
-sprite: null  # Placeholder until the Elder has artwork.
+sprite: assets/sprites/npcs/village_elder.png
 dialogue_id: village_elder
 quest_ids:
   - wolf_problem
