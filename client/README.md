@@ -181,16 +181,19 @@ To add a **new NPC or monster silhouette**, wire it into the cartridge and realm
    test realm, open the rebuilt ROM, and walk onto and off the figure's tile
    to check that it redraws. Players need the updated ROM to see new art.
 
-Player class artwork uses the cartridge's class bitmap slots and each hero's
-assigned color. The Paladin uses the Warrior mask. To make a new class
-selectable, the character creation menu and server character catalog also need
-to support it.
+Player class artwork lives in `world/assets/sprites/classes/`. The Paladin
+uses `warrior.png`, the Priest uses `priest.png`, and the Mage uses `mage.png`.
+Each has a matching `_step.png` for the middle of a walking step. The menus
+preview the standing pose. In the world, both poses use the player's assigned
+color. [See the three classes together in the Training Grounds](../docs/screenshots/hero-classes.png).
+To make a new class selectable, the character creation menu and server character
+catalog also need to support it.
 
 ## Rebuild the ROM
 
 To rebuild after a client code or artwork change, run from the repo root with
 IntyBASIC (1.5 or later), as1600 (from SDK1600 or jzIntv), and Python's Pillow
-package installed. The builder converts the three PNG masks in
+package installed. The builder converts the PNG masks in
 `world/assets/sprites/` to native 8×8 GRAM cards before compiling.
 
 ```sh
