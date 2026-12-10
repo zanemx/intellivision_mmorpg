@@ -1,11 +1,18 @@
 import unittest
 from pathlib import Path
 
-from world import build_areas
+from world import GameMap, build_areas
 from world_data.initialization import initialize_world
 
 
 class RomAreasTest(unittest.TestCase):
+    def test_npc_blocks_intermediate_steps_and_spawns(self):
+        # The only route between these open cards goes through the NPC.
+        alley = GameMap(("#" * 20, "#S.." + "#" * 16, "#" * 20) + ("#" * 20,) * 8, frozenset({(2, 1)}))
+        self.assertFalse(alley.card_path((8, 8), (24, 8), 4))
+        self.assertFalse(alley.walkable(12, 8))
+        self.assertNotIn((16, 8), alley.spawn_points())
+
     def test_live_maps_and_gates(self):
         world = initialize_world(Path(__file__).resolve().parent.parent / "world")
         areas = build_areas(world)

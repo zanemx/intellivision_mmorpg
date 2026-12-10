@@ -11,6 +11,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
+    DIM #dialog_text(120)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -51,6 +52,10 @@ CONST LOAD_MAP = 7
 CONST PREVIEW_GATE = 8
 CONST CROSS_GATE = 9
 CONST LOAD_FIGURES = 10
+CONST LOAD_OBJECTS = 11
+CONST TALK_NPC = 12
+CONST ACCEPT_QUEST = 13
+CONST NPC_TILE = 9
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -158,6 +163,7 @@ master_failed:
 
 ' ---- 3. Connect: realm address, then this realm's credential --------------
 connect_realm:
+    #realm_has_objects = 0
     CLS
     PRINT AT 82 COLOR 7,"CONNECTING..."
     request_kind = REALM_ORIGIN
@@ -394,16 +400,31 @@ show_area:
     FOR cell = 0 TO 219
         #base_cards(cell) = tile_words(#area_tiles(cell))
     NEXT cell
-    ' The optional figure layer shares the map packet format. The terrain
-    ' stays usable on older realms or if the figure request fails.
-    request_kind = LOAD_FIGURES
+    ' Object cards carry a solid NPC bit independently of their artwork.
+fetch_area_objects:
+    request_kind = LOAD_OBJECTS
     GOSUB fetch_map
+    IF map_ok AND pending_area = area_id THEN
+        #realm_has_objects = 1
+    ELSE
+        IF #realm_has_objects THEN
+            PRINT AT 80 COLOR 7,"LOADING CHARACTERS"
+            GOSUB retry_delay
+            GOTO fetch_area_objects
+        END IF
+        request_kind = LOAD_FIGURES
+        GOSUB fetch_map
+    END IF
     IF map_ok AND pending_area = area_id THEN
         FOR ecell = 0 TO 219
             IF (ecell AND 1) THEN
                 etile = #pending_pairs(ecell / 2) % 9
             ELSE
                 etile = #pending_pairs(ecell / 2) / 9
+            END IF
+            IF request_kind = LOAD_OBJECTS AND etile >= 4 AND etile <= 7 THEN
+                #area_tiles(ecell) = NPC_TILE
+                etile = etile - 4
             END IF
             IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
         NEXT ecell
@@ -429,6 +450,7 @@ restore_avatar:
 
 play:
     GOSUB room_frame
+    IF #npc_request THEN GOTO try_npc
     IF gate_request THEN GOTO try_gate
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     idle_frames = idle_frames + 1
@@ -453,6 +475,17 @@ sync_step:
     sent_x = reply_x : sent_y = reply_y
     IF reply_x <> target_x OR reply_y <> target_y THEN GOSUB snap_to_server
     GOTO play
+
+try_npc:
+    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    in_world = 0
+    GOSUB reset_world
+    GOSUB npc_screen
+    #release_disc = 1
+    CLS
+    GOSUB draw_hud
+    GOSUB draw_map
+    GOTO restore_avatar
 
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
@@ -519,6 +552,7 @@ reset_world: PROCEDURE
         #anim_hero(mob) = ABSENT
     NEXT mob
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
+    #npc_request = 0 : #release_disc = 0
     local_slot = 255
     RETURN
 END
@@ -608,7 +642,11 @@ END
 ' A diagonal tries the horizontal step first. Walking into a gate asks the
 ' main loop to cross instead.
 try_start_move: PROCEDURE
-    IF gate_request THEN RETURN
+    IF gate_request OR #npc_request THEN RETURN
+    IF #release_disc THEN
+        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT THEN RETURN
+        #release_disc = 0
+    END IF
     try_col = me_col : try_row = me_row
     IF CONT.LEFT THEN
         IF me_col > 0 THEN try_col = me_col - 1
@@ -617,6 +655,7 @@ try_start_move: PROCEDURE
     END IF
     IF try_col <> me_col THEN
         etile = #area_tiles(me_row * 20 + try_col)
+        IF etile = NPC_TILE THEN GOTO bump_npc
         IF etile < 2 THEN GOTO begin_move
         IF etile = 6 OR etile = 7 THEN
             gate_col = try_col : gate_row = me_row : gate_request = 1
@@ -635,6 +674,7 @@ try_start_move: PROCEDURE
         gate_col = me_col : gate_row = try_row : gate_request = 1
         RETURN
     END IF
+    IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
     ' Leave the old card first, so whatever else stands there shows again.
@@ -642,6 +682,9 @@ begin_move:
     ecell = me_row * 20 + me_col
     me_col = try_col : me_row = try_row
     GOSUB draw_cell
+    RETURN
+bump_npc:
+    #npc_col = try_col : #npc_row = try_row : #npc_request = 1
     RETURN
 END
 
@@ -654,7 +697,7 @@ END
 ' The server refused a move: stand where it says.
 snap_to_server: PROCEDURE
     SPRITE 0,0
-    moving = 0
+    moving = 0 : #npc_request = 0
     ecell = me_row * 20 + me_col
     me_col = reply_x / 8 : me_row = reply_y / 8
     me_x = me_col * 8 : me_y = me_row * 8
@@ -839,6 +882,85 @@ END
     ASM ORG $A000
 
 ' ---- Menus and text ---------------------------------------------------------
+
+npc_screen: PROCEDURE
+    #dialog_page = 0
+    request_kind = TALK_NPC
+fetch_dialog:
+    target_x = #npc_col : target_y = #npc_row
+    GOSUB api_post
+    #dialog_kind = 0
+    IF fn_ok THEN
+        IF reply_len = 121 THEN
+            #dialog_kind = PEEK(FN_RX) AND 255
+            FOR cell = 0 TO 119
+                key_char = PEEK(FN_RX + 1 + cell) AND 255
+                IF key_char < 32 OR key_char > 126 THEN #dialog_kind = 0
+                IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
+                #dialog_text(cell) = key_char
+            NEXT cell
+        END IF
+        GOSUB api_close
+    END IF
+    CLS
+    #dialog_pick = 0
+    IF #dialog_kind = 79 OR #dialog_kind = 65 OR #dialog_kind = 77 THEN
+        FOR cell = 0 TO 79
+            text_pos = cell
+            IF cell >= 20 THEN text_pos = cell + 40
+            key_char = #dialog_text(cell) : text_color = 7
+            IF cell < 20 THEN text_color = 6
+            GOSUB print_char
+        NEXT cell
+        IF #dialog_kind = 79 THEN
+            GOSUB draw_choices
+            PRINT AT 220 COLOR 5,"BUTTON: SELECT"
+        ELSEIF #dialog_kind = 77 THEN
+            PRINT AT 220 COLOR 5,"BUTTON: MORE"
+        ELSE
+            PRINT AT 220 COLOR 5,"BUTTON: BACK"
+        END IF
+    ELSE
+        PRINT AT 60 COLOR 2,"DIALOGUE UNAVAILABLE"
+        PRINT AT 100 COLOR 7,"SPEAK AGAIN TO RETRY"
+        PRINT AT 220 COLOR 5,"BUTTON: BACK"
+    END IF
+    #menu_release = 1 : idle_frames = 0
+dialog_wait:
+    GOSUB read_input
+    IF #menu_release THEN
+        IF last_input = 0 THEN #menu_release = 0
+        input_code = 0
+    END IF
+    IF #dialog_kind = 79 THEN
+        IF input_code = IN_UP THEN #dialog_pick = 0 : GOSUB draw_choices
+        IF input_code = IN_DOWN THEN #dialog_pick = 1 : GOSUB draw_choices
+    END IF
+    IF input_code = IN_BUTTON THEN
+        IF #dialog_kind = 77 THEN #dialog_page = #dialog_page + 1 : request_kind = TALK_NPC : GOTO fetch_dialog
+        IF #dialog_kind <> 79 OR #dialog_pick THEN RETURN
+        #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
+    END IF
+    idle_frames = idle_frames + 1
+    IF idle_frames >= 100 THEN
+        ' Keep presence alive without drawing a roster over the dialogue.
+        request_kind = POLL_ROOM
+        GOSUB api_post
+        IF fn_ok THEN GOSUB api_close
+        idle_frames = 0
+    END IF
+    GOTO dialog_wait
+END
+
+draw_choices: PROCEDURE
+    FOR cell = 80 TO 119
+        text_pos = cell + 80
+        text_color = 7
+        IF (cell - 80) / 20 = #dialog_pick THEN text_color = 6
+        key_char = #dialog_text(cell) : GOSUB print_char
+    NEXT cell
+    RETURN
+END
 
 ' Fresh presses only; directions auto-repeat when held, the button never does.
 read_input: PROCEDURE
@@ -1103,12 +1225,13 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
-    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind = LOAD_FIGURES THEN
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind >= LOAD_FIGURES THEN
         url_coord = area_id : GOSUB append_coord
     END IF
-    IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
+    IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind >= TALK_NPC THEN
         url_coord = target_x : GOSUB append_coord
         url_coord = target_y : GOSUB append_coord
+        IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
     ELSEIF request_kind = REALM_ORIGIN THEN
         url_coord = realm_id / 10 : GOSUB append_choice
@@ -1234,10 +1357,13 @@ path_text:
     DATA 47,118,49,47,103,97,116,101   ' /v1/gate
     DATA 47,118,49,47,99,114,111,115,115   ' /v1/cross
     DATA 47,118,49,47,102,105,103,117,114,101,115   ' /v1/figures
+    DATA 47,118,49,47,111,98,106,101,99,116,115   ' /v1/objects
+    DATA 47,118,49,47,116,97,108,107   ' /v1/talk
+    DATA 47,118,49,47,97,99,99,101,112,116   ' /v1/accept
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,

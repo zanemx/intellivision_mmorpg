@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from catalog import Collection, PAGE_SIZE, QUERIES
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
+from world_data.registry import WorldRegistry
 from world_data.initialization import initialize_world
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
@@ -249,6 +250,71 @@ def area_figures(areas: LiveAreas, area_id: int) -> str:
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
     return area.figure_packet
+
+
+@router.post("/v1/objects/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
+def area_objects(areas: LiveAreas, area_id: int) -> str:
+    area = areas.get(area_id)
+    if area is None:
+        raise HTTPException(status_code=404, detail="Unknown area")
+    return area.objects_packet
+
+
+def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
+                 col: int, row: int, page: int, accept: bool) -> str:
+    area = areas.get(area_id)
+    npc = area.npcs.get((col, row)) if area else None
+    if npc is None or page < 0:
+        return "BLOCKED"
+    dialogue = world.dialogue[npc.dialogue_id]
+    with open_db() as connection:
+        hero = connection.execute("""
+            SELECT c.character_id, p.x, p.y, p.area_id
+            FROM characters c JOIN player_positions p USING (player_id)
+            WHERE c.player_id = %s FOR UPDATE OF p
+        """, (player,)).fetchone()
+        if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
+            return "BLOCKED"
+        quest = (hero[0], dialogue.quest_id)
+        if accept:
+            if dialogue.quest_id not in npc.quest_ids:
+                return "BLOCKED"
+            connection.execute("""
+                INSERT INTO character_quests (character_id, quest_id) VALUES (%s, %s)
+                ON CONFLICT DO NOTHING
+            """, quest)
+        active = connection.execute("""
+            SELECT 1 FROM character_quests WHERE character_id = %s AND quest_id = %s
+        """, quest).fetchone()
+    if not active and dialogue.quest_id not in npc.quest_ids:
+        return "BLOCKED"
+    section = dialogue.active if active else dialogue.offer
+    start = page * 3
+    lines = section.lines[start:start + 3]
+    if not lines:
+        return "BLOCKED"
+    kind = "M" if start + 3 < len(section.lines) else ("A" if active else "O")
+    title = re.sub(r"[^ -~]", "?", npc.name)[:20]
+    fields = [title, *lines]
+    fields.extend([""] * (4 - len(fields)))
+    choices = dialogue.offer.choices
+    fields.extend((choices.accept, choices.decline) if kind == "O" else ("", ""))
+    return kind + "".join(field.ljust(20) for field in fields)
+
+
+LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
+
+
+@router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
+def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, page: int,
+         player: int = Depends(player_id)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, page, False)
+
+
+@router.post("/v1/accept/{area_id}/{col}/{row}", response_class=PlainTextResponse)
+def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int,
+                 player: int = Depends(player_id)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, 0, True)
 
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)

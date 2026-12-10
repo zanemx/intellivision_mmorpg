@@ -203,6 +203,23 @@ class RealmTest(unittest.TestCase):
             ):
                 for x, y in path:
                     self.assertEqual(at(f"play/{source}/{x}/{y}"), f"{x:03}{y:03}".encode())
+                    if (source, target, x, y) == (3, 4, 72, 40):
+                        offer = post("talk/3/8/5/0", token)
+                        self.assertEqual(len(offer), 121)
+                        self.assertEqual(offer[:21].rstrip(), b"OVillage Elder")
+                        self.assertIn(b"I'll help.", offer)
+                        self.assertEqual(at("play/3/64/40"), b"072040")
+                        self.assertEqual(at("play/3/68/40"), b"072040")  # half-step overlaps Elder
+                        self.assertEqual(post("talk/3/8/5/0", token), offer)
+                        self.assertEqual(post("accept/3/8/5", tokens[1]), b"BLOCKED")
+                        self.assertEqual(at("play/3/72/48"), b"072048")
+                        self.assertEqual(post("accept/3/8/5", token), b"BLOCKED")  # diagonal
+                        self.assertEqual(at("play/3/72/40"), b"072040")
+                        active, retry = race([lambda: post("accept/3/8/5", token)] * 2)
+                        self.assertEqual(retry, active)
+                        self.assertEqual(active[:1], b"A")
+                        self.assertIn(b"Take the north path.", active)
+                        self.assertEqual(post("talk/3/8/5/0", token), active)
                 preview = post(f"gate/{source}/72/{gate_y}", token)
                 self.assertEqual((len(preview), preview[:2]), (112, f"{target:02}".encode()))
                 self.assertEqual(post(f"cross/{source}/72/{gate_y}/{target}", token), b"OK")
@@ -237,3 +254,9 @@ class RealmTest(unittest.TestCase):
                 self.assertEqual((len(figures), figures[:2]), (112, b"02"))
                 cards = [code for pair in figures[2:] for code in divmod(pair - 33, 9)]
                 self.assertEqual(cards[21:23], [2, 1])  # The Elder draws over the second wolf.
+                objects = post("objects/2", token)
+                cards = [code for pair in objects[2:] for code in divmod(pair - 33, 9)]
+                self.assertEqual(cards[21:23], [2, 5])
+                for x in (48, 24):
+                    self.assertEqual(post(f"play/2/{x}/8", token)[1:7], f"{x:03}008".encode())
+                self.assertEqual(post("talk/2/2/1/0", token), active)

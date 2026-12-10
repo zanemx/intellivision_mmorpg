@@ -130,7 +130,10 @@ idle, the ROM polls the room roughly twice per second. The status bar on the
 top row shows your name and level, with the player count at the right. Walk
 north through the Training Grounds gate to enter Finkeep Courtyard. Go around
 the fountain and through the north doors to Village Exterior. The village's
-north gate leads to Forest Entrance. Use the south gates to return. Every route and reply is in
+north gate leads to Forest Entrance. To speak to the Village Elder, push the
+disc toward him from the next tile. Use Up or Down to highlight a reply
+and the side button (Right Shift on a keyboard) to choose it. Accepting
+The Wolf Problem saves it for your hero. Speak to him again for his reminder. Use the south gates to return. Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The save directory lives under
 `${XDG_DATA_HOME:-~/.local/share}/intellivision-mmorpg/profiles/<profile>/`.

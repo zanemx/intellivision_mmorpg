@@ -112,6 +112,8 @@ When changing a published route, update the expected connections in
 ### Place an NPC or monster
 
 Set the NPC's `map_id` and `position` in [its definition](npcs/village_elder.yaml).
+Use a walkable tile clear of other NPCs and named spawn points. Each NPC
+occupies one solid card, including NPCs whose artwork is pending.
 For monsters, add a `monster_spawns` entry to the map, specifying `monster_id`
 and a list of walkable tile coordinates in `positions`. The map examples use
 tile coordinates throughout, with `x` from 0–19 and `y` from 0–10.
@@ -136,7 +138,9 @@ and [three Forest Wolves at Forest Entrance](../docs/screenshots/forest-wolves.p
 An NPC's `quest_ids` lists the quests it offers. Its `dialogue_id` selects
 the conversation, whose `quest_id` binds the text and choices to that quest.
 Write each dialogue line and choice label as a quoted string of at most 20
-printable ASCII characters. Each line occupies one display row.
+printable ASCII characters. Each line occupies one display row. The ROM shows
+three lines per page and places the choices on the final offer page. Accepting
+a quest saves it for that character and switches the NPC to the active text.
 
 [The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
 `defeat` objective names the monster, a combat-enabled zone, and the
