@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from combat import Forest, Hero, Wolf, paths, radius
+from combat import Forest, Hero, Wolf, paths, radius, recover_meter
 from world import build_areas
 from world_data.initialization import initialize_world
 
@@ -27,7 +27,7 @@ class ForestTest(unittest.TestCase):
                 self.wolf.target = None
                 self.forest.heroes = {9: Hero(tile, level, 100, 17)}
                 self.forest.acquire(self.wolf, routes)
-                self.assertEqual(self.wolf.target == 9, 0 < distance <= reach)
+                self.assertEqual(self.wolf.target == 9, reach > 0 and distance <= reach)
         # A closer bystander cannot take over an engaged wolf.
         self.wolf.target = 9
         self.forest.heroes = {9: Hero((17, 8), 6, 100, 17), 3: Hero((5, 4), 1, 100, 12)}
@@ -90,3 +90,23 @@ class ForestTest(unittest.TestCase):
         hero.pos = (6, 3)
         self.forest.advance(180.5)
         self.assertEqual((wolf.pos, wolf.health), (wolf.home, 6))
+
+    def test_chase_stops_at_another_hero_in_a_corridor(self):
+        self.forest.floor = {(x, 1) for x in range(5)}
+        wolf = Wolf((0, 1), (0, 1), 6, 7, 0, 0)
+        self.forest.wolves = [wolf]
+        self.forest.heroes = {7: Hero((4, 1), 1, 100, 17), 8: Hero((2, 1), 6, 100, 18)}
+        self.forest.advance(2)
+        self.assertLess(wolf.pos[0], 2)
+        del self.forest.heroes[8]
+        self.forest.advance(5)
+        self.assertEqual(wolf.pos, (3, 1))
+
+    def test_will_scaling_energy_and_fractional_recovery(self):
+        for rate, expected in [(0, 10), (5, 12), (10, 14), (15, 16), (50, 30)]:
+            value, fraction = 10, 0
+            for _ in range(32):
+                value, fraction = recover_meter(value, fraction, 125, rate)
+            self.assertEqual(value, expected)
+        self.assertEqual(recover_meter(99, 0, 30000, 50), (100, 0))
+        self.assertEqual(recover_meter(20, 7500, 3000, 0), (20, 0))

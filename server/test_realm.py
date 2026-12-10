@@ -377,3 +377,37 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT x,y,area_id FROM player_positions WHERE player_id=%s",
                                         (pid,)).fetchone(), (72, 56, 3))
             self.assertEqual(wolf(), (6, None))
+
+    def test_wolf_overlap_and_recovery(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            db.execute("UPDATE room_presence SET last_seen=0")
+            db.execute("DELETE FROM forest_wolves")
+            token = post("players")
+            post("characters/0/0/2/0/STRIDER", token)
+            cid, pid = db.execute("UPDATE characters SET level=6,will=15,health=40,energy=10 "
+                                  "WHERE name='STRIDER' RETURNING character_id,player_id").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,40,16,4)", (pid,))
+            def play(route):
+                return post("play/" + route, token)
+            def rewind_two_seconds():
+                db.execute("UPDATE room_presence SET vitals_ms=round(extract(epoch from now())*1000)-2000,"
+                           "health_fraction=0,energy_fraction=0 WHERE player_id=%s", (pid,))
+            self.assertEqual(play("4?fight=1")[1:7], b"040010")
+            rewind_two_seconds()
+            self.assertEqual(play("4/40/24?fight=1")[1:7], b"043020")
+            self.assertEqual(db.execute("SELECT x,y FROM player_positions WHERE player_id=%s", (pid,)).fetchone(),
+                             (40, 24))  # Same card as the wolf.
+            db.execute("UPDATE forest_wolves SET target=%s, next_bite=extract(epoch from now())+60 "
+                       "WHERE home_x=5", (cid,))
+            rewind_two_seconds()
+            self.assertEqual(play("4/40/32?fight=1")[1:7], b"043030")
+            self.assertEqual(db.execute("SELECT x,y FROM player_positions WHERE player_id=%s", (pid,)).fetchone(),
+                             (40, 32))  # Leave the overlap through the far side.
+            db.execute("UPDATE player_positions SET x=72,y=72 WHERE player_id=%s", (pid,))
+            self.assertEqual(post("cross/4/72/80/3", token), b"OK")
+            play("3?fight=1")
+            # Include two seconds of peaceful time following the crossing.
+            rewind_two_seconds()
+            db.execute("UPDATE room_presence SET health_after_ms=vitals_ms WHERE player_id=%s", (pid,))
+            self.assertEqual(play("3?fight=1")[1:7], b"046040")
+            self.assertEqual(play("3/72/8?fight=1&d=2&s=1")[10:11], b"4")  # Clear spell path in town.

@@ -1,5 +1,4 @@
 from contextlib import asynccontextmanager
-from dataclasses import replace
 from hashlib import sha256
 import json
 import logging
@@ -146,7 +145,6 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             if player in forest.defeated_players:
                 forest.save()
                 return "RELOAD"
-            layout = replace(layout, npc_tiles=layout.npc_tiles | forest.occupied())
         others = connection.execute("""
             SELECT r.player_id, p.x, p.y, c.slot, p.area_id FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
@@ -432,8 +430,11 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
         if destination is None:
             return areas[link.area].packet
         if not arrived:
-            connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
-                               "(SELECT character_id FROM characters WHERE player_id=%s)", (player,))
+            released = connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
+                                          "(SELECT character_id FROM characters WHERE player_id=%s)", (player,))
+            if released.rowcount:
+                connection.execute("UPDATE room_presence SET health_after_ms=%s,health_fraction=0 WHERE player_id=%s",
+                                   (int(now * 1000), player))
             write_position(connection, player, *link.arrival, link.area)
     return "OK"
 

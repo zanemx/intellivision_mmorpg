@@ -289,6 +289,10 @@ A side-button press sends a movement request with the current card position,
 `&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the
 advertised serial. The realm resolves the attack from the accepted position.
 Retrying the same serial returns its result without dealing damage again.
-The local ROM animates the returned path and impact. Up to 28 wolves and
+The local ROM animates the returned path and impact. Clear shots also return
+their travel distance in rooms without wolves. Hero movement may cross a wolf
+tile. Wolf pathfinding treats heroes as solid. Combat snapshots include online
+recovery up to 100 points. Health recovers at Will divided by 10 per second
+outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. `RELOAD` sends a defeated hero to its saved
 village position. An accepted wolf quest now shows its defeat count in the journal.

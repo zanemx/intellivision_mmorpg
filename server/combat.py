@@ -48,6 +48,16 @@ def radius(hero_level, wolf_level):
     return max(0, min(5, 3 + wolf_level - hero_level))
 
 
+def recover_meter(value, fraction, elapsed_ms, points_per_ten_seconds):
+    """Keep sub-point progress exact regardless of how often the ROM polls."""
+    if points_per_ten_seconds <= 0 or value >= 100:
+        return min(value, 100), 0
+    total = fraction + max(0, elapsed_ms) * points_per_ten_seconds
+    gained, remainder = divmod(total, 10000)
+    value = min(100, value + gained)
+    return value, remainder if value < 100 else 0
+
+
 class Forest:
     def __init__(self, db, world, area, area_id, now):
         self.db = db
@@ -56,6 +66,7 @@ class Forest:
         self.area_id = area_id
         self.wolves = []
         self.heroes = {}
+        self.bystanders = set()
         self.defeated_players = set()
         self.floor = {(x, y) for y, row in enumerate(area.layout.rows) for x, tile in enumerate(row)
                       if tile in WALKABLE and (x, y) not in area.npcs}
@@ -71,12 +82,16 @@ class Forest:
         for pos in homes:
             home = pos.x, pos.y
             self.wolves.append(saved.get(home) or Wolf(home, home, self.spec.max_health, None, now, 0))
-        for cid, x, y, level, hp, player in db.execute("""
-            SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id
+        for cid, x, y, level, hp, player, active in db.execute("""
+            SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
-            JOIN room_presence r USING (player_id) WHERE p.area_id=%s AND r.combat
+            JOIN room_presence r USING (player_id) WHERE p.area_id=%s
         """, (area_id,)):
-            self.heroes[cid] = Hero((x // CARD, y // CARD), level, hp, player)
+            tile = x // CARD, y // CARD
+            if active:
+                self.heroes[cid] = Hero(tile, level, hp, player)
+            else:
+                self.bystanders.add(tile)
 
     def occupied(self):
         return {w.pos for w in self.wolves if w.health > 0}
@@ -84,9 +99,12 @@ class Forest:
     def acquire(self, wolf, routes):
         if wolf.target in self.heroes:
             return
-        candidates = [(routes[h.pos][0], cid) for cid, h in self.heroes.items()
-                      if h.pos in routes and
-                      0 < routes[h.pos][0] <= radius(h.level, self.spec.level)]
+        candidates = []
+        for cid, hero in self.heroes.items():
+            reach = radius(hero.level, self.spec.level)
+            route = routes.get(hero.pos)
+            if reach and route and route[0] <= reach:
+                candidates.append((route[0], cid))
         wolf.target = min(candidates)[1] if candidates else None
 
     def advance(self, now):
@@ -94,7 +112,7 @@ class Forest:
         for wolf in self.wolves:
             if wolf.target not in self.heroes:
                 wolf.target = None
-            if not self.heroes and wolf.health:
+            if not self.heroes and not self.bystanders and wolf.health:
                 wolf.pos = wolf.home
                 wolf.next_step = now
             wolf.next_step = max(wolf.next_step, now - 10)
@@ -106,7 +124,8 @@ class Forest:
             wolf.next_step += STEP
             occupied = self.occupied() - {wolf.pos} if wolf.health else self.occupied()
             if not wolf.health:
-                if wolf.home not in occupied and all(h.pos != wolf.home for h in self.heroes.values()):
+                solid = occupied | self.bystanders | {h.pos for h in self.heroes.values()}
+                if wolf.home not in solid:
                     wolf.pos, wolf.health = wolf.home, self.spec.max_health
                 continue
             routes = paths(wolf.pos, self.floor, set())
@@ -120,7 +139,7 @@ class Forest:
             goal = hero.pos if hero else wolf.home
             if goal == wolf.pos:
                 continue
-            blocked = occupied | {h.pos for h in self.heroes.values() if h is not hero}
+            blocked = occupied | self.bystanders | {h.pos for h in self.heroes.values() if h is not hero}
             route = paths(wolf.pos, self.floor, blocked).get(goal)
             if route:
                 wolf.pos = route[1]
@@ -158,6 +177,11 @@ class Forest:
             if wolf.health:
                 wolf.target = wolf.target or cid
             else:
+                # Recovery starts at the kill, including when a different hero
+                # lands the final hit between two polls by the wolf's target.
+                if wolf.target is not None:
+                    self.db.execute("""UPDATE room_presence SET health_after_ms=%s, health_fraction=0 WHERE player_id IN
+                        (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
                 wolf.next_step = now + RESPAWN
                 quest = self.world.quests.get("wolf_problem")
@@ -171,12 +195,24 @@ class Forest:
         return distance
 
     def packet(self, player, pos, direction, serial, now):
-        cid, cls, health, energy, expected, ready, previous = self.db.execute("""
-            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result
-            FROM characters WHERE player_id=%s""", (player,)).fetchone()
+        row = self.db.execute("""
+            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,
+                   vitals_ms,health_after_ms,health_fraction,energy_fraction
+            FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s""", (player,)).fetchone()
+        cid, cls, health, energy, expected, ready, previous, will, last_ms, after_ms, hp_frac, en_frac = row
+        now_ms = int(now * 1000)
+        last_ms = now_ms if last_ms is None else last_ms
+        healing = not any(w.target == cid for w in self.wolves)
+        hp_elapsed = now_ms - max(last_ms, after_ms, int(ready * 1000))
+        hp, hp_frac = recover_meter(health, hp_frac, hp_elapsed, will if healing else 0)
+        en, en_frac = recover_meter(energy, en_frac, now_ms - last_ms, 50)
+        if hp != health or en != energy:
+            self.db.execute("UPDATE characters SET health=%s,energy=%s WHERE character_id=%s", (hp, en, cid))
+        self.db.execute("UPDATE room_presence SET vitals_ms=%s,health_fraction=%s,energy_fraction=%s "
+                        "WHERE player_id=%s", (now_ms, hp_frac, en_frac, player))
         result = 0
         if direction and serial == expected:
-            if now >= ready and self.wolves:
+            if now >= ready:
                 result = self.attack(pos, cid, cls, direction, now)
                 ready = now + STEP
             expected = (expected + 1) % 1000
@@ -186,7 +222,7 @@ class Forest:
             result = previous
         self.save()
         cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
-        return f"!{health:03}{energy:03}{expected:03}{result}{cells}!"
+        return f"!{hp:03}{en:03}{expected:03}{result}{cells}!"
 
     def save(self):
         for w in self.wolves:

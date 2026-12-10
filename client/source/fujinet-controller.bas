@@ -579,12 +579,15 @@ reset_world: PROCEDURE
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
     #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
-    #fx_cell = ABSENT : #button_held = 1
+    #fx_cell = ABSENT : #bolt_pixels = 0 : #button_held = 1
     local_slot = 255
     RETURN
 END
 
 draw_map: PROCEDURE
+    ' The sheet shares these GRAM cards. Restore the bolt after each menu.
+    DEFINE 34,2,bolt_bitmap
+    WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
         PRINT AT ecell + 20,#base_cards(ecell)
@@ -643,6 +646,7 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
+    IF #combat AND local_ready THEN GOSUB attack_input
     GOSUB effect_frame
     GOSUB step_local
     GOSUB step_remotes
@@ -691,14 +695,7 @@ try_start_move: PROCEDURE
     IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #map_menu = KEYPAD_ONE : RETURN
     IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #map_menu = KEYPAD_TWO : RETURN
     IF #shot THEN RETURN
-    IF #combat THEN
-        IF CONT.BUTTON THEN
-            IF #button_held = 0 THEN #shot = #facing
-            #button_held = 1
-            RETURN
-        END IF
-        #button_held = 0
-    END IF
+    IF #combat AND CONT.BUTTON THEN RETURN
     try_col = me_col : try_row = me_row
     IF CONT.LEFT THEN
         #facing = IN_LEFT
@@ -733,11 +730,6 @@ try_start_move: PROCEDURE
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
-    IF #wolf_count THEN
-        FOR #wi = 0 TO #wolf_count - 1
-            IF #wolves(#wi) = try_row * 20 + try_col THEN RETURN
-        NEXT #wi
-    END IF
     ' Leave the old card first, so whatever else stands there shows again.
     moving = 1 : walk_tick = 0
     ecell = me_row * 20 + me_col
@@ -769,9 +761,9 @@ END
 
 ' ---- Other heroes ---------------------------------------------------------------
 
-' Sprites 1-7 slide other heroes between cards.
+' Sprites 1-6 slide other heroes. Sprite 7 draws the local caster bolt.
 step_remotes: PROCEDURE
-    FOR ea = 1 TO 7
+    FOR ea = 1 TO 6
         IF #anim_hero(ea) <> ABSENT THEN
             IF #anim_x(ea) < #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) + 1
             IF #anim_x(ea) > #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) - 1
@@ -804,7 +796,7 @@ update_remotes: PROCEDURE
                 #new_cell = ((#room_xy(rh) AND 255) / 8) * 20 + (#room_xy(rh) / 256) / 8
             END IF
             ra = 0
-            FOR ea = 1 TO 7
+            FOR ea = 1 TO 6
                 IF #anim_hero(ea) = rh THEN ra = ea
             NEXT ea
             IF ra THEN
@@ -838,7 +830,7 @@ start_remote_slide: PROCEDURE
     ra = 0
     IF ox = nx OR oy = ny THEN
         IF ox + 24 >= nx AND nx + 24 >= ox AND oy + 24 >= ny AND ny + 24 >= oy THEN
-            FOR ea = 1 TO 7
+            FOR ea = 1 TO 6
                 IF #anim_hero(ea) = ABSENT THEN ra = ea
             NEXT ea
         END IF
@@ -1043,6 +1035,7 @@ combat_roster:
         #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
     END IF
     IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
+        IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
         IF #result THEN GOSUB start_effect
         #shot = 0 : #sent_shot = 0
     END IF
@@ -1056,35 +1049,88 @@ three_digits: PROCEDURE
     RETURN
 END
 
+attack_input: PROCEDURE
+    IF CONT.BUTTON = 0 THEN #button_held = 0 : RETURN
+    IF #button_held THEN RETURN
+    #button_held = 1
+    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc THEN RETURN
+    #shot = #facing
+    IF hero_cls AND (#bolt_pixels = 0) THEN
+        ' Show the cast immediately, including a tap made midway through a step.
+        #bolt_x = me_x : #bolt_y = me_y
+        GOSUB place_bolt
+    END IF
+    RETURN
+END
+
 start_effect: PROCEDURE
     IF #fx_cell <> ABSENT THEN
         ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
     END IF
-    #fx_delta = fx_deltas(#sent_shot - 1)
-    #fx_cell = reply_y / 8 * 20 + reply_x / 8 + #fx_delta
     #fx_steps = #result : #fx_hit = 0
     IF #result > 5 THEN #fx_steps = #result - 5 : #fx_hit = 1
-    #fx_ticks = 5
-    IF hero_cls = 0 THEN #fx_art = (47-32)*8+7 ELSE #fx_art = (42-32)*8+5
-    ecell = #fx_cell : GOSUB draw_cell
+    #bolt_dir = #sent_shot
+    IF hero_cls THEN
+        #bolt_x = reply_x : #bolt_y = reply_y : #bolt_pixels = #fx_steps * 8
+        GOSUB place_bolt
+    ELSE
+        #fx_cell = reply_y / 8 * 20 + reply_x / 8 + fx_deltas(#bolt_dir - 1)
+        #fx_art = (47-32)*8+7 : #fx_ticks = 5
+        ecell = #fx_cell : GOSUB draw_cell
+    END IF
+    RETURN
+END
+
+place_bolt: PROCEDURE
+    ' Alternate white and cyan spark shapes while moving pixel by pixel.
+    #bolt_art = $0917
+    IF (#bolt_pixels AND 4) THEN #bolt_art = $1919
+    SPRITE 7,$0208 + #bolt_x,$0108 + #bolt_y + 8,#bolt_art
     RETURN
 END
 
 effect_frame: PROCEDURE
+    IF #bolt_pixels THEN
+        IF #bolt_dir = IN_UP THEN #bolt_y = #bolt_y - 1
+        IF #bolt_dir = IN_DOWN THEN #bolt_y = #bolt_y + 1
+        IF #bolt_dir = IN_LEFT THEN #bolt_x = #bolt_x - 1
+        IF #bolt_dir = IN_RIGHT THEN #bolt_x = #bolt_x + 1
+        #bolt_pixels = #bolt_pixels - 1
+        GOSUB place_bolt
+        IF #bolt_pixels THEN RETURN
+        #fx_cell = #bolt_y / 8 * 20 + #bolt_x / 8
+        #fx_art = #bolt_art : #fx_ticks = 4
+        SPRITE 7,0
+        ecell = #fx_cell : GOSUB draw_cell
+        RETURN
+    END IF
     IF #fx_cell = ABSENT THEN RETURN
     #fx_ticks = #fx_ticks - 1
     IF #fx_ticks THEN RETURN
-    ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
-    IF #fx_steps > 1 THEN
-        #fx_cell = ecell + #fx_delta : #fx_steps = #fx_steps - 1
-    ELSEIF #fx_hit THEN
-        #fx_cell = ecell : #fx_hit = 0 : #fx_art = (42-32)*8+2
-    ELSE
-        RETURN
+    ecell = #fx_cell : #fx_cell = ABSENT
+    IF #fx_hit THEN
+        #fx_cell = ecell : #fx_hit = 0 : #fx_art = (42-32)*8+2 : #fx_ticks = 8
     END IF
-    #fx_ticks = 5 : ecell = #fx_cell : GOSUB draw_cell
+    GOSUB draw_cell
     RETURN
 END
+bolt_bitmap:
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "11111110"
+    BITMAP "00111000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01000100"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "01000100"
+    BITMAP "00000000"
+    BITMAP "00000000"
 fx_deltas:
     DATA -20,20,-1,1
 
@@ -1109,7 +1155,9 @@ draw_gauges: PROCEDURE
             IF #fill > 8 THEN #fill = 8
         END IF
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
-        PRINT AT 20 + #g,$0800 + (26 + #g) * 8 + #ink
+        #gauge_pos = 20 + #g
+        IF #g >= 4 THEN #gauge_pos = #gauge_pos + 12
+        PRINT AT #gauge_pos,$0800 + (26 + #g) * 8 + #ink
     NEXT #g
     DEFINE 26,8,#gauge
     RETURN

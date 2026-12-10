@@ -237,8 +237,13 @@ cc source/gromfix.c -o gromfix
 From Village Exterior, take the north gate to Forest Entrance. Face a wolf
 with the disc or arrow keys and press a side button (Right Shift on the
 keyboard). Paladins swing into the next tile. Priests and Mages shoot up to
-four tiles in a straight line. Trees stop the shot. The upper-left red and
-cyan gauges show health and energy points. Basic attacks are free.
+four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
+including in town. You can walk through wolves. Wolves stop beside a hero to bite.
+
+Health appears on the left beneath your name and energy on the far right of
+the same row. While you are online and out of combat, every 10 Will restores
+1 health point per second. Energy restores 5 points per second, including
+during combat. Both cap at 100. Basic attacks are free.
 
 Forest Wolves are level 3. A level-1 hero attracts them from five walkable
 tiles away, a level-3 hero from three tiles, and a level-6 hero can pass
