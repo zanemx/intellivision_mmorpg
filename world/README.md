@@ -36,9 +36,10 @@ while the quantity a player owns belongs in the database.
 ### Maps and sprites
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-leads to **Finkeep Courtyard** (area 2), whose south gate returns to the
-grounds. Both maps belong to the Finkeep zone. Village Exterior and Forest
-Entrance are draft maps in the registry.
+leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
+through the north doors to reach **Village Exterior** (area 3). Follow
+the village road north to **Forest Entrance** (area 4) in Wolf Forest.
+Each south gate takes the hero back to the preceding room.
 
 Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
 status bar. Tile coordinates start at zero in the top left. Ground (`.`),
@@ -56,8 +57,8 @@ Each transition identifies one source tile (`at`), a destination map
 (`to_map_id`), and a named arrival on that map (`to_spawn_id`). The ROM
 previews a crossing when the hero bumps a linked door or gate. Link both
 tiles for a two-tile gate, and give every ROM destination an `area_id`.
-An unlinked door stays closed. The village and forest drafts use walkable
-transition tiles and placeholder layouts. A monster spawn marks a possible
+An unlinked door stays closed. The village and forest use placeholder
+layouts. A monster spawn marks a possible
 placement for one monster. A null `sprite` means artwork is pending.
 
 Restart the realm after editing YAML. The ROM fetches the updated layout

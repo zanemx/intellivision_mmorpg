@@ -16,7 +16,14 @@ terrain:
   - "#########gg#########"
 spawn_points:
   from_training_grounds: {x: 9, y: 9}
+  from_village: {x: 9, y: 1}
 transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: village_exterior
+    to_spawn_id: from_courtyard
+  - at: {x: 10, y: 0}
+    to_map_id: village_exterior
+    to_spawn_id: from_courtyard
   - at: {x: 9, y: 10}
     to_map_id: training_grounds
     to_spawn_id: from_courtyard

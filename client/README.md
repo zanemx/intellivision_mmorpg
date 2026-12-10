@@ -128,8 +128,9 @@ heroes stand as background cards too and slide over with a sprite when the
 roster shows they moved, so all 15 can be on screen without flicker. While
 idle, the ROM polls the room roughly twice per second. The status bar on the
 top row shows your name and level, with the player count at the right. Walk
-north through the training grounds gate to enter Finkeep courtyard. Walk
-south through the courtyard gate to return. Every route and reply is in
+north through the Training Grounds gate to enter Finkeep Courtyard. Go around
+the fountain and through the north doors to Village Exterior. The village's
+north gate leads to Forest Entrance. Use the south gates to return. Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The save directory lives under
 `${XDG_DATA_HOME:-~/.local/share}/intellivision-mmorpg/profiles/<profile>/`.

@@ -1,6 +1,7 @@
 id: forest_entrance
 name: Forest Entrance
 zone_id: wolf_forest
+area_id: 4
 
 # Placeholder layout. The south road leads back to the village.
 terrain:
@@ -12,9 +13,9 @@ terrain:
   - "T..T.....:.........T"
   - "T........:.........T"
   - "T..TT....:....TT...T"
+  - "T........S.........T"
   - "T........:.........T"
-  - "T........:.........T"
-  - "TTTTTTTTT:TTTTTTTTTT"
+  - "TTTTTTTTTgTTTTTTTTTT"
 
 spawn_points:
   from_village: {x: 9, y: 9}

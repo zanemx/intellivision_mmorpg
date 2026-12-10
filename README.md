@@ -7,7 +7,9 @@ Finkeep Castle, in the Kingdom of the Crimson Forest.
 The ROM boots to a title screen, asks the server for its list of realms
 ("find a server"), connects, and has you create a hero (name, gender,
 race, class and specialization) or pick your existing one. You then walk
-the training grounds and can enter Finkeep courtyard through the north gate.
+the Training Grounds and enter Finkeep Courtyard through the north gate.
+The courtyard's north doors lead to Village Exterior. Follow the village
+road north to Forest Entrance, or head south to retrace your steps.
 FujiNet fetches each area when you enter. Up to 15 players share the realm,
 each in a distinct color with a class sprite (paladin,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,
@@ -21,7 +23,7 @@ physical controller as usual.
 
 How the client and server talk is documented in
 [docs/PROTOCOL.md](docs/PROTOCOL.md). The server reads shared game content from [world/](world/README.md).
-The two playable rooms are YAML maps in [world/maps/](world/maps/).
+The playable rooms are YAML maps in [world/maps/](world/maps/).
 
 ## Run the client
 

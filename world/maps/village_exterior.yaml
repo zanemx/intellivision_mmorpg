@@ -1,25 +1,30 @@
 id: village_exterior
 name: Village Exterior
 zone_id: starting_village
+area_id: 3
 
-# Placeholder layout. The north road leaves the village.
+# The road joins Finkeep Courtyard to the south and Wolf Forest to the north.
 terrain:
-  - "#########:##########"
+  - "#########g##########"
   - "#........:.........#"
   - "#..###...:...###...#"
   - "#..###...:...###...#"
   - "#........:.........#"
   - "#....::::::::::....#"
   - "#........:.........#"
-  - "#........:.........#"
+  - "#........S.........#"
   - "#..T.....:.....T...#"
-  - "#..................#"
-  - "####################"
+  - "#........:.........#"
+  - "#########g##########"
 
 spawn_points:
   player_start: {x: 9, y: 7}
   from_forest: {x: 9, y: 1}
+  from_courtyard: {x: 9, y: 9}
 transitions:
   - at: {x: 9, y: 0}
     to_map_id: forest_entrance
+    to_spawn_id: from_village
+  - at: {x: 9, y: 10}
+    to_map_id: finkeep_courtyard
     to_spawn_id: from_village

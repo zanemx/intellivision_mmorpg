@@ -6,14 +6,11 @@ from world_data.initialization import initialize_world
 
 
 class RomAreasTest(unittest.TestCase):
-    def test_live_maps_and_two_tile_gates(self):
+    def test_live_maps_and_gates(self):
         world = initialize_world(Path(__file__).resolve().parent.parent / "world")
         areas = build_areas(world)
-        self.assertEqual(set(areas), {1, 2})
-        for area_id, map_id, gate_y, destination, arrival in (
-            (1, "training_grounds", 0, 2, (72, 72)),
-            (2, "finkeep_courtyard", 80, 1, (72, 8)),
-        ):
+        for area_id, map_id in ((1, "training_grounds"), (2, "finkeep_courtyard"),
+                                (3, "village_exterior"), (4, "forest_entrance")):
             with self.subTest(map_id=map_id):
                 area = areas[area_id]
                 self.assertEqual(len(area.packet), 112)
@@ -21,9 +18,18 @@ class RomAreasTest(unittest.TestCase):
                 tiles = [i for pair in area.packet[2:] for i in divmod(ord(pair) - 33, 9)]
                 terrain = "".join(".:#T~FdgX"[i] for i in tiles)
                 self.assertEqual(terrain, "".join(world.maps[map_id].terrain).replace("S", ":"))
-                for gate_x in (72, 76, 80):
+        for source, gate_y, gate_xs, destination, arrival in (
+            (1, 0, (72, 76, 80), 2, (72, 72)),
+            (2, 80, (72, 76, 80), 1, (72, 8)),
+            (2, 0, (72, 76, 80), 3, (72, 72)),
+            (3, 80, (72,), 2, (72, 8)),
+            (3, 0, (72,), 4, (72, 72)),
+            (4, 80, (72,), 3, (72, 8)),
+        ):
+            with self.subTest(source=source, destination=destination):
+                area = areas[source]
+                for gate_x in gate_xs:
                     link = area.exit_at(gate_x, gate_y)
                     self.assertEqual((link.area, link.arrival), (destination, arrival))
                 self.assertIsNone(area.exit_at(68, gate_y))  # overlaps gate and wall
                 self.assertFalse(area.layout.walkable(72, gate_y))
-        self.assertIsNone(areas[2].exit_at(72, 0))  # courtyard door is closed

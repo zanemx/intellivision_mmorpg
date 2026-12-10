@@ -107,9 +107,13 @@ class RealmTest(unittest.TestCase):
             self.assertTrue(all(p["area_id"] == 1 for p in snapshot["players"]))
             areas = {a["id"]: a for a in snapshot["areas"]}
             self.assertEqual(areas[1]["map"], snapshot["map"])
-            self.assertEqual(areas[2]["name"], "Finkeep Courtyard")
-            self.assertEqual(areas[1]["connections"], [2])
-            self.assertEqual(areas[2]["connections"], [1])
+            for area_id, name, neighbors in (
+                (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
+                (3, "Village Exterior", [2, 4]), (4, "Forest Entrance", [3]),
+            ):
+                self.assertEqual(areas[area_id]["name"], name)
+                self.assertEqual(areas[area_id]["connections"], neighbors)
+                self.assertEqual([len(row) for row in areas[area_id]["map"]], [20] * 11)
             self.assertNotEqual(areas[2]["map"], areas[1]["map"])
             self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))
@@ -190,6 +194,21 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("cross/1/72/0/2", token), b"OK")
             self.assertEqual(post("play/2", token)[1:7], b"072072")
 
+            # Walk around the courtyard fountain, then follow the village road to the forest and back.
+            for source, path, gate_y, target, arrival in (
+                (2, [(64, 72), (64, 40), (64, 8), (72, 8)], 0, 3, b"072072"),
+                (3, [(72, 40), (72, 8)], 0, 4, b"072072"),
+                (4, [], 80, 3, b"072008"),
+                (3, [(72, 40), (72, 72)], 80, 2, b"072008"),
+            ):
+                for x, y in path:
+                    self.assertEqual(at(f"play/{source}/{x}/{y}"), f"{x:03}{y:03}".encode())
+                preview = post(f"gate/{source}/72/{gate_y}", token)
+                self.assertEqual((len(preview), preview[:2]), (112, f"{target:02}".encode()))
+                self.assertEqual(post(f"cross/{source}/72/{gate_y}/{target}", token), b"OK")
+                self.assertEqual(at(f"play/{target}"), arrival)
+                self.assertEqual(post("map", token), preview)
+
         # Restart the same saved heroes with an edited, independently located world.
         with TemporaryDirectory() as folder:
             custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(folder) / "world")
@@ -205,6 +224,6 @@ class RealmTest(unittest.TestCase):
                 expected = courtyard[:2] + bytes([pair]) + courtyard[3:]
                 self.assertEqual(post("map", token), expected)
                 self.assertEqual(post("map", tokens[1]), training)
-                self.assertEqual(post("play/2", token)[1:7], b"072072")
+                self.assertEqual(post("play/2", token)[1:7], b"072008")
                 maps = {area["id"]: area for area in dashboard()["areas"]}
                 self.assertEqual(maps[2]["map"][0][0], replacement)
