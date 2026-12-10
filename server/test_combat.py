@@ -56,8 +56,14 @@ class ForestTest(unittest.TestCase):
             return wolf.pos, hero.health
         self.assertEqual(chase([0.49]), (start, 100))
         self.assertEqual(chase([0.5]), (route[1], 100))
-        self.assertEqual(chase([3.0]), chase([i / 20 for i in range(61)]))
-        self.assertEqual(chase([3.0])[1], 96)
+        self.assertEqual(chase([2.49]), (route[1], 100))
+        second = paths(route[1], self.forest.floor, set())[end][1]
+        self.assertEqual(chase([2.5]), (second, 100))
+        self.assertEqual(chase([4.49]), (second, 100))
+        self.assertEqual(chase([5.0])[1], 98)
+        self.assertEqual(chase([5.99])[1], 98)
+        self.assertEqual(chase([6.0])[1], 96)
+        self.assertEqual(chase([6.0]), chase([i / 20 for i in range(121)]))
 
     def test_weapon_reach_and_obstruction(self):
         wolf = self.wolf
@@ -112,7 +118,7 @@ class ForestTest(unittest.TestCase):
         self.forest.advance(2)
         self.assertLess(wolf.pos[0], 2)
         del self.forest.heroes[8]
-        self.forest.advance(5)
+        self.forest.advance(6.5)
         self.assertEqual(wolf.pos, (3, 1))
 
     def test_will_scaling_energy_and_fractional_recovery(self):

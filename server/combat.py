@@ -9,6 +9,7 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
+WOLF_MOVE_SECONDS = 2.0
 RESPAWN_SECONDS = 180
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
@@ -23,6 +24,7 @@ class Wolf:
     next_step: float
     next_bite: float
     deaths: int = 0
+    next_move: float = 0
 
 
 @dataclass
@@ -85,9 +87,9 @@ class Forest:
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
         self.spec = world.monsters["forest_wolf"]
-        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite, deaths)
-                 for hx, hy, x, y, hp, target, step, bite, deaths in db.execute("""
-                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count
+        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite, deaths, move)
+                 for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
+                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
                      FROM forest_wolves WHERE area_id=%s""", (area_id,))}
         for pos in homes:
             home = pos.x, pos.y
@@ -147,12 +149,13 @@ class Forest:
                     self.bite(wolf, hero)
                 continue
             goal = hero.pos if hero else wolf.home
-            if goal == wolf.pos:
+            if goal == wolf.pos or tick < wolf.next_move:
                 continue
             blocked = occupied | self.bystanders | {h.pos for h in self.heroes.values() if h is not hero}
             route = paths(wolf.pos, self.floor, blocked).get(goal)
             if route:
                 wolf.pos = route[1]
+                wolf.next_move = tick + WOLF_MOVE_SECONDS
 
     def bite(self, wolf, hero):
         hero.health = max(0, hero.health - self.spec.attack)
@@ -249,9 +252,10 @@ class Forest:
     def save(self):
         for w in self.wolves:
             self.db.execute("""INSERT INTO forest_wolves
-                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
-                next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count""",
-                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths))
+                next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
+                next_move=excluded.next_move""",
+                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))
