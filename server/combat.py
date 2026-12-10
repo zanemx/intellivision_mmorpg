@@ -1,0 +1,199 @@
+"""Forest combat, serialized with movement by the realm's room_presence lock."""
+from collections import deque
+from dataclasses import dataclass
+
+from world import CARD
+from world_data.schemas.map import WALKABLE
+
+DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
+STEP = 0.5
+RESPAWN = 180
+FULL_HEALTH = 100
+
+
+@dataclass
+class Wolf:
+    home: tuple[int, int]
+    pos: tuple[int, int]
+    health: int
+    target: int | None
+    next_step: float
+    next_bite: float
+
+
+@dataclass
+class Hero:
+    pos: tuple[int, int]
+    level: int
+    health: int
+    player: int
+
+
+def paths(start, floor, blocked):
+    """Distance and first step along each shortest four-way path."""
+    routes = {start: (0, start)}
+    queue = deque([start])
+    while queue:
+        cell = queue.popleft()
+        distance, first = routes[cell]
+        for dx, dy in DIRECTIONS:
+            dest = (cell[0] + dx, cell[1] + dy)
+            if dest in floor and dest not in blocked and dest not in routes:
+                routes[dest] = distance + 1, dest if distance == 0 else first
+                queue.append(dest)
+    return routes
+
+
+def radius(hero_level, wolf_level):
+    return max(0, min(5, 3 + wolf_level - hero_level))
+
+
+class Forest:
+    def __init__(self, db, world, area, area_id, now):
+        self.db = db
+        self.world = world
+        self.room = world.maps[area.map_id]
+        self.area_id = area_id
+        self.wolves = []
+        self.heroes = {}
+        self.defeated_players = set()
+        self.floor = {(x, y) for y, row in enumerate(area.layout.rows) for x, tile in enumerate(row)
+                      if tile in WALKABLE and (x, y) not in area.npcs}
+        homes = [pos for group in self.room.monster_spawns if group.monster_id == "forest_wolf"
+                 for pos in group.positions]
+        if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
+            return
+        self.spec = world.monsters["forest_wolf"]
+        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite)
+                 for hx, hy, x, y, hp, target, step, bite in db.execute("""
+                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite
+                     FROM forest_wolves WHERE area_id=%s""", (area_id,))}
+        for pos in homes:
+            home = pos.x, pos.y
+            self.wolves.append(saved.get(home) or Wolf(home, home, self.spec.max_health, None, now, 0))
+        for cid, x, y, level, hp, player in db.execute("""
+            SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id
+            FROM characters c JOIN player_positions p USING (player_id)
+            JOIN room_presence r USING (player_id) WHERE p.area_id=%s AND r.combat
+        """, (area_id,)):
+            self.heroes[cid] = Hero((x // CARD, y // CARD), level, hp, player)
+
+    def occupied(self):
+        return {w.pos for w in self.wolves if w.health > 0}
+
+    def acquire(self, wolf, routes):
+        if wolf.target in self.heroes:
+            return
+        candidates = [(routes[h.pos][0], cid) for cid, h in self.heroes.items()
+                      if h.pos in routes and
+                      0 < routes[h.pos][0] <= radius(h.level, self.spec.level)]
+        wolf.target = min(candidates)[1] if candidates else None
+
+    def advance(self, now):
+        # Active presence expires in ten seconds. Never replay an offline backlog.
+        for wolf in self.wolves:
+            if wolf.target not in self.heroes:
+                wolf.target = None
+            if not self.heroes and wolf.health:
+                wolf.pos = wolf.home
+                wolf.next_step = now
+            wolf.next_step = max(wolf.next_step, now - 10)
+        while self.wolves:
+            wolf = min(self.wolves, key=lambda w: w.next_step)
+            tick = wolf.next_step
+            if tick > now:
+                break
+            wolf.next_step += STEP
+            occupied = self.occupied() - {wolf.pos} if wolf.health else self.occupied()
+            if not wolf.health:
+                if wolf.home not in occupied and all(h.pos != wolf.home for h in self.heroes.values()):
+                    wolf.pos, wolf.health = wolf.home, self.spec.max_health
+                continue
+            routes = paths(wolf.pos, self.floor, set())
+            self.acquire(wolf, routes)
+            hero = self.heroes.get(wolf.target)
+            if hero and hero.pos in routes and routes[hero.pos][0] <= 1:
+                if tick >= wolf.next_bite:
+                    wolf.next_bite = tick + 1
+                    self.bite(wolf, hero)
+                continue
+            goal = hero.pos if hero else wolf.home
+            if goal == wolf.pos:
+                continue
+            blocked = occupied | {h.pos for h in self.heroes.values() if h is not hero}
+            route = paths(wolf.pos, self.floor, blocked).get(goal)
+            if route:
+                wolf.pos = route[1]
+
+    def bite(self, wolf, hero):
+        hero.health = max(0, hero.health - self.spec.attack)
+        if hero.health == 0:
+            self.defeated_players.add(hero.player)
+            village = self.world.maps["village_exterior"]
+            spawn = village.spawn_points["player_start"]
+            self.db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=%s WHERE player_id=%s",
+                            (spawn.x * CARD, spawn.y * CARD, village.area_id, hero.player))
+            defeated = wolf.target
+            del self.heroes[defeated]
+            for other in self.wolves:
+                if other.target == defeated:
+                    other.target = None
+            self.db.execute("UPDATE characters SET health=%s, energy=100 WHERE player_id=%s",
+                            (FULL_HEALTH, hero.player))
+        else:
+            self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s", (hero.health, hero.player))
+
+    def attack(self, pos, cid, hero_class, direction, now):
+        dx, dy = DIRECTIONS[direction - 1]
+        distance = 0
+        for _ in range(1 if hero_class == 0 else 4):
+            pos = pos[0] + dx, pos[1] + dy
+            if pos not in self.floor:
+                break
+            distance += 1
+            wolf = next((w for w in self.wolves if w.health and w.pos == pos), None)
+            if wolf is None:
+                continue
+            wolf.health = max(0, wolf.health - 2)
+            if wolf.health:
+                wolf.target = wolf.target or cid
+            else:
+                wolf.target = None
+                wolf.next_step = now + RESPAWN
+                quest = self.world.quests.get("wolf_problem")
+                if quest:
+                    for obj in quest.objectives:
+                        if obj.monster_id == "forest_wolf" and obj.zone_id == self.room.zone_id:
+                            self.db.execute("""UPDATE character_quests SET defeats=LEAST(defeats+1,%s)
+                                WHERE character_id=%s AND quest_id=%s""", (obj.count, cid, quest.id))
+                            break
+            return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
+        return distance
+
+    def packet(self, player, pos, direction, serial, now):
+        cid, cls, health, energy, expected, ready, previous = self.db.execute("""
+            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result
+            FROM characters WHERE player_id=%s""", (player,)).fetchone()
+        result = 0
+        if direction and serial == expected:
+            if now >= ready and self.wolves:
+                result = self.attack(pos, cid, cls, direction, now)
+                ready = now + STEP
+            expected = (expected + 1) % 1000
+            self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s
+                WHERE character_id=%s""", (expected, ready, result, cid))
+        elif direction and (serial + 1) % 1000 == expected:
+            result = previous
+        self.save()
+        cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
+        return f"!{health:03}{energy:03}{expected:03}{result}{cells}!"
+
+    def save(self):
+        for w in self.wolves:
+            self.db.execute("""INSERT INTO forest_wolves
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
+                x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
+                next_step=excluded.next_step,next_bite=excluded.next_bite""",
+                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite))

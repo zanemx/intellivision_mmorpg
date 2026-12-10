@@ -71,6 +71,7 @@ class Exit:
 
 @dataclass(frozen=True)
 class Area:
+    map_id: str
     name: str
     layout: GameMap
     spawns: tuple[tuple[int, int], ...]
@@ -132,6 +133,10 @@ def build_areas(world: WorldRegistry) -> Areas:
     for room in world.maps.values():
         if room.area_id is None:
             continue
+        # A combat reply must fit three 3-digit fields, framing, and 15 heroes
+        # in the 129-byte mailbox, even with every wolf alive.
+        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "forest_wolf") > 28:
+            raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
         figures = _monster_tiles(world, room)
         objects = figures.copy()
         npcs = {}
@@ -156,7 +161,7 @@ def build_areas(world: WorldRegistry) -> Areas:
             target = world.maps[gate.to_map_id]
             arrival = target.spawn_points[gate.to_spawn_id]
             exits[gate.at.x, gate.at.y] = Exit(target.area_id, (arrival.x * CARD, arrival.y * CARD))
-        areas[room.area_id] = Area(room.name, layout, tuple(layout.spawn_points()),
+        areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _pack_cards(room.area_id, tiles),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
                                    MappingProxyType(npcs))

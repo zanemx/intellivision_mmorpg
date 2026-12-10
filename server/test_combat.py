@@ -1,0 +1,92 @@
+import unittest
+from unittest.mock import Mock
+
+from combat import Forest, Hero, Wolf, paths, radius
+from world import build_areas
+from world_data.initialization import initialize_world
+
+
+class ForestTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.world = initialize_world()
+        cls.area = build_areas(cls.world)[4]
+
+    def setUp(self):
+        # Use the authored layout and spawn data with an empty persisted room.
+        self.db = Mock()
+        self.db.execute.return_value = []
+        self.forest = Forest(self.db, self.world, self.area, 4, 0)
+        self.wolf = self.forest.wolves[0]
+
+    def test_detection_and_target_retention(self):
+        self.assertEqual([radius(level, 3) for level in range(1, 8)], [5, 4, 3, 2, 1, 0, 0])
+        routes = paths(self.wolf.pos, self.forest.floor, set())
+        for level, reach in enumerate((5, 4, 3, 2, 1, 0), start=1):
+            for tile, (distance, _) in routes.items():
+                self.wolf.target = None
+                self.forest.heroes = {9: Hero(tile, level, 100, 17)}
+                self.forest.acquire(self.wolf, routes)
+                self.assertEqual(self.wolf.target == 9, 0 < distance <= reach)
+        # A closer bystander cannot take over an engaged wolf.
+        self.wolf.target = 9
+        self.forest.heroes = {9: Hero((17, 8), 6, 100, 17), 3: Hero((5, 4), 1, 100, 12)}
+        self.forest.acquire(self.wolf, routes)
+        self.assertEqual(self.wolf.target, 9)
+        del self.forest.heroes[9]
+        self.forest.acquire(self.wolf, routes)
+        self.assertEqual(self.wolf.target, 3)
+
+    def test_path_around_tree_and_poll_cadence(self):
+        # The trees at (3,2) and (4,2) block the direct route.
+        start, end = (3, 1), (3, 3)
+        route = paths(start, self.forest.floor, set())[end]
+        self.assertEqual(route[0], 4)
+        def chase(times):
+            wolf = Wolf(start, start, 6, 1, 0.5, 0)
+            self.forest.wolves = [wolf]
+            hero = Hero(end, 6, 100, 17)
+            self.forest.heroes = {1: hero}
+            for now in times:
+                self.forest.advance(now)
+            return wolf.pos, hero.health
+        self.assertEqual(chase([0.49]), (start, 100))
+        self.assertEqual(chase([0.5]), (route[1], 100))
+        self.assertEqual(chase([3.0]), chase([i / 20 for i in range(61)]))
+        self.assertEqual(chase([3.0])[1], 96)
+
+    def test_weapon_reach_and_obstruction(self):
+        wolf = self.wolf
+        self.assertEqual(self.forest.attack((5, 1), 11, 0, 2, 1), 1)
+        self.assertEqual(wolf.health, 6)
+        self.assertEqual(self.forest.attack((5, 1), 11, 1, 2, 1), 7)
+        self.assertEqual((wolf.health, wolf.target), (4, 11))
+        self.assertEqual(self.forest.attack((5, 2), 12, 0, 2, 2), 6)
+        self.assertEqual((wolf.health, wolf.target), (2, 11))
+        # Tree between the caster and wolf, then the same wolf outside range.
+        wolf.pos = (3, 3)
+        self.assertEqual(self.forest.attack((3, 1), 12, 2, 2, 3), 0)
+        wolf.pos = (8, 1)
+        self.assertEqual(self.forest.attack((3, 1), 12, 2, 4, 4), 4)
+        self.assertEqual(wolf.health, 2)
+
+    def test_individual_three_minute_respawn(self):
+        wolf = self.wolf
+        wolf.pos, wolf.health = (5, 4), 2
+        self.forest.attack((5, 3), 11, 0, 2, 10)
+        self.assertEqual((wolf.health, wolf.next_step), (0, 190))
+        self.forest.advance(189.99)
+        self.assertEqual(wolf.health, 0)
+        self.forest.advance(190)
+        self.assertEqual((wolf.pos, wolf.health, wolf.target), (wolf.home, 6, None))
+
+    def test_respawn_waits_for_free_spawn(self):
+        wolf = self.wolf
+        wolf.health, wolf.next_step = 0, 180
+        hero = Hero(wolf.home, 6, 100, 19)
+        self.forest.heroes = {12: hero}
+        self.forest.advance(180)
+        self.assertEqual(wolf.health, 0)
+        hero.pos = (6, 3)
+        self.forest.advance(180.5)
+        self.assertEqual((wolf.pos, wolf.health), (wolf.home, 6))

@@ -324,4 +324,56 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(fields(combat), [b"0", b"18", b"52%", b"-2147483648%", b"12%", b"12%", b"10%"])
             other = post("sheet/0", paladin)
             self.assertEqual(other[:24].rstrip(), b"S001Human Paladin Tough")
-            self.assertEqual(fields(other)[:2], [b"230", b"12"])
+            self.assertEqual(fields(other)[:2], [b"100", b"12"])
+
+    def test_wolf_fight(self):
+        # A higher-level hero can line up the first shot without passive aggro.
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            db.execute("UPDATE room_presence SET last_seen=0")  # Release the capacity-test roster.
+            token = post("players")
+            post("characters/0/0/2/0/HUNTER", token)
+            cid, pid = db.execute("UPDATE characters SET level=6 WHERE name='HUNTER' "
+                                  "RETURNING character_id,player_id").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,40,8,4)", (pid,))
+            db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'wolf_problem')", (cid,))
+            poll = lambda: post("play/4?fight=1", token)
+            shoot = lambda serial: post(f"play/4/40/8?fight=1&d=2&s={serial}", token)
+            wolf = lambda: db.execute("SELECT health,target FROM forest_wolves "
+                                      "WHERE area_id=4 AND home_x=5 AND home_y=3").fetchone()
+            self.assertTrue(poll().startswith(b"!1001000010"))
+            self.assertEqual(wolf(), (6, None))
+            self.assertEqual(shoot(1)[7:11], b"0027")
+            self.assertEqual(wolf(), (4, cid))
+            # Two concurrent replays cannot spend the hit twice.
+            race([lambda: shoot(1), lambda: shoot(1)])
+            self.assertEqual(wolf(), (4, cid))
+            for serial in (2, 3):
+                db.execute("UPDATE characters SET attack_ready=0 WHERE character_id=%s", (cid,))
+                shoot(serial)
+            self.assertEqual(wolf(), (0, None))
+            shoot(3)
+            defeats = db.execute("SELECT defeats FROM character_quests WHERE character_id=%s", (cid,)).fetchone()
+            self.assertEqual(defeats, (1,))
+            delay = db.execute("SELECT next_step-extract(epoch from now()) FROM forest_wolves WHERE home_x=5").fetchone()[0]
+            self.assertGreater(delay, 178)
+            self.assertLessEqual(delay, 180)
+            db.execute("UPDATE forest_wolves SET next_step=0 WHERE home_x=5")
+            poll()
+            self.assertEqual(wolf(), (6, None))
+            # Cross the south gate with a live target, then immediately re-enter.
+            db.execute("UPDATE player_positions SET x=72,y=72 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE forest_wolves SET target=%s WHERE home_x=5", (cid,))
+            self.assertEqual(post("cross/4/72/80/3", token), b"OK")
+            self.assertEqual(wolf(), (6, None))
+            self.assertEqual(post("cross/3/72/0/4", token), b"OK")
+            poll()
+            self.assertEqual(wolf(), (6, None))
+            # A lethal adjacent bite atomically releases the target and sends the hero home.
+            db.execute("UPDATE player_positions SET x=40,y=16 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE characters SET health=2 WHERE character_id=%s", (cid,))
+            db.execute("UPDATE forest_wolves SET x=5,y=3,target=%s,next_step=0 WHERE home_x=5", (cid,))
+            self.assertEqual(poll(), b"RELOAD")
+            self.assertTrue(post("play/3?fight=1", token).startswith(b"!1001000040"))
+            self.assertEqual(db.execute("SELECT x,y,area_id FROM player_positions WHERE player_id=%s",
+                                        (pid,)).fetchone(), (72, 56, 3))
+            self.assertEqual(wolf(), (6, None))

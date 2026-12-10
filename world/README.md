@@ -40,10 +40,9 @@ already references that table through `loot_table_id`.
     chance_percent: 10
 ```
 
-The realm uses map terrain, gates, NPC placements, and monster spawn positions
-in play today. It also validates monster stats, loot tables, items, skills,
-and quest dialogue. Combat, item collection, and quest progression are future
-gameplay features.
+The realm uses the Forest Wolf's level, health, attack, and authored spawn
+positions during combat. Defeating wolves advances the accepted wolf quest.
+Loot tables and item definitions are available for future item drops.
 
 ## Definitions and game state
 
@@ -125,7 +124,8 @@ snake_case sprite IDs and `null` for pending artwork. Each cartridge sprite
 is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
-These are stationary figures. The Paladin uses the Warrior silhouette in
+Wolves pursue heroes and respawn at their original positions three minutes
+after defeat, once the spawn is free. The Paladin uses the Warrior silhouette in
 the player's assigned color for both standing and movement. Reuse a supported
 sprite path to place another figure with the same appearance. For a new
 silhouette, follow the [cartridge artwork instructions](../client/README.md#add-or-update-sprite-artwork).

@@ -266,3 +266,29 @@ presence window as the realm. Valid gate activity refreshes active presence.
   world registry is available and the game can execute a PostgreSQL write check
   on the players table. Readiness failures return HTTP 503. World initialization
   errors during normal startup stop the worker before it serves HTTP requests.
+
+## Wolf combat exchange
+
+The combat ROM adds `?fight=1` to both forms of `/v1/play`. The unqualified
+routes retain their eight-byte hero records. Earlier realms ignore the query
+and the cartridge can still display their static figures and roster.
+
+A combat reply contains the following fields, in order.
+
+| Width | Field |
+| --- | --- |
+| 1 | Literal `!` |
+| 3 + 3 | Current health and energy in decimal points |
+| 3 | Next attack serial, wrapping from 999 to 000 |
+| 1 | Attack result. Zero for a poll, blocked action, or cooldown. Values 1–4 give the clear swing/shot distance. Values 6–9 indicate a hit at distance 1–4. |
+| 2 per living wolf | Column and row, each encoded as ASCII `A` plus its zero-based card index |
+| 1 | Literal `!` ending the wolf list |
+| 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
+
+A side-button press sends a movement request with the current card position,
+`&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the
+advertised serial. The realm resolves the attack from the accepted position.
+Retrying the same serial returns its result without dealing damage again.
+The local ROM animates the returned path and impact. Up to 28 wolves and
+15 heroes fit in one reply. `RELOAD` sends a defeated hero to its saved
+village position. An accepted wolf quest now shows its defeat count in the journal.

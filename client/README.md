@@ -231,3 +231,17 @@ as1600 -o minigrom-words.bin source/minigrom.asm
 cc source/gromfix.c -o gromfix
 ./gromfix < minigrom-words.bin > minigrom.bin
 ```
+
+## Fighting wolves
+
+From Village Exterior, take the north gate to Forest Entrance. Face a wolf
+with the disc or arrow keys and press a side button (Right Shift on the
+keyboard). Paladins swing into the next tile. Priests and Mages shoot up to
+four tiles in a straight line. Trees stop the shot. The upper-left red and
+cyan gauges show health and energy points. Basic attacks are free.
+
+Forest Wolves are level 3. A level-1 hero attracts them from five walkable
+tiles away, a level-3 hero from three tiles, and a level-6 hero can pass
+until they hit a wolf. An engaged wolf follows until it dies or its hero
+leaves the room. A defeated hero recovers in the village. Each defeated wolf
+returns to its original spawn after three minutes, once that tile is free.

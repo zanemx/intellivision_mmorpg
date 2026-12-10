@@ -12,6 +12,7 @@
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(122), #quest_handle(10)
+    DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -88,6 +89,7 @@ CONST CLASS_CARD = $0850
     WAIT
     DEFINE 24,2,figure_bitmaps
     WAIT
+    #facing = IN_DOWN
     GOSUB reset_world
     in_world = 0 : idle_frames = 0
     last_input = 0 : held_frames = 0
@@ -464,6 +466,7 @@ play:
     IF #npc_request THEN GOTO try_npc
     IF #map_menu THEN GOTO open_map_menu
     IF gate_request THEN GOTO try_gate
+    IF #shot THEN GOTO sync_step
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     idle_frames = idle_frames + 1
     IF idle_frames < 22 THEN GOTO play
@@ -476,6 +479,7 @@ sync_step:
     ' Report the card we are on (or walking to). Steps taken while this request
     ' is in flight are sent by the next pass; the server accepts short paths.
     target_x = me_col * 8 : target_y = me_row * 8
+    #sent_shot = #shot
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
     IF reload_area THEN GOTO load_current_area
@@ -501,6 +505,7 @@ open_map_menu:
     GOSUB reset_world
     IF menu_key = KEYPAD_ONE THEN GOSUB quest_journal ELSE GOSUB character_stats
 return_to_map:
+    IF reload_area THEN GOTO load_current_area
     #release_disc = 1
     CLS
     GOSUB draw_hud
@@ -573,6 +578,8 @@ reset_world: PROCEDURE
     NEXT mob
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
+    #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
+    #fx_cell = ABSENT : #button_held = 1
     local_slot = 255
     RETURN
 END
@@ -617,12 +624,18 @@ END
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     #ecard = #base_cards(ecell)
+    IF #wolf_count THEN
+        FOR #wi = 0 TO #wolf_count - 1
+            IF #wolves(#wi) = ecell THEN #ecard = figure_words(2)
+        NEXT #wi
+    END IF
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
     IF local_ready THEN
         IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
     END IF
+    IF ecell = #fx_cell THEN #ecard = #fx_art
     PRINT AT ecell + 20,#ecard
     RETURN
 END
@@ -630,6 +643,7 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
+    GOSUB effect_frame
     GOSUB step_local
     GOSUB step_remotes
     RETURN
@@ -676,10 +690,21 @@ try_start_move: PROCEDURE
     END IF
     IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #map_menu = KEYPAD_ONE : RETURN
     IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #map_menu = KEYPAD_TWO : RETURN
+    IF #shot THEN RETURN
+    IF #combat THEN
+        IF CONT.BUTTON THEN
+            IF #button_held = 0 THEN #shot = #facing
+            #button_held = 1
+            RETURN
+        END IF
+        #button_held = 0
+    END IF
     try_col = me_col : try_row = me_row
     IF CONT.LEFT THEN
+        #facing = IN_LEFT
         IF me_col > 0 THEN try_col = me_col - 1
     ELSEIF CONT.RIGHT THEN
+        #facing = IN_RIGHT
         IF me_col < 19 THEN try_col = me_col + 1
     END IF
     IF try_col <> me_col THEN
@@ -693,8 +718,10 @@ try_start_move: PROCEDURE
         try_col = me_col
     END IF
     IF CONT.UP THEN
+        #facing = IN_UP
         IF me_row > 0 THEN try_row = me_row - 1
     ELSEIF CONT.DOWN THEN
+        #facing = IN_DOWN
         IF me_row < 10 THEN try_row = me_row + 1
     END IF
     IF try_row = me_row THEN RETURN
@@ -706,6 +733,11 @@ try_start_move: PROCEDURE
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
+    IF #wolf_count THEN
+        FOR #wi = 0 TO #wolf_count - 1
+            IF #wolves(#wi) = try_row * 20 + try_col THEN RETURN
+        NEXT #wi
+    END IF
     ' Leave the old card first, so whatever else stands there shows again.
     moving = 1 : walk_tick = 0
     ecell = me_row * 20 + me_col
@@ -830,6 +862,9 @@ retry_delay: PROCEDURE
     RETURN
 END
 
+    ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
+    ASM ORG $D000
+
 exchange_room: PROCEDURE
     position_ok = 0 : idle_frames = 0 : reload_area = 0
     GOSUB api_post
@@ -846,6 +881,11 @@ exchange_room: PROCEDURE
             END IF
         END IF
         GOTO room_done
+    END IF
+    IF (PEEK(FN_RX) AND 255) = 33 THEN
+        GOSUB read_combat
+        IF position_ok = 0 THEN GOTO room_done
+        GOTO publish_roster
     END IF
     IF reply_len = 0 OR reply_len > ROOM_BYTES OR reply_len % ROOM_RECORD <> 0 THEN GOTO room_done
     FOR hero = 0 TO 14
@@ -866,16 +906,21 @@ exchange_room: PROCEDURE
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
     NEXT record_offset
+    roster_size = reply_len / ROOM_RECORD
+publish_roster:
     ' Publish only a completely validated snapshot.
     FOR hero = 0 TO 14
         #room_xy(hero) = #next_xy(hero)
         IF #next_xy(hero) <> ABSENT THEN #hero_class(hero) = #next_class(hero)
     NEXT hero
-    local_slot = next_local : roster_size = reply_len / ROOM_RECORD
+    local_slot = next_local
     position_ok = 1
     IF was_full THEN
         was_full = 0
-        GOSUB draw_map
+        FOR ecell = 0 TO 219
+            GOSUB draw_cell
+        NEXT ecell
+        IF #combat THEN GOSUB draw_gauges
     END IF
     GOSUB update_remotes
 room_done:
@@ -907,6 +952,184 @@ decode_pair: PROCEDURE
     pair_y = #coord : pair_ok = 1
     RETURN
 END
+
+
+' Keep roster, vitals and wolves in a single FujiNet exchange.
+append_fight: PROCEDURE
+    FOR fn_i = 0 TO 7
+        POKE FN_TX + fn_payload, fight_query(fn_i)
+        fn_payload = fn_payload + 1
+    NEXT fn_i
+    IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
+        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
+        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
+        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
+        POKE FN_TX + fn_payload + 6,61
+        POKE FN_TX + fn_payload + 7,48 + #serial / 100
+        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
+        POKE FN_TX + fn_payload + 9,48 + #serial % 10
+        fn_payload = fn_payload + 10
+    END IF
+    RETURN
+END
+fight_query:
+    DATA 63,102,105,103,104,116,61,49
+
+read_combat: PROCEDURE
+    IF reply_len < 16 THEN RETURN
+    FOR hero = 0 TO 14
+        #next_xy(hero) = ABSENT
+    NEXT hero
+    FOR #i = 1 TO 10
+        digit = PEEK(FN_RX + #i) AND 255
+        IF digit < 48 OR digit > 57 THEN RETURN
+    NEXT #i
+    #i = 1 : GOSUB three_digits : #next_hp = #value
+    #i = 4 : GOSUB three_digits : #next_energy = #value
+    IF #next_hp > 100 OR #next_energy > 100 THEN RETURN
+    #i = 7 : GOSUB three_digits : #next_serial = #value
+    #result = (PEEK(FN_RX + 10) AND 255) - 48
+    #i = 11 : #incoming_count = 0
+    WHILE #i < reply_len
+        IF (PEEK(FN_RX + #i) AND 255) = 33 THEN GOTO combat_roster
+        IF #incoming_count >= 28 OR #i + 1 >= reply_len THEN RETURN
+        pair_x = (PEEK(FN_RX + #i) AND 255) - 65
+        pair_y = (PEEK(FN_RX + #i + 1) AND 255) - 65
+        IF pair_x > 19 OR pair_y > 10 THEN RETURN
+        #incoming_wolves(#incoming_count) = pair_y * 20 + pair_x
+        #i = #i + 2 : #incoming_count = #incoming_count + 1
+    WEND
+    RETURN
+combat_roster:
+    #i = #i + 1
+    #roster_bytes = reply_len - #i
+    IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
+    FOR record_offset = #i TO reply_len - 1 STEP 4
+        hero = (PEEK(FN_RX + record_offset) AND 255) - 65
+        IF hero > 14 THEN RETURN
+        IF #next_xy(hero) <> ABSENT THEN RETURN
+        pair_x = (PEEK(FN_RX + record_offset + 1) AND 255) - 33
+        pair_y = (PEEK(FN_RX + record_offset + 2) AND 255) - 33
+        digit = (PEEK(FN_RX + record_offset + 3) AND 255) - 48
+        IF pair_x > 38 OR pair_y > 20 OR digit > 9 THEN RETURN
+        pair_x = pair_x * 4 : pair_y = pair_y * 4
+        #next_xy(hero) = pair_x * 256 + pair_y : #next_class(hero) = digit
+        IF record_offset = #i THEN next_local = hero : reply_x = pair_x : reply_y = pair_y
+    NEXT record_offset
+    IF #combat = 0 THEN
+        FOR ecell = 0 TO 219
+            IF #base_cards(ecell) = figure_words(2) THEN
+                #base_cards(ecell) = tile_words(#area_tiles(ecell))
+                GOSUB draw_cell
+            END IF
+        NEXT ecell
+    END IF
+    #old_count = #wolf_count : #wolf_count = 0
+    IF #old_count THEN
+        FOR #i = 0 TO #old_count - 1
+            ecell = #wolves(#i) : GOSUB draw_cell
+        NEXT #i
+    END IF
+    #wolf_count = #incoming_count
+    IF #wolf_count THEN
+        FOR #i = 0 TO #wolf_count - 1
+            #wolves(#i) = #incoming_wolves(#i)
+        NEXT #i
+        FOR #i = 0 TO #wolf_count - 1
+            ecell = #wolves(#i) : GOSUB draw_cell
+        NEXT #i
+    END IF
+    IF #combat = 0 OR #hp <> #next_hp OR #energy <> #next_energy THEN
+        #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
+    END IF
+    IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
+        IF #result THEN GOSUB start_effect
+        #shot = 0 : #sent_shot = 0
+    END IF
+    #combat = 1 : #serial = #next_serial
+    roster_size = #roster_bytes / 4 : position_ok = 1
+    RETURN
+END
+
+three_digits: PROCEDURE
+    #value = ((PEEK(FN_RX + #i) AND 255) - 48) * 100 + ((PEEK(FN_RX + #i + 1) AND 255) - 48) * 10 + (PEEK(FN_RX + #i + 2) AND 255) - 48
+    RETURN
+END
+
+start_effect: PROCEDURE
+    IF #fx_cell <> ABSENT THEN
+        ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
+    END IF
+    #fx_delta = fx_deltas(#sent_shot - 1)
+    #fx_cell = reply_y / 8 * 20 + reply_x / 8 + #fx_delta
+    #fx_steps = #result : #fx_hit = 0
+    IF #result > 5 THEN #fx_steps = #result - 5 : #fx_hit = 1
+    #fx_ticks = 5
+    IF hero_cls = 0 THEN #fx_art = (47-32)*8+7 ELSE #fx_art = (42-32)*8+5
+    ecell = #fx_cell : GOSUB draw_cell
+    RETURN
+END
+
+effect_frame: PROCEDURE
+    IF #fx_cell = ABSENT THEN RETURN
+    #fx_ticks = #fx_ticks - 1
+    IF #fx_ticks THEN RETURN
+    ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
+    IF #fx_steps > 1 THEN
+        #fx_cell = ecell + #fx_delta : #fx_steps = #fx_steps - 1
+    ELSEIF #fx_hit THEN
+        #fx_cell = ecell : #fx_hit = 0 : #fx_art = (42-32)*8+2
+    ELSE
+        RETURN
+    END IF
+    #fx_ticks = 5 : ecell = #fx_cell : GOSUB draw_cell
+    RETURN
+END
+fx_deltas:
+    DATA -20,20,-1,1
+
+draw_gauges: PROCEDURE
+    FOR #g = 0 TO 7
+        #val = #hp : #glyph = 10 : #ink = 2
+        IF #g >= 4 THEN #val = #energy : #glyph = 11 : #ink = $1001
+        #index = #g % 4
+        IF #index = 1 THEN #glyph = #val / 100
+        IF #index = 2 THEN #glyph = (#val / 10) % 10
+        IF #index = 3 THEN #glyph = #val % 10
+        IF #index = 1 AND #val < 100 THEN #glyph = 12
+        IF #index = 2 AND #val < 10 THEN #glyph = 12
+        FOR #j = 0 TO 2
+            #gauge(#g * 4 + #j) = gauge_chars(#glyph * 3 + #j)
+        NEXT #j
+        #fill = (#val * 32 + 99) / 100
+        IF #fill <= #index * 8 THEN
+            #fill = 0
+        ELSE
+            #fill = #fill - #index * 8
+            IF #fill > 8 THEN #fill = 8
+        END IF
+        #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
+        PRINT AT 20 + #g,$0800 + (26 + #g) * 8 + #ink
+    NEXT #g
+    DEFINE 26,8,#gauge
+    RETURN
+END
+fill_bits:
+    DATA 0,128,192,224,240,248,252,254,255
+gauge_chars:
+    DATA 20592,20560,112
+    DATA 24608,8224,112
+    DATA 4208,16416,112
+    DATA 4208,4128,112
+    DATA 20560,4208,16
+    DATA 16496,4192,112
+    DATA 16496,20576,112
+    DATA 4208,8224,32
+    DATA 20592,20592,112
+    DATA 20592,4208,112
+    DATA 20560,20592,80
+    DATA 16496,16480,112
+    DATA 0,0,0
 
 character_stats: PROCEDURE
     #sheet_page = 0
@@ -951,6 +1174,7 @@ fetch_sheet:
     PRINT AT 221 COLOR 5,"L/R:PAGE  BTN:BACK"
 sheet_wait:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF input_code = IN_BUTTON THEN RETURN
     IF input_code = IN_RIGHT AND #sheet_page = 0 THEN #sheet_page = 1 : GOTO fetch_sheet
     IF input_code = IN_LEFT AND #sheet_page = 1 THEN #sheet_page = 0 : GOTO fetch_sheet
@@ -961,6 +1185,7 @@ sheet_failed:
     PRINT AT 220 COLOR 5,"BUTTON: BACK"
 sheet_error_wait:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF input_code <> IN_BUTTON THEN GOTO sheet_error_wait
     RETURN
 END
@@ -1005,6 +1230,7 @@ journal_rows:
     NEXT menu_row
 journal_choose:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF input_code = IN_UP AND #journal_pick > 0 THEN #journal_pick = #journal_pick - 1 : GOTO journal_rows
     IF input_code = IN_DOWN AND #journal_pick < #quest_count THEN #journal_pick = #journal_pick + 1 : GOTO journal_rows
     IF input_code = IN_LEFT AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
@@ -1051,6 +1277,7 @@ journal_actions:
     PRINT AT 220 COLOR 5,"BUTTON: SELECT"
 journal_action_wait:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF input_code = IN_UP THEN #journal_pick = 0 : GOTO journal_actions
     IF input_code = IN_DOWN THEN #journal_pick = 1 : GOTO journal_actions
     IF #confirm_drop = 0 THEN
@@ -1074,6 +1301,7 @@ journal_error:
     PRINT AT 220 COLOR 5,"BUTTON: BACK"
 journal_error_wait:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF input_code <> IN_BUTTON THEN GOTO journal_error_wait
     RETURN
 END
@@ -1149,6 +1377,7 @@ fetch_dialog:
     #menu_release = 1 : idle_frames = 0
 dialog_wait:
     GOSUB modal_input
+    IF reload_area THEN RETURN
     IF #dialog_kind = 79 THEN
         IF input_code = IN_UP THEN #dialog_pick = 0 : GOSUB draw_choices
         IF input_code = IN_DOWN THEN #dialog_pick = 1 : GOSUB draw_choices
@@ -1172,7 +1401,10 @@ modal_input: PROCEDURE
         ' Keep presence alive without drawing a roster over the dialogue.
         request_kind = POLL_ROOM
         GOSUB api_post
-        IF fn_ok THEN GOSUB api_close
+        IF fn_ok THEN
+            IF reply_len = 6 AND (PEEK(FN_RX) AND 255) = 82 THEN reload_area = 1
+            GOSUB api_close
+        END IF
         idle_frames = 0
     END IF
     RETURN
@@ -1495,6 +1727,7 @@ api_post: PROCEDURE
         NEXT fn_i
         fn_payload = fn_payload + name_len
     END IF
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM THEN GOSUB append_fight
     fn_dev = $71 : fn_cmd = $4F : fn_nparams = 2
     fn_p0 = 13 : fn_p1 = 0
     GOSUB fuji_call

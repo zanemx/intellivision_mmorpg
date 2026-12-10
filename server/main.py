@@ -1,4 +1,5 @@
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from hashlib import sha256
 import json
 import logging
@@ -18,6 +19,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathPara
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
+from combat import Forest
 from catalog import Collection, PAGE_SIZE, QUERIES
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -40,7 +42,7 @@ REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
 # linking these (and how race, class and gear change them) are still to be designed.
 # The last five are percentages.
 STARTING_STATS = {
-    "health": 230, "armor": 0, "strength": 10, "agility": 10, "intelligence": 10,
+    "health": 100, "armor": 0, "strength": 10, "agility": 10, "intelligence": 10,
     "will": 10, "stamina": 10, "damage_rate": 18, "luck": 10,
     "hit_rate": 52, "critical_strike": 2, "dodge": 12, "resist_magic": 12, "skill_chance": 10,
 }
@@ -114,9 +116,11 @@ def get_areas(request: Request) -> Areas:
 
 
 LiveAreas = Annotated[Areas, Depends(get_areas)]
+LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 
 
-def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None) -> str:
+def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
+              combat_world: WorldRegistry | None = None, direction: int = 0, serial: int = 0) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -134,6 +138,15 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         # Earlier cartridges can display only the training grounds.
         area_id = area_id or START_AREA_ID
         area = areas[area_id]
+        forest = None
+        layout = area.layout
+        if combat_world is not None:
+            forest = Forest(connection, combat_world, area, area_id, now)
+            forest.advance(now)
+            if player in forest.defeated_players:
+                forest.save()
+                return "RELOAD"
+            layout = replace(layout, npc_tiles=layout.npc_tiles | forest.occupied())
         others = connection.execute("""
             SELECT r.player_id, p.x, p.y, c.slot, p.area_id FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
@@ -141,6 +154,8 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             WHERE r.player_id <> %s ORDER BY r.player_id
         """, (player,)).fetchall()
         if len(others) >= ROOM_COLORS:
+            if forest is not None:
+                forest.save()
             return "FULL"
 
         used = {slot for _, _, _, slot, _ in others if slot is not None}
@@ -154,27 +169,32 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
                 peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
         previous = saved[:2] if saved and saved_area == area_id else None
-        position = previous if previous and area.layout.walkable(*previous) else None
-        if position and move and area.layout.walkable(*move) and (
-                is_one_step(position, move) or area.layout.card_path(position, move, MAX_CARD_STEPS)):
+        position = previous if previous and layout.walkable(*previous) else None
+        if position and move and layout.walkable(*move) and (
+                is_one_step(position, move) or layout.card_path(position, move, MAX_CARD_STEPS)):
             position = move
         if position is None:
             position = next(
                 ((x, y) for x, y in area.spawns
-                 if all(abs(px - x) >= 5 or abs(py - y) >= 7 for _, px, py, _ in peers)),
+                 if layout.walkable(x, y) and all(abs(px - x) >= 5 or abs(py - y) >= 7 for _, px, py, _ in peers)),
                 area.spawns[0],
             )
         if position != previous:
             write_position(connection, player, *position, area_id)
         connection.execute("""
-            INSERT INTO room_presence (player_id, last_seen) VALUES (%s, %s)
-            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen
-        """, (player, now))
+            INSERT INTO room_presence (player_id, last_seen, combat) VALUES (%s, %s, %s)
+            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
+        """, (player, now, forest is not None))
         classes = {player: hero_class}
         for _, _, _, peer_id in peers:
             peer_class = first_character_class(connection, peer_id)
             classes[peer_id] = 9 if peer_class is None else peer_class
-    roster = [(color, *position, player), *peers]
+        roster = [(color, *position, player), *peers]
+        if forest is not None:
+            prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
+                                   direction, serial, now)
+            return prefix + "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
+                                    for slot, x, y, pid in roster)
     return "".join(
         f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
     )
@@ -241,8 +261,9 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 
 
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
-def area_roster(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, area_id=area_id)
+def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
+                fight: bool = False, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None)
 
 
 @router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
@@ -303,9 +324,6 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
     return kind + "".join(field.ljust(20) for field in fields)
 
 
-LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
-
-
 @router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
 def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, page: int,
          player: int = Depends(player_id)) -> str:
@@ -347,7 +365,7 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT q.quest_id FROM character_quests q JOIN characters c USING (character_id)
+            SELECT q.quest_id,q.defeats FROM character_quests q JOIN characters c USING (character_id)
             WHERE c.player_id = %s AND q.entry_id = %s
         """, (player, entry)).fetchone()
     if row is None:
@@ -364,7 +382,8 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
             monster = world.monsters[objective.monster_id].name
             zone = world.zones[objective.zone_id].name
             lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
-            lines.extend(textwrap.wrap(f"{objective.count} in {zone}", 20))
+            count = f"{row[1]}/{objective.count}" if quest.id == "wolf_problem" else str(objective.count)
+            lines.extend(textwrap.wrap(f"{count} in {zone}", 20))
         lines.extend(["Return to", *textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20)])
         lines.extend(textwrap.wrap(f"{quest.rewards.gold} gold / {quest.rewards.experience} XP", 20))
     start = page * 5
@@ -386,8 +405,10 @@ def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
 
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
-def area_move(areas: LiveAreas, area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, (x, y), area_id)
+def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
+              fight: bool = False, d: Annotated[int, Query(ge=0, le=4)] = 0,
+              s: Annotated[int, Query(ge=0, le=999)] = 0, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None) -> str:
@@ -411,6 +432,8 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
         if destination is None:
             return areas[link.area].packet
         if not arrived:
+            connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
+                               "(SELECT character_id FROM characters WHERE player_id=%s)", (player,))
             write_position(connection, player, *link.arrival, link.area)
     return "OK"
 

@@ -83,8 +83,7 @@ up to date. If Caleb says he already pulled, do this before testing.
 - `tools/build_rom.py` stops IntyBASIC's startup from clearing JLP RAM past
   $9BFF (doing so erases the FujiNet mailbox) and adds `fujinet = 1` to the
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.
-- Code lives at $5000–$6FFF and $A000–$BFFF (`ASM ORG $A000` in the
-  source). Never let it reach $7000 (the EXEC probes it at boot and the
+- Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM). Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
   hangs the bundled Mini EXEC.
