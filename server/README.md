@@ -49,6 +49,17 @@ for new heroes and older cartridges. Shutdown releases both snapshots.
 Tools can call `world_data.initialization.initialize_world(path)` independently.
 An explicit path takes precedence over `WORLD_PATH`.
 
+### Publish a world content change
+
+1. Add definitions and references in the top-level `world/` tree. Follow the
+   [authoring guide](../world/README.md#add-a-definition) and run its
+   [offline validation command](../world/README.md#validating-world-relationships).
+2. Restart the local FastAPI process with the intended `WORLD_PATH`. Check
+   `GET /readyz`, then open `/dashboard` to see numbered maps and gate
+   connections. The atlas reads the same areas as the game.
+3. Point the ROM at that server and re-enter the area. For a new room, walk
+   the outbound and return gates. For new artwork, use the [rebuilt cartridge](../client/README.md#add-or-update-sprite-artwork).
+
 ## Verify it
 
 In a second terminal:
@@ -110,8 +121,10 @@ The current ROM uses the `/v1` routes, documented byte by byte in
 - `GET /v1/armory/{name}` returns a character sheet as JSON for web pages.
 - `POST /v1/map` returns the saved area's layout from the configured world’s numbered YAML maps.
   Restart the realm to publish map edits. The next entry fetches the new layout.
+- `POST /v1/figures/{area}` returns that area's static NPC and monster placements
+  using the figure codes the ROM can draw.
 - `POST /v1/play/{area}` polls the area's roster. Adding `/{x}/{y}` requests a
-  four-pixel step. PostgreSQL stores the hero's area and coordinates.
+  move to the reported position. PostgreSQL stores the hero's area and coordinates.
 - Gate previews deliver the destination layout. The ROM validates it before
   confirming the crossing. Older cartridges use the original training grounds routes.
 - The realm holds 15 active heroes. A full realm replies `FULL`, and an inactive player's
@@ -178,10 +191,10 @@ live realm, switches the release, and restarts FastAPI. It records the SHA after
 `/readyz` succeeds.
 If readiness fails, it restores the previous compatible release.
 
-Before promoting the first release that removes `content/`, install the updated
-runner on Ironforge. The timer runs this installed copy independently of the
-release. It still packages `content/` for historical revisions that contain it.
-From the updated checkout on Ironforge, run as the deployment user:
+When the deployment script itself changes, install the new runner on Ironforge.
+The timer runs an installed copy independently of the release. Ordinary
+`world/` edits are picked up by the existing timer. To update the runner,
+use the updated checkout on Ironforge as the deployment user:
 
 ```sh
 deploy_bin="$HOME/.local/share/paralellia/bin/deploy"

@@ -6,6 +6,45 @@ is the primary format. Keeping these files alongside `server/` and
 client implementation. The ROM fetches its playable maps from the server,
 which builds them from these definitions at startup.
 
+## Add a definition
+
+The loader discovers YAML files in supported categories automatically, including
+files in nested item directories.
+
+1. Pick the category in the [directory guide](#directory-guide). Copy a nearby
+   YAML file of the same type, give it a new permanent `snake_case` ID, and
+   name the file after that ID. Keep one definition per file.
+2. Fill in its fields and link it to the definitions that use it. For example,
+   a monster selects a loot table, and each entry in that table selects an item.
+   The [schemas](../server/world_data/schemas/) give the accepted fields and types.
+3. [Validate the whole world](#validating-world-relationships). Restart the
+   local realm to publish the changes. For a playable map, open the dashboard
+   atlas and walk its gates in the emulator.
+
+For example, to define a healing item, create `world/items/consumables/field_tonic.yaml`
+with this content.
+
+```yaml
+id: field_tonic
+name: Field Tonic
+heal_amount: 4
+```
+
+To include it in the Forest Wolf's potential drops, append this list entry
+under `entries` in [its loot table](loot_tables/forest_wolf.yaml). The monster
+already references that table through `loot_table_id`.
+
+```yaml
+  - item_id: field_tonic
+    quantity: 1
+    chance_percent: 10
+```
+
+The realm uses map terrain, gates, NPC placements, and monster spawn positions
+in play today. It also validates monster stats, loot tables, items, skills,
+and quest dialogue. Combat, item collection, and quest progression are future
+gameplay features.
+
 ## Definitions and game state
 
 Each YAML file contains one definition. Its `id` is permanent, human-readable
@@ -15,10 +54,9 @@ top-level category. All item subdirectories share the same item ID space.
 For example, the Forest Wolf monster and its loot table can both use
 `forest_wolf` because their categories differ.
 
-The server loads and validates static definitions in memory at startup. A database
-will store dynamic game state, including each player's progression, inventory,
-and quest progress. For example, an item definition belongs in `items/`,
-while the quantity a player owns belongs in the database.
+The server loads and validates static definitions in memory at startup.
+PostgreSQL stores player identities, characters, and saved positions. Future
+inventory and quest systems will keep quantities and progress per player there.
 
 ## Content conventions
 
@@ -33,7 +71,7 @@ while the quantity a player owns belongs in the database.
   defense and healing values are whole points. The initial combat stats,
   starting equipment and potion drop chance are provisional.
 
-### Maps and sprites
+### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
 leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
@@ -47,9 +85,11 @@ flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
 Walls (`#`), trees (`T`), water (`~`), fountains (`F`), doors (`d`),
 gates (`g`), and training dummies (`X`) block movement.
 
-Assign a permanent integer `area_id` from 1 to 99 to publish a map to the
-ROM. Saved positions use these numbers, so keep assigned numbers stable.
-Leave the field out for a draft. Each published map needs an `S` tile.
+Start from [Forest Entrance](maps/forest_entrance.yaml). Set `zone_id` to an
+existing [zone](zones/) and pick an unused integer `area_id` from 1 to 99 to
+publish the map to the ROM and dashboard atlas. Area 1 is the starting room.
+Saved positions use these numbers, so keep assigned numbers stable.
+Omit `area_id` for a draft. Each published map needs an `S` tile.
 When a hero needs a spawn, the server tries free cards nearest the center
 of the spawn markers. Named `spawn_points` specify arrivals separately.
 
@@ -57,8 +97,24 @@ Each transition identifies one source tile (`at`), a destination map
 (`to_map_id`), and a named arrival on that map (`to_spawn_id`). The ROM
 previews a crossing when the hero bumps a linked door or gate. Link both
 tiles for a two-tile gate, and give every ROM destination an `area_id`.
-An unlinked door stays closed. The village and forest use placeholder
-layouts. A monster spawn marks a possible placement for one monster.
+An unlinked door stays closed.
+
+For a reachable round trip, edit both maps. In [Village Exterior](maps/village_exterior.yaml),
+the north gate targets `forest_entrance` and its walkable `from_village` spawn.
+In [Forest Entrance](maps/forest_entrance.yaml), the south gate targets
+`village_exterior` and `from_forest`. Use the same pattern to connect a new
+room to an existing route. After restarting, enter the new room, return
+through its exit, and check the destinations on the dashboard atlas.
+When changing a published route, update the expected connections in
+[the realm tests](../server/test_realm.py) and the affected
+[gate and arrival checks](../server/test_world_areas.py).
+
+### Place an NPC or monster
+
+Set the NPC's `map_id` and `position` in [its definition](npcs/village_elder.yaml).
+For monsters, add a `monster_spawns` entry to the map, specifying `monster_id`
+and a list of walkable tile coordinates in `positions`. The map examples use
+tile coordinates throughout, with `x` from 0–19 and `y` from 0–10.
 
 NPCs, monsters, and classes reference shared artwork with a PNG path relative
 to the world root, for example `sprite: assets/sprites/npcs/village_elder.png`.
@@ -68,13 +124,12 @@ is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
 These are stationary figures. The Paladin uses the Warrior silhouette in
-the player's assigned color for both standing and movement.
+the player's assigned color for both standing and movement. Reuse a supported
+sprite path to place another figure with the same appearance. For a new
+silhouette, follow the [cartridge artwork instructions](../client/README.md#add-or-update-sprite-artwork).
 
 Emulator screenshots show the [Village Elder beside a Paladin](../docs/screenshots/village-elder.png)
 and [three Forest Wolves at Forest Entrance](../docs/screenshots/forest-wolves.png).
-
-Restart the realm after editing YAML. The ROM fetches the updated layout
-on re-entry and the dashboard atlas lists the current playable areas.
 
 ### Quests and dialogue
 
@@ -83,14 +138,11 @@ the conversation, whose `quest_id` binds the text and choices to that quest.
 Write each dialogue line and choice label as a quoted string of at most 20
 printable ASCII characters. Each line occupies one display row.
 
-For *The Wolf Problem*, speaking to the Elder presents the `offer` and its
-accept and decline choices. Accepting starts the objective. The `active`
-lines serve as a reminder while hunting. After three Forest Wolves are
-defeated in Wolf Forest, returning to the quest's `turn_in_npc_id` gives
-the `turn_in` lines and awards the quest's 50 gold and 100 experience.
-Later visits use the `completed` lines. These sections are dialogue for
-each stage. Acceptance, kill counts and reward collection are per-player
-state for the future database.
+[The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
+`defeat` objective names the monster, a combat-enabled zone, and the
+required count. The quest names its turn-in NPC and sets the reward to
+50 gold and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
+supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages.
 
 ## Validating a definition
 
@@ -199,21 +251,23 @@ snapshot and leave cross-file references as IDs.
 
 ## Validating world relationships
 
-Run this example from the repository root to validate the authored world.
+With the [server dependencies](../server/README.md#start-it) installed,
+run this from the repository root. It checks the authored world and compiles
+the numbered maps just as the realm does at startup. It runs offline.
 
 ```sh
-server/.venv/bin/python - <<'PY'
-from server.world_data.loader import WorldLoader
-from server.world_data.registry import WorldRegistry
-from server.world_data.validator import WorldValidator
+PYTHONPATH=server server/.venv/bin/python - <<'PY'
+from world import build_areas
+from world_data.initialization import initialize_world
 
-world = WorldRegistry(WorldLoader().load())
-WorldValidator(world).validate()
-print(f"Validated {sum(world.counts.values())} definitions.")
+world = initialize_world("world")
+areas = build_areas(world)
+print(f"Validated {sum(world.counts.values())} definitions and {len(areas)} playable maps.")
 PY
 ```
 
-`validate()` works entirely against the in-memory registry and returns
+`initialize_world()` loads the files, indexes IDs, and calls
+`WorldValidator(world).validate()`. The validator uses the in-memory registry and returns
 `None` on success. It checks the following relationships.
 
 | Definition | Checks |
@@ -250,23 +304,23 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 
 | Directory | Purpose |
 | --- | --- |
-| `zones/` | Logical regions with shared gameplay rules. One zone may contain multiple maps. |
-| `maps/` | Physical playable environments, including terrain, collision data, spawn points, and transitions between maps. |
+| `zones/` | Logical regions with shared gameplay rules. One zone may contain multiple maps. See [Wolf Forest](zones/wolf_forest.yaml). |
+| `maps/` | Playable layouts with terrain, spawn points, and gates. See [Forest Entrance](maps/forest_entrance.yaml). |
 | `assets/sprites/` | Shared PNG artwork grouped under `npcs/`, `monsters/`, and `classes/`. |
-| `npcs/` | Non-player character definitions. |
-| `quests/` | Quest definitions, including objectives and rewards. |
-| `dialogue/` | Conversation text and dialogue choices. |
-| `monsters/` | Monster definitions, including their base attributes. |
+| `npcs/` | NPC placements, dialogues, and quests. See the [Village Elder](npcs/village_elder.yaml). |
+| `quests/` | Objectives, turn-in NPCs, and rewards. See [The Wolf Problem](quests/wolf_problem.yaml). |
+| `dialogue/` | Conversation text and choices. See the [Elder's dialogue](dialogue/village_elder.yaml). |
+| `monsters/` | Enemy stats, sprites, and loot table references. See the [Forest Wolf](monsters/forest_wolf.yaml). |
 | `items/` | Item definitions grouped by the categories below. |
-| `items/weapons/` | Weapons characters can wield. |
-| `items/armor/` | Protective equipment characters can wear. |
+| `items/weapons/` | Weapons with an attack value. See the [Iron Sword](items/weapons/iron_sword.yaml). |
+| `items/armor/` | Armor with a defense value. See [Leather Armor](items/armor/leather_armor.yaml). |
 | `items/accessories/` | Equippable accessories such as rings and amulets. |
-| `items/consumables/` | Items used up by an action, such as drinking a potion. |
+| `items/consumables/` | Consumables with a healing amount. See the [Health Potion](items/consumables/health_potion.yaml). |
 | `items/materials/` | Resources used as crafting ingredients. |
 | `items/quest_items/` | Items associated with quest objectives. |
-| `classes/` | Playable character classes and their defining traits. |
-| `skills/` | Skills characters can learn or use. |
-| `spells/` | Spell definitions and their effects. |
-| `loot_tables/` | Groups of possible item drops and their relative chances. |
-| `shops/` | Shop definitions, including the goods each shop offers. |
-| `crafting/` | Recipes describing ingredients and the items they produce. |
+| `classes/` | Class health, artwork, starting items, and skills. See the [Warrior](classes/warrior.yaml). |
+| `skills/` | Skill definitions. See [Power Strike](skills/power_strike.yaml). |
+| `spells/` | Reserved for future spell definitions. |
+| `loot_tables/` | Possible item drops, quantities, and percentage chances. See the [wolf loot table](loot_tables/forest_wolf.yaml). |
+| `shops/` | Reserved for future shop definitions. |
+| `crafting/` | Reserved for future recipes. |

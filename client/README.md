@@ -145,6 +145,39 @@ server key selects localhost. The first prototype's credential in key `01`
 is no longer read, so an existing profile registers again on first launch.
 Use separate SD storage for each profile and server on an external adapter.
 
+## Add or update sprite artwork
+
+To move a figure or reuse one of the cartridge's existing designs, edit its
+world placement or `sprite` path, restart the realm, and re-enter the map
+with the current ROM. The ROM fetches figure placements when it enters a room.
+See [Place an NPC or monster](../world/README.md#place-an-npc-or-monster).
+
+To redraw an existing figure, replace its PNG under
+`world/assets/sprites/{npcs,monsters,classes}/` and rebuild the ROM. Draw one
+8×8 mask with a single fully opaque color and a fully transparent background.
+The build reads the alpha mask. The cartridge selects the on-screen color.
+
+To add a **new NPC or monster silhouette**, wire it into the cartridge and realm together.
+
+1. Save `<sprite_id>.png` in the appropriate sprite directory and set the YAML
+   `sprite` to its world-relative path, such as `assets/sprites/npcs/village_elder.png`.
+2. Add the asset to [the ROM builder](../tools/build_rom.py). In
+   [the cartridge source](source/fujinet-controller.bas), include its generated
+   bitmap, allocate a free GRAM card, and update the `DEFINE` count.
+3. Give the path an unused figure code in [the realm's `_FIGURES` table](../server/world.py).
+   Match that code in the cartridge's `figure_words` table and its accepted
+   code range in `show_area`. Preserve existing codes. The packet supports
+   codes 1–8 and reserves 0 for terrain. Update the [figure codes in the protocol guide](../docs/PROTOCOL.md#server-loaded-areas)
+   when assigning a code.
+4. Rebuild and commit the cartridge `.bin` and `.cfg` together. Restart the
+   test realm, open the rebuilt ROM, and walk onto and off the figure's tile
+   to check that it redraws. Players need the updated ROM to see new art.
+
+Player class artwork uses the cartridge's class bitmap slots and each hero's
+assigned color. The Paladin uses the Warrior mask. To make a new class
+selectable, the character creation menu and server character catalog also need
+to support it.
+
 ## Rebuild the ROM
 
 To rebuild after a client code or artwork change, run from the repo root with

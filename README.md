@@ -21,9 +21,17 @@ clickable hand controller on its right. Click a side button to select and hold
 the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
-How the client and server talk is documented in
-[docs/PROTOCOL.md](docs/PROTOCOL.md). The server reads shared game content from [world/](world/README.md).
-The playable rooms are YAML maps in [world/maps/](world/maps/).
+The [protocol guide](docs/PROTOCOL.md) describes how the client and server talk.
+
+## Add game content
+
+Start in the top-level `world/` directory. The [world authoring guide](world/README.md#add-a-definition)
+walks through adding an item to a loot table, connecting a playable map, and checking
+your changes before restarting the realm. It also links to examples for each content type.
+
+Maps, gates, and placements using existing graphics can ship as YAML alone.
+New sprite artwork goes into the cartridge. Follow the [client artwork instructions](client/README.md#add-or-update-sprite-artwork)
+when a new figure needs its own appearance.
 
 ## Run the client
 

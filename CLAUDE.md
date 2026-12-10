@@ -11,8 +11,26 @@ anything that crosses the network.
 - **Client (`client/`) and game design**: Caleb, working with Claude.
   Caleb's design document lives at `docs/GDD.docx` once added; he is its
   only editor.
-- **Game content (`world/`)** is shared. Author maps and exits in `world/maps/`.
-  At startup the server builds playable rooms from the validated YAML registry. The ROM fetches the active area through FujiNet.
+- **Game content (`world/`)** is shared. Start with the [world authoring guide](world/README.md#add-a-definition)
+  before adding maps, NPCs, quests, items, or artwork.
+
+## Adding world content
+
+- Put each static definition in its supported directory under `world/`. Use a
+  same-type definition as a template. Name the new file after its permanent
+  `snake_case` ID and reference other definitions by ID. Keep per-player state
+  in the server's persistence layer.
+- For a playable room, assign an unused permanent `area_id`, keep area 1 as
+  the starting room, and link an existing reachable gate to a named walkable
+  arrival. Author the reverse transition for a return route. The dashboard
+  atlas picks up numbered maps automatically.
+- Place NPCs in their own YAML and monster spawns in map YAML. Reusing a
+  cartridge sprite only needs a reference. For new art, follow the
+  [client artwork instructions](client/README.md#add-or-update-sprite-artwork)
+  and commit the rebuilt ROM pair.
+- Run the [world validation command and tests](world/README.md#validating-world-relationships).
+  For a playable change, restart the test realm, verify readiness, and check
+  the affected map in the dashboard and emulator.
 
 ## Rules
 
@@ -29,8 +47,7 @@ anything that crosses the network.
 - Run realm integration tests against a new, disposable PostgreSQL database.
   Point `INTV_DATABASE_URL` at it, run `server/migrate.py`, then set
   `PARALELLIA_TEST_DATABASE=1` before running the tests from `server/`.
-- After editing a map, restart the test realm and re-enter that area in the emulator.
-- After editing `client/source/*.bas`, rebuild with `tools/build_rom.py`
+- After editing `client/source/*.bas` or a cartridge sprite PNG, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.
 - After a gameplay change, tell Caleb what he should see and give him a
