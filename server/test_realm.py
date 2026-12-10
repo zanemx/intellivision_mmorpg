@@ -318,7 +318,7 @@ class RealmTest(unittest.TestCase):
             post("characters/0/0/0/0/KITE", paladin)
             # Exercise actual saved values, including the widest supported signed percentage.
             with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
-                db.execute("UPDATE characters SET level=12, health=137, critical_strike=-2147483648 WHERE name='LARK'")
+                db.execute("UPDATE characters SET experience=44000, health=137, critical_strike=-2147483648 WHERE name='LARK'")
 
             def fields(packet):
                 self.assertEqual(len(packet), 108)
@@ -339,7 +339,7 @@ class RealmTest(unittest.TestCase):
             db.execute("UPDATE room_presence SET last_seen=0")  # Release the capacity-test roster.
             token = post("players")
             post("characters/0/0/2/0/HUNTER", token)
-            cid, pid = db.execute("UPDATE characters SET level=6 WHERE name='HUNTER' "
+            cid, pid = db.execute("UPDATE characters SET experience=7600 WHERE name='HUNTER' "
                                   "RETURNING character_id,player_id").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,40,8,4)", (pid,))
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'wolf_problem')", (cid,))
@@ -393,7 +393,7 @@ class RealmTest(unittest.TestCase):
             db.execute("DELETE FROM forest_wolves")
             token = post("players")
             post("characters/0/0/2/0/STRIDER", token)
-            cid, pid = db.execute("UPDATE characters SET level=6,will=15,health=40,energy=10 "
+            cid, pid = db.execute("UPDATE characters SET experience=7600,will=15,health=40,energy=10 "
                                   "WHERE name='STRIDER' RETURNING character_id,player_id").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,40,16,4)", (pid,))
             def play(route):
@@ -476,11 +476,32 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT fish_caught FROM characters WHERE player_id=%s", (pid,)).fetchone(),
                              (2,))
 
+    def test_experience_thresholds_and_character_views(self):
+        with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            self.assertEqual(post("sheet/0?xp=1", token), b"NOCHR")
+            post("characters/0/0/1/0/DUSK", token)
+            for total, level, bar in [(0, 1, b"XP 0 / 400"), (399, 1, b"XP 399 / 400"),
+                                      (400, 2, b"XP 0 / 900"), (475, 2, b"XP 75 / 900"),
+                                      (1300, 3, b"XP 0 / 1400"), (4084699, 59, b"XP 209799 / 209800"),
+                                      (4084700, 60, b"MAX LEVEL"), (5000000, 60, b"MAX LEVEL")]:
+                if total:
+                    db.execute("UPDATE characters SET experience=%s WHERE name='DUSK'", (total,))
+                self.assertEqual(int(post("characters", token)[9:11]), level)
+                for page in (0, 1):
+                    sheet = post(f"sheet/{page}?xp=1", token)
+                    self.assertEqual(len(sheet), 128)
+                    self.assertEqual(sheet[:108], post(f"sheet/{page}", token))
+                    self.assertEqual(int(sheet[2:4]), level)
+                    self.assertEqual(sheet[108:].strip(), bar)
+            hero = next(row for row in dashboard("/database/characters")["rows"] if row["name"] == "DUSK")
+            self.assertEqual((hero["level"], hero["experience"], hero["experience_needed"]), (60, 5000000, 0))
+
     def test_elder_and_bash_wolf_quests(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/2/0/ELDERQA", token)
-            cid, pid = db.execute("UPDATE characters SET level=6 WHERE name='ELDERQA' "
+            cid, pid = db.execute("UPDATE characters SET experience=11050 WHERE name='ELDERQA' "
                                   "RETURNING character_id,player_id").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
             talk = "talk/3/8/5/0"
@@ -523,12 +544,14 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post(f"abandon/{entry}", token)
             self.assertIn(b"Safe travels", post("accept/3/8/5", token))
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                        (cid,)).fetchone(), (50, 100))
+                                        (cid,)).fetchone(), (50, 11050 + 4 * 24 + 100))
+            self.assertEqual(post("sheet/0?xp=1", token)[108:].strip(), b"XP 46 / 4500")
+            self.assertEqual(post("characters", token)[9:11], b"07")
             self.assertIn(b"I owe you for that.", post(bash, token))
             self.assertIn(b"The flock's out!", post(bash, token))
             self.assertEqual(post("journal/0", token), b"L0")
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                        (cid,)).fetchone(), (100, 200))
+                                        (cid,)).fetchone(), (100, 11050 + 4 * 24 + 200))
 
     def test_offline_health_catchup(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -564,7 +587,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 fighter, observer = post("players"), post("players")
                 for token, name, x in [(fighter, "STRIKE", 40), (observer, "WATCH", 80)]:
                     post(f"characters/0/0/2/0/{name}", token)
-                    cid, pid = db.execute("UPDATE characters SET level=6 WHERE name=%s RETURNING character_id,player_id",
+                    cid, pid = db.execute("UPDATE characters SET experience=7600 WHERE name=%s RETURNING character_id,player_id",
                                           (name,)).fetchone()
                     db.execute("INSERT INTO player_positions VALUES (%s,%s,16,4)", (pid, x))
                     if token == fighter:
@@ -583,6 +606,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(post(shot, fighter)[10:12], b"61")  # Lost reply, same kill.
                 self.assertEqual(post(poll, observer)[10:12], b"01")
                 self.assertTrue(post("play/4?fight=1", observer).startswith(b"!"))
+                for owner, expected in [(fighter, b"XP 24 / 3600"), (observer, b"XP 0 / 3600")]:
+                    self.assertEqual(post("sheet/0?xp=1", owner)[108:].strip(), expected)
                 journal = post("journal/0", fighter)
                 self.assertIn(b"The Wolf Problem 2/3", journal)
                 self.assertIn(b"Forest Watch 1/3", journal)

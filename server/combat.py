@@ -32,6 +32,12 @@ class Hero:
     player: int
 
 
+def kill_experience(hero_level, monster_level):
+    difference = monster_level - hero_level
+    percent = 100 + (5 * min(4, difference) if difference >= 0 else 20 * difference)
+    return (45 + 5 * monster_level) * max(0, percent) // 100
+
+
 def paths(start, floor, blocked):
     """Distance and first step along each shortest four-way path."""
     routes = {start: (0, start)}
@@ -168,7 +174,7 @@ class Forest:
         else:
             self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s", (hero.health, hero.player))
 
-    def attack(self, pos, cid, hero_class, direction, now):
+    def attack(self, pos, cid, hero_class, hero_level, direction, now):
         dx, dy = DIRECTIONS[direction - 1]
         distance = 0
         for _ in range(1 if hero_class == 0 else 4):
@@ -191,16 +197,20 @@ class Forest:
                 wolf.target = None
                 wolf.next_step = now + RESPAWN
                 wolf.deaths += 1
+                reward = kill_experience(hero_level, self.spec.level)
+                if reward:
+                    self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
+                                    (reward, cid))
                 credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id)
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
     def packet(self, player, pos, direction, serial, now, audio=False):
         row = self.db.execute("""
-            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,
+            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction
             FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s""", (player,)).fetchone()
-        cid, cls, health, energy, expected, ready, previous, will, last_ms, after_ms, hp_frac, en_frac = row
+        cid, cls, health, energy, expected, ready, previous, will, level, last_ms, after_ms, hp_frac, en_frac = row
         now_ms = int(now * 1000)
         last_ms = now_ms if last_ms is None else last_ms
         healing = not any(w.target == cid for w in self.wolves)
@@ -221,7 +231,7 @@ class Forest:
                     if catch.rowcount:
                         result = FISH_CAUGHT
             elif now >= ready:
-                result = self.attack(pos, cid, cls, direction, now)
+                result = self.attack(pos, cid, cls, level, direction, now)
                 ready = now + STEP
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s

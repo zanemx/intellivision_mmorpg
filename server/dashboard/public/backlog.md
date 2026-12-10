@@ -93,7 +93,7 @@
 
 ### Quest rewards
 
-- [ ] Experience
+- [x] ~~Experience~~
 - [ ] Gold
 - [ ] Weapons
 - [ ] Armor
@@ -110,7 +110,7 @@
 - [x] ~~Character selection~~
 - [x] ~~Character classes~~
 - [x] ~~Character levels~~
-- [ ] Experience progression
+- [x] ~~Experience progression~~
 - [x] ~~Persistent character statistics~~
 - [x] ~~Health~~
 - [ ] Mana
@@ -226,7 +226,7 @@
 - [ ] Multiplayer combat
 - [ ] Server-authoritative combat validation
 - [ ] Combat event generation
-- [ ] Experience rewards
+- [x] ~~Experience rewards~~
 - [ ] Loot drops
 
 ## 9. World and Exploration

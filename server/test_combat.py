@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock
 
-from combat import Forest, Hero, Wolf, paths, radius, recover_meter
+from combat import Forest, Hero, Wolf, kill_experience, paths, radius, recover_meter
 from world import build_areas
 from world_data.initialization import initialize_world
 
@@ -18,6 +18,10 @@ class ForestTest(unittest.TestCase):
         self.db.execute.return_value = []
         self.forest = Forest(self.db, self.world, self.area, 4, 0)
         self.wolf = self.forest.wolves[0]
+
+    def test_wolf_experience_scales_with_level(self):
+        self.assertEqual([kill_experience(level, 3) for level in range(1, 10)],
+                         [66, 63, 60, 48, 36, 24, 12, 0, 0])
 
     def test_detection_and_target_retention(self):
         self.assertEqual([radius(level, 3) for level in range(1, 8)], [5, 4, 3, 2, 1, 0, 0])
@@ -57,23 +61,23 @@ class ForestTest(unittest.TestCase):
 
     def test_weapon_reach_and_obstruction(self):
         wolf = self.wolf
-        self.assertEqual(self.forest.attack((5, 1), 11, 0, 2, 1), 1)
+        self.assertEqual(self.forest.attack((5, 1), 11, 0, 1, 2, 1), 1)
         self.assertEqual(wolf.health, 6)
-        self.assertEqual(self.forest.attack((5, 1), 11, 1, 2, 1), 7)
+        self.assertEqual(self.forest.attack((5, 1), 11, 1, 1, 2, 1), 7)
         self.assertEqual((wolf.health, wolf.target), (4, 11))
-        self.assertEqual(self.forest.attack((5, 2), 12, 0, 2, 2), 6)
+        self.assertEqual(self.forest.attack((5, 2), 12, 0, 1, 2, 2), 6)
         self.assertEqual((wolf.health, wolf.target), (2, 11))
         # Tree between the caster and wolf, then the same wolf outside range.
         wolf.pos = (3, 3)
-        self.assertEqual(self.forest.attack((3, 1), 12, 2, 2, 3), 0)
+        self.assertEqual(self.forest.attack((3, 1), 12, 2, 1, 2, 3), 0)
         wolf.pos = (8, 1)
-        self.assertEqual(self.forest.attack((3, 1), 12, 2, 4, 4), 4)
+        self.assertEqual(self.forest.attack((3, 1), 12, 2, 1, 4, 4), 4)
         self.assertEqual(wolf.health, 2)
 
     def test_individual_one_second_respawn(self):
         wolf = self.wolf
         wolf.pos, wolf.health = (5, 4), 2
-        self.forest.attack((5, 3), 11, 0, 2, 10)
+        self.forest.attack((5, 3), 11, 0, 1, 2, 10)
         self.assertEqual((wolf.health, wolf.next_step), (0, 11))
         self.forest.advance(10.99)
         self.assertEqual(wolf.health, 0)

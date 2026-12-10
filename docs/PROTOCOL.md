@@ -108,7 +108,9 @@ Out-of-range codes get HTTP 422.
 ### `GET /v1/armory/{name}` (public, JSON)
 
 The full character sheet for web pages, like Quicksilver's character
-viewer: level, health, armor, strength, agility, intelligence, will,
+viewer. It includes level, lifetime `experience`, XP earned in this level
+(`level_experience`), the full requirement for this level (`experience_needed`),
+health, armor, strength, agility, intelligence, will,
 stamina, damage rate, luck, hit rate, critical strike, dodge, resist magic
 and skill chance. The starting values are placeholders until the stat
 formulas are designed.
@@ -129,6 +131,27 @@ and a 20-byte space-padded race, class, and specialization line. Seven
 The last five combat values include a percent sign inside their field. Left
 and Right change pages. A side button returns to the map. Room polling
 continues while the sheet is open.
+
+Cartridges can request `?xp=1` on either page. The first 108 bytes keep their
+original layout. A 20-character, space-padded row follows, for 128 bytes in all.
+The row reads `XP 75 / 900` for a level 2 hero with 475 lifetime XP, or
+`MAX LEVEL` at level 60. The ROM also reads this row on Character Select.
+Earlier realms return the original sheet.
+
+### Experience and leveling
+
+New heroes begin at level 1 with 0 / 400 XP. The realm derives level from
+lifetime XP using the original WoW Classic thresholds through level 60.
+An exact threshold starts the next level at zero. Excess XP carries forward
+across as many levels as the reward covers. Existing quest XP counts on upgrade.
+Previously granted levels above 60 remain capped at their saved level.
+
+The hero who lands the killing blow earns monster XP in the same transaction
+as the defeat. An equal-level monster awards 45 plus five times its level.
+Each level above the hero adds 5%, up to 20%. Each level below subtracts
+20%, down to zero. A level 1 hero earns 66 XP for a level 3 Forest Wolf.
+Quest turn-ins grant their authored XP once. Retrying an attack or turn-in
+preserves the original reward.
 
 ## Server-loaded areas
 

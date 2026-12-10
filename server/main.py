@@ -626,18 +626,28 @@ SHEET_PAGES = (
 PERCENT_STATS = {"hit_rate", "critical_strike", "dodge", "resist_magic", "skill_chance"}
 
 
+# Every sheet reads the same lifetime XP and level thresholds in one snapshot.
+SHEET_FROM = " FROM characters LEFT JOIN experience_levels USING (level)"
+
+
 @router.post("/v1/sheet/{page}", response_class=PlainTextResponse)
-def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], player: int = Depends(player_id)) -> str:
+def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = False,
+                        player: int = Depends(player_id)) -> str:
     fields = SHEET_PAGES[page]
     with open_db() as connection:
         connection.row_factory = dict_row
-        row = connection.execute("SELECT * FROM characters WHERE player_id = %s", (player,)).fetchone()
+        row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s", (player,)).fetchone()
     if row is None:
         return "NOCHR"
     sheet = character_sheet(row)
     identity = f"{sheet['race']} {sheet['hero_class']} {sheet['specialization']}"
     values = [str(sheet[field]) + ("%" if field in PERCENT_STATS else "") for field in fields]
-    return f"S{page}{sheet['level']:02d}{identity:<20}" + "".join(value.rjust(12) for value in values)
+    packet = f"S{page}{sheet['level']:02d}{identity:<20}" + "".join(value.rjust(12) for value in values)
+    if xp:
+        progress = (f"XP {sheet['level_experience']} / {sheet['experience_needed']}"
+                    if sheet['experience_needed'] else "MAX LEVEL")
+        packet += f" {progress:<19}"
+    return packet
 
 
 @router.get("/v1/armory/{name}")
@@ -646,7 +656,7 @@ def armory(name: str) -> dict:
     with open_db() as connection:
         connection.row_factory = dict_row
         row = connection.execute(
-            "SELECT * FROM characters WHERE name = %s", (name.upper(),)
+            "SELECT *" + SHEET_FROM + " WHERE name = %s", (name.upper(),)
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="No such character")
@@ -654,7 +664,9 @@ def armory(name: str) -> dict:
 
 
 def character_sheet(row):
-    sheet = {key: row[key] for key in ("name", "level", *STARTING_STATS)}
+    sheet = {key: row[key] for key in ("name", "level", "experience", *STARTING_STATS)}
+    sheet["experience_needed"] = row["required_xp"] or 0
+    sheet["level_experience"] = row["experience"] - row["starting_xp"] if row["required_xp"] else 0
     sheet.update(gender=GENDERS[row["gender"]], race=RACES[row["race"]],
                  hero_class=CLASSES[row["class"]],
                  specialization=SPECIALIZATIONS[row["specialization"]])
@@ -743,8 +755,9 @@ def dashboard_state(request: Request, areas: LiveAreas):
 def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=2147483647)] = 1):
     if collection == "characters":
         table = "characters"
-        fields = ", ".join(("name", "level", "gender", "race", "class", "specialization", *STARTING_STATS))
-        query = f"SELECT {fields} FROM characters ORDER BY name"
+        fields = ", ".join(("name", "level", "gender", "race", "class", "specialization",
+                            "experience", "starting_xp", "required_xp", *STARTING_STATS))
+        query = f"SELECT {fields}" + SHEET_FROM + " ORDER BY name"
     else:
         table, query = QUERIES[collection]
     try:

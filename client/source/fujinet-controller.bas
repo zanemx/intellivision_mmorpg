@@ -11,7 +11,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
-    DIM #dialog_text(120), #menu_text(122), #quest_handle(10)
+    DIM #dialog_text(120), #menu_text(128), #quest_handle(10)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
@@ -213,6 +213,7 @@ characters:
     IF char_count = 0 THEN GOTO create_hero
 
 character_select:
+    #sheet_page = 0 : GOSUB read_sheet
     CLS
     PRINT AT 2 COLOR 6,"CHARACTER SELECT"
     PRINT AT 61 COLOR 6,">"
@@ -223,6 +224,9 @@ character_select:
     option_row = 3 : option_value = hero_cls : text_pos = 103 : GOSUB print_option
     option_row = 4 : option_value = spec : text_pos = 123 : GOSUB print_option
     option_row = 1 : option_value = gender : text_pos = 112 : GOSUB print_option
+    IF #menu_len = 128 THEN
+        text_pos = 140 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
+    END IF
     PRINT AT 160 COLOR 5,"1: QUEST JOURNAL"
     PRINT AT 180 COLOR 5,"2: CHARACTER SHEET"
     PRINT AT 201 COLOR 6,"BUTTON: ENTER WORLD"
@@ -502,6 +506,7 @@ try_npc:
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
+    #refresh_level = #realm_has_xp
     GOTO return_to_map
 open_map_menu:
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
@@ -611,7 +616,11 @@ draw_hud: PROCEDURE
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
     NEXT cell
-    text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
+    IF #level_up_frames THEN
+        PRINT AT HUD_ROW COLOR 6,"LEVEL UP"
+    ELSE
+        text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
+    END IF
     PRINT AT HUD_ROW + 9 COLOR 7,"LV"
     PRINT AT HUD_ROW + 11 COLOR 7,<>char_level
     RETURN
@@ -671,6 +680,10 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
+    IF #level_up_frames THEN
+        #level_up_frames = #level_up_frames - 1
+        IF #level_up_frames = 0 THEN GOSUB draw_hud
+    END IF
     IF #combat AND local_ready THEN
         IF #has_fishing THEN GOSUB fishing_frame
         GOSUB attack_input
@@ -950,6 +963,10 @@ publish_roster:
     GOSUB update_remotes
 room_done:
     GOSUB api_close
+    IF position_ok AND #refresh_level THEN
+        #sheet_page = 0 : GOSUB read_sheet
+        IF #menu_len THEN GOSUB draw_hud
+    END IF
 room_failed:
     IF position_ok = 0 AND was_full = 0 AND roster_size > 1 THEN
         ' Lost contact: show only our own hero until the server answers again.
@@ -997,6 +1014,8 @@ append_fight: PROCEDURE
     END IF
     RETURN
 END
+xp_query:
+    DATA 63,120,112,61,49  ' ?xp=1
 fight_query:
     DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
 
@@ -1051,6 +1070,7 @@ combat_roster:
     END IF
     ' Baseline on entry. Only a fully validated newer snapshot can queue a howl.
     IF #incoming_deaths <> ABSENT AND #death_seen <> ABSENT THEN
+        IF #incoming_deaths <> #death_seen AND #sent_shot AND #result >= 6 THEN #refresh_level = #realm_has_xp
         #deaths_waiting = #deaths_waiting + ((#incoming_deaths - #death_seen) AND 63)
     END IF
     #death_seen = #incoming_deaths
@@ -1312,13 +1332,29 @@ gauge_chars:
     DATA 16496,16480,112
     DATA 0,0,0
 
+read_sheet: PROCEDURE
+    request_kind = LOAD_SHEET
+    GOSUB fetch_menu_text
+    IF #menu_len <> 108 AND #menu_len <> 128 THEN GOTO invalid_sheet
+    IF #menu_text(0) <> 83 OR #menu_text(1) <> 48 + #sheet_page THEN GOTO invalid_sheet
+    IF #menu_text(2) < 48 OR #menu_text(2) > 57 OR #menu_text(3) < 48 OR #menu_text(3) > 57 THEN GOTO invalid_sheet
+    #sheet_level = (#menu_text(2) - 48) * 10 + #menu_text(3) - 48
+    IF #sheet_level = 0 THEN GOTO invalid_sheet
+    IF #sheet_level > char_level THEN #level_up_frames = 120
+    IF #menu_len = 128 THEN #realm_has_xp = 1
+    char_level = #sheet_level : #refresh_level = 0
+    RETURN
+invalid_sheet:
+    #menu_len = 0
+    RETURN
+END
+
 character_stats: PROCEDURE
     #sheet_page = 0
 fetch_sheet:
-    request_kind = LOAD_SHEET
-    GOSUB fetch_menu_text
+    GOSUB read_sheet
     CLS
-    IF #menu_len <> 108 OR #menu_text(0) <> 83 OR #menu_text(1) <> 48 + #sheet_page THEN GOTO sheet_failed
+    IF #menu_len = 0 THEN GOTO sheet_failed
     GOSUB load_sheet_labels
     text_color = 6 : text_pos = 1 : GOSUB print_name
     PRINT AT 10,CLASS_CARD + hero_cls * 16 + 6
@@ -1352,6 +1388,9 @@ fetch_sheet:
             text_pos = text_pos + 1
         NEXT digit
     NEXT menu_row
+    IF #menu_len = 128 THEN
+        text_pos = 200 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
+    END IF
     PRINT AT 221 COLOR 5,"L/R:PAGE  BTN:BACK"
 sheet_wait:
     GOSUB modal_input
@@ -1491,7 +1530,7 @@ fetch_menu_text: PROCEDURE
     #menu_len = 0 : #menu_release = 1 : idle_frames = 0
     GOSUB api_post
     IF fn_ok = 0 THEN RETURN
-    IF reply_len > 0 AND reply_len <= 122 THEN
+    IF reply_len > 0 AND reply_len <= 128 THEN
         #menu_len = reply_len
         FOR cell = 0 TO reply_len - 1
             key_char = PEEK(FN_RX + cell) AND 255
@@ -1875,6 +1914,10 @@ api_post: PROCEDURE
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
     ELSEIF request_kind = LOAD_SHEET THEN
         url_coord = #sheet_page : GOSUB append_choice
+        FOR fn_i = 0 TO 4
+            POKE FN_TX + fn_payload, xp_query(fn_i)
+            fn_payload = fn_payload + 1
+        NEXT fn_i
     ELSEIF request_kind >= LIST_QUESTS THEN
         IF request_kind <> LIST_QUESTS THEN
             POKE FN_TX + fn_payload,47
