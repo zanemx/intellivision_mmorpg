@@ -766,7 +766,9 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": areas[START_AREA_ID].layout.rows,
                     "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows,
-                               "connections": sorted({link.area for link in area.exits.values()})}
+                               "connections": sorted({link.area for link in area.exits.values()}),
+                               "exits": [{"x": x, "y": y, "to": link.area}
+                                         for (x, y), link in area.exits.items()]}
                               for area_id, area in sorted(areas.items())],
                     "players": [{"name": name, "class": CLASSES[cls], "level": level,
                                  "slot": slot, "x": x, "y": y, "area_id": area_id}

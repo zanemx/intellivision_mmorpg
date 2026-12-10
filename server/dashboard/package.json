@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "test": "node --test",
     "build": "esbuild src/dashboard.jsx --bundle --minify --outfile=public/dashboard.js"
   },
   "dependencies": {
-    "@dagrejs/dagre": "1.1.5",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-markdown": "^10.1.0",

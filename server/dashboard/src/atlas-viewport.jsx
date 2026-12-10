@@ -31,9 +31,46 @@ function gesture(points) {
 }
 
 export function AtlasViewport({ children }) {
+  const atlas = useRef(null);
   const viewport = useRef(null);
+  const fullscreenButton = useRef(null);
   const pointers = useRef(new Map());
   const [view, setView] = useState(overview);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [dialogMode, setDialogMode] = useState(false);
+  const expanded = fullscreen || dialogMode;
+  const Container = dialogMode ? "dialog" : "div";
+
+  useEffect(() => {
+    function changed() {
+      setFullscreen(document.fullscreenElement === atlas.current);
+    }
+    document.addEventListener("fullscreenchange", changed);
+    return () => document.removeEventListener("fullscreenchange", changed);
+  }, []);
+
+  useEffect(() => {
+    if (dialogMode) atlas.current.showModal();
+  }, [dialogMode]);
+
+  function closeDialog() {
+    setDialogMode(false);
+    requestAnimationFrame(() => fullscreenButton.current?.focus({ preventScroll: true }));
+  }
+
+  async function toggleFullscreen() {
+    if (dialogMode) return closeDialog();
+    if (document.fullscreenElement === atlas.current) return document.exitFullscreen();
+    if (document.fullscreenEnabled) {
+      try {
+        await atlas.current.requestFullscreen();
+        return;
+      } catch {
+        // Embedded dashboards and some mobile browsers allow only a full-window dialog.
+      }
+    }
+    setDialogMode(true);
+  }
 
   useEffect(() => {
     const element = viewport.current;
@@ -45,8 +82,11 @@ export function AtlasViewport({ children }) {
       setView((current) => moveView(current, point, point, factor));
     }
     element.addEventListener("wheel", wheel, { passive: false });
-    return () => element.removeEventListener("wheel", wheel);
-  }, []);
+    return () => {
+      element.removeEventListener("wheel", wheel);
+      pointers.current.clear();
+    };
+  }, [dialogMode]);
 
   function zoom(factor) {
     const element = viewport.current;
@@ -88,8 +128,10 @@ export function AtlasViewport({ children }) {
   }
 
   return (
-    <div className="realm-atlas">
+    <Container ref={atlas} className="realm-atlas" aria-label={dialogMode ? "Realm atlas" : undefined}
+      onClose={dialogMode ? closeDialog : undefined}>
       <div className="atlas-controls">
+        {expanded && <h2>Realm atlas</h2>}
         <small id="atlas-help">Drag to pan · Scroll or pinch to zoom</small>
         <div className="atlas-buttons">
           <button type="button" aria-label="Zoom out" disabled={view.scale <= minZoom}
@@ -98,6 +140,9 @@ export function AtlasViewport({ children }) {
           <button type="button" aria-label="Zoom in" disabled={view.scale >= maxZoom}
             onClick={() => zoom(zoomStep)}>+</button>
           <button type="button" onClick={() => setView(overview)}>Reset view</button>
+          <button type="button" ref={fullscreenButton} onClick={toggleFullscreen}>
+            {expanded ? "Exit full screen" : "Full screen"}
+          </button>
         </div>
       </div>
       <div className="atlas-viewport" ref={viewport} tabIndex={0} role="region"
@@ -111,6 +156,6 @@ export function AtlasViewport({ children }) {
           {children}
         </div>
       </div>
-    </div>
+    </Container>
   );
 }

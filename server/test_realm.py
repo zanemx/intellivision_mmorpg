@@ -119,6 +119,8 @@ class RealmTest(unittest.TestCase):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
                 self.assertEqual([len(row) for row in areas[area_id]["map"]], [20] * 11)
+            self.assertIn({"x": 19, "y": 6, "to": 5}, areas[4]["exits"])
+            self.assertIn({"x": 0, "y": 6, "to": 4}, areas[5]["exits"])
             self.assertNotEqual(areas[2]["map"], areas[1]["map"])
             self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))
