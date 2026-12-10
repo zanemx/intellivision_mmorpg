@@ -393,27 +393,35 @@ class RealmTest(unittest.TestCase):
             db.execute("INSERT INTO player_positions VALUES (%s,40,16,4)", (pid,))
             def play(route):
                 return post("play/" + route, token)
-            def rewind_two_seconds():
-                db.execute("UPDATE room_presence SET vitals_ms=round(extract(epoch from now())*1000)-2000,"
-                           "health_fraction=0,energy_fraction=0 WHERE player_id=%s", (pid,))
+
+            def check_recovery(route, *, in_combat=False):
+                health, energy = db.execute("SELECT health,energy FROM characters WHERE player_id=%s",
+                                            (pid,)).fetchone()
+                # Simulate two seconds in this state, plus however long the request really takes.
+                start, = db.execute("""UPDATE room_presence
+                    SET vitals_ms=floor(extract(epoch from now())*1000)-2000,
+                        health_after_ms=0,health_fraction=0,energy_fraction=0
+                    WHERE player_id=%s RETURNING vitals_ms""", (pid,)).fetchone()
+                packet = play(route)
+                seen, = db.execute("SELECT last_seen FROM room_presence WHERE player_id=%s", (pid,)).fetchone()
+                elapsed = int(seen * 1000) - start
+                self.assertGreaterEqual(elapsed, 2000)
+                expected_hp = health if in_combat else min(100, health + elapsed * 15 // 10000)
+                expected_energy = min(100, energy + elapsed // 200)
+                self.assertEqual(packet[1:7], f"{expected_hp:03}{expected_energy:03}".encode())
+
             self.assertEqual(play("4?fight=1")[1:7], b"040010")
-            rewind_two_seconds()
-            self.assertEqual(play("4/40/24?fight=1")[1:7], b"043020")
+            check_recovery("4/40/24?fight=1")
             self.assertEqual(db.execute("SELECT x,y FROM player_positions WHERE player_id=%s", (pid,)).fetchone(),
                              (40, 24))  # Same card as the wolf.
             db.execute("UPDATE forest_wolves SET target=%s, next_bite=extract(epoch from now())+60 "
                        "WHERE home_x=5", (cid,))
-            rewind_two_seconds()
-            self.assertEqual(play("4/40/32?fight=1")[1:7], b"043030")
+            check_recovery("4/40/32?fight=1", in_combat=True)
             self.assertEqual(db.execute("SELECT x,y FROM player_positions WHERE player_id=%s", (pid,)).fetchone(),
                              (40, 32))  # Leave the overlap through the far side.
             db.execute("UPDATE player_positions SET x=72,y=72 WHERE player_id=%s", (pid,))
             self.assertEqual(post("cross/4/72/80/3", token), b"OK")
-            play("3?fight=1")
-            # Include two seconds of peaceful time following the crossing.
-            rewind_two_seconds()
-            db.execute("UPDATE room_presence SET health_after_ms=vitals_ms WHERE player_id=%s", (pid,))
-            self.assertEqual(play("3?fight=1")[1:7], b"046040")
+            check_recovery("3?fight=1")
             self.assertEqual(play("3/72/8?fight=1&d=2&s=1")[10:11], b"4")  # Clear spell path in town.
 
 
