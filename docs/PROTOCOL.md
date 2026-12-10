@@ -191,7 +191,11 @@ take the standard player credential and operate on the caller's character.
 | `/v1/abandon/{entry}` | `OK` once this acceptance is absent from the caller's journal. Retaking the quest creates a fresh ID, so resending an old request is safe. |
 
 Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
-Detail rows describe the objective, turn-in NPC, and authored reward.
+Detail rows describe the objective, turn-in NPC, and authored reward. At 3/3,
+the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
+authored turn-in text and credits the reward on its final page. The same
+transaction removes the quest from the active journal and records completion.
+Later conversations use the completed dialogue, including after a retry.
 
 ### Card-grid movement
 
@@ -295,4 +299,11 @@ tile. Wolf pathfinding treats heroes as solid. Combat snapshots include online
 recovery up to 100 points. Health recovers at Will divided by 10 per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. `RELOAD` sends a defeated hero to its saved
-village position. An accepted wolf quest now shows its defeat count in the journal.
+village position. The ROM waits for a validated room response before drawing
+wolves. Combat rooms use the living wolves in the response. A legacy roster
+enables the static figures from the objects layer.
+
+On the first room admission after the ten-second presence timeout, the realm
+also restores health for elapsed offline time at the character’s Will rate,
+up to 100. It consumes the saved timestamp in that transaction. Energy uses
+online time only.

@@ -241,12 +241,18 @@ four tiles in a straight line. Trees stop the shot. The bolt leaves the caster a
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 
 Health appears on the left beneath your name and energy on the far right of
-the same row. While you are online and out of combat, every 10 Will restores
-1 health point per second. Energy restores 5 points per second, including
-during combat. Both cap at 100. Basic attacks are free.
+the same row. Every 10 Will restores 1 health point per second out of combat.
+When you return, the realm also adds health for time spent offline, starting
+when your ten-second room presence expires. Energy restores 5 points per
+second while online, including during combat. Both cap at 100. Basic attacks are free.
 
 Forest Wolves are level 3. A level-1 hero attracts them from five walkable
 tiles away, a level-3 hero from three tiles, and a level-6 hero can pass
 until they hit a wolf. An engaged wolf follows until it dies or its hero
 leaves the room. A defeated hero recovers in the village. Each defeated wolf
 returns to its original spawn after three minutes, once that tile is free.
+
+
+After accepting *The Wolf Problem*, open the journal with keypad **1** to
+check your kills. At **3/3**, speak to the Village Elder for **50 gold and
+100 XP**. He remembers the turn-in on later visits.

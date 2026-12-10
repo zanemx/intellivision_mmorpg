@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathPara
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from combat import Forest
+from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -124,10 +124,24 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         now = time.time()
-        hero_class = first_character_class(connection, player)
-        if hero_class is None:
+        # Presence expires ten seconds after the last heartbeat. Save that
+        # boundary even when a different player is the one pruning the room.
+        connection.execute("""
+            WITH expired AS (
+                DELETE FROM room_presence WHERE last_seen <= %s
+                RETURNING player_id, last_seen, health_fraction
+            )
+            UPDATE characters c SET offline_since_ms = floor((e.last_seen + 10) * 1000),
+                offline_health_fraction = e.health_fraction
+            FROM expired e WHERE c.player_id=e.player_id
+        """, (now - 10,))
+        hero = connection.execute("""
+            SELECT class, health, will, offline_since_ms, offline_health_fraction
+            FROM characters WHERE player_id=%s
+        """, (player,)).fetchone()
+        if hero is None:
             return "NOCHR"
-        connection.execute("DELETE FROM room_presence WHERE last_seen <= %s", (now - 10,))
+        hero_class, health, will, offline_since, fraction = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -183,6 +197,12 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             INSERT INTO room_presence (player_id, last_seen, combat) VALUES (%s, %s, %s)
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
         """, (player, now, forest is not None))
+        if offline_since is not None:
+            health, fraction = recover_meter(health, fraction, int(now * 1000) - offline_since, will)
+            connection.execute("""UPDATE characters SET health=%s, offline_since_ms=NULL,
+                               offline_health_fraction=0 WHERE player_id=%s""", (health, player))
+            connection.execute("UPDATE room_presence SET health_fraction=%s WHERE player_id=%s",
+                               (fraction, player))
         classes = {player: hero_class}
         for _, _, _, peer_id in peers:
             peer_class = first_character_class(connection, peer_id)
@@ -280,6 +300,10 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
     return area.objects_packet
 
 
+def wolf_quest_ready(quest, defeats: int) -> bool:
+    return quest.id == "wolf_problem" and len(quest.objectives) == 1 and defeats >= quest.objectives[0].count
+
+
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                  col: int, row: int, page: int, accept: bool) -> str:
     area = areas.get(area_id)
@@ -288,6 +312,9 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         return "BLOCKED"
     dialogue = world.dialogue[npc.dialogue_id]
     with open_db() as connection:
+        # Position, kill credit, and reward writes use the same serialization
+        # as combat. A retried conversation observes the committed turn-in.
+        connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
             SELECT c.character_id, p.x, p.y, p.area_id
             FROM characters c JOIN player_positions p USING (player_id)
@@ -304,16 +331,37 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                 ON CONFLICT DO NOTHING
             """, quest)
         active = connection.execute("""
-            SELECT 1 FROM character_quests WHERE character_id = %s AND quest_id = %s
+            SELECT defeats,completed FROM character_quests WHERE character_id=%s AND quest_id=%s
+            FOR UPDATE
         """, quest).fetchone()
-    if not active and dialogue.quest_id not in npc.quest_ids:
-        return "BLOCKED"
-    section = dialogue.active if active else dialogue.offer
-    start = page * 3
-    lines = section.lines[start:start + 3]
-    if not lines:
-        return "BLOCKED"
-    kind = "M" if start + 3 < len(section.lines) else ("A" if active else "O")
+        definition = world.quests[dialogue.quest_id]
+        if not active and dialogue.quest_id not in npc.quest_ids:
+            return "BLOCKED"
+        section = dialogue.offer
+        turn_in = False
+        if active:
+            defeats, completed = active
+            turn_in = (not completed and not accept and npc.id == definition.turn_in_npc_id
+                       and wolf_quest_ready(definition, defeats))
+            section = dialogue.active
+            if completed:
+                section = dialogue.completed
+            elif turn_in:
+                section = dialogue.turn_in
+        dialogue_lines = list(section.lines)
+        if turn_in:
+            rewards = definition.rewards
+            dialogue_lines.extend(textwrap.wrap(f"{rewards.gold} gold / {rewards.experience} XP", 20))
+        start = page * 3
+        lines = dialogue_lines[start:start + 3]
+        if not lines:
+            return "BLOCKED"
+        if turn_in and start + 3 >= len(dialogue_lines):
+            connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
+                               quest)
+            connection.execute("UPDATE characters SET gold=gold+%s, experience=experience+%s WHERE character_id=%s",
+                               (rewards.gold, rewards.experience, hero[0]))
+    kind = "M" if start + 3 < len(dialogue_lines) else ("A" if active else "O")
     title = re.sub(r"[^ -~]", "?", npc.name)[:20]
     fields = [title, *lines]
     fields.extend([""] * (4 - len(fields)))
@@ -348,7 +396,7 @@ def quest_journal(world: LiveWorld, page: JournalPage, player: int = Depends(pla
     with open_db() as connection:
         rows = connection.execute("""
             SELECT q.entry_id, q.quest_id FROM character_quests q
-            JOIN characters c USING (character_id) WHERE c.player_id = %s
+            JOIN characters c USING (character_id) WHERE c.player_id = %s AND NOT q.completed
             ORDER BY q.entry_id LIMIT 5 OFFSET %s
         """, (player, page * 4)).fetchall()
     records = []
@@ -364,7 +412,7 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
     with open_db() as connection:
         row = connection.execute("""
             SELECT q.quest_id,q.defeats FROM character_quests q JOIN characters c USING (character_id)
-            WHERE c.player_id = %s AND q.entry_id = %s
+            WHERE c.player_id = %s AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
     if row is None:
         return "GONE"
@@ -382,7 +430,7 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
             lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
             count = f"{row[1]}/{objective.count}" if quest.id == "wolf_problem" else str(objective.count)
             lines.extend(textwrap.wrap(f"{count} in {zone}", 20))
-        lines.extend(["Return to", *textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20)])
+        lines.extend(["Ready to turn in" if wolf_quest_ready(quest, row[1]) else "Return to", *textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20)])
         lines.extend(textwrap.wrap(f"{quest.rewards.gold} gold / {quest.rewards.experience} XP", 20))
     start = page * 5
     if start >= len(lines):
@@ -397,7 +445,7 @@ def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         connection.execute("""
             DELETE FROM character_quests q USING characters c
-            WHERE q.character_id = c.character_id AND c.player_id = %s AND q.entry_id = %s
+            WHERE q.character_id = c.character_id AND c.player_id = %s AND q.entry_id = %s AND NOT q.completed
         """, (player, entry))
     return "OK"
 

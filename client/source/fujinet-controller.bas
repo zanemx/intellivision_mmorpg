@@ -578,7 +578,7 @@ reset_world: PROCEDURE
     NEXT mob
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
-    #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
+    #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #bolt_pixels = 0 : #button_held = 1
     local_slot = 255
     RETURN
@@ -590,7 +590,8 @@ draw_map: PROCEDURE
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
-        PRINT AT ecell + 20,#base_cards(ecell)
+        GOSUB base_card
+        PRINT AT ecell + 20,#ecard
     NEXT ecell
     RETURN
 END
@@ -626,7 +627,7 @@ END
 ' Redraws map card ecell: a standing hero if one is there, else the map tile.
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
-    #ecard = #base_cards(ecell)
+    GOSUB base_card
     IF #wolf_count THEN
         FOR #wi = 0 TO #wolf_count - 1
             IF #wolves(#wi) = ecell THEN #ecard = figure_words(2)
@@ -640,6 +641,19 @@ draw_cell: PROCEDURE
     END IF
     IF ecell = #fx_cell THEN #ecard = #fx_art
     PRINT AT ecell + 20,#ecard
+    RETURN
+END
+
+base_card: PROCEDURE
+    #ecard = #base_cards(ecell)
+    IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #area_tiles(ecell) <> NPC_TILE THEN #ecard = tile_words(#area_tiles(ecell))
+    RETURN
+END
+
+refresh_wolf_spawns: PROCEDURE
+    FOR ecell = 0 TO 219
+        IF #base_cards(ecell) = figure_words(2) THEN GOSUB draw_cell
+    NEXT ecell
     RETURN
 END
 
@@ -898,6 +912,9 @@ exchange_room: PROCEDURE
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
     NEXT record_offset
+    IF #legacy_wolves = 0 THEN
+        #legacy_wolves = 1 : GOSUB refresh_wolf_spawns
+    END IF
     roster_size = reply_len / ROOM_RECORD
 publish_roster:
     ' Publish only a completely validated snapshot.
@@ -1008,13 +1025,8 @@ combat_roster:
         #next_xy(hero) = pair_x * 256 + pair_y : #next_class(hero) = digit
         IF record_offset = #i THEN next_local = hero : reply_x = pair_x : reply_y = pair_y
     NEXT record_offset
-    IF #combat = 0 THEN
-        FOR ecell = 0 TO 219
-            IF #base_cards(ecell) = figure_words(2) THEN
-                #base_cards(ecell) = tile_words(#area_tiles(ecell))
-                GOSUB draw_cell
-            END IF
-        NEXT ecell
+    IF #legacy_wolves THEN
+        #legacy_wolves = 0 : GOSUB refresh_wolf_spawns
     END IF
     #old_count = #wolf_count : #wolf_count = 0
     IF #old_count THEN

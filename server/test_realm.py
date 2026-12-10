@@ -10,11 +10,15 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from threading import Barrier
+from unittest.mock import patch
+from uuid import uuid4
 from urllib.request import Request, urlopen
 import unittest
 
 import psycopg
 import yaml
+
+from migrate import migrate
 
 
 @contextmanager
@@ -411,3 +415,73 @@ class RealmTest(unittest.TestCase):
             db.execute("UPDATE room_presence SET health_after_ms=vitals_ms WHERE player_id=%s", (pid,))
             self.assertEqual(play("3?fight=1")[1:7], b"046040")
             self.assertEqual(play("3/72/8?fight=1&d=2&s=1")[10:11], b"4")  # Clear spell path in town.
+
+
+@unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
+class QuestAndRecoveryTest(unittest.TestCase):
+    def setUp(self):
+        # Each realm starts with its own schema, including its presence and spawn clocks.
+        schema = "quest_test_" + uuid4().hex
+        admin = psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True)
+        self.addCleanup(admin.close)
+        name = psycopg.sql.Identifier(schema)
+        admin.execute(psycopg.sql.SQL("CREATE SCHEMA {}").format(name))
+        self.addCleanup(admin.execute, psycopg.sql.SQL("DROP SCHEMA {} CASCADE").format(name))
+        dsn = psycopg.conninfo.make_conninfo(os.environ["INTV_DATABASE_URL"], options=f"-c search_path={schema}")
+        self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
+        migrate()
+
+    def test_wolf_turn_in_from_three_kills(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/2/0/ELDERQA", token)
+            cid, pid = db.execute("UPDATE characters SET level=6 WHERE name='ELDERQA' "
+                                  "RETURNING character_id,player_id").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            talk = "talk/3/8/5/0"
+            post("accept/3/8/5", token)
+            entry = post("journal/0", token)[2:12].decode()
+            self.assertIn(b"Take the north path", post(talk, token))
+            serial = 0
+            for kills, (x, y) in enumerate([(5, 3), (13, 5), (6, 8)], 1):
+                db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=4 WHERE player_id=%s",
+                           (x * 8, (y-1) * 8, pid))
+                post("play/4?fight=1", token)
+                for _ in range(3):
+                    serial += 1
+                    db.execute("UPDATE characters SET attack_ready=0 WHERE character_id=%s", (cid,))
+                    hit = post(f"play/4/{x*8}/{(y-1)*8}?fight=1&d=2&s={serial}", token)
+                    self.assertEqual(hit[10:11], b"6")
+                review = post(f"quest/{entry}/0", token)
+                self.assertIn(f"{kills}/3 in Wolf Forest".encode(), review)
+            self.assertIn(b"Ready to turn in", review)
+            self.assertEqual(post(talk, token), b"BLOCKED")
+            db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
+            self.assertEqual(post("talk/3/8/5/9", token), b"BLOCKED")
+            replies = race([lambda: post(talk, token), lambda: post(talk, token)])
+            self.assertEqual(sum(b"50 gold / 100 XP" in r for r in replies), 1)
+            self.assertEqual(sum(b"Safe travels" in r for r in replies), 1)
+            self.assertEqual(post("journal/0", token), b"L0")
+            post(f"abandon/{entry}", token)
+            self.assertIn(b"Safe travels", post("accept/3/8/5", token))
+            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                        (cid,)).fetchone(), (50, 100))
+
+    def test_offline_health_catchup(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            owner, other = post("players"), post("players")
+            post("characters/0/0/1/0/RESTING", owner)
+            post("characters/0/0/1/0/WAKE", other)
+            pid = db.execute("UPDATE characters SET health=40,will=15,energy=11 WHERE name='RESTING' "
+                             "RETURNING player_id").fetchone()[0]
+            poll = "play/1?fight=1"
+            self.assertEqual(post(poll, owner)[1:7], b"040011")
+            # 10 seconds of presence timeout plus 4 seconds actually offline.
+            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-14.1,"
+                       "health_fraction=0 WHERE player_id=%s", (pid,))
+            post(poll, other)
+            self.assertIsNone(db.execute("SELECT 1 FROM room_presence WHERE player_id=%s", (pid,)).fetchone())
+            for reply in race([lambda: post(poll, owner), lambda: post(poll, owner)]):
+                self.assertEqual(reply[1:7], b"046011")
+            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
+            self.assertEqual(post(poll, owner)[1:7], b"100011")

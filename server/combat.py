@@ -189,7 +189,7 @@ class Forest:
                     for obj in quest.objectives:
                         if obj.monster_id == "forest_wolf" and obj.zone_id == self.room.zone_id:
                             self.db.execute("""UPDATE character_quests SET defeats=LEAST(defeats+1,%s)
-                                WHERE character_id=%s AND quest_id=%s""", (obj.count, cid, quest.id))
+                                WHERE character_id=%s AND quest_id=%s AND NOT completed""", (obj.count, cid, quest.id))
                             break
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
