@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from types import MappingProxyType
 
 from world_data.registry import WorldRegistry
-from world_data.schemas import MapDefinition
+from world_data.schemas import MapDefinition, NpcDefinition
 from world_data.schemas.map import COLUMNS, ROWS, PALETTE, WALKABLE
 
 # One background card. Card-grid ROMs move a whole card per step.
@@ -20,13 +20,14 @@ HERO_HEIGHT = 7
 @dataclass(frozen=True)
 class GameMap:
     rows: tuple[str, ...]
+    npc_tiles: frozenset[tuple[int, int]] = frozenset()
 
     def walkable(self, x: int, y: int) -> bool:
         """True when every tile under the hero's 5x7 box can be walked on."""
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
             return False
         return all(
-            self.rows[row][column] in WALKABLE
+            self.rows[row][column] in WALKABLE and (column, row) not in self.npc_tiles
             for row in range(y // 8, (y + HERO_HEIGHT - 1) // 8 + 1)
             for column in range(x // 8, (x + HERO_WIDTH - 1) // 8 + 1)
         )
@@ -76,6 +77,8 @@ class Area:
     exits: Mapping[tuple[int, int], Exit]
     packet: str
     figure_packet: str
+    objects_packet: str
+    npcs: Mapping[tuple[int, int], NpcDefinition]
 
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
@@ -108,18 +111,13 @@ def _figure_code(sprite: str | None, category: str) -> int:
     return _FIGURES.get(sprite, 0)
 
 
-def _figure_tiles(world: WorldRegistry, room: MapDefinition) -> list[int]:
+def _monster_tiles(world: WorldRegistry, room: MapDefinition) -> list[int]:
     tiles = [0] * (ROWS * COLUMNS)
     for group in room.monster_spawns:
         code = _figure_code(world.monsters[group.monster_id].sprite, "monsters")
         if code:
             for pos in group.positions:
                 tiles[pos.y * COLUMNS + pos.x] = code
-    for npc in world.npcs.values():
-        if npc.map_id == room.id:
-            code = _figure_code(npc.sprite, "npcs")
-            if code:
-                tiles[npc.position.y * COLUMNS + npc.position.x] = code
     return tiles
 
 
@@ -134,7 +132,24 @@ def build_areas(world: WorldRegistry) -> Areas:
     for room in world.maps.values():
         if room.area_id is None:
             continue
-        layout = GameMap(room.terrain)
+        figures = _monster_tiles(world, room)
+        objects = figures.copy()
+        npcs = {}
+        for npc in world.npcs.values():
+            if npc.map_id != room.id:
+                continue
+            tile = (npc.position.x, npc.position.y)
+            if tile in npcs:
+                raise ValueError(f"{room.id}: multiple NPCs occupy {tile}")
+            if npc.position in room.spawn_points.values():
+                raise ValueError(f"{room.id}: NPC {npc.id} occupies a spawn point")
+            npcs[tile] = npc
+            cell = npc.position.y * COLUMNS + npc.position.x
+            art = _figure_code(npc.sprite, "npcs")
+            if art:
+                figures[cell] = art
+            objects[cell] = 4 + art
+        layout = GameMap(room.terrain, frozenset(npcs))
         tiles = [PALETTE.index(tile) for tile in "".join(layout.rows).replace("S", ":")]
         exits = {}
         for gate in room.transitions:
@@ -143,7 +158,8 @@ def build_areas(world: WorldRegistry) -> Areas:
             exits[gate.at.x, gate.at.y] = Exit(target.area_id, (arrival.x * CARD, arrival.y * CARD))
         areas[room.area_id] = Area(room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _pack_cards(room.area_id, tiles),
-                                   _pack_cards(room.area_id, _figure_tiles(world, room)))
+                                   _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
+                                   MappingProxyType(npcs))
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
     return MappingProxyType(areas)

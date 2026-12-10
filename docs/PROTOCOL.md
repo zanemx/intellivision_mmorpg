@@ -133,10 +133,33 @@ the first tile index and take the remainder for the second. Valid bytes are
 
 On area entry the new ROM requests the figure layer once. Each cell selects
 the terrain (0), Village Elder (1), Forest Wolf (2), or Warrior (3). A standing
-player draws over a figure. Movement and gate detection always use the terrain.
+player draws over a figure. Earlier cartridges use terrain for local movement and gate detection.
 Rooms on servers that lack the figure route remain playable. The ROM also uses
 terrain for unrecognized figure codes or a missing, malformed, or wrong-area
 figure packet. Older cartridges continue fetching the original terrain packets.
+
+### NPCs and dialogue
+
+The current ROM requests `POST /v1/objects/{area}` on area entry. It uses the
+112-byte figure packet layout. Codes 0–3 select the same artwork as the figure
+layer. Codes 4–7 mark a solid NPC and select artwork 0–3 respectively.
+Placement determines collision even when the NPC uses the terrain artwork.
+The ROM tries the existing figure layer for older realms. Once a realm has
+supplied an objects packet, the ROM retries a failed load before entering the room. The realm enforces solid NPC positions on every movement route.
+
+| Authenticated POST | Reply |
+| --- | --- |
+| `/v1/talk/{area}/{col}/{row}/{page}` | Dialogue for the NPC on that map card. Pages start at zero. |
+| `/v1/accept/{area}/{col}/{row}` | Save the offered quest for the caller’s character and return the first active page. A retry returns the same state. |
+
+Both routes require the hero’s saved position to be one cardinal step from
+the NPC in the same area. Coordinates are **card indices** (0–19, 0–10).
+Invalid targets or pages reply `BLOCKED`. A dialogue page is 121 ASCII bytes.
+The first byte is `M` for more text, `O` for the final offer page, or `A` for
+the final active page. Six space-padded 20-byte fields follow in order:
+NPC name, three dialogue rows, accept label, decline label. Only an offer
+uses the last two fields. The ROM polls the room while reading. Declining
+or closing the screen requires no quest write.
 
 ### Card-grid movement
 
