@@ -1,0 +1,6 @@
+id: forest_wolf
+name: Forest Wolf Loot
+entries:
+  - item_id: health_potion
+    quantity: 1
+    chance_percent: 25

@@ -1,0 +1,4 @@
+id: starting_village
+name: Starting Village
+rules:
+  combat_allowed: false

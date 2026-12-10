@@ -199,5 +199,7 @@ presence window as the realm. Valid gate activity refreshes active presence.
 ## Server probes
 
 - `GET /healthz` returns HTTP 200 and `{"status":"ok"}` when the API is running.
-- `GET /readyz` returns HTTP 200 and `{"status":"ready"}` when the game can open
-  its PostgreSQL database and execute a write check on the players table. A database failure returns HTTP 503.
+- `GET /readyz` returns HTTP 200 and `{"status":"ready"}` when the validated
+  world registry is available and the game can execute a PostgreSQL write check
+  on the players table. Readiness failures return HTTP 503. World initialization
+  errors during normal startup stop the worker before it serves HTTP requests.

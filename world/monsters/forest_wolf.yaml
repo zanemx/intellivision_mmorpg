@@ -1,0 +1,6 @@
+id: forest_wolf
+name: Forest Wolf
+sprite: null  # Placeholder until the wolf has artwork.
+max_health: 6
+attack: 2
+loot_table_id: forest_wolf

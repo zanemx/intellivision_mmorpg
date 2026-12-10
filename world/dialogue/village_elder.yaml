@@ -1,0 +1,23 @@
+id: village_elder
+name: Village Elder Dialogue
+quest_id: wolf_problem
+offer:
+  lines:
+    - "Wolves stalk the"
+    - "road to Wolf Forest."
+    - "Will you slay three?"
+  choices:
+    accept: "I'll help."
+    decline: "Not now."
+active:
+  lines:
+    - "Take the north path."
+    - "Come back when all"
+    - "three are gone."
+turn_in:
+  lines:
+    - "The road is quiet."
+    - "Take this reward."
+completed:
+  lines:
+    - "Safe travels, hero."

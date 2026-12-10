@@ -12,7 +12,7 @@ if [[ $# == 1 ]]; then
     target=$(git --git-dir="$repo" rev-parse --verify "$1^{commit}")
 fi
 previous=$(readlink current || true)
-release_paths=(server content)
+release_paths=(server content world)
 if [[ -s deployed ]]; then
     last=$(cat deployed)
     [[ "$target" != "$last" ]] || exit 0
@@ -26,6 +26,10 @@ if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     exit 1
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
+# Explicit deployments of older commits can predate the authored world directory.
+if ! git --git-dir="$repo" cat-file -e "$target:world" 2>/dev/null; then
+    release_paths=(server content)
+fi
 git --git-dir="$repo" archive "$target" "${release_paths[@]}" | tar -x -C "$release"
 python3 -m venv "$release/venv"
 "$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"

@@ -1,0 +1,30 @@
+id: forest_entrance
+name: Forest Entrance
+zone_id: wolf_forest
+
+# Placeholder layout. The south road leads back to the village.
+terrain:
+  - "TTTTTTTTTTTTTTTTTTTT"
+  - "T..................T"
+  - "T..TT.......TT.....T"
+  - "T........:.........T"
+  - "T........:....T....T"
+  - "T..T.....:.........T"
+  - "T........:.........T"
+  - "T..TT....:....TT...T"
+  - "T........:.........T"
+  - "T........:.........T"
+  - "TTTTTTTTT:TTTTTTTTTT"
+
+spawn_points:
+  from_village: {x: 9, y: 9}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: village_exterior
+    to_spawn_id: from_forest
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 5, y: 3}
+      - {x: 13, y: 5}
+      - {x: 6, y: 8}

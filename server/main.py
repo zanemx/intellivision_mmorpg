@@ -1,5 +1,7 @@
+from contextlib import asynccontextmanager
 from hashlib import sha256
 import json
+import logging
 import os
 from pathlib import Path
 import re
@@ -11,12 +13,14 @@ from threading import Lock
 
 from typing import Annotated
 
-from fastapi import Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from catalog import Collection, PAGE_SIZE, QUERIES
 from world import AREAS, CARD, TRAINING_GROUNDS
+from world_data.dependencies import get_world
+from world_data.initialization import initialize_world
 
 # Slots map to the ROM's 15 nonblack STIC colors, starting with yellow and cyan.
 ROOM_COLORS = 15
@@ -24,7 +28,7 @@ ROOM_COLORS = 15
 # was in flight arrive together, so a move may be a short walk (at most this many
 # cards along open ground).
 MAX_CARD_STEPS = 4
-app = FastAPI()
+router = APIRouter()
 REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("realms.json")))
 # One character per player for now; the tables and replies already allow more.
 MAX_CHARACTERS = 1
@@ -47,24 +51,25 @@ def open_db(timeout: int = 5) -> psycopg.Connection:
     return psycopg.connect(os.environ["INTV_DATABASE_URL"], connect_timeout=timeout)
 
 
-@app.get("/healthz")
+@router.get("/healthz")
 async def healthz() -> dict[str, str]:
     return {"status": "ok"}
 
 
-@app.get("/readyz", responses={503: {"description": "Game database unavailable"}})
+@router.get("/readyz", dependencies=[Depends(get_world)],
+            responses={503: {"description": "World or game database unavailable"}})
 def readyz() -> dict[str, str]:
     try:
         with open_db(timeout=1) as connection:
             # Exercise a write transaction without changing a saved player.
             connection.execute("UPDATE players SET token_hash = token_hash WHERE FALSE")
             connection.rollback()
-    except psycopg.Error as exc:
+    except (KeyError, psycopg.Error) as exc:
         raise HTTPException(status_code=503, detail="Game database unavailable") from exc
     return {"status": "ready"}
 
 
-@app.post("/v1/players", response_class=PlainTextResponse, status_code=201)
+@router.post("/v1/players", response_class=PlainTextResponse, status_code=201)
 def create_player() -> PlainTextResponse:
     token = secrets.token_hex(16)
     with open_db() as connection:
@@ -203,12 +208,12 @@ def assign_color(connection: psycopg.Connection, player: int, used: set[int]) ->
     return slot
 
 
-@app.post("/v1/room", response_class=PlainTextResponse)
+@router.post("/v1/room", response_class=PlainTextResponse)
 def training_roster(player: int = Depends(player_id)) -> str:
     return sync_room(player)
 
 
-@app.post("/v1/room/{x}/{y}", response_class=PlainTextResponse)
+@router.post("/v1/room/{x}/{y}", response_class=PlainTextResponse)
 def training_move(
     x: Annotated[int, PathParam(ge=0, le=152)],
     y: Annotated[int, PathParam(ge=0, le=80)],
@@ -217,7 +222,7 @@ def training_move(
     return sync_room(player, (x, y))
 
 
-@app.post("/v1/map", response_class=PlainTextResponse)
+@router.post("/v1/map", response_class=PlainTextResponse)
 def current_map(player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         saved = connection.execute("SELECT area_id FROM player_positions WHERE player_id = %s",
@@ -225,12 +230,12 @@ def current_map(player: int = Depends(player_id)) -> str:
     return AREAS[saved[0] if saved else 1].packet
 
 
-@app.post("/v1/play/{area_id}", response_class=PlainTextResponse)
+@router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(area_id: int, player: int = Depends(player_id)) -> str:
     return sync_room(player, area_id=area_id)
 
 
-@app.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
+@router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
     return sync_room(player, (x, y), area_id)
 
@@ -260,12 +265,12 @@ def use_gate(player: int, source: int, x: int, y: int, destination: int | None =
     return "OK"
 
 
-@app.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
+@router.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
 def preview_gate(source: int, x: int, y: int, player: int = Depends(player_id)) -> str:
     return use_gate(player, source, x, y)
 
 
-@app.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
+@router.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
 def cross_gate(source: int, x: int, y: int, destination: int, player: int = Depends(player_id)) -> str:
     return use_gate(player, source, x, y, destination)
 
@@ -289,7 +294,7 @@ def load_realms() -> list[dict]:
     return realms[:8]
 
 
-@app.post("/v1/realms", response_class=PlainTextResponse)
+@router.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
     with open_db() as connection:
@@ -304,7 +309,7 @@ def list_realms() -> str:
     return str(len(records)) + "".join(records)
 
 
-@app.post("/v1/realms/{realm_id}", response_class=PlainTextResponse)
+@router.post("/v1/realms/{realm_id}", response_class=PlainTextResponse)
 def realm_origin(realm_id: Annotated[int, PathParam(ge=1, le=99)]) -> str:
     for realm in load_realms():
         if realm["id"] == realm_id:
@@ -333,13 +338,13 @@ def character_list(connection: psycopg.Connection, player: int) -> str:
     return str(len(rows)) + "".join(character_record(row) for row in rows)
 
 
-@app.post("/v1/characters", response_class=PlainTextResponse)
+@router.post("/v1/characters", response_class=PlainTextResponse)
 def list_characters(player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         return character_list(connection, player)
 
 
-@app.post("/v1/characters/{gender}/{race}/{hero_class}/{specialization}/{name}",
+@router.post("/v1/characters/{gender}/{race}/{hero_class}/{specialization}/{name}",
           response_class=PlainTextResponse)
 def create_character(
     gender: Annotated[int, PathParam(ge=0, le=1)],
@@ -384,7 +389,7 @@ CLASSES = ("Paladin", "Priest", "Mage")
 SPECIALIZATIONS = ("Tough", "Quick", "Wise")
 
 
-@app.get("/v1/armory/{name}")
+@router.get("/v1/armory/{name}")
 def armory(name: str) -> dict:
     """Public character sheet, like Quicksilver's web character viewer."""
     with open_db() as connection:
@@ -406,10 +411,9 @@ def character_sheet(row):
 
 
 DASHBOARD_FILES = Path(__file__).with_name("dashboard") / "public"
-app.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
 
 
-@app.get("/dashboard", include_in_schema=False)
+@router.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(DASHBOARD_FILES / "index.html", headers={"Cache-Control": "no-cache"})
 
@@ -432,17 +436,14 @@ def last_git_restart():
 
 # systemd supplies one identifier for the lifetime of a service invocation.
 _server_instance = os.environ.get("INVOCATION_ID") or secrets.token_hex(16)
-_dashboard_lock = Lock()
-_dashboard_snapshot = None
-_dashboard_expires = 0.0
 
 
-@app.get("/v1/dashboard")
-def dashboard_state():
+@router.get("/v1/dashboard")
+def dashboard_state(request: Request):
     """Share one short-lived public snapshot across spectators on this worker."""
-    global _dashboard_snapshot, _dashboard_expires
-    with _dashboard_lock:
-        if time.monotonic() >= _dashboard_expires:
+    state = request.app.state
+    with state.dashboard_lock:
+        if time.monotonic() >= state.dashboard_expires:
             try:
                 with open_db(timeout=2) as db:
                     db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -463,7 +464,7 @@ def dashboard_state():
                         SELECT event_id, kind, character_name FROM dashboard_events
                         ORDER BY event_id DESC LIMIT 128
                     """).fetchall()
-                _dashboard_snapshot = {
+                state.dashboard_snapshot = {
                     "server_instance": _server_instance,
                     "events": [{"id": str(event_id), "kind": kind, "name": name}
                                for event_id, kind, name in reversed(events)],
@@ -480,14 +481,14 @@ def dashboard_state():
                                 for name, cls, level, slot, x, y, area_id in rows],
                 }
             except psycopg.Error:
-                _dashboard_snapshot = None
-            _dashboard_expires = time.monotonic() + 3
-        if _dashboard_snapshot is None:
+                state.dashboard_snapshot = None
+            state.dashboard_expires = time.monotonic() + 3
+        if state.dashboard_snapshot is None:
             raise HTTPException(status_code=503, detail="Realm snapshot unavailable")
-        return _dashboard_snapshot
+        return state.dashboard_snapshot
 
 
-@app.get("/v1/dashboard/database/{collection}")
+@router.get("/v1/dashboard/database/{collection}")
 def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=2147483647)] = 1):
     if collection == "characters":
         table = "characters"
@@ -511,3 +512,25 @@ def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=21
         rows = [character_sheet(row) for row in rows]
     return {"collection": collection, "page": current, "pages": pages, "page_size": PAGE_SIZE,
             "total": total, "rows": rows}
+
+
+def create_app(world_path: str | Path | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(application: FastAPI):
+        application.state.world = initialize_world(world_path)
+        try:
+            logging.getLogger("uvicorn.error").info("[SERVER] Ready for connections.")
+            yield
+        finally:
+            del application.state.world
+
+    application = FastAPI(lifespan=lifespan)
+    application.state.dashboard_lock = Lock()
+    application.state.dashboard_snapshot = None
+    application.state.dashboard_expires = 0.0
+    application.include_router(router)
+    application.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
+    return application
+
+
+app = create_app()

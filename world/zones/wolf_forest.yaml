@@ -1,0 +1,4 @@
+id: wolf_forest
+name: Wolf Forest
+rules:
+  combat_allowed: true

@@ -1,0 +1,25 @@
+id: village_exterior
+name: Village Exterior
+zone_id: starting_village
+
+# Placeholder layout. The north road leaves the village.
+terrain:
+  - "#########:##########"
+  - "#........:.........#"
+  - "#..###...:...###...#"
+  - "#..###...:...###...#"
+  - "#........:.........#"
+  - "#....::::::::::....#"
+  - "#........:.........#"
+  - "#........:.........#"
+  - "#..T.....:.....T...#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  player_start: {x: 9, y: 7}
+  from_forest: {x: 9, y: 1}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: forest_entrance
+    to_spawn_id: from_village

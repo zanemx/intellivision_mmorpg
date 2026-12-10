@@ -25,6 +25,27 @@ they change. To reload automatically during development, append `--reload`.
 No Docker, AWS, or IronForge setup is needed. Don't commit `.venv/` or
 `__pycache__/`.
 
+## World initialization
+
+Each Uvicorn worker loads the YAML definitions, builds a read-only registry,
+and validates every cross-reference during FastAPI startup. The worker starts
+serving requests only after all three steps succeed. The startup log includes
+the resolved directory, counts by category, and elapsed time. A missing world
+directory, invalid file, duplicate ID, or broken reference causes startup to
+fail with the underlying diagnostic.
+
+`WORLD_PATH` selects the directory. Unset or empty uses the top-level `world/`
+beside `server/`. Relative paths resolve from the repository or packaged release
+root. For a container, mount the world directory and set an absolute path such
+as `WORLD_PATH=/data/paralellia/world`. Restart workers to pick up edited files.
+
+During the lifespan, `app.state.world` holds the validated `WorldRegistry`.
+FastAPI handlers can request `world: Annotated[WorldRegistry, Depends(get_world)]`
+using `world_data.dependencies.get_world`. Other game systems can accept that
+same registry as an argument. Shutdown releases the application's reference.
+Tools can call `world_data.initialization.initialize_world(path)` independently.
+An explicit path takes precedence over `WORLD_PATH`.
+
 ## Verify it
 
 In a second terminal:
@@ -34,8 +55,9 @@ curl -fsS http://127.0.0.1:8000/healthz
 curl -fsS http://127.0.0.1:8000/readyz
 ```
 
-Liveness returns HTTP 200 with `{"status":"ok"}`. Readiness checks PostgreSQL write
-access and returns HTTP 200 with `{"status":"ready"}` or HTTP 503 if unavailable. Open
+Liveness returns HTTP 200 with `{"status":"ok"}`. Readiness checks the world
+registry and PostgreSQL write access. It returns HTTP 200 with `{"status":"ready"}`
+or HTTP 503 if either is unavailable. Open
 [Swagger UI](http://127.0.0.1:8000/docs) to try the endpoint or
 [OpenAPI JSON](http://127.0.0.1:8000/openapi.json) to see the schema.
 The server binds to localhost, so
@@ -64,6 +86,12 @@ on Linux or `python3 client/play.py --server http://127.0.0.1:8000` on macOS. It
 adapter, not this FastAPI server. The ROM retries its position load when the server becomes available.
 
 ## Realms, characters and the training grounds
+
+The standalone world loader in `world_data/loader.py` validates authored YAML
+with the models in `world_data/schemas/`. The registry in `world_data/registry.py`
+indexes that snapshot by permanent ID for read-only lookups. The validator in
+`world_data/validator.py` checks relationships in the registry and reports
+broken references with their source files. See the [validation example and test command](../world/README.md#validating-world-relationships).
 
 The current ROM uses the `/v1` routes, documented byte by byte in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md):
@@ -140,15 +168,16 @@ uses PostgreSQL over a private Unix socket. Its data and credentials live
 outside the checkout.
 
 The user timer `paralellia-deploy.timer` fetches `origin/main` every minute.
-Changes under `server/` or `content/`, including deletions, trigger
-deployment. It stages the release, runs migrations and integration tests on
-disposable PostgreSQL databases, then migrates the live realm, switches the
-release, and restarts FastAPI. It records the SHA after `/readyz` succeeds.
+Changes under `server/`, `content/`, or `world/`, including deletions, trigger
+deployment. The deploy script archives all three directories and runs migrations
+and integration tests on disposable PostgreSQL databases. It then migrates the
+live realm, switches the release, and restarts FastAPI. It records the SHA after
+`/readyz` succeeds.
 If readiness fails, it restores the previous compatible release.
 
-When upgrading Ironforge from the old top-level maps layout, refresh the
-timer's installed deploy script once. After the content move lands on
-`main`, run these commands from the updated checkout as the deployment user:
+When adopting the world startup integration, refresh the timer's installed
+deploy script so it packages `world/`. Run these commands from the updated
+checkout as the deployment user before the first world-enabled release:
 
 ```sh
 deploy_bin="$HOME/.local/share/paralellia/bin/deploy"

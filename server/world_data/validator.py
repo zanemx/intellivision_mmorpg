@@ -1,0 +1,135 @@
+"""Check relationships in a fully loaded world registry."""
+
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass
+from itertools import groupby
+from operator import attrgetter
+from pathlib import Path
+from typing import TypeVar
+
+from .registry import WorldRegistry
+from .schemas import (
+    CharacterClassDefinition, DialogueDefinition, LootTableDefinition, MapDefinition,
+    MonsterDefinition, NpcDefinition, QuestDefinition, WorldDefinition,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class ValidationIssue:
+    category: str
+    definition_id: str
+    source: Path
+    field: str
+    message: str
+
+
+class WorldValidationError(ValueError):
+    """All independent relationship errors found in a registry."""
+
+    def __init__(self, issues: list[ValidationIssue]):
+        by_definition = attrgetter("category", "definition_id", "source")
+        self.issues = tuple(sorted(issues, key=by_definition))
+        lines = ["[WORLD VALIDATION FAILED]"]
+        for (category, definition_id, source), group in groupby(self.issues, key=by_definition):
+            lines.extend(("", f"{source} [{category}/{definition_id}]"))
+            lines.extend(f"  {issue.field}: {issue.message}" for issue in group)
+        count = len(self.issues)
+        noun = "error" if count == 1 else "errors"
+        lines.extend(("", f"{count} validation {noun} found."))
+        super().__init__("\n".join(lines))
+
+
+Findings = Iterator[tuple[str, str]]
+T = TypeVar("T", bound=WorldDefinition)
+
+
+def _reference(field: str, target: str, definitions: Mapping[str, WorldDefinition], kind: str) -> Findings:
+    if target not in definitions:
+        yield field, f"{kind} {target!r} does not exist."
+
+
+class WorldValidator:
+    def __init__(self, world: WorldRegistry):
+        self.world = world
+
+    def validate(self) -> None:
+        """Return on success or raise WorldValidationError with the complete report."""
+        issues: list[ValidationIssue] = []
+
+        def check(category: str, definitions: Mapping[str, T], rule: Callable[[T], Findings]) -> None:
+            for definition_id, definition in definitions.items():
+                for field, message in rule(definition):
+                    source = self.world.sources[category][definition_id]
+                    issues.append(ValidationIssue(category, definition_id, source, field, message))
+
+        check("maps", self.world.maps, self._map)
+        check("npcs", self.world.npcs, self._npc)
+        check("dialogue", self.world.dialogue, self._dialogue)
+        check("quests", self.world.quests, self._quest)
+        check("monsters", self.world.monsters, self._monster)
+        check("classes", self.world.classes, self._character_class)
+        check("loot_tables", self.world.loot_tables, self._loot_table)
+        if issues:
+            raise WorldValidationError(issues)
+
+    def _map(self, area: MapDefinition) -> Findings:
+        yield from _reference("zone_id", area.zone_id, self.world.zones, "Zone")
+        for i, transition in enumerate(area.transitions):
+            field = f"transitions[{i}]"
+            destination = self.world.maps.get(transition.to_map_id)
+            if destination is None:
+                yield f"{field}.to_map_id", f"Map {transition.to_map_id!r} does not exist."
+            elif transition.to_spawn_id not in destination.spawn_points:
+                yield f"{field}.to_spawn_id", (
+                    f"Map {destination.id!r} has no spawn point {transition.to_spawn_id!r}."
+                )
+        for i, spawn in enumerate(area.monster_spawns):
+            field = f"monster_spawns[{i}].monster_id"
+            yield from _reference(field, spawn.monster_id, self.world.monsters, "Monster")
+
+    def _npc(self, npc: NpcDefinition) -> Findings:
+        area = self.world.maps.get(npc.map_id)
+        if area is None:
+            yield "map_id", f"Map {npc.map_id!r} does not exist."
+        elif not area.is_walkable(npc.position):
+            yield "position", f"Tile ({npc.position.x}, {npc.position.y}) on map {area.id!r} is blocked."
+
+        for i, quest_id in enumerate(npc.quest_ids):
+            yield from _reference(f"quest_ids[{i}]", quest_id, self.world.quests, "Quest")
+        dialogue = self.world.dialogue.get(npc.dialogue_id)
+        if dialogue is None:
+            yield "dialogue_id", f"Dialogue {npc.dialogue_id!r} does not exist."
+        else:
+            quest = self.world.quests.get(dialogue.quest_id)
+            if quest is not None and quest.id not in npc.quest_ids and quest.turn_in_npc_id != npc.id:
+                yield "dialogue_id", (
+                    f"Dialogue {dialogue.id!r} concerns quest {quest.id!r}, "
+                    f"which this NPC neither offers nor receives for turn-in."
+                )
+
+    def _dialogue(self, dialogue: DialogueDefinition) -> Findings:
+        yield from _reference("quest_id", dialogue.quest_id, self.world.quests, "Quest")
+
+    def _quest(self, quest: QuestDefinition) -> Findings:
+        yield from _reference("turn_in_npc_id", quest.turn_in_npc_id, self.world.npcs, "NPC")
+        for i, objective in enumerate(quest.objectives):
+            field = f"objectives[{i}]"
+            yield from _reference(f"{field}.monster_id", objective.monster_id, self.world.monsters, "Monster")
+            zone = self.world.zones.get(objective.zone_id)
+            if zone is None:
+                yield f"{field}.zone_id", f"Zone {objective.zone_id!r} does not exist."
+            elif not zone.rules.combat_allowed:
+                yield f"{field}.zone_id", f"A defeat objective requires combat, which zone {zone.id!r} disables."
+
+    def _monster(self, monster: MonsterDefinition) -> Findings:
+        yield from _reference("loot_table_id", monster.loot_table_id, self.world.loot_tables, "Loot table")
+
+    def _character_class(self, character_class: CharacterClassDefinition) -> Findings:
+        for i, item_id in enumerate(character_class.starting_item_ids):
+            yield from _reference(f"starting_item_ids[{i}]", item_id, self.world.items, "Item")
+        for i, skill_id in enumerate(character_class.skill_ids):
+            yield from _reference(f"skill_ids[{i}]", skill_id, self.world.skills, "Skill")
+
+    def _loot_table(self, table: LootTableDefinition) -> Findings:
+        for i, entry in enumerate(table.entries):
+            yield from _reference(f"entries[{i}].item_id", entry.item_id, self.world.items, "Item")

@@ -1,0 +1,9 @@
+id: warrior
+name: Warrior
+sprite: null  # Placeholder until the Warrior has artwork.
+max_health: 12
+starting_item_ids:
+  - iron_sword
+  - leather_armor
+skill_ids:
+  - power_strike

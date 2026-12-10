@@ -1,0 +1,4 @@
+id: power_strike
+name: Power Strike
+description: A heavy melee blow.
+bonus_damage: 2

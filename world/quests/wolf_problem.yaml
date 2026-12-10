@@ -1,0 +1,11 @@
+id: wolf_problem
+name: The Wolf Problem
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 3
+turn_in_npc_id: village_elder
+rewards:
+  gold: 50
+  experience: 100
