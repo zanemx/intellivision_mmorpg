@@ -130,7 +130,9 @@ idle, the ROM polls the room roughly twice per second. The status bar on the
 top row shows your name and level, with the player count at the right. Walk
 north through the Training Grounds gate to enter Finkeep Courtyard. Go around
 the fountain and through the north doors to Village Exterior. The village's
-north gate leads to Forest Entrance. To speak to the Village Elder, push the
+north gate leads to Forest Entrance, where the east trail leads to Grobers Lake.
+The lake has a walkable shore and no enemies. Use its west gate to return.
+To speak to the Village Elder, push the
 disc toward him from the next tile. Use Up or Down to highlight a reply
 and the side button (Right Shift on a keyboard) to choose it. Accepting
 The Wolf Problem saves it for your hero. Speak to him again for his reminder. Use the south gates to return. Press **1** on the keypad or keyboard while on the map to open the quest journal.

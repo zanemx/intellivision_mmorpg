@@ -1,0 +1,4 @@
+id: grobers_lake
+name: Grobers Lake
+rules:
+  combat_allowed: false

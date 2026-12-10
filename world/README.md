@@ -76,7 +76,8 @@ The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
 leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
 through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
-Each south gate takes the hero back to the preceding room.
+Each south gate takes the hero back to the preceding room. The forest's east
+gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 
 Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
 status bar. Tile coordinates start at zero in the top left. Ground (`.`),

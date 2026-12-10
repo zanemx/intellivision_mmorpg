@@ -3,7 +3,7 @@ name: Forest Entrance
 zone_id: wolf_forest
 area_id: 4
 
-# Placeholder layout. The south road leads back to the village.
+# The south road leads to the village. The east trail leads to Grobers Lake.
 terrain:
   - "TTTTTTTTTTTTTTTTTTTT"
   - "T..................T"
@@ -11,7 +11,7 @@ terrain:
   - "T........:.........T"
   - "T........:....T....T"
   - "T..T.....:.........T"
-  - "T........:.........T"
+  - "T........::::::::::g"
   - "T..TT....:....TT...T"
   - "T........S.........T"
   - "T........:.........T"
@@ -19,9 +19,13 @@ terrain:
 
 spawn_points:
   from_village: {x: 9, y: 9}
+  from_lake: {x: 18, y: 6}
 transitions:
   - at: {x: 9, y: 10}
     to_map_id: village_exterior
+    to_spawn_id: from_forest
+  - at: {x: 19, y: 6}
+    to_map_id: grobers_lake
     to_spawn_id: from_forest
 monster_spawns:
   - monster_id: forest_wolf

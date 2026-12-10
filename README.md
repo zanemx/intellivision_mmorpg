@@ -9,7 +9,7 @@ The ROM boots to a title screen, asks the server for its list of realms
 race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
 The courtyard's north doors lead to Village Exterior. Follow the village
-road north to Forest Entrance, or head south to retrace your steps.
+road north to Forest Entrance. Its east trail leads to Grobers Lake.
 FujiNet fetches each area when you enter. Up to 15 players share the realm,
 each in a distinct color with a class sprite (paladin,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,

@@ -17,7 +17,7 @@ class RomAreasTest(unittest.TestCase):
         world = initialize_world(Path(__file__).resolve().parent.parent / "world")
         areas = build_areas(world)
         for area_id, map_id in ((1, "training_grounds"), (2, "finkeep_courtyard"),
-                                (3, "village_exterior"), (4, "forest_entrance")):
+                                (3, "village_exterior"), (4, "forest_entrance"), (5, "grobers_lake")):
             with self.subTest(map_id=map_id):
                 area = areas[area_id]
                 self.assertEqual(len(area.packet), 112)
@@ -40,3 +40,8 @@ class RomAreasTest(unittest.TestCase):
                     self.assertEqual((link.area, link.arrival), (destination, arrival))
                 self.assertIsNone(area.exit_at(68, gate_y))  # overlaps gate and wall
                 self.assertFalse(area.layout.walkable(72, gate_y))
+        lake = world.maps["grobers_lake"]
+        self.assertFalse(world.zones[lake.zone_id].rules.combat_allowed)
+        self.assertFalse(lake.monster_spawns)
+        self.assertTrue(areas[5].layout.walkable(48, 48))  # Shore at the end of the trail.
+        self.assertFalse(areas[5].layout.walkable(56, 48))  # First water tile.

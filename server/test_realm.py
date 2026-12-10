@@ -115,7 +115,7 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
                 (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4]), (4, "Forest Entrance", [3]),
+                (3, "Village Exterior", [2, 4]), (4, "Forest Entrance", [3, 5]), (5, "Grobers Lake", [4]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -200,12 +200,14 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("cross/1/72/0/2", token), b"OK")
             self.assertEqual(post("play/2", token)[1:7], b"072072")
 
-            # Walk around the courtyard fountain, then follow the village road to the forest and back.
-            for source, path, gate_y, target, arrival in (
-                (2, [(64, 72), (64, 40), (64, 8), (72, 8)], 0, 3, b"072072"),
-                (3, [(72, 40), (72, 8)], 0, 4, b"072072"),
-                (4, [], 80, 3, b"072008"),
-                (3, [(72, 40), (72, 72)], 80, 2, b"072008"),
+            # Follow the village road north, the forest trail east, then walk back from the lake.
+            for source, path, (gate_x, gate_y), target, arrival in (
+                (2, [(64, 72), (64, 40), (64, 8), (72, 8)], (72, 0), 3, b"072072"),
+                (3, [(72, 40), (72, 8)], (72, 0), 4, b"072072"),
+                (4, [(72, 48), (104, 48), (136, 48), (144, 48)], (152, 48), 5, b"008048"),
+                (5, [(40, 48), (48, 48), (16, 48), (8, 48)], (0, 48), 4, b"144048"),
+                (4, [(112, 48), (80, 48), (72, 48), (72, 72)], (72, 80), 3, b"072008"),
+                (3, [(72, 40), (72, 72)], (72, 80), 2, b"072008"),
             ):
                 for x, y in path:
                     self.assertEqual(at(f"play/{source}/{x}/{y}"), f"{x:03}{y:03}".encode())
@@ -226,9 +228,9 @@ class RealmTest(unittest.TestCase):
                         self.assertEqual(active[:1], b"A")
                         self.assertIn(b"Take the north path.", active)
                         self.assertEqual(post("talk/3/8/5/0", token), active)
-                preview = post(f"gate/{source}/72/{gate_y}", token)
+                preview = post(f"gate/{source}/{gate_x}/{gate_y}", token)
                 self.assertEqual((len(preview), preview[:2]), (112, f"{target:02}".encode()))
-                self.assertEqual(post(f"cross/{source}/72/{gate_y}/{target}", token), b"OK")
+                self.assertEqual(post(f"cross/{source}/{gate_x}/{gate_y}/{target}", token), b"OK")
                 self.assertEqual(at(f"play/{target}"), arrival)
                 self.assertEqual(post("map", token), preview)
 

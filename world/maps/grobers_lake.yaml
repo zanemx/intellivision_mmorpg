@@ -1,0 +1,24 @@
+id: grobers_lake
+name: Grobers Lake
+zone_id: grobers_lake
+area_id: 5
+
+terrain:
+  - "TTTTTTTTTTTTTTTTTTTT"
+  - "T..................T"
+  - "T........~~~~~.....T"
+  - "T......~~~~~~~~....T"
+  - "T.....~~~~~~~~~~...T"
+  - "T.....~~~~~~~~~~~..T"
+  - "gS:::..~~~~~~~~~...T"
+  - "T.......~~~~~~~....T"
+  - "T..T......~~~......T"
+  - "T...............T..T"
+  - "TTTTTTTTTTTTTTTTTTTT"
+
+spawn_points:
+  from_forest: {x: 1, y: 6}
+transitions:
+  - at: {x: 0, y: 6}
+    to_map_id: forest_entrance
+    to_spawn_id: from_lake
