@@ -3,26 +3,32 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
 import os
+from pathlib import Path
+from shutil import copytree
 import socket
 import subprocess
 import sys
+from tempfile import TemporaryDirectory
 from threading import Barrier
 from urllib.request import Request, urlopen
 import unittest
 
-from world import TRAINING_GROUNDS
+import yaml
 
 
 @contextmanager
-def server():
+def server(world_path=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         base = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        env = {k: v for k, v in os.environ.items() if k != "INVOCATION_ID"}
+        if world_path is not None:
+            env["WORLD_PATH"] = str(world_path)
         process = subprocess.Popen(
             [sys.executable, "-m", "uvicorn", "main:app", "--fd", str(listener.fileno()),
              "--no-access-log"], pass_fds=(listener.fileno(),),
-            env={k: v for k, v in os.environ.items() if k != "INVOCATION_ID"})
+            env=env)
         try:
             with urlopen(base + "/readyz", timeout=8) as response:
                 assert json.load(response) == {"status": "ready"}
@@ -113,8 +119,9 @@ class RealmTest(unittest.TestCase):
             self.assertTrue(all(records(v) == records(views[0]) for v in views))
             self.assertEqual(len({v[:1] for v in views}), 3)
             x, y = int(views[0][1:4]), int(views[0][4:7])
-            nx, ny = next((x+dx,y+dy) for dx,dy in ((4,0),(-4,0),(0,4),(0,-4))
-                          if TRAINING_GROUNDS.walkable(x+dx,y+dy))
+            self.assertEqual([(int(v[1:4]), int(v[4:7])) for v in views],
+                             [(72, 32), (80, 32), (72, 24)])
+            nx, ny = x + 4, y
             move = f"room/{nx}/{ny}"
             saved = post(move, tokens[0])[:8]
             self.assertEqual(saved[1:7], f"{nx:03}{ny:03}".encode())
@@ -182,3 +189,22 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("gate/1/72/0", token)[:2], b"02")  # one card onto the gate
             self.assertEqual(post("cross/1/72/0/2", token), b"OK")
             self.assertEqual(post("play/2", token)[1:7], b"072072")
+
+        # Restart the same saved heroes with an edited, independently located world.
+        with TemporaryDirectory() as folder:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(folder) / "world")
+            source = custom / "maps/finkeep_courtyard.yaml"
+            definition = yaml.safe_load(source.read_text())
+            row = definition["terrain"][0]
+            replacement = "#" if row[0] == "T" else "T"
+            definition["terrain"][0] = replacement + row[1:]
+            source.write_text(yaml.safe_dump(definition))
+            with server(custom) as (post, dashboard):
+                second_tile = (courtyard[2] - 33) % 9
+                pair = 33 + ".:#T~FdgX".index(replacement) * 9 + second_tile
+                expected = courtyard[:2] + bytes([pair]) + courtyard[3:]
+                self.assertEqual(post("map", token), expected)
+                self.assertEqual(post("map", tokens[1]), training)
+                self.assertEqual(post("play/2", token)[1:7], b"072072")
+                maps = {area["id"]: area for area in dashboard()["areas"]}
+                self.assertEqual(maps[2]["map"][0][0], replacement)

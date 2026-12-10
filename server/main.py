@@ -18,7 +18,7 @@ from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from catalog import Collection, PAGE_SIZE, QUERIES
-from world import AREAS, CARD, TRAINING_GROUNDS
+from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
 from world_data.initialization import initialize_world
 
@@ -107,7 +107,14 @@ def write_position(connection: psycopg.Connection, player: int, x: int, y: int, 
     """, (player, x, y, area_id))
 
 
-def sync_room(player: int, move: tuple[int, int] | None = None, area_id: int | None = None) -> str:
+def get_areas(request: Request) -> Areas:
+    return request.app.state.areas
+
+
+LiveAreas = Annotated[Areas, Depends(get_areas)]
+
+
+def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -119,12 +126,12 @@ def sync_room(player: int, move: tuple[int, int] | None = None, area_id: int | N
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
-        saved_area = saved[2] if saved else 1
+        saved_area = saved[2] if saved else START_AREA_ID
         if area_id is not None and area_id != saved_area:
             return "RELOAD"
         # Earlier cartridges can display only the training grounds.
-        area_id = area_id or 1
-        area = AREAS[area_id]
+        area_id = area_id or START_AREA_ID
+        area = areas[area_id]
         others = connection.execute("""
             SELECT r.player_id, p.x, p.y, c.slot, p.area_id FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
@@ -209,39 +216,40 @@ def assign_color(connection: psycopg.Connection, player: int, used: set[int]) ->
 
 
 @router.post("/v1/room", response_class=PlainTextResponse)
-def training_roster(player: int = Depends(player_id)) -> str:
-    return sync_room(player)
+def training_roster(areas: LiveAreas, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player)
 
 
 @router.post("/v1/room/{x}/{y}", response_class=PlainTextResponse)
 def training_move(
+    areas: LiveAreas,
     x: Annotated[int, PathParam(ge=0, le=152)],
     y: Annotated[int, PathParam(ge=0, le=80)],
     player: int = Depends(player_id),
 ) -> str:
-    return sync_room(player, (x, y))
+    return sync_room(areas, player, (x, y))
 
 
 @router.post("/v1/map", response_class=PlainTextResponse)
-def current_map(player: int = Depends(player_id)) -> str:
+def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         saved = connection.execute("SELECT area_id FROM player_positions WHERE player_id = %s",
                                    (player,)).fetchone()
-    return AREAS[saved[0] if saved else 1].packet
+    return areas[saved[0] if saved else START_AREA_ID].packet
 
 
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
-def area_roster(area_id: int, player: int = Depends(player_id)) -> str:
-    return sync_room(player, area_id=area_id)
+def area_roster(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, area_id=area_id)
 
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
-def area_move(area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
-    return sync_room(player, (x, y), area_id)
+def area_move(areas: LiveAreas, area_id: int, x: int, y: int, player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, (x, y), area_id)
 
 
-def use_gate(player: int, source: int, x: int, y: int, destination: int | None = None) -> str:
-    area = AREAS.get(source)
+def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None) -> str:
+    area = areas.get(source)
     link = area.exit_at(x, y) if area else None
     if link is None or (destination is not None and destination != link.area):
         return "BLOCKED"
@@ -259,20 +267,20 @@ def use_gate(player: int, source: int, x: int, y: int, destination: int | None =
             UPDATE room_presence SET last_seen = %s WHERE player_id = %s AND last_seen > %s
         """, (now, player, now - 10))
         if destination is None:
-            return AREAS[link.area].packet
+            return areas[link.area].packet
         if not arrived:
             write_position(connection, player, *link.arrival, link.area)
     return "OK"
 
 
 @router.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
-def preview_gate(source: int, x: int, y: int, player: int = Depends(player_id)) -> str:
-    return use_gate(player, source, x, y)
+def preview_gate(areas: LiveAreas, source: int, x: int, y: int, player: int = Depends(player_id)) -> str:
+    return use_gate(areas, player, source, x, y)
 
 
 @router.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
-def cross_gate(source: int, x: int, y: int, destination: int, player: int = Depends(player_id)) -> str:
-    return use_gate(player, source, x, y, destination)
+def cross_gate(areas: LiveAreas, source: int, x: int, y: int, destination: int, player: int = Depends(player_id)) -> str:
+    return use_gate(areas, player, source, x, y, destination)
 
 
 # ---- Server list ("master list") -------------------------------------------
@@ -439,7 +447,7 @@ _server_instance = os.environ.get("INVOCATION_ID") or secrets.token_hex(16)
 
 
 @router.get("/v1/dashboard")
-def dashboard_state(request: Request):
+def dashboard_state(request: Request, areas: LiveAreas):
     """Share one short-lived public snapshot across spectators on this worker."""
     state = request.app.state
     with state.dashboard_lock:
@@ -472,10 +480,10 @@ def dashboard_state(request: Request):
                     "profiles": profiles, "heroes": heroes,
                     "last_git_restart": last_git_restart(),
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
-                    "map": TRAINING_GROUNDS.rows,
+                    "map": areas[START_AREA_ID].layout.rows,
                     "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows,
                                "connections": sorted({link.area for link in area.exits.values()})}
-                              for area_id, area in sorted(AREAS.items())],
+                              for area_id, area in sorted(areas.items())],
                     "players": [{"name": name, "class": CLASSES[cls], "level": level,
                                  "slot": slot, "x": x, "y": y, "area_id": area_id}
                                 for name, cls, level, slot, x, y, area_id in rows],
@@ -517,11 +525,16 @@ def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=21
 def create_app(world_path: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
-        application.state.world = initialize_world(world_path)
+        world = initialize_world(world_path)
+        areas = build_areas(world)
+        application.state.world = world
+        application.state.areas = areas
+        application.state.dashboard_expires = 0.0
         try:
             logging.getLogger("uvicorn.error").info("[SERVER] Ready for connections.")
             yield
         finally:
+            del application.state.areas
             del application.state.world
 
     application = FastAPI(lifespan=lifespan)

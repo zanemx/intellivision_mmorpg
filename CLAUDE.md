@@ -11,8 +11,8 @@ anything that crosses the network.
 - **Client (`client/`) and game design**: Caleb, working with Claude.
   Caleb's design document lives at `docs/GDD.docx` once added; he is its
   only editor.
-- **Game content (`content/`)** is shared. Maps live in `content/maps/`.
-  The server reads maps and exits at startup. The ROM fetches the active area through FujiNet.
+- **Game content (`world/`)** is shared. Author maps and exits in `world/maps/`.
+  At startup the server builds playable rooms from the validated YAML registry. The ROM fetches the active area through FujiNet.
 
 ## Rules
 

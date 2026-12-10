@@ -3,8 +3,8 @@
 `world/` is the home for Paralellia’s data-driven world definitions. YAML
 is the primary format. Keeping these files alongside `server/` and
 `client/` lets authors edit world content independently of server logic and
-client implementation. The game currently reads its playable maps from
-[`content/maps/`](../content/maps/README.md).
+client implementation. The ROM fetches its playable maps from the server,
+which builds them from these definitions at startup.
 
 ## Definitions and game state
 
@@ -35,18 +35,33 @@ while the quantity a player owns belongs in the database.
 
 ### Maps and sprites
 
-The initial layouts and placements are placeholders. Each quoted terrain row
-is 20 tiles wide, and each map has 11 rows to fit below the status bar.
-`x` counts columns from the left, and `y` counts rows from the top, starting
-at zero. Ground (`.`) and paths (`:`) are walkable. Walls (`#`) and trees
-(`T`) block movement.
+The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
+leads to **Finkeep Courtyard** (area 2), whose south gate returns to the
+grounds. Both maps belong to the Finkeep zone. Village Exterior and Forest
+Entrance are draft maps in the registry.
 
-In the starter content, new players begin at `village_exterior`'s
-`player_start`. Stepping onto a transition's `at` tile leads to
-`to_map_id`. Its `to_spawn_id` names a key in that destination map's
-`spawn_points`. Arrivals sit one tile inside the gate so returning requires
-another step. A monster spawn position marks a possible placement for one
-monster. A null `sprite` means artwork is pending.
+Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
+status bar. Tile coordinates start at zero in the top left. Ground (`.`),
+flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
+Walls (`#`), trees (`T`), water (`~`), fountains (`F`), doors (`d`),
+gates (`g`), and training dummies (`X`) block movement.
+
+Assign a permanent integer `area_id` from 1 to 99 to publish a map to the
+ROM. Saved positions use these numbers, so keep assigned numbers stable.
+Leave the field out for a draft. Each published map needs an `S` tile.
+When a hero needs a spawn, the server tries free cards nearest the center
+of the spawn markers. Named `spawn_points` specify arrivals separately.
+
+Each transition identifies one source tile (`at`), a destination map
+(`to_map_id`), and a named arrival on that map (`to_spawn_id`). The ROM
+previews a crossing when the hero bumps a linked door or gate. Link both
+tiles for a two-tile gate, and give every ROM destination an `area_id`.
+An unlinked door stays closed. The village and forest drafts use walkable
+transition tiles and placeholder layouts. A monster spawn marks a possible
+placement for one monster. A null `sprite` means artwork is pending.
+
+Restart the realm after editing YAML. The ROM fetches the updated layout
+on re-entry and the dashboard atlas lists the current playable areas.
 
 ### Quests and dialogue
 

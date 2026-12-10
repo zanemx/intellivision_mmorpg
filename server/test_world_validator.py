@@ -68,6 +68,19 @@ class WorldValidatorTest(unittest.TestCase):
         self.assertTrue(world.quests)
         self.assertIsNone(WorldValidator(world).validate())
 
+    def test_rom_area_ids_and_gate_destinations(self):
+        self.write("zones/woods.yml", rules={"combat_allowed": False})
+        self.write_map("draft", spawn_points={"entry": {"x": 1, "y": 1}})
+        terrain = ["Sg" + "." * 18] + ["." * 20] * 10
+        self.write_map("south", terrain=terrain, area_id=1)
+        self.write_map("north", terrain=terrain, area_id=1, transitions=[
+            {"at": {"x": 1, "y": 0}, "to_map_id": "draft", "to_spawn_id": "entry"}])
+        with self.assertRaises(WorldValidationError) as caught:
+            self.validate()
+        report = str(caught.exception)
+        for detail in ("Area ID 1", "north.yaml", "south.yaml", "destination 'draft' requires an area_id"):
+            self.assertIn(detail, report)
+
     def test_empty_and_unreferenced_categories(self):
         self.validate()
         self.write("skills/strike.yaml", bonus_damage=2)

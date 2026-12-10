@@ -9,7 +9,10 @@ from .base import ContentModel, WorldDefinition, WorldId, WorldSequence
 
 COLUMNS = 20
 ROWS = 11
-TerrainRow = Annotated[str, Field(min_length=COLUMNS, max_length=COLUMNS, pattern=r"^[.:#T]+$")]
+# The order is the tile index in a FujiNet map packet. S is drawn as a path.
+PALETTE = ".:#T~FdgX"
+WALKABLE = frozenset(".:S")
+TerrainRow = Annotated[str, Field(min_length=COLUMNS, max_length=COLUMNS, pattern=rf"^[{PALETTE}S]+$")]
 
 
 class TilePosition(ContentModel):
@@ -38,13 +41,14 @@ SpawnPoints = Annotated[
 
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
+    area_id: Annotated[int, Field(ge=1, le=99)] | None = None
     terrain: Annotated[WorldSequence[TerrainRow], Field(min_length=ROWS, max_length=ROWS)]
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
     monster_spawns: WorldSequence[MonsterSpawn] = ()
 
     def is_walkable(self, position: TilePosition) -> bool:
-        return self.terrain[position.y][position.x] in ".:"
+        return self.terrain[position.y][position.x] in WALKABLE
 
     @model_validator(mode="after")
     def validate_placements(self):
@@ -54,10 +58,21 @@ class MapDefinition(WorldDefinition):
             raise ValueError("only one transition may start on a tile")
         if len(set(monsters)) != len(monsters):
             raise ValueError("monster spawn positions must be distinct")
-        for pos in (*self.spawn_points.values(), *gates, *monsters):
+        if self.area_id is not None and not any("S" in row for row in self.terrain):
+            raise ValueError("a ROM area requires at least one S player spawn tile")
+        for pos in (*self.spawn_points.values(), *monsters):
             if not self.is_walkable(pos):
                 raise ValueError(f"placement at ({pos.x}, {pos.y}) requires a walkable tile")
         for transition in self.transitions:
+            pos = transition.at
+            tile = self.terrain[pos.y][pos.x]
+            if self.area_id is not None:
+                if tile not in "dg":
+                    raise ValueError(f"ROM transition at ({pos.x}, {pos.y}) requires a door or gate tile")
+                if transition.to_map_id == self.id:
+                    raise ValueError("a ROM gate must lead to a different area")
+            elif tile not in "dg" and not self.is_walkable(pos):
+                raise ValueError(f"transition at ({pos.x}, {pos.y}) requires a walkable tile, door or gate")
             if transition.to_map_id == self.id and transition.to_spawn_id not in self.spawn_points:
                 raise ValueError(f"unknown spawn on this map: {transition.to_spawn_id}")
         return self

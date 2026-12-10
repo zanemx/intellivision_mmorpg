@@ -1,38 +1,24 @@
-"""Server-owned room layouts (see content/maps/README.md)."""
+"""Build the live ROM areas from a validated world registry."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
-import json
-from pathlib import Path
+from types import MappingProxyType
 
-COLUMNS = 20
-ROWS = 11
-MAX_X = 152
-MAX_Y = 80
-STRIDE = 4
+from world_data.registry import WorldRegistry
+from world_data.schemas.map import COLUMNS, ROWS, PALETTE, WALKABLE
+
 # One background card. Card-grid ROMs move a whole card per step.
 CARD = 8
+MAX_X = (COLUMNS - 1) * CARD
+MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
-WALKABLE = frozenset(".:S")
-LEGEND = frozenset(".:S#T~FdgX")
-MAPS_DIR = Path(__file__).resolve().parent.parent / "content" / "maps"
 
 
 @dataclass(frozen=True)
 class GameMap:
-    name: str
     rows: tuple[str, ...]
-
-    @classmethod
-    def load(cls, path: Path) -> "GameMap":
-        rows = tuple(path.read_text(encoding="ascii").splitlines())
-        if len(rows) != ROWS or any(len(row) != COLUMNS for row in rows):
-            raise ValueError(f"{path} must be {COLUMNS} characters wide and {ROWS} rows tall")
-        unknown = set("".join(rows)) - LEGEND
-        if unknown:
-            raise ValueError(f"{path} uses unknown tiles: {''.join(sorted(unknown))}")
-        return cls(path.stem, rows)
 
     def walkable(self, x: int, y: int) -> bool:
         """True when every tile under the hero's 5x7 box can be walked on."""
@@ -48,8 +34,6 @@ class GameMap:
         """Walkable grid positions, nearest the map's S tiles first."""
         marks = [(column * 8, row * 8) for row, line in enumerate(self.rows)
                  for column, tile in enumerate(line) if tile == "S"]
-        if not marks:
-            raise ValueError(f"map {self.name} has no S spawn tile")
         center_x = sum(x for x, _ in marks) / len(marks)
         center_y = sum(y for _, y in marks) / len(marks)
         # Whole cards, so card-grid ROMs start aligned (older ROMs accept these too).
@@ -77,10 +61,6 @@ class GameMap:
         return False
 
 
-# Two base-nine tiles fit into one printable byte of a FujiNet reply.
-PALETTE = ".:#T~FdgX"
-
-
 @dataclass(frozen=True)
 class Exit:
     area: int
@@ -91,42 +71,43 @@ class Exit:
 class Area:
     name: str
     layout: GameMap
-    spawns: list[tuple[int, int]]
-    exits: dict[str, Exit]
+    spawns: tuple[tuple[int, int], ...]
+    exits: Mapping[tuple[int, int], Exit]
     packet: str
 
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
             return None
-        blocked = {self.layout.rows[row][col]
-                   for row in range(y // 8, (y + HERO_HEIGHT - 1) // 8 + 1)
-                   for col in range(x // 8, (x + HERO_WIDTH - 1) // 8 + 1)} - WALKABLE
-        return self.exits.get(blocked.pop()) if len(blocked) == 1 else None
+        # A legacy half-step can touch two gate tiles or overlap a wall.
+        # Every solid tile under the hero must lead to the same exit.
+        links = {self.exits.get((col, row))
+                 for row in range(y // CARD, (y + HERO_HEIGHT - 1) // CARD + 1)
+                 for col in range(x // CARD, (x + HERO_WIDTH - 1) // CARD + 1)
+                 if self.layout.rows[row][col] not in WALKABLE}
+        return links.pop() if len(links) == 1 else None
 
 
-def load_areas(directory: Path) -> dict[int, Area]:
+Areas = Mapping[int, Area]
+START_AREA_ID = 1  # Shared by saved positions and the original training room routes.
+
+
+def build_areas(world: WorldRegistry) -> Areas:
+    """Compile only maps assigned a permanent ROM area ID."""
     areas = {}
-    for key, spec in json.loads((directory / "areas.json").read_text()).items():
-        area_id = int(key)
-        if not 1 <= area_id <= 99 or area_id in areas:
-            raise ValueError(f"Invalid area ID {key}")
-        layout = GameMap.load(directory / (spec["map"] + ".txt"))
-        tiles = [PALETTE.index(t) for t in "".join(layout.rows).replace("S", ":")]
-        packet = f"{area_id:02d}" + "".join(
+    for room in world.maps.values():
+        if room.area_id is None:
+            continue
+        layout = GameMap(room.terrain)
+        tiles = [PALETTE.index(tile) for tile in "".join(layout.rows).replace("S", ":")]
+        packet = f"{room.area_id:02d}" + "".join(
             chr(33 + first * 9 + second) for first, second in zip(tiles[::2], tiles[1::2]))
-        exits = {tile: Exit(link["area"], tuple(link["arrival"])) for tile, link in spec["exits"].items()}
-        if any(tile not in {"d", "g"} or not any(tile in row for row in layout.rows) for tile in exits):
-            raise ValueError(f"Invalid exit tile in {layout.name}")
-        name = spec.get("name", layout.name.replace("_", " ").title())
-        areas[area_id] = Area(name, layout, layout.spawn_points(), exits, packet)
-    for area in areas.values():
-        for link in area.exits.values():
-            if (link.area not in areas or areas[link.area] is area or
-                    any(n % CARD for n in link.arrival) or not areas[link.area].layout.walkable(*link.arrival)):
-                raise ValueError(f"Invalid exit destination in {area.layout.name}")
-    return areas
-
-
-AREAS = load_areas(MAPS_DIR)
-TRAINING_GROUNDS = AREAS[1].layout
-TRAINING_SPAWNS = AREAS[1].spawns
+        exits = {}
+        for gate in room.transitions:
+            target = world.maps[gate.to_map_id]
+            arrival = target.spawn_points[gate.to_spawn_id]
+            exits[gate.at.x, gate.at.y] = Exit(target.area_id, (arrival.x * CARD, arrival.y * CARD))
+        areas[room.area_id] = Area(room.name, layout, tuple(layout.spawn_points()),
+                                   MappingProxyType(exits), packet)
+    if START_AREA_ID not in areas:
+        raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
+    return MappingProxyType(areas)

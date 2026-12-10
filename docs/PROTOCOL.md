@@ -116,7 +116,7 @@ formulas are designed.
 ## Server-loaded areas
 
 These POST routes take the player token as the body. Content and links are
-loaded at realm startup from `content/maps/areas.json`. Map packets are 112 ASCII
+loaded at realm startup from YAML definitions in `world/maps/` with an assigned `area_id`. Map packets are 112 ASCII
 bytes. The first two are a decimal area ID (01–99). Each remaining byte encodes
 two tiles in row-major order, left tile first. Subtract 33, then divide by 9 for
 the first tile index and take the remainder for the second. Valid bytes are
@@ -160,7 +160,7 @@ unique across the 15 active players in the realm.
 Earlier cartridges use the routes below. Entering with an earlier cartridge
 returns a hero saved elsewhere to a training grounds spawn.
 
-The map is `content/maps/training_grounds.txt` (see `content/maps/README.md`). Hero
+Area 01 is defined in [training_grounds.yaml](../world/maps/training_grounds.yaml). Hero
 positions are the top-left pixel of the 5×7 sprite, x 0–152 and y 0–80,
 on a 4-pixel grid.
 

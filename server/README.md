@@ -42,7 +42,10 @@ as `WORLD_PATH=/data/paralellia/world`. Restart workers to pick up edited files.
 During the lifespan, `app.state.world` holds the validated `WorldRegistry`.
 FastAPI handlers can request `world: Annotated[WorldRegistry, Depends(get_world)]`
 using `world_data.dependencies.get_world`. Other game systems can accept that
-same registry as an argument. Shutdown releases the application's reference.
+same registry as an argument. Before accepting requests the server also compiles
+`app.state.areas` from its numbered maps. Movement, map packets, gate crossings,
+and the dashboard atlas use this read-only snapshot. A realm requires area 1
+for new heroes and older cartridges. Shutdown releases both snapshots.
 Tools can call `world_data.initialization.initialize_world(path)` independently.
 An explicit path takes precedence over `WORLD_PATH`.
 
@@ -105,7 +108,7 @@ The current ROM uses the `/v1` routes, documented byte by byte in
   `POST /v1/characters/{gender}/{race}/{class}/{spec}/{name}` creates one
   (currently one per player) with the full starting stat sheet.
 - `GET /v1/armory/{name}` returns a character sheet as JSON for web pages.
-- `POST /v1/map` returns the saved area's layout from `content/maps/`.
+- `POST /v1/map` returns the saved area's layout from the configured world’s numbered YAML maps.
   Restart the realm to publish map edits. The next entry fetches the new layout.
 - `POST /v1/play/{area}` polls the area's roster. Adding `/{x}/{y}` requests a
   four-pixel step. PostgreSQL stores the hero's area and coordinates.
@@ -168,16 +171,17 @@ uses PostgreSQL over a private Unix socket. Its data and credentials live
 outside the checkout.
 
 The user timer `paralellia-deploy.timer` fetches `origin/main` every minute.
-Changes under `server/`, `content/`, or `world/`, including deletions, trigger
-deployment. The deploy script archives all three directories and runs migrations
+Changes under `server/` or `world/`, including deletions, trigger deployment.
+The deploy script archives both directories and runs migrations
 and integration tests on disposable PostgreSQL databases. It then migrates the
 live realm, switches the release, and restarts FastAPI. It records the SHA after
 `/readyz` succeeds.
 If readiness fails, it restores the previous compatible release.
 
-When adopting the world startup integration, refresh the timer's installed
-deploy script so it packages `world/`. Run these commands from the updated
-checkout as the deployment user before the first world-enabled release:
+Before promoting the first release that removes `content/`, install the updated
+runner on Ironforge. The timer runs this installed copy independently of the
+release. It still packages `content/` for historical revisions that contain it.
+From the updated checkout on Ironforge, run as the deployment user:
 
 ```sh
 deploy_bin="$HOME/.local/share/paralellia/bin/deploy"

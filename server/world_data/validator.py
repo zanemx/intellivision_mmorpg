@@ -63,6 +63,18 @@ class WorldValidator:
                     issues.append(ValidationIssue(category, definition_id, source, field, message))
 
         check("maps", self.world.maps, self._map)
+        area_ids: dict[int, str] = {}
+        for map_id, area in sorted(self.world.maps.items()):
+            if area.area_id is None:
+                continue
+            if area.area_id in area_ids:
+                other = area_ids[area.area_id]
+                issues.append(ValidationIssue(
+                    "maps", map_id, self.world.sources["maps"][map_id], "area_id",
+                    f"Area ID {area.area_id} also belongs to {other!r} ({self.world.sources['maps'][other]}).",
+                ))
+            else:
+                area_ids[area.area_id] = map_id
         check("npcs", self.world.npcs, self._npc)
         check("dialogue", self.world.dialogue, self._dialogue)
         check("quests", self.world.quests, self._quest)
@@ -79,7 +91,10 @@ class WorldValidator:
             destination = self.world.maps.get(transition.to_map_id)
             if destination is None:
                 yield f"{field}.to_map_id", f"Map {transition.to_map_id!r} does not exist."
-            elif transition.to_spawn_id not in destination.spawn_points:
+                continue
+            if area.area_id is not None and destination.area_id is None:
+                yield f"{field}.to_map_id", f"ROM gate destination {destination.id!r} requires an area_id."
+            if transition.to_spawn_id not in destination.spawn_points:
                 yield f"{field}.to_spawn_id", (
                     f"Map {destination.id!r} has no spawn point {transition.to_spawn_id!r}."
                 )

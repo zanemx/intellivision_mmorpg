@@ -1,0 +1,4 @@
+id: finkeep
+name: Finkeep
+rules:
+  combat_allowed: false

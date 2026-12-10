@@ -20,8 +20,8 @@ the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
 How the client and server talk is documented in
-[docs/PROTOCOL.md](docs/PROTOCOL.md). Shared game content lives under
-`content/`. Maps are plain text files in [content/maps/](content/maps/README.md).
+[docs/PROTOCOL.md](docs/PROTOCOL.md). The server reads shared game content from [world/](world/README.md).
+The two playable rooms are YAML maps in [world/maps/](world/maps/).
 
 ## Run the client
 

@@ -1,0 +1,25 @@
+id: training_grounds
+name: Training Grounds
+zone_id: finkeep
+area_id: 1
+terrain:
+  - "#########gg#########"
+  - "TT.......::.......TT"
+  - "T..X...X.::.X...X..T"
+  - "T........::........T"
+  - "T..::::::SS::::::..T"
+  - "T..:............:..T"
+  - "T..:..~~....~~..:..T"
+  - "T..:............:..T"
+  - "T..::::::::::::::..T"
+  - "TT.......::.......TT"
+  - "TTTTTTTTT::TTTTTTTTT"
+spawn_points:
+  from_courtyard: {x: 9, y: 1}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_training_grounds
+  - at: {x: 10, y: 0}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_training_grounds

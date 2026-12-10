@@ -19,6 +19,11 @@ ROOT = Path(__file__).resolve().parent.parent
 ZONE = "id: camp\nname: Camp\nrules: {combat_allowed: false}\n"
 
 
+def starting_map(zone_id):
+    return (f"id: home\nname: Home\nzone_id: {zone_id}\narea_id: 1\nspawn_points: {{}}\nterrain:\n"
+            + '  - "S..................."\n' + '  - "...................."\n' * 10)
+
+
 async def get_json(app, path):
     """Send an HTTP GET through the application's ASGI routing and dependencies."""
     messages = []
@@ -69,6 +74,7 @@ class WorldStartupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_lifespan_publishes_one_registry_for_injected_requests(self):
         source = self.write("zones/camp.yml", ZONE)
+        self.write("maps/home.yaml", starting_map("camp"))
         app = create_app()
         seen = []
 
@@ -101,14 +107,27 @@ class WorldStartupTest(unittest.IsolatedAsyncioTestCase):
     async def test_independent_apps_release_only_their_own_registry(self):
         self.write("one/zones/camp.yml", ZONE)
         self.write("two/zones/lake.yml", ZONE.replace("camp", "lake"))
+        self.write("one/maps/home.yml", starting_map("camp"))
+        self.write("two/maps/home.yml", starting_map("lake").replace("name: Home", "name: Dock"))
         first = create_app(self.root / "one")
         second = create_app(self.root / "two")
         async with first.router.lifespan_context(first):
             async with second.router.lifespan_context(second):
                 self.assertEqual(list(first.state.world.zones), ["camp"])
                 self.assertEqual(list(second.state.world.zones), ["lake"])
+                self.assertEqual(first.state.areas[1].name, "Home")
+                self.assertEqual(second.state.areas[1].name, "Dock")
             self.assertFalse(hasattr(second.state, "world"))
             self.assertIn("camp", first.state.world.zones)
+
+    async def test_realm_requires_a_starting_area_before_publishing_either_snapshot(self):
+        self.write("zones/camp.yml", ZONE)
+        app = create_app(self.root)
+        with self.assertRaisesRegex(ValueError, "starting area_id 1"):
+            async with app.router.lifespan_context(app):
+                self.fail("started without a playable starting area")
+        self.assertFalse(hasattr(app.state, "areas"))
+        self.assertFalse(hasattr(app.state, "world"))
 
     async def test_bad_world_aborts_startup_without_publishing_state(self):
         cases = (

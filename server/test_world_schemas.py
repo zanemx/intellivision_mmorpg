@@ -108,12 +108,25 @@ class WorldSchemaTest(unittest.TestCase):
             with self.subTest(lines=lines), self.assertRaises(ValidationError):
                 DialogueSection(lines=lines)
 
+    def test_rom_map_tiles_and_area_constraints(self):
+        terrain = ["S.:#T~FdgX" + "." * 10] * 11
+        gate = {"at": {"x": 8, "y": 0}, "to_map_id": "other", "to_spawn_id": "entry"}
+        fields = {**map_fields(), "terrain": terrain, "area_id": 99, "transitions": [gate]}
+        MapDefinition.model_validate(fields)
+        for override in ({"area_id": 0}, {"area_id": 100}, {"area_id": "1"}, {"area_id": True},
+                         {"terrain": [row.replace("S", ".") for row in terrain]},
+                         {"transitions": [{**gate, "at": {"x": 0, "y": 0}}]},
+                         {"transitions": [{**gate, "to_map_id": fields["id"]}]}):
+            with self.subTest(override=override), self.assertRaises(ValidationError):
+                MapDefinition.model_validate({**fields, **override})
+
     def test_map_dimensions_tiles_and_placements(self):
         fields = map_fields()
         for terrain in (["." * 20] * 10, ["." * 20] * 12, ["." * 19] * 11,
                         ["." * 21] * 11, ["?" * 20] * 11):
             with self.subTest(terrain=terrain), self.assertRaises(ValidationError):
                 MapDefinition.model_validate({**fields, "terrain": terrain})
+
         for x, y in ((0, 0), (1, 0), (-1, 1), (20, 0), (2, 11), (2, -1), ("2", 1)):
             with self.subTest(position=(x, y)), self.assertRaises(ValidationError):
                 MapDefinition.model_validate({**fields, "spawn_points": {"arrival": {"x": x, "y": y}}})

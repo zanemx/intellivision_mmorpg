@@ -26,11 +26,14 @@ if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     exit 1
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
-# Explicit deployments of older commits can predate the authored world directory.
-if ! git --git-dir="$repo" cat-file -e "$target:world" 2>/dev/null; then
-    release_paths=(server content)
-fi
-git --git-dir="$repo" archive "$target" "${release_paths[@]}" | tar -x -C "$release"
+# Package the directories present in this revision, including historical layouts.
+archive_paths=(server)
+for directory in world content; do
+    if git --git-dir="$repo" cat-file -e "$target:$directory" 2>/dev/null; then
+        archive_paths+=("$directory")
+    fi
+done
+git --git-dir="$repo" archive "$target" "${archive_paths[@]}" | tar -x -C "$release"
 python3 -m venv "$release/venv"
 "$release/venv/bin/pip" -q install -r "$release/server/requirements.txt"
 (
