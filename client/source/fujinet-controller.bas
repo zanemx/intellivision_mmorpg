@@ -67,6 +67,8 @@ CONST IN_BUTTON = 5
 CONST HUD_ROW = 0
 ' Frames per pixel while walking: 1 crosses a card in 8 frames.
 CONST WALK_FRAMES = 1
+' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
+CONST CLASS_CARD = $0850
 
     MODE 0,0,0,0,0
     CLS
@@ -579,10 +581,17 @@ END
 ' BACKTAB word for hero slot eh, in its class bitmap and palette color.
 hero_card: PROCEDURE
     IF #hero_class(eh) < 3 THEN
-        #ecard = $0800 + (10 + #hero_class(eh) * 2) * 8 + stic_colors(eh)
+        #ecard = CLASS_CARD + #hero_class(eh) * 16 + stic_colors(eh)
     ELSE
         #ecard = $0800 + stic_colors(eh)
     END IF
+    RETURN
+END
+
+' Show the stride pose through the middle four pixels of each eight-pixel step.
+walking_hero_card: PROCEDURE
+    GOSUB hero_card
+    IF #hero_class(eh) < 3 THEN #ecard = #ecard + ((#walk_phase AND 4) * 2)
     RETURN
 END
 
@@ -689,7 +698,7 @@ bump_npc:
 END
 
 place_me_sprite: PROCEDURE
-    eh = local_slot : GOSUB hero_card
+    eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
     SPRITE 0,$0208 + me_x,$0108 + me_y + 8,#ecard
     RETURN
 END
@@ -724,7 +733,7 @@ step_remotes: PROCEDURE
                 #shown(eh) = ecell
                 GOSUB draw_cell
             ELSE
-                GOSUB hero_card
+                #walk_phase = #anim_x(ea) + #anim_y(ea) + 2 : GOSUB walking_hero_card
                 SPRITE ea,$0208 + #anim_x(ea),$0108 + #anim_y(ea) + 8,#ecard
             END IF
         END IF
@@ -1024,6 +1033,7 @@ print_option: PROCEDURE
         IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"PALADIN"
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"PRIEST "
         IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"MAGE   "
+        PRINT AT text_pos + 8,CLASS_CARD + option_value * 16 + 6
     ELSE
         IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"TOUGH  "
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"QUICK  "
@@ -1416,44 +1426,14 @@ avatar_bitmap:
     DATA $050A,$0005,$0000,$0000
     DATA $0080,$0000,$0000,$0000
 
-' Each class: the hero, then the same hero without its head (for stacking).
+' GRAM 10-15 in character-menu order. Each standing pose is followed by its stride.
 class_bitmaps:
-    ' The Paladin uses the world's warrior silhouette in the player's own color.
     INCLUDE "warrior.bas"
-    ' Priest: hood and long robe.
-    BITMAP "01110000"
-    BITMAP "11011000"
-    BITMAP "01110000"
-    BITMAP "01110000"
-    BITMAP "11111000"
-    BITMAP "11111000"
-    BITMAP "11111000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "01110000"
-    BITMAP "01110000"
-    BITMAP "11111000"
-    BITMAP "11111000"
-    BITMAP "11111000"
-    BITMAP "00000000"
-    ' Mage: pointed hat and robe.
-    BITMAP "00100000"
-    BITMAP "01110000"
-    BITMAP "11111000"
-    BITMAP "01010000"
-    BITMAP "01110000"
-    BITMAP "11111000"
-    BITMAP "01110000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "01010000"
-    BITMAP "01110000"
-    BITMAP "11111000"
-    BITMAP "01110000"
-    BITMAP "00000000"
+    INCLUDE "warrior_step.bas"
+    INCLUDE "priest.bas"
+    INCLUDE "priest_step.bas"
+    INCLUDE "mage.bas"
+    INCLUDE "mage_step.bas"
 
 ' GRAM 16-23: wall, tree, water, fountain, door, gate, path, training dummy.
 tile_bitmaps:

@@ -67,13 +67,11 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as work:
         build = Path(work)
         shutil.copyfile(SOURCE / "fujinet-controller.bas", build / "fujinet-controller.bas")
-        for asset in ("classes/warrior", "npcs/village_elder", "monsters/forest_wolf"):
+        for asset in ("classes/warrior", "classes/warrior_step", "classes/priest",
+                      "classes/priest_step", "classes/mage", "classes/mage_step",
+                      "npcs/village_elder", "monsters/forest_wolf"):
             sprite = SPRITES / (asset + ".png")
-            rows = bitmap_rows(sprite)
-            if asset == "classes/warrior":
-                # Class cards are paired with a headless version for stacked heroes.
-                rows += '    BITMAP "00000000"\n' * 2 + "".join(rows.splitlines(keepends=True)[2:])
-            (build / (sprite.stem + ".bas")).write_text(rows, encoding="ascii")
+            (build / (sprite.stem + ".bas")).write_text(bitmap_rows(sprite), encoding="ascii")
         asm = build / "game.asm"
         subprocess.run([str(compiler), "--jlp", "fujinet-controller.bas", str(asm),
                         str(intybasic_dir)], cwd=build, check=True)
