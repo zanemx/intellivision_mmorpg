@@ -3,7 +3,7 @@
 ## Ideas
 
 - Let heroes practice a basic attack on the training dummies outside Finkeep. Swing in real time; the server rolls hits and damage from the character's stats.
-- Let players inspect their hero’s starting stats from the in-game character screen, with pages for stats, gear and inventory, and talents. Gear and inventory share a page, with a fixed line naming the highlighted item and its stats shown in place of the hero's.
+- Add a shared gear and inventory page and a talents page to the in-game character screen. Keep the highlighted item’s name on a fixed line and show its stats in place of the hero’s.
 - Give each player three character slots, each with its own saved area, position and color, and pick one at character select.
 - Keep a friends list. A numbered list shows every character on the realm, online or offline; type a number on the keypad and confirm to add a friend.
 - Invite an online friend to a party of two. The invitee sees “JOIN name?” and answers yes or no. Party members appear in the status bar and on a party screen with their stats.
@@ -22,6 +22,10 @@
 - ~~Resume in the saved area and position when reconnecting with the same profile.~~
 - ~~Use a clickable Intellivision hand controller beside each desktop ROM window.~~
 - ~~Follow heroes on the dashboard’s realm atlas and inspect character sheets in its database browser.~~
+- ~~Walk up to the Village Elder and push toward him to talk. Accept The Wolf Problem or come back later.~~
+- ~~Press 1 to review active quests, their objectives and rewards, or abandon a quest after confirmation.~~
+- ~~Press 2 to inspect the hero’s saved attributes and combat stats on the character sheet.~~
+- ~~Show distinct standing and walking poses for the Paladin, Priest, and Mage.~~
 
 ## 1. Core World Engine
 
@@ -42,8 +46,8 @@
 - [x] ~~NPC names and descriptions~~
 - [x] ~~NPC sprites~~
 - [x] ~~NPC world positioning~~
-- [ ] NPC interaction detection
-- [ ] Context-sensitive dialogue
+- [x] ~~NPC interaction detection~~
+- [x] ~~Context-sensitive dialogue~~
 - [ ] Branching dialogue trees
 - [ ] NPC quest indicators
 - [ ] NPC movement patterns
@@ -56,7 +60,8 @@
 ## 3. Quest System
 
 - [x] ~~Data-driven quest definitions~~
-- [ ] Quest acceptance and turn-in
+- [x] ~~Quest acceptance~~
+- [ ] Quest turn-in
 - [ ] Quest prerequisites
 - [ ] Level requirements
 - [ ] Quest chains
@@ -67,9 +72,10 @@
 - [ ] Main storyline quests
 - [ ] Side quests
 - [ ] Shared multiplayer quests
-- [ ] Persistent player quest progression
-- [ ] Quest journal
-- [ ] Quest abandonment
+- [x] ~~Save accepted quests per character across reconnects~~
+- [ ] Persist quest objective progress and completion
+- [x] ~~Quest journal~~
+- [x] ~~Quest abandonment~~
 - [ ] Duplicate reward prevention
 
 ### Quest objective types
@@ -309,13 +315,13 @@ A centralized event system allows independent game engines to communicate withou
 - [x] ~~NPC sprite rendering~~
 - [x] ~~Enemy sprite rendering~~
 - [x] ~~Other player rendering~~
-- [ ] Dialogue interface
-- [ ] Quest acceptance interface
-- [ ] Quest journal
+- [x] ~~Dialogue interface~~
+- [x] ~~Quest acceptance interface~~
+- [x] ~~Quest journal~~
 - [ ] Inventory interface
 - [ ] Equipment interface
 - [ ] Skill tree interface
-- [ ] Character statistics screen
+- [x] ~~Character statistics screen~~
 - [ ] Merchant interface
 - [ ] Health and resource indicators
 - [x] ~~Controller navigation~~
