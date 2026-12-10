@@ -8,7 +8,6 @@ from shutil import copytree
 import socket
 import subprocess
 import sys
-import time
 from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
@@ -362,8 +361,9 @@ class RealmTest(unittest.TestCase):
             delay_ms = db.execute("""SELECT round(w.next_step * 1000)::bigint - r.vitals_ms
                 FROM forest_wolves w JOIN room_presence r ON r.player_id=%s
                 WHERE w.home_x=5 AND w.area_id=4""", (pid,)).fetchone()[0]
-            self.assertIn(delay_ms, (1000, 1001))
+            self.assertIn(delay_ms, (180000, 180001))
             shoot(3)
+            self.assertEqual(wolf(), (0, None))
             defeats = db.execute("SELECT defeats FROM character_quests WHERE character_id=%s", (cid,)).fetchone()
             self.assertEqual(defeats, (1,))
             db.execute("UPDATE forest_wolves SET next_step=0 WHERE home_x=5")
@@ -520,7 +520,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             serial = 0
             for kills, (x, y) in enumerate([(5, 3), (13, 5), (6, 8), (5, 3)], 1):
                 if kills == 4:
-                    time.sleep(1)  # The first wolf must be available for a second kill.
+                    # Advance only this spawn's saved deadline for the fourth quest kill.
+                    db.execute("UPDATE forest_wolves SET next_step=0 WHERE area_id=4 AND home_x=%s AND home_y=%s",
+                               (x, y))
                 db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=4 WHERE player_id=%s",
                            (x * 8, (y-1) * 8, pid))
                 post("play/4?fight=1", token)

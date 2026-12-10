@@ -9,7 +9,7 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
-RESPAWN = 1
+RESPAWN_SECONDS = 180
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
 
@@ -122,9 +122,6 @@ class Forest:
         for wolf in self.wolves:
             if wolf.target not in self.heroes:
                 wolf.target = None
-            if not wolf.health:
-                # Old saves can still have a three-minute respawn pending.
-                wolf.next_step = min(wolf.next_step, now + RESPAWN)
             if not self.heroes and not self.bystanders and wolf.health:
                 wolf.pos = wolf.home
                 wolf.next_step = now
@@ -196,7 +193,7 @@ class Forest:
                     self.db.execute("""UPDATE room_presence SET health_after_ms=%s, health_fraction=0 WHERE player_id IN
                         (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
-                wolf.next_step = now + RESPAWN
+                wolf.next_step = now + RESPAWN_SECONDS
                 wolf.deaths += 1
                 reward = kill_experience(hero_level, self.spec.level)
                 if reward:

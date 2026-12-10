@@ -262,7 +262,7 @@ Forest Wolves are level 3. A level-1 hero attracts them from five walkable
 tiles away, a level-3 hero from three tiles, and a level-6 hero can pass
 until they hit a wolf. An engaged wolf follows until it dies or its hero
 leaves the room. A defeated hero recovers in the village. Each defeated wolf
-returns to its original spawn after one second, once that tile is free.
+returns to its original spawn three minutes after its own defeat, once that tile is free.
 
 
 After accepting *The Wolf Problem*, open the journal with keypad **1** to
