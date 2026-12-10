@@ -145,6 +145,7 @@ find_server:
         FOR fn_i = 0 TO 11
             key_char = PEEK(FN_RX + record_offset + 4 + fn_i) AND 255
             text_color = 7 : GOSUB print_char
+            text_pos = text_pos + 1
         NEXT fn_i
         FOR fn_i = 0 TO 1
             key_char = PEEK(FN_RX + record_offset + 2 + fn_i) AND 255
