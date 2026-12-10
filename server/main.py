@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
-from inventory import act_on_stack, grant_item, inventory_page
+from inventory import act_on_stack, grant_item, inventory_page, item_label
 from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -406,10 +406,25 @@ def menu_field(text: str) -> str:
     return re.sub(r"[^ -~]", "?", text)[:20].ljust(20)
 
 
-@router.post("/v1/inventory/{page}", response_class=PlainTextResponse)
-def list_inventory(world: LiveWorld, page: MenuPage, player: int = Depends(player_id)) -> str:
+@router.post("/v1/professions", response_class=PlainTextResponse)
+def professions(world: LiveWorld, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
-        return inventory_page(connection, world, player, page)
+        row = connection.execute("""
+            SELECT fishing_level, last_fish_id, last_fishing_gain
+            FROM characters WHERE player_id = %s""", (player,)).fetchone()
+    if row is None:
+        return "NOCHR"
+    level, item_id, gained = row
+    item = world.items.get(item_id)
+    catch = item_label(world, item_id, rarity=True) if item_id else "0" + " " * 19
+    tier = item.rarity if item and item.rarity else ""
+    return f"P{int(gained)}" + menu_field(f"Fishing Lv{level}") + catch + menu_field(tier)
+
+
+@router.post("/v1/inventory/{page}", response_class=PlainTextResponse)
+def list_inventory(world: LiveWorld, page: MenuPage, rarity: bool = False, player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        return inventory_page(connection, world, player, page, rarity)
 
 
 @router.post("/v1/item/{action}/{entry}", response_class=PlainTextResponse)

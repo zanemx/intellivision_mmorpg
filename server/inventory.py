@@ -19,19 +19,24 @@ def grant_loot(db, character_id, table):
             grant_item(db, character_id, entry.item_id, entry.quantity)
 
 
-def inventory_page(db, world, player, page):
+def item_label(world, item_id, suffix="", *, rarity=False):
+    item = world.items.get(item_id)
+    name = re.sub(r"[^ -~]", "?", item.name if item else item_id.replace("_", " "))
+    prefix = str(item.rarity_code if item else 0) if rarity else ""
+    width = 20 - len(prefix) - len(suffix)
+    return f"{prefix}{name[:width]}{suffix}".ljust(20)
+
+
+def inventory_page(db, world, player, page, rarity=False):
     rows = db.execute("""
         SELECT handle, item_id, quantity FROM character_inventory JOIN characters USING (character_id)
         WHERE player_id = %s ORDER BY item_id LIMIT 5 OFFSET %s
     """, (player, page * 4)).fetchall()
-    reply = ["L1" if len(rows) > 4 else "L0"]
+    reply = [("I" if rarity else "L") + str(int(len(rows) > 4))]
     for handle, item_id, quantity in rows[:4]:
-        item = world.items.get(item_id)
-        name = item.name if item else item_id.replace("_", " ")
-        name = re.sub(r"[^ -~]", "?", name)
         count = str(quantity) if quantity < 1000000 else "999999+"
-        label = f"{name[:18 - len(count)]} x{count}"
-        reply.append(f"{handle:010d}{label:<20}")
+        label = item_label(world, item_id, f" x{count}", rarity=rarity)
+        reply.append(f"{handle:010d}{label}")
     return "".join(reply)
 
 

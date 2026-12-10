@@ -239,9 +239,34 @@ their authored amount and stay in the bag at full health. Every change to
 a stack gives it a fresh revision. A stale or another player's revision
 returns `Stack changed` and leaves both health and inventory intact.
 
+With `?rarity=1`, an inventory page starts with `I` in place of `L`. Each
+20-byte label starts with a rarity digit, followed by the name and quantity
+in 19 characters. Codes 0–5 mean unranked, poor (gray), common (green),
+rare (blue), epic (purple), and legendary (gold). Earlier realms return the
+original list, which the ROM also accepts.
+
 The killing character receives successful rolls from the monster's loot table.
-The realm also adds authored quest items on final turn-in and one Lake Fish per
+The realm also adds authored quest items on final turn-in and one fish from the current lake per
 successful catch. Grants share the same transaction as the kill, reward or catch.
+
+### Professions
+
+Keypad **5** opens the Professions menu. `POST /v1/professions` takes the
+character owner's token and replies `NOCHR` if the player has no character.
+Its 62-byte reply contains `P`, a digit indicating whether the last catch
+raised fishing (0 or 1), then three 20-byte display fields.
+
+| Field | Contents |
+| --- | --- |
+| Fishing | `Fishing Lv1` for a new or existing hero starting the profession. |
+| Last catch | Inventory rarity digit plus the species name padded to 19 characters. Before the first catch this is `0` and 19 spaces. |
+| Rarity | The rarity name, space-padded. Blank before the first catch. |
+
+A successful cast rolls once on the map's fishing loot table and independently
+has a 20% chance to raise fishing by one. The realm saves the level, catch,
+inventory grant and action serial in the same transaction. On a confirmed catch
+the ROM reads the professions packet to show the species and any skill gain.
+Earlier realms still give the generic catch confirmation.
 
 ### Card-grid movement
 
@@ -368,8 +393,8 @@ the original `!` reply from earlier realms.
 
 A shoreline cast uses the movement route and the same action serial as an
 attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
-checks the tile next to the hero's accepted position against the map's
-`fishable_water` flag and water terrain. Result 5 confirms one saved fish.
+checks for a water tile next to the hero's accepted position on a map with
+a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
 A cast onto land, ordinary water or before the fishing cooldown expires
 returns 0. Repeating a confirmed cast with the same serial returns its result
 without adding another fish. Fishing has its own cooldown and preserves

@@ -83,8 +83,12 @@ status bar. Tile coordinates start at zero in the top left. Ground (`.`),
 flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
 Walls (`#`), trees (`T`), water (`~`), fountains (`F`), doors (`d`),
 gates (`g`), and training dummies (`X`) block movement.
-Set `fishable_water: true` on a map to mark all its water tiles (`~`) as fishing
-spots. The flag defaults to false. Grobers Lake enables it.
+Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
+Create a named table under `loot_tables/` with one entry per species, each
+with quantity 1. The chances must total 100%. A successful cast draws exactly
+one entry. Set the fish item's `rarity` to `poor`, `common`, `rare`, `epic` or
+`legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
+Maps using the older `fishable_water: true` flag alone continue to award Lake Fish.
 
 Start from [Forest Entrance](maps/forest_entrance.yaml). Set `zone_id` to an
 existing [zone](zones/) and pick an unused integer `area_id` from 1 to 99 to

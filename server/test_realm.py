@@ -19,6 +19,7 @@ import psycopg
 import yaml
 
 from migrate import migrate
+from world_data.initialization import initialize_world
 
 
 @contextmanager
@@ -449,7 +450,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
     def test_shoreline_casts_use_fishable_water_and_credit_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
+            self.assertEqual(post("professions", token), b"NOCHR")
             post("characters/0/0/0/0/ANGLER", token)
+            new_skill = b"P0" + b"Fishing Lv1".ljust(20) + b"0".ljust(20) + b" " * 20
+            self.assertEqual(post("professions", token), new_skill)
             pid, = db.execute("SELECT player_id FROM characters WHERE name='ANGLER'").fetchone()
             db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,48,48,5)", (pid,))
             objects = post("objects/5", token)
@@ -460,25 +464,45 @@ class QuestAndRecoveryTest(unittest.TestCase):
 
             cast = "play/5/48/48?fight=1&audio=1"
             self.assertEqual(post(cast + "&d=7&s=1", token)[10:11], b"0")  # Facing land.
+            self.assertEqual(post("professions", token), new_skill)
             east = cast + "&d=8&s=2"
             for reply in race([lambda: post(east, token)] * 2):
                 self.assertEqual(reply[7:11], b"0035")
             self.assertEqual(post(cast + "&d=4&s=2", token)[10:11], b"0")  # Retry as an attack.
             self.assertEqual(db.execute("SELECT fish_caught,attack_ready FROM characters WHERE player_id=%s",
                                         (pid,)).fetchone(), (1, 0))
+            skill = post("professions", token)
+            world = initialize_world()
+            item_id, = db.execute("SELECT last_fish_id FROM characters WHERE player_id=%s", (pid,)).fetchone()
+            entries = world.loot_tables[world.maps["grobers_lake"].fishing_loot_table_id].entries
+            self.assertIn(item_id, {e.item_id for e in entries})
+            fish = world.items[item_id]
+            level = 1 + int(skill[1:2])
+            self.assertEqual(skill[2:22].rstrip(), f"Fishing Lv{level}".encode())
+            self.assertEqual(skill[22:42].rstrip(), f"{fish.rarity_code}{fish.name}".encode())
+            self.assertEqual(skill[42:].rstrip(), fish.rarity.encode())
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             self.assertEqual(post(east, token)[7:11], b"0035")  # Reconnect after a lost catch reply.
-            self.assertEqual(post("inventory/0", token)[12:].rstrip(), b"Lake Fish x1")
+            self.assertEqual(post("professions", token), skill)
+            self.assertEqual(post("inventory/0", token)[12:].rstrip(), f"{fish.name} x1".encode())
+            bag = post("inventory/0?rarity=1", token)
+            self.assertEqual((bag[:2], bag[12:].rstrip()), (b"I0", f"{fish.rarity_code}{fish.name} x1".encode()))
             db.execute("UPDATE characters SET fish_ready=extract(epoch from now())+60 WHERE player_id=%s", (pid,))
             self.assertEqual(post(cast + "&d=8&s=3", token)[7:11], b"0040")
+            self.assertEqual(post("professions", token), skill)
             db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
             self.assertEqual(post(cast + "&d=8&s=4", token)[7:11], b"0055")
+            second = post("professions", token)
+            self.assertEqual(second[2:22].rstrip(), f"Fishing Lv{level + int(second[1:2])}".encode())
             db.execute("UPDATE player_positions SET area_id=2,x=64,y=48 WHERE player_id=%s", (pid,))
             db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
             self.assertEqual(post("play/2/64/48?fight=1&d=8&s=5", token)[10:11], b"0")  # Courtyard water.
             self.assertEqual(db.execute("SELECT fish_caught FROM characters WHERE player_id=%s", (pid,)).fetchone(),
                              (2,))
-            self.assertEqual(post("inventory/0", token)[12:].rstrip(), b"Lake Fish x2")
+            self.assertEqual(post("professions", token), second)
+            self.assertEqual(db.execute("""
+                SELECT sum(quantity) FROM character_inventory JOIN characters USING (character_id)
+                WHERE player_id=%s""", (pid,)).fetchone(), (2,))
 
     def test_experience_thresholds_and_character_views(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

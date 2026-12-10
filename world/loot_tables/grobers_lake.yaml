@@ -1,0 +1,10 @@
+id: grobers_lake
+name: Grobers Lake Fish
+entries:
+  - {item_id: mud_minnow, quantity: 1, chance_percent: 32}
+  - {item_id: reed_darter, quantity: 1, chance_percent: 23}
+  - {item_id: yellow_perch, quantity: 1, chance_percent: 18}
+  - {item_id: lake_trout, quantity: 1, chance_percent: 14}
+  - {item_id: silver_pike, quantity: 1, chance_percent: 9}
+  - {item_id: moonfin_char, quantity: 1, chance_percent: 3.5}
+  - {item_id: gilded_sturgeon, quantity: 1, chance_percent: 0.5}

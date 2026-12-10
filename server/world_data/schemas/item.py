@@ -1,10 +1,21 @@
+from typing import Literal, get_args
+
 from pydantic import NonNegativeInt, PositiveInt
 
 from .base import WorldDefinition
 
 
+ItemRarity = Literal["poor", "common", "rare", "epic", "legendary"]
+RARITIES = get_args(ItemRarity)
+
+
 class ItemDefinition(WorldDefinition):
+    rarity: ItemRarity | None = None
     price: NonNegativeInt | None = None
+
+    @property
+    def rarity_code(self) -> int:
+        return RARITIES.index(self.rarity) + 1 if self.rarity else 0
 
 
 class WeaponDefinition(ItemDefinition):

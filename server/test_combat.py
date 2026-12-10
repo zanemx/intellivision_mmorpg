@@ -1,5 +1,5 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from combat import Forest, Hero, Wolf, kill_experience, paths, radius, recover_meter
 from world import build_areas
@@ -18,6 +18,25 @@ class ForestTest(unittest.TestCase):
         self.db.execute.return_value = []
         self.forest = Forest(self.db, self.world, self.area, 4, 0)
         self.wolf = self.forest.wolves[0]
+
+    def test_lake_rolls_one_species_and_an_independent_skill_gain(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
+        weights = [entry.chance_percent for entry in entries]
+        self.assertEqual({self.world.items[e.item_id].rarity for e in entries},
+                         {"poor", "common", "rare", "epic", "legendary"})
+        for entry in entries:
+            for roll, gain in ((0.19, True), (0.20, False)):
+                with (
+                    self.subTest(item=entry.item_id, roll=roll),
+                    patch("combat.random.choices", return_value=[entry]) as choose,
+                    patch("combat.random.random", return_value=roll),
+                ):
+                    lake.catch_fish(9, 1.0)
+                    choose.assert_called_once_with(entries, weights=weights)
+                    update, stack = self.db.execute.call_args_list[-2:]
+                    self.assertEqual(update.args[1], (1.75, int(gain), entry.item_id, gain, 9))
+                    self.assertEqual(stack.args[1], (9, entry.item_id, 1))
 
     def test_wolf_experience_scales_with_level(self):
         self.assertEqual([kill_experience(level, 3) for level in range(1, 10)],

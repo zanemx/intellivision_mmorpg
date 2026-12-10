@@ -134,7 +134,20 @@ north gate leads to Forest Entrance, where the east trail leads to Grobers Lake.
 The lake has a walkable shore and no enemies. Use its west gate to return.
 To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
 press a side button (Right Shift on a keyboard). The float bobs for a moment,
-then **CAUGHT A FISH!** confirms the catch has been saved for your hero.
+then the HUD shows the fish you landed beside a fish icon in its rarity color.
+A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
+**Professions** and see your fishing level and last catch. Press **5** again
+or a side button to close it. Each successful catch has a 20% chance to raise
+fishing by one level. Inventory uses the same colored icons.
+
+| Rarity | Color | Grobers Lake fish | Chance per catch |
+| --- | --- | --- | --- |
+| Poor | Gray | Mud Minnow, Reed Darter | 32%, 23% |
+| Common | Green | Yellow Perch, Lake Trout | 18%, 14% |
+| Rare | Blue | Silver Pike | 9% |
+| Epic | Purple | Moonfin Char | 3.5% |
+| Legendary | Gold | Gilded Sturgeon | 0.5% |
+
 To speak to the Village Elder, push the
 disc toward him from the next tile. Use Up or Down to highlight a reply
 and the side button (Right Shift on a keyboard) to choose it. Accepting

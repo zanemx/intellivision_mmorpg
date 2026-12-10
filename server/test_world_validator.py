@@ -81,6 +81,17 @@ class WorldValidatorTest(unittest.TestCase):
         for detail in ("Area ID 1", "north.yaml", "south.yaml", "destination 'draft' requires an area_id"):
             self.assertIn(detail, report)
 
+    def test_lake_requires_a_table_that_awards_one_fish(self):
+        self.write_hunt()
+        self.write_map("clearing", fishing_loot_table_id="missing")
+        with self.assertRaisesRegex(WorldValidationError, "Loot table 'missing'"):
+            self.validate()
+        self.write_map("clearing", fishing_loot_table_id="wolf")
+        for quantity, chance in ((1, 0), (1, 99), (2, 100)):
+            self.write("loot_tables/wolf.yaml", entries=[dict(item_id="pelt", quantity=quantity, chance_percent=chance)])
+            with self.subTest(quantity=quantity, chance=chance), self.assertRaisesRegex(WorldValidationError, "single fish"):
+                self.validate()
+
     def test_empty_and_unreferenced_categories(self):
         self.validate()
         self.write("skills/strike.yaml", bonus_damage=2)

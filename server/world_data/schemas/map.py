@@ -43,6 +43,7 @@ class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
     terrain: Annotated[WorldSequence[TerrainRow], Field(min_length=ROWS, max_length=ROWS)]
+    fishing_loot_table_id: WorldId | None = None
     fishable_water: bool = False
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
@@ -52,7 +53,8 @@ class MapDefinition(WorldDefinition):
         return self.terrain[position.y][position.x] in WALKABLE
 
     def is_fishable(self, x: int, y: int) -> bool:
-        return self.fishable_water and 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
+        enabled = self.fishing_loot_table_id is not None or self.fishable_water
+        return enabled and 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
 
     @model_validator(mode="after")
     def validate_placements(self):

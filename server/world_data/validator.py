@@ -3,6 +3,7 @@
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from itertools import groupby
+from math import isclose
 from operator import attrgetter
 from pathlib import Path
 from typing import TypeVar
@@ -86,6 +87,14 @@ class WorldValidator:
 
     def _map(self, area: MapDefinition) -> Findings:
         yield from _reference("zone_id", area.zone_id, self.world.zones, "Zone")
+        if area.fishing_loot_table_id:
+            table = self.world.loot_tables.get(area.fishing_loot_table_id)
+            if table is None:
+                yield "fishing_loot_table_id", f"Loot table {area.fishing_loot_table_id!r} does not exist."
+            elif any(entry.quantity != 1 for entry in table.entries) or not isclose(
+                sum(entry.chance_percent for entry in table.entries), 100
+            ):
+                yield "fishing_loot_table_id", f"Fishing table {table.id!r} needs single fish with chances totaling 100%."
         for i, transition in enumerate(area.transitions):
             field = f"transitions[{i}]"
             destination = self.world.maps.get(transition.to_map_id)

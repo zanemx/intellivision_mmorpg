@@ -1,6 +1,7 @@
 """Forest combat, serialized with movement by the realm's room_presence lock."""
 from collections import deque
 from dataclasses import dataclass
+import random
 
 from inventory import grant_item, grant_loot
 from quest_progress import credit_defeat
@@ -11,6 +12,7 @@ DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 WOLF_MOVE_SECONDS = 2.0
 RESPAWN_SECONDS = 180
+FISHING_LEVEL_CHANCE = 0.20
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
 
@@ -207,12 +209,25 @@ class Forest:
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
+    def catch_fish(self, cid, now):
+        item_id = "lake_fish"  # Older maps can mark fishable water without a table.
+        if self.room.fishing_loot_table_id:
+            entries = self.world.loot_tables[self.room.fishing_loot_table_id].entries
+            catch, = random.choices(entries, weights=[entry.chance_percent for entry in entries])
+            item_id = catch.item_id
+        gained = random.random() < FISHING_LEVEL_CHANCE
+        self.db.execute("""
+            UPDATE characters SET fish_caught = fish_caught + 1, fish_ready = %s,
+                fishing_level = fishing_level + %s, last_fish_id = %s, last_fishing_gain = %s
+            WHERE character_id = %s""", (now + 0.75, int(gained), item_id, gained, cid))
+        grant_item(self.db, cid, item_id, 1)
+
     def packet(self, player, pos, direction, serial, now, audio=False):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
-                   vitals_ms,health_after_ms,health_fraction,energy_fraction
+                   vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready
             FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s""", (player,)).fetchone()
-        cid, cls, health, energy, expected, ready, previous, will, level, last_ms, after_ms, hp_frac, en_frac = row
+        cid, cls, health, energy, expected, ready, previous, will, level, last_ms, after_ms, hp_frac, en_frac, fish_ready = row
         now_ms = int(now * 1000)
         last_ms = now_ms if last_ms is None else last_ms
         healing = not any(w.target == cid for w in self.wolves)
@@ -227,12 +242,9 @@ class Forest:
         if direction and serial == expected:
             if direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
-                if self.room.is_fishable(pos[0] + dx, pos[1] + dy):
-                    catch = self.db.execute("""UPDATE characters SET fish_caught=fish_caught+1,fish_ready=%s
-                        WHERE character_id=%s AND fish_ready<=%s""", (now + 0.75, cid, now))
-                    if catch.rowcount:
-                        grant_item(self.db, cid, "lake_fish", 1)
-                        result = FISH_CAUGHT
+                if now >= fish_ready and self.room.is_fishable(pos[0] + dx, pos[1] + dy):
+                    self.catch_fish(cid, now)
+                    result = FISH_CAUGHT
             elif now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)
                 ready = now + STEP

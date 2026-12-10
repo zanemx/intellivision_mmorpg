@@ -63,11 +63,13 @@ CONST LOAD_SHEET = 17
 CONST LIST_ITEMS = 18
 CONST USE_ITEM = 19
 CONST DISCARD_ITEM = 20
+CONST LOAD_PROFESSIONS = 21
 ' Keypad contacts share direction bits. Check the full code before disc movement.
 CONST KEYPAD_ONE = $81
 CONST KEYPAD_TWO = $41
 CONST KEYPAD_ATTACK = $21  ' 3
 CONST KEYPAD_BAG = $82     ' 4
+CONST KEYPAD_PROF = $42    ' 5
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
 CONST MAX_X = 152
@@ -78,7 +80,7 @@ CONST IN_DOWN = 2
 CONST IN_LEFT = 3
 CONST IN_RIGHT = 4
 CONST IN_BUTTON = 5
-CONST IN_CLOSE_BAG = 6
+CONST IN_CLOSE_MENU = 6
 CONST HUD_ROW = 0
 ' Frames per pixel while walking: 1 crosses a card in 8 frames.
 CONST WALK_FRAMES = 1
@@ -234,9 +236,9 @@ character_select:
     IF #menu_len = 128 THEN
         text_pos = 140 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
     END IF
-    PRINT AT 160 COLOR 5,"1: QUEST JOURNAL"
-    PRINT AT 180 COLOR 5,"2: CHARACTER SHEET"
-    PRINT AT 200 COLOR 5,"3:ATTACK 4:INVENTORY"
+    PRINT AT 160 COLOR 5,"1:JOURNAL  2:STATS"
+    PRINT AT 180 COLOR 5,"3:ATTACK   4:BAG"
+    PRINT AT 200 COLOR 5,"5:PROFESSIONS"
     PRINT AT 221 COLOR 6,"BUTTON: ENTER WORLD"
 select_wait:
     GOSUB read_input
@@ -507,6 +509,10 @@ sync_step:
     END IF
     sent_x = reply_x : sent_y = reply_y
     IF reply_x <> target_x OR reply_y <> target_y THEN GOSUB snap_to_server
+    IF #catch_pending THEN
+        #catch_pending = 0 : GOSUB read_professions
+        #fish_message = ABSENT
+    END IF
     GOTO play
 
 try_npc:
@@ -522,7 +528,13 @@ open_map_menu:
     in_world = 0
     menu_key = #map_menu
     GOSUB reset_world
-    IF menu_key = KEYPAD_TWO THEN GOSUB character_stats ELSE GOSUB browse_list
+    IF menu_key = KEYPAD_TWO THEN
+        GOSUB character_stats
+    ELSEIF menu_key = KEYPAD_PROF THEN
+        GOSUB professions_menu
+    ELSE
+        GOSUB browse_list
+    END IF
 return_to_map:
     menu_key = 0
     IF reload_area THEN GOTO load_current_area
@@ -602,7 +614,7 @@ reset_world: PROCEDURE
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
-    #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0
+    #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
     SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
     SOUND 4,9,$28
     local_slot = 255
@@ -611,7 +623,7 @@ END
 
 draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
-    DEFINE 34,4,bolt_bitmap
+    DEFINE 34,5,bolt_bitmap
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
@@ -693,6 +705,7 @@ read_map_keys: PROCEDURE
     IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #held_menu = KEYPAD_ONE
     IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #held_menu = KEYPAD_TWO
     IF CONT1 = KEYPAD_BAG OR CONT2 = KEYPAD_BAG THEN #held_menu = KEYPAD_BAG
+    IF CONT1 = KEYPAD_PROF OR CONT2 = KEYPAD_PROF THEN #held_menu = KEYPAD_PROF
     #attack_key = (CONT1 = KEYPAD_ATTACK OR CONT2 = KEYPAD_ATTACK)
     RETURN
 END
@@ -935,12 +948,8 @@ fetch_menu_text: PROCEDURE
     RETURN
 END
 
-print_menu_line: PROCEDURE
-    FOR digit = 0 TO 19
-        key_char = #menu_text(#text_offset + digit)
-        GOSUB print_char
-        text_pos = text_pos + 1
-    NEXT digit
+three_digits: PROCEDURE
+    #value = ((PEEK(FN_RX + #i) AND 255) - 48) * 100 + ((PEEK(FN_RX + #i + 1) AND 255) - 48) * 10 + (PEEK(FN_RX + #i + 2) AND 255) - 48
     RETURN
 END
 
@@ -965,7 +974,7 @@ item_choices:
     PRINT AT 100 COLOR text_color,"BACK TO INVENTORY"
 item_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
     IF input_code = IN_UP AND #item_action > 0 THEN #item_action = #item_action - 1 : GOTO item_choices
     IF input_code = IN_DOWN AND #item_action < 2 THEN #item_action = #item_action + 1 : GOTO item_choices
     IF input_code <> IN_BUTTON THEN GOTO item_wait
@@ -983,7 +992,7 @@ item_confirm:
     PRINT AT 120 COLOR text_color,"DISCARD ONE"
 item_confirm_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
     IF input_code = IN_UP THEN #confirm_drop = 0 : GOTO item_confirm
     IF input_code = IN_DOWN THEN #confirm_drop = 1 : GOTO item_confirm
     IF input_code <> IN_BUTTON THEN GOTO item_confirm_wait
@@ -1002,7 +1011,7 @@ submit_item:
     PRINT AT 220 COLOR 5,"BUTTON: BACK TO BAG"
 item_result_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
     IF input_code <> IN_BUTTON THEN GOTO item_result_wait
     RETURN
 END
@@ -1124,11 +1133,6 @@ append_fight: PROCEDURE
     END IF
     RETURN
 END
-xp_query:
-    DATA 63,120,112,61,49  ' ?xp=1
-fight_query:
-    DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
-
 read_combat: PROCEDURE
     IF reply_len < 16 THEN RETURN
     FOR hero = 0 TO 14
@@ -1205,6 +1209,7 @@ combat_roster:
     IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
         IF #sent_shot > 4 THEN
             #fish_result = #result
+            IF #result = 5 THEN #catch_pending = 1
         ELSE
             IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
             IF #result THEN GOSUB start_effect
@@ -1213,11 +1218,6 @@ combat_roster:
     END IF
     #combat = 1 : #serial = #next_serial
     roster_size = #roster_bytes / 4 : position_ok = 1
-    RETURN
-END
-
-three_digits: PROCEDURE
-    #value = ((PEEK(FN_RX + #i) AND 255) - 48) * 100 + ((PEEK(FN_RX + #i + 1) AND 255) - 48) * 10 + (PEEK(FN_RX + #i + 2) AND 255) - 48
     RETURN
 END
 
@@ -1230,7 +1230,7 @@ attack_input: PROCEDURE
     #shot = #facing
     IF #shore_cell <> ABSENT AND #attack_key = 0 THEN
         #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
-        #fish_result = 0 : #fish_feedback = 0
+        #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
         ecell = #fish_cell : GOSUB draw_cell
         RETURN
     END IF
@@ -1257,7 +1257,7 @@ fishing_frame: PROCEDURE
         IF #fish_frames THEN #fish_frames = #fish_frames - 1
         ecell = #fish_cell
         IF #fish_frames = 0 AND #shot = 0 THEN
-            #fish_cell = ABSENT : #fish_feedback = 90
+            #fish_cell = ABSENT : #fish_feedback = 120
             GOSUB draw_cell
         ELSEIF (#fish_frames AND 7) = 0 THEN
             GOSUB draw_cell
@@ -1269,6 +1269,10 @@ fishing_frame: PROCEDURE
         #fish_feedback = #fish_feedback - 1
         IF #fish_result = 5 THEN #fish_label = 3 ELSE #fish_label = 4
     END IF
+    IF #fish_label = 3 AND #menu_len = 62 THEN
+        #fish_label = 5
+        IF #fish_feedback < 55 AND #menu_text(1) = 49 THEN #fish_label = 6
+    END IF
     IF #fish_cell <> ABSENT THEN #fish_label = 2
     IF #fish_label = #fish_message THEN RETURN
     #fish_message = #fish_label
@@ -1277,6 +1281,8 @@ fishing_frame: PROCEDURE
     IF #fish_label = 2 THEN PRINT AT HUD_ROW COLOR 7,"LINE CAST...     "
     IF #fish_label = 3 THEN PRINT AT HUD_ROW COLOR 6,"CAUGHT A FISH!   "
     IF #fish_label = 4 THEN PRINT AT HUD_ROW COLOR 7,"NO BITE          "
+    IF #fish_label = 5 THEN text_pos = HUD_ROW : #text_offset = 22 : text_color = 7 : GOSUB print_menu_line
+    IF #fish_label = 6 THEN PRINT AT HUD_ROW COLOR 5,"FISHING LEVEL UP!"
     RETURN
 END
 
@@ -1359,43 +1365,6 @@ sound_frame: PROCEDURE
     RETURN
 END
 
-bolt_bitmap:
-    BITMAP "00010000"
-    BITMAP "00010000"
-    BITMAP "00111000"
-    BITMAP "11111110"
-    BITMAP "00111000"
-    BITMAP "00010000"
-    BITMAP "00010000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "01000100"
-    BITMAP "00111000"
-    BITMAP "00111000"
-    BITMAP "00111000"
-    BITMAP "01000100"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    ' GRAM 36-37: a fishing float with its tip above the surface.
-    BITMAP "00000000"
-    BITMAP "00010000"
-    BITMAP "00010000"
-    BITMAP "00111000"
-    BITMAP "00010000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00010000"
-    BITMAP "00010000"
-    BITMAP "00111000"
-    BITMAP "00010000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-fx_deltas:
-    DATA -20,20,-1,1
-
 draw_gauges: PROCEDURE
     FOR #g = 0 TO 7
         #val = #hp : #glyph = 10 : #ink = 2
@@ -1424,23 +1393,6 @@ draw_gauges: PROCEDURE
     DEFINE 26,8,#gauge
     RETURN
 END
-fill_bits:
-    DATA 0,128,192,224,240,248,252,254,255
-gauge_chars:
-    DATA 20592,20560,112
-    DATA 24608,8224,112
-    DATA 4208,16416,112
-    DATA 4208,4128,112
-    DATA 20560,4208,16
-    DATA 16496,4192,112
-    DATA 16496,20576,112
-    DATA 4208,8224,32
-    DATA 20592,20592,112
-    DATA 20592,4208,112
-    DATA 20560,20592,80
-    DATA 16496,16480,112
-    DATA 0,0,0
-
 read_sheet: PROCEDURE
     request_kind = LOAD_SHEET
     GOSUB fetch_menu_text
@@ -1523,6 +1475,49 @@ END
 
     INCLUDE "stat_labels.bas"
 
+print_menu_line: PROCEDURE
+    #line_start = text_pos : #line_last = 19
+    IF in_world THEN #line_last = 16  ' The last three HUD cards hold the player count.
+    FOR digit = 0 TO #line_last
+        key_char = #menu_text(#text_offset + digit)
+        GOSUB print_char
+        text_pos = text_pos + 1
+    NEXT digit
+    IF #menu_text(0) = 73 OR (#menu_text(0) = 80 AND #text_offset = 22) THEN
+        #tier = #menu_text(#text_offset) - 48
+        IF #tier > 5 THEN #tier = 0
+        PRINT AT #line_start,rarity_cards(#tier)
+    END IF
+    RETURN
+END
+
+read_professions: PROCEDURE
+    request_kind = LOAD_PROFESSIONS : GOSUB fetch_menu_text
+    IF #menu_len <> 62 OR #menu_text(0) <> 80 THEN #menu_len = 0
+    RETURN
+END
+
+professions_menu: PROCEDURE
+    GOSUB read_professions
+    CLS
+    PRINT AT 0 COLOR 6,"PROFESSIONS"
+    IF #menu_len THEN
+        text_pos = 40 : #text_offset = 2 : text_color = 7 : GOSUB print_menu_line
+        IF #menu_text(23) <> 32 THEN
+            PRINT AT 100 COLOR 6,"LAST CATCH"
+            text_pos = 120 : #text_offset = 22 : GOSUB print_menu_line
+            text_pos = 140 : #text_offset = 42 : text_color = 7 : GOSUB print_menu_line
+        END IF
+    ELSE
+        PRINT AT 40 COLOR 2,"SKILLS UNAVAILABLE"
+    END IF
+    PRINT AT 220 COLOR 5,"5 OR BUTTON: BACK"
+professions_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
+    GOTO professions_wait
+END
+
 ' ---- Menus and text ---------------------------------------------------------
 
 browse_list: PROCEDURE
@@ -1532,7 +1527,10 @@ fetch_list:
     IF menu_key = KEYPAD_BAG THEN request_kind = LIST_ITEMS
     GOSUB fetch_menu_text
     IF #menu_len < 2 OR #menu_len > 122 OR (#menu_len - 2) % 30 <> 0 THEN GOTO list_error
-    IF #menu_text(0) <> 76 OR (#menu_text(1) <> 48 AND #menu_text(1) <> 49) THEN GOTO list_error
+    IF #menu_text(0) <> 76 THEN
+        IF menu_key <> KEYPAD_BAG OR #menu_text(0) <> 73 THEN GOTO list_error
+    END IF
+    IF #menu_text(1) <> 48 AND #menu_text(1) <> 49 THEN GOTO list_error
     #list_count = (#menu_len - 2) / 30
     IF #list_count = 0 AND #list_page > 0 THEN #list_pick = 0 : #list_page = #list_page - 1 : GOTO fetch_list
     FOR cell = 0 TO #menu_len - 1
@@ -1570,7 +1568,7 @@ list_rows:
     NEXT menu_row
 list_choose:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
     IF input_code = IN_UP AND #list_pick > 0 THEN #list_pick = #list_pick - 1 : GOTO list_rows
     IF input_code = IN_DOWN AND #list_pick < #list_count THEN #list_pick = #list_pick + 1 : GOTO list_rows
     IF input_code = IN_LEFT AND #list_page > 0 THEN #list_pick = 0 : #list_page = #list_page - 1 : GOTO fetch_list
@@ -1582,7 +1580,7 @@ list_choose:
     NEXT cell
     IF menu_key = KEYPAD_BAG THEN
         GOSUB inventory_item
-        IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+        IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
         GOTO fetch_list
     END IF
     #review_page = 0
@@ -1646,7 +1644,7 @@ list_error:
     PRINT AT 220 COLOR 5,"BUTTON: BACK"
 list_error_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
     IF input_code <> IN_BUTTON THEN GOTO list_error_wait
     RETURN
 END
@@ -1714,10 +1712,10 @@ modal_input: PROCEDURE
     IF #menu_release THEN
         IF CONT1 = 0 AND CONT2 = 0 THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = KEYPAD_BAG THEN
+    ELSEIF menu_key = KEYPAD_BAG OR menu_key = KEYPAD_PROF THEN
         GOSUB read_map_keys
         IF #held_menu OR #attack_key THEN input_code = 0
-        IF #held_menu = KEYPAD_BAG THEN #menu_release = 1 : input_code = IN_CLOSE_BAG
+        IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
     END IF
     idle_frames = idle_frames + 1
     IF idle_frames >= 100 THEN
@@ -2021,7 +2019,7 @@ api_post: PROCEDURE
             POKE FN_TX + fn_payload, xp_query(fn_i)
             fn_payload = fn_payload + 1
         NEXT fn_i
-    ELSEIF request_kind >= LIST_QUESTS THEN
+    ELSEIF request_kind >= LIST_QUESTS AND request_kind <= DISCARD_ITEM THEN
         IF request_kind <> LIST_QUESTS AND request_kind <> LIST_ITEMS THEN
             POKE FN_TX + fn_payload,47
             fn_payload = fn_payload + 1
@@ -2037,6 +2035,12 @@ api_post: PROCEDURE
                 POKE FN_TX + fn_payload + 1 + fn_i,48 + (#page_number / page_divisor(fn_i)) % 10
             NEXT fn_i
             fn_payload = fn_payload + 6
+            IF request_kind = LIST_ITEMS THEN
+                FOR fn_i = 0 TO 8
+                    POKE FN_TX + fn_payload,rarity_query(fn_i)
+                    fn_payload = fn_payload + 1
+                NEXT fn_i
+            END IF
         END IF
     ELSEIF request_kind = REALM_ORIGIN THEN
         url_coord = realm_id / 10 : GOSUB append_choice
@@ -2151,6 +2155,83 @@ END
 
 ' ---- Data ------------------------------------------------------------------
 
+    ' Keep graphics and URL data in the standard static $F000 cartridge window.
+    ASM DATA_RETURN:
+    ASM ORG $F000
+
+bolt_bitmap:
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "11111110"
+    BITMAP "00111000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01000100"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "01000100"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' GRAM 36-37: a fishing float with its tip above the surface.
+    BITMAP "00000000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "00010000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "00010000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' GRAM 38: silhouette used to mark a catch in its rarity color.
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "10111100"
+    BITMAP "11111010"
+    BITMAP "11111110"
+    BITMAP "10111100"
+    BITMAP "00010000"
+    BITMAP "00000000"
+rarity_cards:
+    ' Empty, gray, green, blue, purple, gold.
+    DATA 0,$1930,$0935,$0931,$1935,$1932
+fx_deltas:
+    DATA -20,20,-1,1
+
+fill_bits:
+    DATA 0,128,192,224,240,248,252,254,255
+gauge_chars:
+    DATA 20592,20560,112
+    DATA 24608,8224,112
+    DATA 4208,16416,112
+    DATA 4208,4128,112
+    DATA 20560,4208,16
+    DATA 16496,4192,112
+    DATA 16496,20576,112
+    DATA 4208,8224,32
+    DATA 20592,20592,112
+    DATA 20592,4208,112
+    DATA 20560,20592,80
+    DATA 16496,16480,112
+    DATA 0,0,0
+
+xp_query:
+    DATA 63,120,112,61,49  ' ?xp=1
+fight_query:
+    DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
+
+rarity_query:
+    DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
 
@@ -2173,10 +2254,11 @@ path_text:
     DATA 47,118,49,47,105,110,118,101,110,116,111,114,121   ' /v1/inventory
     DATA 47,118,49,47,105,116,101,109,47,117,115,101   ' /v1/item/use
     DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
+    DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -2313,3 +2395,5 @@ tile_bitmaps:
     BITMAP "00011000"
     BITMAP "00011000"
     BITMAP "00111100"
+
+    ASM ORG DATA_RETURN
