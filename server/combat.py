@@ -2,6 +2,7 @@
 from collections import deque
 from dataclasses import dataclass
 
+from inventory import grant_item, grant_loot
 from quest_progress import credit_defeat
 from world import CARD
 from world_data.schemas.map import WALKABLE
@@ -201,6 +202,7 @@ class Forest:
                 if reward:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
                                     (reward, cid))
+                grant_loot(self.db, cid, self.world.loot_tables[self.spec.loot_table_id])
                 credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id)
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
@@ -229,6 +231,7 @@ class Forest:
                     catch = self.db.execute("""UPDATE characters SET fish_caught=fish_caught+1,fish_ready=%s
                         WHERE character_id=%s AND fish_ready<=%s""", (now + 0.75, cid, now))
                     if catch.rowcount:
+                        grant_item(self.db, cid, "lake_fish", 1)
                         result = FISH_CAUGHT
             elif now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)

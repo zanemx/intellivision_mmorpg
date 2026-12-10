@@ -17,9 +17,15 @@ class QuestObjective(ContentModel):
     count: PositiveInt
 
 
+class RewardItem(ContentModel):
+    item_id: WorldId
+    quantity: PositiveInt
+
+
 class QuestRewards(ContentModel):
     gold: NonNegativeInt
     experience: NonNegativeInt
+    items: WorldSequence[RewardItem] = ()
 
 
 class QuestDefinition(WorldDefinition):

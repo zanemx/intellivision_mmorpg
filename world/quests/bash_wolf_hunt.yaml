@@ -9,3 +9,6 @@ turn_in_npc_id: bash
 rewards:
   gold: 50
   experience: 100
+  items:
+    - item_id: health_potion
+      quantity: 1

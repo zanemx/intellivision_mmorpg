@@ -224,6 +224,25 @@ authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
 Later conversations use the completed dialogue, including after a retry.
 
+### Inventory
+
+Keypad **4** opens or closes the character's inventory. The ROM polls the room
+while browsing. Both endpoints accept the standard player token.
+
+| Authenticated POST | ASCII reply |
+| --- | --- |
+| `/v1/inventory/{page}` | Zero-based pages ordered by item ID. The journal list framing carries up to four stacks. Each has a ten-digit revision and a 20-character label containing the name and quantity. An empty page replies `L0`. Counts above 999999 display as `999999+`. |
+| `/v1/item/{action}/{entry}` | Use `use` or `discard` with the selected stack revision. The reply is `R` followed by one space-padded 20-character status line. Refresh the list after an action. |
+
+Each successful action removes one unit. Healing consumables restore up to
+their authored amount and stay in the bag at full health. Every change to
+a stack gives it a fresh revision. A stale or another player's revision
+returns `Stack changed` and leaves both health and inventory intact.
+
+The killing character receives successful rolls from the monster's loot table.
+The realm also adds authored quest items on final turn-in and one Lake Fish per
+successful catch. Grants share the same transaction as the kill, reward or catch.
+
 ### Card-grid movement
 
 The current ROM moves heroes a whole 8×8 card at a time (up, down, left or
@@ -316,7 +335,7 @@ A combat reply contains the following fields, in order.
 | 1 | Literal `!` ending the wolf list |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
-A side-button press sends a movement request with the current card position,
+Keypad **3** or a combat side-button press sends a movement request with the current card position,
 `&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the
 advertised serial. The realm resolves the attack from the accepted position.
 Retrying the same serial returns its result without dealing damage again.

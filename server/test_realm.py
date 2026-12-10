@@ -466,6 +466,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                                         (pid,)).fetchone(), (1, 0))
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             self.assertEqual(post(east, token)[7:11], b"0035")  # Reconnect after a lost catch reply.
+            self.assertEqual(post("inventory/0", token)[12:].rstrip(), b"Lake Fish x1")
             db.execute("UPDATE characters SET fish_ready=extract(epoch from now())+60 WHERE player_id=%s", (pid,))
             self.assertEqual(post(cast + "&d=8&s=3", token)[7:11], b"0040")
             db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
@@ -475,6 +476,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("play/2/64/48?fight=1&d=8&s=5", token)[10:11], b"0")  # Courtyard water.
             self.assertEqual(db.execute("SELECT fish_caught FROM characters WHERE player_id=%s", (pid,)).fetchone(),
                              (2,))
+            self.assertEqual(post("inventory/0", token)[12:].rstrip(), b"Lake Fish x2")
 
     def test_experience_thresholds_and_character_views(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -548,10 +550,49 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("sheet/0?xp=1", token)[108:].strip(), b"XP 46 / 4500")
             self.assertEqual(post("characters", token)[9:11], b"07")
             self.assertIn(b"I owe you for that.", post(bash, token))
+            potions = "SELECT COALESCE(sum(quantity),0) FROM character_inventory WHERE character_id=%s AND item_id='health_potion'"
+            before = db.execute(potions, (cid,)).fetchone()[0]
+            turn_in = "talk/3/10/5/1"
+            replies = race([lambda: post(turn_in, token)] * 2)
+            self.assertEqual(sum(b"1 x Health Potion" in reply for reply in replies), 1)
+            self.assertEqual(sum(b"The flock's out!" in reply for reply in replies), 1)
+            self.assertEqual(db.execute(potions, (cid,)).fetchone()[0], before + 1)
             self.assertIn(b"The flock's out!", post(bash, token))
             self.assertEqual(post("journal/0", token), b"L0")
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                         (cid,)).fetchone(), (100, 11050 + 4 * 24 + 200))
+
+    def test_inventory_actions_and_stack_revisions(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            owner, other = post("players"), post("players")
+            post("characters/0/0/0/0/PACK", owner)
+            post("characters/0/0/0/0/OTHER", other)
+            self.assertEqual(post("inventory/0", owner), b"L0")
+            cid, = db.execute("SELECT character_id FROM characters WHERE name='PACK'").fetchone()
+            for item_id in ("lake_fish", "iron_sword", "health_potion", "leather_armor", "retired_item"):
+                db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,%s,2)",
+                           (cid, item_id))
+            page = post("inventory/0", owner)
+            self.assertEqual((page[:2], len(page)), (b"L1", 122))
+            self.assertEqual(post("inventory/1", owner)[12:].rstrip(), b"retired item x2")
+            self.assertEqual(post("inventory/2", owner), b"L0")
+            use = "item/use/" + page[2:12].decode()
+            self.assertEqual(post(use, other).rstrip(), b"RStack changed")
+            self.assertEqual(post(use, owner).rstrip(), b"RHealth is full")
+            self.assertEqual(post("item/use/" + page[32:42].decode(), owner).rstrip(), b"RCannot use this item")
+            db.execute("UPDATE characters SET health=98 WHERE character_id=%s", (cid,))
+            replies = race([lambda: post(use, owner).rstrip()] * 2)
+            self.assertCountEqual(replies, [b"RRestored 2 HP", b"RStack changed"])
+        with server() as (post, _):
+            page = post("inventory/0", owner)
+            self.assertEqual(page[12:32].rstrip(), b"Health Potion x1")
+            discard = "item/discard/" + page[2:12].decode()
+            self.assertEqual(post(discard, other).rstrip(), b"RStack changed")
+            self.assertEqual(post(discard, owner).rstrip(), b"RDiscarded one")
+            self.assertEqual(post(discard, owner).rstrip(), b"RStack changed")
+            self.assertNotIn(b"Health Potion", post("inventory/0", owner))
+            self.assertEqual(post("inventory/1", owner), b"L0")
+            self.assertEqual(post("inventory/0", other), b"L0")
 
     def test_offline_health_catchup(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -575,6 +616,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
     def test_objective_counts_and_room_death_audio(self):
         with TemporaryDirectory() as folder:
             custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(folder) / "world")
+            loot_path = custom / "loot_tables/forest_wolf.yaml"
+            loot = yaml.safe_load(loot_path.read_text())
+            loot["entries"] = [dict(item_id="health_potion", quantity=2, chance_percent=100),
+                               dict(item_id="iron_sword", quantity=1, chance_percent=0)]
+            loot_path.write_text(yaml.safe_dump(loot))
             boar = yaml.safe_load((custom / "monsters/forest_wolf.yaml").read_text())
             boar.update(id="boar", name="Boar")
             (custom / "monsters/boar.yaml").write_text(yaml.safe_dump(boar))
@@ -604,6 +650,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     response = post(shot, fighter)
                     self.assertEqual(response[10:12], b"61" if serial == 3 else b"60")
                 self.assertEqual(post(shot, fighter)[10:12], b"61")  # Lost reply, same kill.
+                self.assertEqual(post("inventory/0", fighter)[12:].rstrip(), b"Health Potion x2")
+                self.assertEqual(post("inventory/0", observer), b"L0")
                 self.assertEqual(post(poll, observer)[10:12], b"01")
                 self.assertTrue(post("play/4?fight=1", observer).startswith(b"!"))
                 for owner, expected in [(fighter, b"XP 24 / 3600"), (observer, b"XP 0 / 3600")]:

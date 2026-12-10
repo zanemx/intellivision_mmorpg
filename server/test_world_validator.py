@@ -121,7 +121,8 @@ class WorldValidatorTest(unittest.TestCase):
         self.write_hunt()
         self.write_npc("elder", map_id="absent", dialogue_id="absent", quest_ids=["lost"])
         self.write_dialogue("lost")
-        self.write_quest(turn_in_npc_id="absent", objectives=[
+        self.write_quest(turn_in_npc_id="absent", rewards={"gold": 0, "experience": 0,
+                        "items": [{"item_id": "lost", "quantity": 1}]}, objectives=[
             {"type": "defeat", "count": 1, "monster_id": "cub", "zone_id": "grove"}])
         self.write("monsters/wolf.yaml", max_health=1, attack=1, loot_table_id="absent")
         with self.assertRaises(WorldValidationError) as caught:
@@ -130,7 +131,7 @@ class WorldValidatorTest(unittest.TestCase):
             [(issue.category, issue.definition_id, issue.field) for issue in caught.exception.issues],
             [("dialogue", "offer", "quest_id"), ("monsters", "wolf", "loot_table_id"),
              ("npcs", "elder", "map_id"), ("npcs", "elder", "dialogue_id"), ("npcs", "elder", "quest_ids[0]"),
-             ("quests", "hunt", "turn_in_npc_id"), ("quests", "hunt", "objectives[0].zone_id"),
+             ("quests", "hunt", "rewards.items[0].item_id"), ("quests", "hunt", "turn_in_npc_id"), ("quests", "hunt", "objectives[0].zone_id"),
              ("quests", "hunt", "objectives[0].monster_id")],
         )
 

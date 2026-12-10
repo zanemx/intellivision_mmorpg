@@ -11,7 +11,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
-    DIM #dialog_text(120), #menu_text(128), #quest_handle(10)
+    DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
@@ -60,9 +60,14 @@ CONST LIST_QUESTS = 14
 CONST REVIEW_QUEST = 15
 CONST DROP_QUEST = 16
 CONST LOAD_SHEET = 17
+CONST LIST_ITEMS = 18
+CONST USE_ITEM = 19
+CONST DISCARD_ITEM = 20
 ' Keypad contacts share direction bits. Check the full code before disc movement.
 CONST KEYPAD_ONE = $81
 CONST KEYPAD_TWO = $41
+CONST KEYPAD_ATTACK = $21  ' 3
+CONST KEYPAD_BAG = $82     ' 4
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
 CONST MAX_X = 152
@@ -73,6 +78,7 @@ CONST IN_DOWN = 2
 CONST IN_LEFT = 3
 CONST IN_RIGHT = 4
 CONST IN_BUTTON = 5
+CONST IN_CLOSE_BAG = 6
 CONST HUD_ROW = 0
 ' Frames per pixel while walking: 1 crosses a card in 8 frames.
 CONST WALK_FRAMES = 1
@@ -229,7 +235,8 @@ character_select:
     END IF
     PRINT AT 160 COLOR 5,"1: QUEST JOURNAL"
     PRINT AT 180 COLOR 5,"2: CHARACTER SHEET"
-    PRINT AT 201 COLOR 6,"BUTTON: ENTER WORLD"
+    PRINT AT 200 COLOR 5,"3:ATTACK 4:INVENTORY"
+    PRINT AT 221 COLOR 6,"BUTTON: ENTER WORLD"
 select_wait:
     GOSUB read_input
     IF input_code <> IN_BUTTON THEN GOTO select_wait
@@ -509,12 +516,14 @@ try_npc:
     #refresh_level = #realm_has_xp
     GOTO return_to_map
 open_map_menu:
+    IF #shot THEN GOTO sync_step
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     in_world = 0
     menu_key = #map_menu
     GOSUB reset_world
-    IF menu_key = KEYPAD_ONE THEN GOSUB quest_journal ELSE GOSUB character_stats
+    IF menu_key = KEYPAD_TWO THEN GOSUB character_stats ELSE GOSUB browse_list
 return_to_map:
+    menu_key = 0
     IF reload_area THEN GOTO load_current_area
     #release_disc = 1
     CLS
@@ -677,6 +686,16 @@ refresh_wolf_spawns: PROCEDURE
     RETURN
 END
 
+read_map_keys: PROCEDURE
+    ' Read the full keypad codes before interpreting their shared disc and side-button bits.
+    #held_menu = 0
+    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #held_menu = KEYPAD_ONE
+    IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #held_menu = KEYPAD_TWO
+    IF CONT1 = KEYPAD_BAG OR CONT2 = KEYPAD_BAG THEN #held_menu = KEYPAD_BAG
+    #attack_key = (CONT1 = KEYPAD_ATTACK OR CONT2 = KEYPAD_ATTACK)
+    RETURN
+END
+
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
@@ -684,6 +703,7 @@ room_frame: PROCEDURE
         #level_up_frames = #level_up_frames - 1
         IF #level_up_frames = 0 THEN GOSUB draw_hud
     END IF
+    GOSUB read_map_keys
     IF #combat AND local_ready THEN
         IF #has_fishing THEN GOSUB fishing_frame
         GOSUB attack_input
@@ -731,12 +751,12 @@ END
 try_start_move: PROCEDURE
     IF gate_request OR #npc_request OR #map_menu THEN RETURN
     IF #release_disc THEN
-        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT OR CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE OR CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN RETURN
+        IF CONT1 OR CONT2 THEN RETURN
         #release_disc = 0
     END IF
     IF #fish_cell <> ABSENT THEN RETURN
-    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #map_menu = KEYPAD_ONE : RETURN
-    IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #map_menu = KEYPAD_TWO : RETURN
+    IF #held_menu THEN #map_menu = #held_menu : RETURN
+    IF #attack_key THEN RETURN
     IF #shot THEN RETURN
     IF #combat AND CONT.BUTTON THEN RETURN
     try_col = me_col : try_row = me_row
@@ -894,6 +914,95 @@ retry_delay: PROCEDURE
     FOR retry_frame = 1 TO 45
         GOSUB room_frame
     NEXT retry_frame
+    RETURN
+END
+
+fetch_menu_text: PROCEDURE
+    #menu_len = 0 : #menu_release = 1 : idle_frames = 0
+    GOSUB api_post
+    IF fn_ok = 0 THEN RETURN
+    IF reply_len > 0 AND reply_len <= 128 THEN
+        #menu_len = reply_len
+        FOR cell = 0 TO reply_len - 1
+            key_char = PEEK(FN_RX + cell) AND 255
+            IF key_char < 32 OR key_char > 126 THEN #menu_len = 0
+            IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
+            #menu_text(cell) = key_char
+        NEXT cell
+    END IF
+    GOSUB api_close
+    RETURN
+END
+
+print_menu_line: PROCEDURE
+    FOR digit = 0 TO 19
+        key_char = #menu_text(#text_offset + digit)
+        GOSUB print_char
+        text_pos = text_pos + 1
+    NEXT digit
+    RETURN
+END
+
+list_controls: PROCEDURE
+    PRINT AT 220 COLOR 5,"UP/DOWN  BTN:SELECT"
+    RETURN
+END
+
+inventory_item: PROCEDURE
+    #text_offset = 12 + #list_pick * 30
+    #item_action = 0
+item_menu:
+    CLS
+    text_pos = 0 : text_color = 6 : GOSUB print_menu_line
+    GOSUB list_controls
+item_choices:
+    text_color = 7 : IF #item_action = 0 THEN text_color = 6
+    PRINT AT 60 COLOR text_color,"USE ONE"
+    text_color = 7 : IF #item_action = 1 THEN text_color = 6
+    PRINT AT 80 COLOR text_color,"DISCARD ONE"
+    text_color = 7 : IF #item_action = 2 THEN text_color = 6
+    PRINT AT 100 COLOR text_color,"BACK TO INVENTORY"
+item_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF input_code = IN_UP AND #item_action > 0 THEN #item_action = #item_action - 1 : GOTO item_choices
+    IF input_code = IN_DOWN AND #item_action < 2 THEN #item_action = #item_action + 1 : GOTO item_choices
+    IF input_code <> IN_BUTTON THEN GOTO item_wait
+    IF #item_action = 2 THEN RETURN
+    IF #item_action = 0 THEN request_kind = USE_ITEM : GOTO submit_item
+    CLS
+    PRINT AT 0 COLOR 2,"DISCARD ONE?"
+    text_pos = 40 : text_color = 7 : GOSUB print_menu_line
+    GOSUB list_controls
+    #confirm_drop = 0
+item_confirm:
+    text_color = 6 : IF #confirm_drop THEN text_color = 7
+    PRINT AT 100 COLOR text_color,"KEEP ITEM"
+    text_color = 7 : IF #confirm_drop THEN text_color = 6
+    PRINT AT 120 COLOR text_color,"DISCARD ONE"
+item_confirm_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF input_code = IN_UP THEN #confirm_drop = 0 : GOTO item_confirm
+    IF input_code = IN_DOWN THEN #confirm_drop = 1 : GOTO item_confirm
+    IF input_code <> IN_BUTTON THEN GOTO item_confirm_wait
+    IF #confirm_drop = 0 THEN GOTO item_menu
+    request_kind = DISCARD_ITEM
+submit_item:
+    GOSUB fetch_menu_text
+    CLS
+    PRINT AT 0 COLOR 6,"INVENTORY"
+    IF #menu_len = 21 AND #menu_text(0) = 82 THEN
+        #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB print_menu_line
+    ELSE
+        PRINT AT 60 COLOR 2,"NO REPLY FROM REALM"
+        PRINT AT 80 COLOR 7,"CHECK YOUR INVENTORY"
+    END IF
+    PRINT AT 220 COLOR 5,"BUTTON: BACK TO BAG"
+item_result_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF input_code <> IN_BUTTON THEN GOTO item_result_wait
     RETURN
 END
 
@@ -1112,14 +1221,13 @@ three_digits: PROCEDURE
 END
 
 attack_input: PROCEDURE
-    ' Keypad contacts share side-button bits on the physical controller.
-    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE OR CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN RETURN
-    IF CONT.BUTTON = 0 THEN #button_held = 0 : RETURN
+    IF #held_menu THEN RETURN
+    IF CONT.BUTTON = 0 AND #attack_key = 0 THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
     #shot = #facing
-    IF #shore_cell <> ABSENT THEN
+    IF #shore_cell <> ABSENT AND #attack_key = 0 THEN
         #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
         #fish_result = 0 : #fish_feedback = 0
         ecell = #fish_cell : GOSUB draw_cell
@@ -1416,31 +1524,42 @@ END
 
 ' ---- Menus and text ---------------------------------------------------------
 
-quest_journal: PROCEDURE
-    #journal_page = 0
-journal_list:
+browse_list: PROCEDURE
+    #list_pick = 0 : #list_page = 0
+fetch_list:
     request_kind = LIST_QUESTS
+    IF menu_key = KEYPAD_BAG THEN request_kind = LIST_ITEMS
     GOSUB fetch_menu_text
-    IF #menu_len < 2 OR (#menu_len - 2) % 30 <> 0 THEN GOTO journal_error
-    IF #menu_text(0) <> 76 OR (#menu_text(1) <> 48 AND #menu_text(1) <> 49) THEN GOTO journal_error
-    #quest_count = (#menu_len - 2) / 30
-    IF #quest_count = 0 AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
+    IF #menu_len < 2 OR #menu_len > 122 OR (#menu_len - 2) % 30 <> 0 THEN GOTO list_error
+    IF #menu_text(0) <> 76 OR (#menu_text(1) <> 48 AND #menu_text(1) <> 49) THEN GOTO list_error
+    #list_count = (#menu_len - 2) / 30
+    IF #list_count = 0 AND #list_page > 0 THEN #list_pick = 0 : #list_page = #list_page - 1 : GOTO fetch_list
     FOR cell = 0 TO #menu_len - 1
         IF cell >= 2 AND (cell - 2) % 30 < 10 THEN
-            IF #menu_text(cell) < 48 OR #menu_text(cell) > 57 THEN GOTO journal_error
+            IF #menu_text(cell) < 48 OR #menu_text(cell) > 57 THEN GOTO list_error
         END IF
     NEXT cell
-    #journal_pick = 0
+    IF menu_key <> KEYPAD_BAG OR #list_count = 0 THEN
+        #list_pick = 0
+    ELSEIF #list_pick >= #list_count THEN
+        #list_pick = #list_count - 1
+    END IF
     CLS
-    PRINT AT 0 COLOR 6,"QUEST JOURNAL"
-    IF #quest_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
-    IF #journal_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
-    PRINT AT 220 COLOR 5,"BUTTON: SELECT"
-journal_rows:
-    FOR menu_row = 0 TO #quest_count
+    IF menu_key = KEYPAD_BAG THEN
+        PRINT AT 0 COLOR 6,"INVENTORY"
+        PRINT AT 180 COLOR 5,"4: CLOSE"
+        IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"YOUR BAG IS EMPTY"
+    ELSE
+        PRINT AT 0 COLOR 6,"QUEST JOURNAL"
+        IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
+    END IF
+    IF #list_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
+    GOSUB list_controls
+list_rows:
+    FOR menu_row = 0 TO #list_count
         text_color = 7
-        IF menu_row = #journal_pick THEN text_color = 6
-        IF menu_row = #quest_count THEN
+        IF menu_row = #list_pick THEN text_color = 6
+        IF menu_row = #list_count THEN
             PRINT AT 160 COLOR text_color,"BACK TO MAP"
         ELSE
             #text_offset = 12 + menu_row * 30
@@ -1448,24 +1567,29 @@ journal_rows:
             GOSUB print_menu_line
         END IF
     NEXT menu_row
-journal_choose:
+list_choose:
     GOSUB modal_input
-    IF reload_area THEN RETURN
-    IF input_code = IN_UP AND #journal_pick > 0 THEN #journal_pick = #journal_pick - 1 : GOTO journal_rows
-    IF input_code = IN_DOWN AND #journal_pick < #quest_count THEN #journal_pick = #journal_pick + 1 : GOTO journal_rows
-    IF input_code = IN_LEFT AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
-    IF input_code = IN_RIGHT AND #menu_text(1) = 49 THEN #journal_page = #journal_page + 1 : GOTO journal_list
-    IF input_code <> IN_BUTTON THEN GOTO journal_choose
-    IF #journal_pick = #quest_count THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF input_code = IN_UP AND #list_pick > 0 THEN #list_pick = #list_pick - 1 : GOTO list_rows
+    IF input_code = IN_DOWN AND #list_pick < #list_count THEN #list_pick = #list_pick + 1 : GOTO list_rows
+    IF input_code = IN_LEFT AND #list_page > 0 THEN #list_pick = 0 : #list_page = #list_page - 1 : GOTO fetch_list
+    IF input_code = IN_RIGHT AND #menu_text(1) = 49 THEN #list_pick = 0 : #list_page = #list_page + 1 : GOTO fetch_list
+    IF input_code <> IN_BUTTON THEN GOTO list_choose
+    IF #list_pick = #list_count THEN RETURN
     FOR cell = 0 TO 9
-        #quest_handle(cell) = #menu_text(2 + #journal_pick * 30 + cell)
+        #entry_handle(cell) = #menu_text(2 + #list_pick * 30 + cell)
     NEXT cell
+    IF menu_key = KEYPAD_BAG THEN
+        GOSUB inventory_item
+        IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+        GOTO fetch_list
+    END IF
     #review_page = 0
 journal_review:
     request_kind = REVIEW_QUEST
     GOSUB fetch_menu_text
-    IF #menu_len = 4 AND #menu_text(0) = 71 THEN GOTO journal_list
-    IF #menu_len <> 121 OR (#menu_text(0) <> 68 AND #menu_text(0) <> 77) THEN GOTO journal_error
+    IF #menu_len = 4 AND #menu_text(0) = 71 THEN GOTO fetch_list
+    IF #menu_len <> 121 OR (#menu_text(0) <> 68 AND #menu_text(0) <> 77) THEN GOTO list_error
 journal_details:
     CLS
     FOR menu_row = 0 TO 5
@@ -1475,80 +1599,54 @@ journal_details:
         GOSUB print_menu_line
     NEXT menu_row
     IF #review_page OR #menu_text(0) = 77 THEN PRINT AT 140 COLOR 5,"LEFT/RIGHT: PAGE"
-    #journal_pick = 0
+    #list_pick = 0
     #confirm_drop = 0
     GOTO journal_actions
 journal_confirm:
     CLS
     PRINT AT 0 COLOR 2,"ABANDON THIS QUEST?"
     #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB print_menu_line
-    #journal_pick = 0 : #confirm_drop = 1
+    #list_pick = 0 : #confirm_drop = 1
 journal_actions:
     text_color = 6
-    IF #journal_pick THEN text_color = 7
+    IF #list_pick THEN text_color = 7
     IF #confirm_drop THEN
         PRINT AT 160 COLOR text_color,"KEEP QUEST"
     ELSE
         PRINT AT 160 COLOR text_color,"BACK TO LIST"
     END IF
     text_color = 7
-    IF #journal_pick THEN text_color = 6
+    IF #list_pick THEN text_color = 6
     PRINT AT 180 COLOR text_color,"ABANDON QUEST"
     PRINT AT 220 COLOR 5,"BUTTON: SELECT"
 journal_action_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
-    IF input_code = IN_UP THEN #journal_pick = 0 : GOTO journal_actions
-    IF input_code = IN_DOWN THEN #journal_pick = 1 : GOTO journal_actions
+    IF input_code = IN_UP THEN #list_pick = 0 : GOTO journal_actions
+    IF input_code = IN_DOWN THEN #list_pick = 1 : GOTO journal_actions
     IF #confirm_drop = 0 THEN
         IF input_code = IN_LEFT AND #review_page > 0 THEN #review_page = #review_page - 1 : GOTO journal_review
         IF input_code = IN_RIGHT AND #menu_text(0) = 77 THEN #review_page = #review_page + 1 : GOTO journal_review
     END IF
     IF input_code <> IN_BUTTON THEN GOTO journal_action_wait
     IF #confirm_drop = 0 THEN
-        IF #journal_pick THEN GOTO journal_confirm
-        GOTO journal_list
+        IF #list_pick THEN GOTO journal_confirm
+        GOTO fetch_list
     END IF
-    IF #journal_pick = 0 THEN GOTO journal_details
+    IF #list_pick = 0 THEN GOTO journal_details
     request_kind = DROP_QUEST
     GOSUB fetch_menu_text
-    IF #menu_len <> 2 OR #menu_text(0) <> 79 OR #menu_text(1) <> 75 THEN GOTO journal_error
-    GOTO journal_list
-journal_error:
+    IF #menu_len <> 2 OR #menu_text(0) <> 79 OR #menu_text(1) <> 75 THEN GOTO list_error
+    GOTO fetch_list
+list_error:
     CLS
-    PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
+    IF menu_key = KEYPAD_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
     PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
     PRINT AT 220 COLOR 5,"BUTTON: BACK"
-journal_error_wait:
+list_error_wait:
     GOSUB modal_input
-    IF reload_area THEN RETURN
-    IF input_code <> IN_BUTTON THEN GOTO journal_error_wait
-    RETURN
-END
-
-fetch_menu_text: PROCEDURE
-    #menu_len = 0 : #menu_release = 1 : idle_frames = 0
-    GOSUB api_post
-    IF fn_ok = 0 THEN RETURN
-    IF reply_len > 0 AND reply_len <= 128 THEN
-        #menu_len = reply_len
-        FOR cell = 0 TO reply_len - 1
-            key_char = PEEK(FN_RX + cell) AND 255
-            IF key_char < 32 OR key_char > 126 THEN #menu_len = 0
-            IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
-            #menu_text(cell) = key_char
-        NEXT cell
-    END IF
-    GOSUB api_close
-    RETURN
-END
-
-print_menu_line: PROCEDURE
-    FOR digit = 0 TO 19
-        key_char = #menu_text(#text_offset + digit)
-        GOSUB print_char
-        text_pos = text_pos + 1
-    NEXT digit
+    IF reload_area OR input_code = IN_CLOSE_BAG THEN RETURN
+    IF input_code <> IN_BUTTON THEN GOTO list_error_wait
     RETURN
 END
 
@@ -1613,8 +1711,12 @@ END
 modal_input: PROCEDURE
     GOSUB read_input
     IF #menu_release THEN
-        IF last_input = 0 AND CONT1 <> KEYPAD_ONE AND CONT2 <> KEYPAD_ONE AND CONT1 <> KEYPAD_TWO AND CONT2 <> KEYPAD_TWO THEN #menu_release = 0
+        IF CONT1 = 0 AND CONT2 = 0 THEN #menu_release = 0
         input_code = 0
+    ELSEIF menu_key = KEYPAD_BAG THEN
+        GOSUB read_map_keys
+        IF #held_menu OR #attack_key THEN input_code = 0
+        IF #held_menu = KEYPAD_BAG THEN #menu_release = 1 : input_code = IN_CLOSE_BAG
     END IF
     idle_frames = idle_frames + 1
     IF idle_frames >= 100 THEN
@@ -1919,16 +2021,16 @@ api_post: PROCEDURE
             fn_payload = fn_payload + 1
         NEXT fn_i
     ELSEIF request_kind >= LIST_QUESTS THEN
-        IF request_kind <> LIST_QUESTS THEN
+        IF request_kind <> LIST_QUESTS AND request_kind <> LIST_ITEMS THEN
             POKE FN_TX + fn_payload,47
             fn_payload = fn_payload + 1
             FOR fn_i = 0 TO 9
-                POKE FN_TX + fn_payload,#quest_handle(fn_i)
+                POKE FN_TX + fn_payload,#entry_handle(fn_i)
                 fn_payload = fn_payload + 1
             NEXT fn_i
         END IF
-        IF request_kind <> DROP_QUEST THEN
-            IF request_kind = LIST_QUESTS THEN #page_number = #journal_page ELSE #page_number = #review_page
+        IF request_kind = REVIEW_QUEST OR request_kind = LIST_QUESTS OR request_kind = LIST_ITEMS THEN
+            IF request_kind = REVIEW_QUEST THEN #page_number = #review_page ELSE #page_number = #list_page
             POKE FN_TX + fn_payload,47
             FOR fn_i = 0 TO 4
                 POKE FN_TX + fn_payload + 1 + fn_i,48 + (#page_number / page_divisor(fn_i)) % 10
@@ -2067,10 +2169,13 @@ path_text:
     DATA 47,118,49,47,113,117,101,115,116   ' /v1/quest
     DATA 47,118,49,47,97,98,97,110,100,111,110   ' /v1/abandon
     DATA 47,118,49,47,115,104,101,101,116   ' /v1/sheet
+    DATA 47,118,49,47,105,110,118,101,110,116,111,114,121   ' /v1/inventory
+    DATA 47,118,49,47,105,116,101,109,47,117,115,101   ' /v1/item/use
+    DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16
 page_divisor:
     DATA 10000,1000,100,10,1
 

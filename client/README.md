@@ -149,6 +149,12 @@ XP toward the next level. A new hero starts at **0 / 400**. Earn XP by
 defeating wolves and turning in quests. Use **Right** for combat stats, **Left** for attributes, and
 a side button or **Right Shift** to return to the map. The [character sheet
 screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
+Press **4** from the map to open your inventory. Use **Up/Down** to highlight a
+stack and a **side button** or **Right Shift** to select it. Use **Left/Right**
+to change pages. **Use One** consumes a potion or fish to heal your hero.
+**Discard One** asks you to choose **Keep Item** or confirm the discard.
+Press **4** again to return to the map.
+
 Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The save directory lives under
@@ -242,8 +248,7 @@ cc source/gromfix.c -o gromfix
 ## Fighting wolves
 
 From Village Exterior, take the north gate to Forest Entrance. Face a wolf
-with the disc or arrow keys and press a side button (Right Shift on the
-keyboard). Paladins swing into the next tile. Priests and Mages shoot up to
+with the disc or arrow keys and press **3**, a side button, or **Right Shift**. Paladins swing into the next tile. Priests and Mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 

@@ -127,6 +127,8 @@ class WorldValidator:
 
     def _quest(self, quest: QuestDefinition) -> Findings:
         yield from _reference("turn_in_npc_id", quest.turn_in_npc_id, self.world.npcs, "NPC")
+        for i, reward in enumerate(quest.rewards.items):
+            yield from _reference(f"rewards.items[{i}].item_id", reward.item_id, self.world.items, "Item")
         for i, objective in enumerate(quest.objectives):
             field = f"objectives[{i}]"
             yield from _reference(f"{field}.monster_id", objective.monster_id, self.world.monsters, "Monster")

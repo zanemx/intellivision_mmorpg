@@ -12,7 +12,7 @@ import time
 import textwrap
 from threading import Lock
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import FileResponse, PlainTextResponse
@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
+from inventory import act_on_stack, grant_item, inventory_page
 from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -302,6 +303,14 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
     return area.objects_packet
 
 
+def reward_lines(rewards, world):
+    lines = textwrap.wrap(f"{rewards.gold} gold / {rewards.experience} XP", 20)
+    for reward in rewards.items:
+        name = re.sub(r"[^ -~]", "?", world.items[reward.item_id].name)
+        lines.extend(textwrap.wrap(f"{reward.quantity} x {name}", 20))
+    return lines
+
+
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                  col: int, row: int, page: int, accept: bool) -> str:
     area = areas.get(area_id)
@@ -345,12 +354,17 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             section = dialogue.active
             if completed:
                 section = dialogue.completed
+                # A lost final turn-in reply can be retried after completion.
+                if page * 3 >= len(section.lines):
+                    turn_in_rows = len(dialogue.turn_in.lines) + len(reward_lines(definition.rewards, world))
+                    if page == (turn_in_rows - 1) // 3:
+                        page = (len(section.lines) - 1) // 3
             elif turn_in:
                 section = dialogue.turn_in
         dialogue_lines = list(section.lines)
         if turn_in:
             rewards = definition.rewards
-            dialogue_lines.extend(textwrap.wrap(f"{rewards.gold} gold / {rewards.experience} XP", 20))
+            dialogue_lines.extend(reward_lines(rewards, world))
         start = page * 3
         lines = dialogue_lines[start:start + 3]
         if not lines:
@@ -360,6 +374,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                                quest)
             connection.execute("UPDATE characters SET gold=gold+%s, experience=experience+%s WHERE character_id=%s",
                                (rewards.gold, rewards.experience, hero[0]))
+            for item in rewards.items:
+                grant_item(connection, hero[0], item.item_id, item.quantity)
     kind = "M" if start + 3 < len(dialogue_lines) else ("A" if active else "O")
     title = re.sub(r"[^ -~]", "?", npc.name)[:20]
     fields = [title, *lines]
@@ -382,16 +398,29 @@ def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row
 
 
 # The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
-JournalPage = Annotated[int, PathParam(ge=0, le=65535)]
-JournalEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
+MenuPage = Annotated[int, PathParam(ge=0, le=65535)]
+MenuEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
 
 
-def journal_field(text: str) -> str:
+def menu_field(text: str) -> str:
     return re.sub(r"[^ -~]", "?", text)[:20].ljust(20)
 
 
+@router.post("/v1/inventory/{page}", response_class=PlainTextResponse)
+def list_inventory(world: LiveWorld, page: MenuPage, player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        return inventory_page(connection, world, player, page)
+
+
+@router.post("/v1/item/{action}/{entry}", response_class=PlainTextResponse)
+def item_action(world: LiveWorld, entry: MenuEntry, action: Literal["use", "discard"],
+                player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        return "R" + menu_field(act_on_stack(connection, world, player, entry, action == "use"))
+
+
 @router.post("/v1/journal/{page}", response_class=PlainTextResponse)
-def quest_journal(world: LiveWorld, page: JournalPage, player: int = Depends(player_id)) -> str:
+def quest_journal(world: LiveWorld, page: MenuPage, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         rows = connection.execute("""
             SELECT q.entry_id, q.quest_id, q.objective_counts, q.defeats FROM character_quests q
@@ -407,12 +436,12 @@ def quest_journal(world: LiveWorld, page: JournalPage, player: int = Depends(pla
             progress = f"{sum(done for done, _ in totals)}/{sum(need for _, need in totals)}"
             width = max(0, 19 - len(progress))
             label = f"{quest.name[:width].rstrip()} {progress}".strip()
-        records.append(f"{entry:010d}" + journal_field(label))
+        records.append(f"{entry:010d}" + menu_field(label))
     return ("L1" if len(rows) > 4 else "L0") + "".join(records)
 
 
 @router.post("/v1/quest/{entry}/{page}", response_class=PlainTextResponse)
-def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
+def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
@@ -438,17 +467,17 @@ def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
         ready = all(done == need for done, need in totals)
         lines.append("Ready to turn in" if ready else "Return to")
         lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
-        lines.extend(textwrap.wrap(f"{quest.rewards.gold} gold / {quest.rewards.experience} XP", 20))
+        lines.extend(reward_lines(quest.rewards, world))
     start = page * 5
     if start >= len(lines):
         return "GONE"
     kind = "M" if start + 5 < len(lines) else "D"
-    body = "".join(journal_field(line) for line in lines[start:start + 5])
-    return kind + journal_field(title) + body.ljust(100)
+    body = "".join(menu_field(line) for line in lines[start:start + 5])
+    return kind + menu_field(title) + body.ljust(100)
 
 
 @router.post("/v1/abandon/{entry}", response_class=PlainTextResponse)
-def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
+def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         connection.execute("""
             DELETE FROM character_quests q USING characters c

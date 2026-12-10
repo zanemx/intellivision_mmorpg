@@ -42,7 +42,7 @@ already references that table through `loot_table_id`.
 
 The realm uses the Forest Wolf's level, health, attack, and authored spawn
 positions during combat. Defeating wolves advances the accepted wolf quest.
-Loot tables and item definitions are available for future item drops.
+Each kill rolls the entries independently and adds successful drops to the killer’s inventory.
 
 ## Definitions and game state
 
@@ -54,8 +54,7 @@ For example, the Forest Wolf monster and its loot table can both use
 `forest_wolf` because their categories differ.
 
 The server loads and validates static definitions in memory at startup.
-PostgreSQL stores player identities, characters, and saved positions. Future
-inventory and quest systems will keep quantities and progress per player there.
+PostgreSQL stores player identities, characters, saved positions, inventory quantities and quest progress.
 
 ## Content conventions
 
@@ -151,6 +150,8 @@ required count. The quest names its turn-in NPC and sets the reward to
 50 gold and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
 supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages.
 Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
+His quest also shows how to award items using `rewards.items`. Each entry names
+an `item_id` and positive `quantity`.
 When both quests are active, a forest wolf kill advances both until each reaches its goal.
 
 ## Validating a definition
@@ -284,14 +285,14 @@ PY
 | Map | The owning zone, each destination map, the named arrival on that destination, and every monster named in a spawn group exist. |
 | NPC | The assigned map, dialogue, and offered quests exist. The NPC occupies a walkable tile. Its dialogue concerns a quest the NPC offers or receives for turn-in. |
 | Dialogue | The conversation's bound quest exists. |
-| Quest | The turn-in NPC exists. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
+| Quest | The turn-in NPC and any item rewards exist. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
 | Monster | Its loot table exists. |
 | Character class | All starting items and available skills exist. |
 | Loot table | Each entry names an existing item. |
 
 Map ownership comes from `map.zone_id`. Coordinate bounds and local spawn
 placement are already enforced when the loader validates individual files.
-The current schemas express quest rewards as gold and experience. Quest and
+The current schemas express quest rewards as gold, experience and optional items. Quest and
 skill prerequisites, skill ranks, direct zone connections, and item
 restrictions have no fields in this format, so prerequisite cycles and rank
 limits cannot occur in a registered definition.

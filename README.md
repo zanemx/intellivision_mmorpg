@@ -21,6 +21,10 @@ clickable hand controller on its right. Click a side button to select and hold
 the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
+Press **4** on the map to open your inventory. Browse stacks with **Up/Down**,
+then press a side button or **Right Shift** to use or discard one item. Press
+**4** again to close it. **3** attacks in the direction you face.
+
 The [protocol guide](docs/PROTOCOL.md) describes how the client and server talk.
 
 ## Add game content

@@ -1,0 +1,65 @@
+"""Character-owned item stacks shared by combat, quests and the cartridge menu."""
+import random
+import re
+
+from world_data.schemas import ConsumableDefinition
+
+
+def grant_item(db, character_id, item_id, quantity):
+    db.execute("""
+        INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, %s, %s)
+        ON CONFLICT (character_id, item_id) DO UPDATE
+        SET quantity = character_inventory.quantity + excluded.quantity, handle = DEFAULT
+    """, (character_id, item_id, quantity))
+
+
+def grant_loot(db, character_id, table):
+    for entry in table.entries:
+        if random.random() * 100 < entry.chance_percent:
+            grant_item(db, character_id, entry.item_id, entry.quantity)
+
+
+def inventory_page(db, world, player, page):
+    rows = db.execute("""
+        SELECT handle, item_id, quantity FROM character_inventory JOIN characters USING (character_id)
+        WHERE player_id = %s ORDER BY item_id LIMIT 5 OFFSET %s
+    """, (player, page * 4)).fetchall()
+    reply = ["L1" if len(rows) > 4 else "L0"]
+    for handle, item_id, quantity in rows[:4]:
+        item = world.items.get(item_id)
+        name = item.name if item else item_id.replace("_", " ")
+        name = re.sub(r"[^ -~]", "?", name)
+        count = str(quantity) if quantity < 1000000 else "999999+"
+        label = f"{name[:18 - len(count)]} x{count}"
+        reply.append(f"{handle:010d}{label:<20}")
+    return "".join(reply)
+
+
+def act_on_stack(db, world, player, handle, use):
+    # Combat also writes health from the current room snapshot.
+    db.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
+    stack = db.execute("""
+        SELECT i.item_id, i.quantity, c.character_id, c.health
+        FROM character_inventory i JOIN characters c USING (character_id)
+        WHERE c.player_id = %s AND i.handle = %s FOR UPDATE OF i, c
+    """, (player, handle)).fetchone()
+    if stack is None:
+        return "Stack changed"
+    item_id, quantity, character_id, health = stack
+    message = "Discarded one"
+    if use:
+        item = world.items.get(item_id)
+        if not isinstance(item, ConsumableDefinition):
+            return "Cannot use this item"
+        gained = min(item.heal_amount, 100 - health)
+        if gained <= 0:
+            return "Health is full"
+        db.execute("UPDATE characters SET health = health + %s WHERE character_id = %s",
+                   (gained, character_id))
+        message = f"Restored {gained} HP"
+    if quantity == 1:
+        db.execute("DELETE FROM character_inventory WHERE handle = %s", (handle,))
+    else:
+        db.execute("UPDATE character_inventory SET quantity = quantity - 1, handle = DEFAULT WHERE handle = %s",
+                   (handle,))
+    return message

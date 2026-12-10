@@ -150,7 +150,7 @@
 - [ ] Item class requirements
 - [ ] Item attribute modifiers
 - [ ] Item upgrades
-- [ ] Item stacking
+- [x] ~~Item stacking~~
 - [x] ~~Item value~~
 - [ ] Item trading
 - [ ] Item crafting
@@ -196,14 +196,14 @@
 
 ## 7. Inventory System
 
-- [ ] Persistent player inventories
+- [x] ~~Persistent player inventories~~
 - [ ] Inventory capacity
 - [ ] Equipment slots
 - [ ] Equip and unequip items
-- [ ] Use consumables
+- [x] ~~Use consumables~~
 - [ ] Drop items
 - [ ] Pick up items
-- [ ] Item stacking
+- [x] ~~Item stacking~~
 - [ ] Player storage bank
 - [ ] Equipment stat calculations
 
@@ -227,7 +227,7 @@
 - [ ] Server-authoritative combat validation
 - [ ] Combat event generation
 - [x] ~~Experience rewards~~
-- [ ] Loot drops
+- [x] ~~Loot drops~~
 
 ## 9. World and Exploration
 
@@ -318,7 +318,7 @@ A centralized event system allows independent game engines to communicate withou
 - [x] ~~Dialogue interface~~
 - [x] ~~Quest acceptance interface~~
 - [x] ~~Quest journal~~
-- [ ] Inventory interface
+- [x] ~~Inventory interface~~
 - [ ] Equipment interface
 - [ ] Skill tree interface
 - [x] ~~Character statistics screen~~
