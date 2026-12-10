@@ -444,6 +444,38 @@ class QuestAndRecoveryTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
 
+    def test_shoreline_casts_use_fishable_water_and_credit_once(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/ANGLER", token)
+            pid, = db.execute("SELECT player_id FROM characters WHERE name='ANGLER'").fetchone()
+            db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,48,48,5)", (pid,))
+            objects = post("objects/5", token)
+            cards = [code for pair in objects[2:] for code in divmod(pair - 33, 9)]
+            self.assertEqual(cards[126:128], [0, 8])  # Shore and the water to its east.
+            objects = post("objects/2", token)
+            self.assertNotIn(8, [code for pair in objects[2:] for code in divmod(pair - 33, 9)])
+
+            cast = "play/5/48/48?fight=1&audio=1"
+            self.assertEqual(post(cast + "&d=7&s=1", token)[10:11], b"0")  # Facing land.
+            east = cast + "&d=8&s=2"
+            for reply in race([lambda: post(east, token)] * 2):
+                self.assertEqual(reply[7:11], b"0035")
+            self.assertEqual(post(cast + "&d=4&s=2", token)[10:11], b"0")  # Retry as an attack.
+            self.assertEqual(db.execute("SELECT fish_caught,attack_ready FROM characters WHERE player_id=%s",
+                                        (pid,)).fetchone(), (1, 0))
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            self.assertEqual(post(east, token)[7:11], b"0035")  # Reconnect after a lost catch reply.
+            db.execute("UPDATE characters SET fish_ready=extract(epoch from now())+60 WHERE player_id=%s", (pid,))
+            self.assertEqual(post(cast + "&d=8&s=3", token)[7:11], b"0040")
+            db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
+            self.assertEqual(post(cast + "&d=8&s=4", token)[7:11], b"0055")
+            db.execute("UPDATE player_positions SET area_id=2,x=64,y=48 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
+            self.assertEqual(post("play/2/64/48?fight=1&d=8&s=5", token)[10:11], b"0")  # Courtyard water.
+            self.assertEqual(db.execute("SELECT fish_caught FROM characters WHERE player_id=%s", (pid,)).fetchone(),
+                             (2,))
+
     def test_elder_and_bash_wolf_quests(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")

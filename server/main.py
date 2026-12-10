@@ -459,7 +459,7 @@ def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
-              fight: bool = False, d: Annotated[int, Query(ge=0, le=4)] = 0,
+              fight: bool = False, d: Annotated[int, Query(ge=0, le=8)] = 0,
               s: Annotated[int, Query(ge=0, le=999)] = 0, audio: bool = False, player: int = Depends(player_id)) -> str:
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s, audio)
 

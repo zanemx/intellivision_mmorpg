@@ -64,6 +64,7 @@ CONST LOAD_SHEET = 17
 CONST KEYPAD_ONE = $81
 CONST KEYPAD_TWO = $41
 CONST NPC_TILE = 9
+CONST FISHING_TILE = 10
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -415,6 +416,7 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
+    #has_fishing = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
     IF map_ok AND pending_area = area_id THEN
@@ -438,6 +440,9 @@ fetch_area_objects:
             IF request_kind = LOAD_OBJECTS AND etile >= 4 AND etile <= 7 THEN
                 #area_tiles(ecell) = NPC_TILE
                 etile = etile - 4
+            END IF
+            IF request_kind = LOAD_OBJECTS AND etile = 8 AND #area_tiles(ecell) = 4 THEN
+                #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
             END IF
             IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
         NEXT ecell
@@ -582,6 +587,7 @@ reset_world: PROCEDURE
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
+    #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0
     SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
     SOUND 4,9,$28
     local_slot = 255
@@ -589,8 +595,8 @@ reset_world: PROCEDURE
 END
 
 draw_map: PROCEDURE
-    ' The sheet shares these GRAM cards. Restore the bolt after each menu.
-    DEFINE 34,2,bolt_bitmap
+    ' Restore the bolt and the two bobber poses when returning to the map.
+    DEFINE 34,4,bolt_bitmap
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
@@ -644,6 +650,7 @@ draw_cell: PROCEDURE
         IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
     END IF
     IF ecell = #fx_cell THEN #ecard = #fx_art
+    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8)
     PRINT AT ecell + 20,#ecard
     RETURN
 END
@@ -664,7 +671,10 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
-    IF #combat AND local_ready THEN GOSUB attack_input
+    IF #combat AND local_ready THEN
+        IF #has_fishing THEN GOSUB fishing_frame
+        GOSUB attack_input
+    END IF
     GOSUB effect_frame
     GOSUB sound_frame
     GOSUB step_local
@@ -711,6 +721,7 @@ try_start_move: PROCEDURE
         IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT OR CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE OR CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN RETURN
         #release_disc = 0
     END IF
+    IF #fish_cell <> ABSENT THEN RETURN
     IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #map_menu = KEYPAD_ONE : RETURN
     IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #map_menu = KEYPAD_TWO : RETURN
     IF #shot THEN RETURN
@@ -1062,8 +1073,12 @@ combat_roster:
         #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
     END IF
     IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
-        IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
-        IF #result THEN GOSUB start_effect
+        IF #sent_shot > 4 THEN
+            #fish_result = #result
+        ELSE
+            IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
+            IF #result THEN GOSUB start_effect
+        END IF
         #shot = 0 : #sent_shot = 0
     END IF
     #combat = 1 : #serial = #next_serial
@@ -1082,14 +1097,57 @@ attack_input: PROCEDURE
     IF CONT.BUTTON = 0 THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
-    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc THEN RETURN
+    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
     #shot = #facing
+    IF #shore_cell <> ABSENT THEN
+        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
+        #fish_result = 0 : #fish_feedback = 0
+        ecell = #fish_cell : GOSUB draw_cell
+        RETURN
+    END IF
     IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
         ' Show the cast immediately, including a tap made midway through a step.
         #bolt_x = me_x : #bolt_y = me_y
         GOSUB place_bolt
     END IF
+    RETURN
+END
+
+fishing_frame: PROCEDURE
+    #shore_cell = ABSENT
+    IF moving = 0 THEN
+        #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
+        IF #facing = IN_LEFT AND me_col = 0 THEN #near_cell = ABSENT
+        IF #facing = IN_RIGHT AND me_col = 19 THEN #near_cell = ABSENT
+        IF #near_cell < 220 THEN
+            IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+        END IF
+    END IF
+    IF #fish_cell <> ABSENT THEN
+        IF #fish_frames THEN #fish_frames = #fish_frames - 1
+        ecell = #fish_cell
+        IF #fish_frames = 0 AND #shot = 0 THEN
+            #fish_cell = ABSENT : #fish_feedback = 90
+            GOSUB draw_cell
+        ELSEIF (#fish_frames AND 7) = 0 THEN
+            GOSUB draw_cell
+        END IF
+    END IF
+    #fish_label = 0
+    IF #shore_cell <> ABSENT THEN #fish_label = 1
+    IF #fish_feedback THEN
+        #fish_feedback = #fish_feedback - 1
+        IF #fish_result = 5 THEN #fish_label = 3 ELSE #fish_label = 4
+    END IF
+    IF #fish_cell <> ABSENT THEN #fish_label = 2
+    IF #fish_label = #fish_message THEN RETURN
+    #fish_message = #fish_label
+    IF #fish_label = 0 THEN GOSUB draw_hud
+    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 5,"BUTTON TO FISH   "
+    IF #fish_label = 2 THEN PRINT AT HUD_ROW COLOR 7,"LINE CAST...     "
+    IF #fish_label = 3 THEN PRINT AT HUD_ROW COLOR 6,"CAUGHT A FISH!   "
+    IF #fish_label = 4 THEN PRINT AT HUD_ROW COLOR 7,"NO BITE          "
     RETURN
 END
 
@@ -1187,6 +1245,23 @@ bolt_bitmap:
     BITMAP "00111000"
     BITMAP "00111000"
     BITMAP "01000100"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' GRAM 36-37: a fishing float with its tip above the surface.
+    BITMAP "00000000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "00010000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00010000"
+    BITMAP "00010000"
+    BITMAP "00111000"
+    BITMAP "00010000"
     BITMAP "00000000"
     BITMAP "00000000"
 fx_deltas:

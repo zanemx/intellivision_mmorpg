@@ -160,6 +160,7 @@ figure packet. Older cartridges continue fetching the original terrain packets.
 The current ROM requests `POST /v1/objects/{area}` on area entry. It uses the
 112-byte figure packet layout. Codes 0–3 select the same artwork as the figure
 layer. Codes 4–7 mark a solid NPC and select artwork 0–3 respectively.
+Code 8 marks fishable water and uses the underlying water artwork and collision.
 Placement determines collision even when the NPC uses the terrain artwork.
 The ROM tries the existing figure layer for older realms. Once a realm has
 supplied an objects packet, the ROM retries a failed load before entering the room. The realm enforces solid NPC positions on every movement route.
@@ -286,8 +287,8 @@ A combat reply contains the following fields, in order.
 | --- | --- |
 | 1 | Literal `!` |
 | 3 + 3 | Current health and energy in decimal points |
-| 3 | Next attack serial, wrapping from 999 to 000 |
-| 1 | Attack result. Zero for a poll, blocked action, or cooldown. Values 1–4 give the clear swing/shot distance. Values 6–9 indicate a hit at distance 1–4. |
+| 3 | Next action serial, wrapping from 999 to 000 |
+| 1 | Action result. Zero for a poll, blocked action, or cooldown. Values 1–4 give the clear swing/shot distance, 5 confirms a fish caught, and 6–9 indicate a hit at distance 1–4. |
 | 2 per living wolf | Column and row, each encoded as ASCII `A` plus its zero-based card index |
 | 1 | Literal `!` ending the wolf list |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
@@ -320,3 +321,12 @@ Later increases trigger death sounds, including kills by other heroes. A
 retried hit retains its result and death count. With 28 wolves and 15 heroes
 the extended reply fills the 129-byte mailbox exactly. The ROM also accepts
 the original `!` reply from earlier realms.
+
+A shoreline cast uses the movement route and the same action serial as an
+attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
+checks the tile next to the hero's accepted position against the map's
+`fishable_water` flag and water terrain. Result 5 confirms one saved fish.
+A cast onto land, ordinary water or before the fishing cooldown expires
+returns 0. Repeating a confirmed cast with the same serial returns its result
+without adding another fish. Fishing has its own cooldown and preserves
+out-of-combat health recovery.

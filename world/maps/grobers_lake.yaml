@@ -2,6 +2,7 @@ id: grobers_lake
 name: Grobers Lake
 zone_id: grobers_lake
 area_id: 5
+fishable_water: true
 
 terrain:
   - "TTTTTTTTTTTTTTTTTTTT"

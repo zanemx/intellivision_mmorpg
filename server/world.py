@@ -138,7 +138,8 @@ def build_areas(world: WorldRegistry) -> Areas:
         if sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "forest_wolf") > 28:
             raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
         figures = _monster_tiles(world, room)
-        objects = figures.copy()
+        objects = [8 if room.is_fishable(cell % COLUMNS, cell // COLUMNS) else figure
+                   for cell, figure in enumerate(figures)]
         npcs = {}
         for npc in world.npcs.values():
             if npc.map_id != room.id:

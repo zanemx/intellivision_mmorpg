@@ -9,6 +9,7 @@ from world_data.schemas.map import WALKABLE
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 RESPAWN = 1
+FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
 
 
@@ -212,14 +213,23 @@ class Forest:
                         "WHERE player_id=%s", (now_ms, hp_frac, en_frac, player))
         result = 0
         if direction and serial == expected:
-            if now >= ready:
+            if direction > 4:
+                dx, dy = DIRECTIONS[direction - 5]
+                if self.room.is_fishable(pos[0] + dx, pos[1] + dy):
+                    catch = self.db.execute("""UPDATE characters SET fish_caught=fish_caught+1,fish_ready=%s
+                        WHERE character_id=%s AND fish_ready<=%s""", (now + 0.75, cid, now))
+                    if catch.rowcount:
+                        result = FISH_CAUGHT
+            elif now >= ready:
                 result = self.attack(pos, cid, cls, direction, now)
                 ready = now + STEP
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s
                 WHERE character_id=%s""", (expected, ready, result, cid))
         elif direction and (serial + 1) % 1000 == expected:
-            result = previous
+            # Only a matching action can replay a catch or an attack effect.
+            if (direction > 4) == (previous == FISH_CAUGHT):
+                result = previous
         self.save()
         cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
         header = "#" if audio else "!"

@@ -45,3 +45,9 @@ class RomAreasTest(unittest.TestCase):
         self.assertFalse(lake.monster_spawns)
         self.assertTrue(areas[5].layout.walkable(48, 48))  # Shore at the end of the trail.
         self.assertFalse(areas[5].layout.walkable(56, 48))  # First water tile.
+        for map_id in ("grobers_lake", "finkeep_courtyard"):
+            room = world.maps[map_id]
+            for y, row in enumerate(room.terrain):
+                for x, tile in enumerate(row):
+                    self.assertEqual(room.is_fishable(x, y),
+                                     map_id == "grobers_lake" and tile == "~")

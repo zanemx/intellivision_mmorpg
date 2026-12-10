@@ -84,6 +84,8 @@ status bar. Tile coordinates start at zero in the top left. Ground (`.`),
 flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
 Walls (`#`), trees (`T`), water (`~`), fountains (`F`), doors (`d`),
 gates (`g`), and training dummies (`X`) block movement.
+Set `fishable_water: true` on a map to mark all its water tiles (`~`) as fishing
+spots. The flag defaults to false. Grobers Lake enables it.
 
 Start from [Forest Entrance](maps/forest_entrance.yaml). Set `zone_id` to an
 existing [zone](zones/) and pick an unused integer `area_id` from 1 to 99 to
