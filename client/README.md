@@ -138,6 +138,10 @@ Use Up/Down to highlight a quest and the side button (Right Shift) to review
 its objective, turn-in NPC, and reward. Use Left/Right when more pages are
 available. To abandon it, select **Abandon Quest** twice. **Keep Quest**
 cancels the confirmation. An abandoned quest can be accepted from its NPC again.
+Press **2** on the keyboard or controller keypad from the map to see your
+character sheet. Use **Right** for combat stats, **Left** for attributes, and
+a side button or **Right Shift** to return to the map. The [character sheet
+screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
 Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The save directory lives under

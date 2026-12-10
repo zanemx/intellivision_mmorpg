@@ -11,7 +11,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
-    DIM #dialog_text(120), #journal_data(122), #quest_handle(10)
+    DIM #dialog_text(120), #menu_text(122), #quest_handle(10)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -58,8 +58,10 @@ CONST ACCEPT_QUEST = 13
 CONST LIST_QUESTS = 14
 CONST REVIEW_QUEST = 15
 CONST DROP_QUEST = 16
-' Keypad 1 shares a direction bit. Read its full code before disc movement.
+CONST LOAD_SHEET = 17
+' Keypad contacts share direction bits. Check the full code before disc movement.
 CONST KEYPAD_ONE = $81
+CONST KEYPAD_TWO = $41
 CONST NPC_TILE = 9
 CONST MAX_X = 152
 CONST MAX_Y = 80
@@ -218,7 +220,8 @@ character_select:
     option_row = 3 : option_value = hero_cls : text_pos = 103 : GOSUB print_option
     option_row = 4 : option_value = spec : text_pos = 123 : GOSUB print_option
     option_row = 1 : option_value = gender : text_pos = 112 : GOSUB print_option
-    PRINT AT 160 COLOR 5,"KEY 1: QUEST JOURNAL"
+    PRINT AT 160 COLOR 5,"1: QUEST JOURNAL"
+    PRINT AT 180 COLOR 5,"2: CHARACTER SHEET"
     PRINT AT 201 COLOR 6,"BUTTON: ENTER WORLD"
 select_wait:
     GOSUB read_input
@@ -459,7 +462,7 @@ restore_avatar:
 play:
     GOSUB room_frame
     IF #npc_request THEN GOTO try_npc
-    IF #journal_request THEN GOTO open_journal
+    IF #map_menu THEN GOTO open_map_menu
     IF gate_request THEN GOTO try_gate
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     idle_frames = idle_frames + 1
@@ -491,11 +494,12 @@ try_npc:
     GOSUB reset_world
     GOSUB npc_screen
     GOTO return_to_map
-open_journal:
+open_map_menu:
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     in_world = 0
+    menu_key = #map_menu
     GOSUB reset_world
-    GOSUB quest_journal
+    IF menu_key = KEYPAD_ONE THEN GOSUB quest_journal ELSE GOSUB character_stats
 return_to_map:
     #release_disc = 1
     CLS
@@ -568,7 +572,7 @@ reset_world: PROCEDURE
         #anim_hero(mob) = ABSENT
     NEXT mob
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
-    #npc_request = 0 : #journal_request = 0 : #release_disc = 0
+    #npc_request = 0 : #map_menu = 0 : #release_disc = 0
     local_slot = 255
     RETURN
 END
@@ -665,12 +669,13 @@ END
 ' A diagonal tries the horizontal step first. Walking into a gate asks the
 ' main loop to cross instead.
 try_start_move: PROCEDURE
-    IF gate_request OR #npc_request OR #journal_request THEN RETURN
+    IF gate_request OR #npc_request OR #map_menu THEN RETURN
     IF #release_disc THEN
-        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT OR CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN RETURN
+        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT OR CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE OR CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN RETURN
         #release_disc = 0
     END IF
-    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #journal_request = 1 : RETURN
+    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #map_menu = KEYPAD_ONE : RETURN
+    IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #map_menu = KEYPAD_TWO : RETURN
     try_col = me_col : try_row = me_row
     IF CONT.LEFT THEN
         IF me_col > 0 THEN try_col = me_col - 1
@@ -903,7 +908,66 @@ decode_pair: PROCEDURE
     RETURN
 END
 
+character_stats: PROCEDURE
+    #sheet_page = 0
+fetch_sheet:
+    request_kind = LOAD_SHEET
+    GOSUB fetch_menu_text
+    CLS
+    IF #menu_len <> 108 OR #menu_text(0) <> 83 OR #menu_text(1) <> 48 + #sheet_page THEN GOTO sheet_failed
+    GOSUB load_sheet_labels
+    text_color = 6 : text_pos = 1 : GOSUB print_name
+    PRINT AT 10,CLASS_CARD + hero_cls * 16 + 6
+    PRINT AT 14 COLOR 7,"LV"
+    FOR cell = 2 TO 3
+        text_pos = 15 + cell : key_char = #menu_text(cell) : GOSUB print_char
+    NEXT cell
+    text_color = 7
+    FOR cell = 0 TO 18
+        text_pos = 21 + cell : key_char = #menu_text(4 + cell) : GOSUB print_char
+    NEXT cell
+    IF #sheet_page = 0 THEN
+        PRINT AT 41 COLOR 6,"ATTRIBUTES     1/2"
+    ELSE
+        PRINT AT 41 COLOR 6,"COMBAT         2/2"
+    END IF
+    FOR menu_row = 0 TO 6
+        #text_offset = 24 + menu_row * 12
+        ' Inset normal rows one card. A full-width signed value uses the whole row.
+        inset = 0
+        IF #menu_text(#text_offset + 1) = 32 THEN inset = 1
+        text_pos = 60 + 20 * menu_row + inset
+        FOR digit = 0 TO 7
+            PRINT AT text_pos,sheet_labels(#sheet_page * 56 + menu_row * 8 + digit)
+            text_pos = text_pos + 1
+        NEXT digit
+        text_pos = 68 + 20 * menu_row - inset
+        FOR digit = 0 TO 11
+            key_char = #menu_text(#text_offset + digit)
+            IF key_char <> 32 THEN GOSUB print_char
+            text_pos = text_pos + 1
+        NEXT digit
+    NEXT menu_row
+    PRINT AT 221 COLOR 5,"L/R:PAGE  BTN:BACK"
+sheet_wait:
+    GOSUB modal_input
+    IF input_code = IN_BUTTON THEN RETURN
+    IF input_code = IN_RIGHT AND #sheet_page = 0 THEN #sheet_page = 1 : GOTO fetch_sheet
+    IF input_code = IN_LEFT AND #sheet_page = 1 THEN #sheet_page = 0 : GOTO fetch_sheet
+    GOTO sheet_wait
+sheet_failed:
+    PRINT AT 40 COLOR 2,"STATS UNAVAILABLE"
+    PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
+    PRINT AT 220 COLOR 5,"BUTTON: BACK"
+sheet_error_wait:
+    GOSUB modal_input
+    IF input_code <> IN_BUTTON THEN GOTO sheet_error_wait
+    RETURN
+END
+
     ASM ORG $A000
+
+    INCLUDE "stat_labels.bas"
 
 ' ---- Menus and text ---------------------------------------------------------
 
@@ -911,21 +975,21 @@ quest_journal: PROCEDURE
     #journal_page = 0
 journal_list:
     request_kind = LIST_QUESTS
-    GOSUB journal_fetch
-    IF #journal_len < 2 OR (#journal_len - 2) % 30 <> 0 THEN GOTO journal_error
-    IF #journal_data(0) <> 76 OR (#journal_data(1) <> 48 AND #journal_data(1) <> 49) THEN GOTO journal_error
-    #quest_count = (#journal_len - 2) / 30
+    GOSUB fetch_menu_text
+    IF #menu_len < 2 OR (#menu_len - 2) % 30 <> 0 THEN GOTO journal_error
+    IF #menu_text(0) <> 76 OR (#menu_text(1) <> 48 AND #menu_text(1) <> 49) THEN GOTO journal_error
+    #quest_count = (#menu_len - 2) / 30
     IF #quest_count = 0 AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
-    FOR cell = 0 TO #journal_len - 1
+    FOR cell = 0 TO #menu_len - 1
         IF cell >= 2 AND (cell - 2) % 30 < 10 THEN
-            IF #journal_data(cell) < 48 OR #journal_data(cell) > 57 THEN GOTO journal_error
+            IF #menu_text(cell) < 48 OR #menu_text(cell) > 57 THEN GOTO journal_error
         END IF
     NEXT cell
     #journal_pick = 0
     CLS
     PRINT AT 0 COLOR 6,"QUEST JOURNAL"
     IF #quest_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
-    IF #journal_page OR #journal_data(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
+    IF #journal_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
     PRINT AT 220 COLOR 5,"BUTTON: SELECT"
 journal_rows:
     FOR menu_row = 0 TO #quest_count
@@ -936,7 +1000,7 @@ journal_rows:
         ELSE
             #text_offset = 12 + menu_row * 30
             text_pos = 40 + menu_row * 20
-            GOSUB journal_line
+            GOSUB print_menu_line
         END IF
     NEXT menu_row
 journal_choose:
@@ -944,34 +1008,34 @@ journal_choose:
     IF input_code = IN_UP AND #journal_pick > 0 THEN #journal_pick = #journal_pick - 1 : GOTO journal_rows
     IF input_code = IN_DOWN AND #journal_pick < #quest_count THEN #journal_pick = #journal_pick + 1 : GOTO journal_rows
     IF input_code = IN_LEFT AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
-    IF input_code = IN_RIGHT AND #journal_data(1) = 49 THEN #journal_page = #journal_page + 1 : GOTO journal_list
+    IF input_code = IN_RIGHT AND #menu_text(1) = 49 THEN #journal_page = #journal_page + 1 : GOTO journal_list
     IF input_code <> IN_BUTTON THEN GOTO journal_choose
     IF #journal_pick = #quest_count THEN RETURN
     FOR cell = 0 TO 9
-        #quest_handle(cell) = #journal_data(2 + #journal_pick * 30 + cell)
+        #quest_handle(cell) = #menu_text(2 + #journal_pick * 30 + cell)
     NEXT cell
     #review_page = 0
 journal_review:
     request_kind = REVIEW_QUEST
-    GOSUB journal_fetch
-    IF #journal_len = 4 AND #journal_data(0) = 71 THEN GOTO journal_list
-    IF #journal_len <> 121 OR (#journal_data(0) <> 68 AND #journal_data(0) <> 77) THEN GOTO journal_error
+    GOSUB fetch_menu_text
+    IF #menu_len = 4 AND #menu_text(0) = 71 THEN GOTO journal_list
+    IF #menu_len <> 121 OR (#menu_text(0) <> 68 AND #menu_text(0) <> 77) THEN GOTO journal_error
 journal_details:
     CLS
     FOR menu_row = 0 TO 5
         #text_offset = 1 + menu_row * 20
         text_pos = menu_row * 20 : text_color = 6
         IF menu_row > 0 THEN text_pos = text_pos + 20 : text_color = 7
-        GOSUB journal_line
+        GOSUB print_menu_line
     NEXT menu_row
-    IF #review_page OR #journal_data(0) = 77 THEN PRINT AT 140 COLOR 5,"LEFT/RIGHT: PAGE"
+    IF #review_page OR #menu_text(0) = 77 THEN PRINT AT 140 COLOR 5,"LEFT/RIGHT: PAGE"
     #journal_pick = 0
     #confirm_drop = 0
     GOTO journal_actions
 journal_confirm:
     CLS
     PRINT AT 0 COLOR 2,"ABANDON THIS QUEST?"
-    #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB journal_line
+    #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB print_menu_line
     #journal_pick = 0 : #confirm_drop = 1
 journal_actions:
     text_color = 6
@@ -991,7 +1055,7 @@ journal_action_wait:
     IF input_code = IN_DOWN THEN #journal_pick = 1 : GOTO journal_actions
     IF #confirm_drop = 0 THEN
         IF input_code = IN_LEFT AND #review_page > 0 THEN #review_page = #review_page - 1 : GOTO journal_review
-        IF input_code = IN_RIGHT AND #journal_data(0) = 77 THEN #review_page = #review_page + 1 : GOTO journal_review
+        IF input_code = IN_RIGHT AND #menu_text(0) = 77 THEN #review_page = #review_page + 1 : GOTO journal_review
     END IF
     IF input_code <> IN_BUTTON THEN GOTO journal_action_wait
     IF #confirm_drop = 0 THEN
@@ -1000,8 +1064,8 @@ journal_action_wait:
     END IF
     IF #journal_pick = 0 THEN GOTO journal_details
     request_kind = DROP_QUEST
-    GOSUB journal_fetch
-    IF #journal_len <> 2 OR #journal_data(0) <> 79 OR #journal_data(1) <> 75 THEN GOTO journal_error
+    GOSUB fetch_menu_text
+    IF #menu_len <> 2 OR #menu_text(0) <> 79 OR #menu_text(1) <> 75 THEN GOTO journal_error
     GOTO journal_list
 journal_error:
     CLS
@@ -1014,26 +1078,26 @@ journal_error_wait:
     RETURN
 END
 
-journal_fetch: PROCEDURE
-    #journal_len = 0 : #menu_release = 1 : idle_frames = 0
+fetch_menu_text: PROCEDURE
+    #menu_len = 0 : #menu_release = 1 : idle_frames = 0
     GOSUB api_post
     IF fn_ok = 0 THEN RETURN
     IF reply_len > 0 AND reply_len <= 122 THEN
-        #journal_len = reply_len
+        #menu_len = reply_len
         FOR cell = 0 TO reply_len - 1
             key_char = PEEK(FN_RX + cell) AND 255
-            IF key_char < 32 OR key_char > 126 THEN #journal_len = 0
+            IF key_char < 32 OR key_char > 126 THEN #menu_len = 0
             IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
-            #journal_data(cell) = key_char
+            #menu_text(cell) = key_char
         NEXT cell
     END IF
     GOSUB api_close
     RETURN
 END
 
-journal_line: PROCEDURE
+print_menu_line: PROCEDURE
     FOR digit = 0 TO 19
-        key_char = #journal_data(#text_offset + digit)
+        key_char = #menu_text(#text_offset + digit)
         GOSUB print_char
         text_pos = text_pos + 1
     NEXT digit
@@ -1100,7 +1164,7 @@ END
 modal_input: PROCEDURE
     GOSUB read_input
     IF #menu_release THEN
-        IF last_input = 0 AND CONT1 <> KEYPAD_ONE AND CONT2 <> KEYPAD_ONE THEN #menu_release = 0
+        IF last_input = 0 AND CONT1 <> KEYPAD_ONE AND CONT2 <> KEYPAD_ONE AND CONT1 <> KEYPAD_TWO AND CONT2 <> KEYPAD_TWO THEN #menu_release = 0
         input_code = 0
     END IF
     idle_frames = idle_frames + 1
@@ -1396,6 +1460,8 @@ api_post: PROCEDURE
         url_coord = target_y : GOSUB append_coord
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
+    ELSEIF request_kind = LOAD_SHEET THEN
+        url_coord = #sheet_page : GOSUB append_choice
     ELSEIF request_kind >= LIST_QUESTS THEN
         IF request_kind <> LIST_QUESTS THEN
             POKE FN_TX + fn_payload,47
@@ -1543,10 +1609,11 @@ path_text:
     DATA 47,118,49,47,106,111,117,114,110,97,108   ' /v1/journal
     DATA 47,118,49,47,113,117,101,115,116   ' /v1/quest
     DATA 47,118,49,47,97,98,97,110,100,111,110   ' /v1/abandon
+    DATA 47,118,49,47,115,104,101,101,116   ' /v1/sheet
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9
 page_divisor:
     DATA 10000,1000,100,10,1
 

@@ -113,6 +113,23 @@ stamina, damage rate, luck, hit rate, critical strike, dodge, resist magic
 and skill chance. The starting values are placeholders until the stat
 formulas are designed.
 
+### `POST /v1/sheet/{page}` (authenticated, ASCII)
+
+Keypad **2** opens the current character’s sheet. Each page reads the same
+saved stats used by the armory. A player without a character receives `NOCHR`.
+The 108-byte reply starts with `S`, the page digit, the two-digit level,
+and a 20-byte space-padded race, class, and specialization line. Seven
+12-byte, right-aligned decimal values follow in display order.
+
+| Page | Values |
+| --- | --- |
+| 0, Attributes | Health, strength, agility, intelligence, will, stamina, luck |
+| 1, Combat | Armor, damage rate, hit rate, critical strike, dodge, resist magic, skill chance |
+
+The last five combat values include a percent sign inside their field. Left
+and Right change pages. A side button returns to the map. Room polling
+continues while the sheet is open.
+
 ## Server-loaded areas
 
 These POST routes take the player token as the body. Content and links are

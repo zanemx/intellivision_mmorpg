@@ -539,6 +539,28 @@ CLASSES = ("Paladin", "Priest", "Mage")
 SPECIALIZATIONS = ("Tough", "Quick", "Wise")
 
 
+# Display order is shared with the cartridge's compact stat labels.
+SHEET_PAGES = (
+    ("health", "strength", "agility", "intelligence", "will", "stamina", "luck"),
+    ("armor", "damage_rate", "hit_rate", "critical_strike", "dodge", "resist_magic", "skill_chance"),
+)
+PERCENT_STATS = {"hit_rate", "critical_strike", "dodge", "resist_magic", "skill_chance"}
+
+
+@router.post("/v1/sheet/{page}", response_class=PlainTextResponse)
+def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], player: int = Depends(player_id)) -> str:
+    fields = SHEET_PAGES[page]
+    with open_db() as connection:
+        connection.row_factory = dict_row
+        row = connection.execute("SELECT * FROM characters WHERE player_id = %s", (player,)).fetchone()
+    if row is None:
+        return "NOCHR"
+    sheet = character_sheet(row)
+    identity = f"{sheet['race']} {sheet['hero_class']} {sheet['specialization']}"
+    values = [str(sheet[field]) + ("%" if field in PERCENT_STATS else "") for field in fields]
+    return f"S{page}{sheet['level']:02d}{identity:<20}" + "".join(value.rjust(12) for value in values)
+
+
 @router.get("/v1/armory/{name}")
 def armory(name: str) -> dict:
     """Public character sheet, like Quicksilver's web character viewer."""

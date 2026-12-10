@@ -302,3 +302,26 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(last[12:].rstrip(), b"retired_3")
             self.assertIn(b"unavailable", post(f"quest/{last[2:12].decode()}/0", owner))
             self.assertEqual(post("journal/0", visitor), b"L0")
+
+    def test_saved_stat_pages(self):
+        with server() as (post, _):
+            mage, paladin = post("players"), post("players")
+            self.assertEqual(post("sheet/0", mage), b"NOCHR")
+            post("characters/1/2/2/2/LARK", mage)
+            post("characters/0/0/0/0/KITE", paladin)
+            # Exercise actual saved values, including the widest supported signed percentage.
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("UPDATE characters SET level=12, health=137, critical_strike=-2147483648 WHERE name='LARK'")
+
+            def fields(packet):
+                self.assertEqual(len(packet), 108)
+                return [packet[i:i+12].strip() for i in range(24, 108, 12)]
+
+            attrs, combat = post("sheet/0", mage), post("sheet/1", mage)
+            self.assertEqual(attrs[:24].rstrip(), b"S012Elf Mage Wise")
+            self.assertEqual(fields(attrs), [b"137", b"10", b"10", b"12", b"10", b"10", b"10"])
+            self.assertEqual(combat[:24].rstrip(), b"S112Elf Mage Wise")
+            self.assertEqual(fields(combat), [b"0", b"18", b"52%", b"-2147483648%", b"12%", b"12%", b"10%"])
+            other = post("sheet/0", paladin)
+            self.assertEqual(other[:24].rstrip(), b"S001Human Paladin Tough")
+            self.assertEqual(fields(other)[:2], [b"230", b"12"])
