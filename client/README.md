@@ -133,7 +133,12 @@ the fountain and through the north doors to Village Exterior. The village's
 north gate leads to Forest Entrance. To speak to the Village Elder, push the
 disc toward him from the next tile. Use Up or Down to highlight a reply
 and the side button (Right Shift on a keyboard) to choose it. Accepting
-The Wolf Problem saves it for your hero. Speak to him again for his reminder. Use the south gates to return. Every route and reply is in
+The Wolf Problem saves it for your hero. Speak to him again for his reminder. Use the south gates to return. Press **1** on the keypad or keyboard while on the map to open the quest journal.
+Use Up/Down to highlight a quest and the side button (Right Shift) to review
+its objective, turn-in NPC, and reward. Use Left/Right when more pages are
+available. To abandon it, select **Abandon Quest** twice. **Keep Quest**
+cancels the confirmation. An abandoned quest can be accepted from its NPC again.
+Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
 The save directory lives under
 `${XDG_DATA_HOME:-~/.local/share}/intellivision-mmorpg/profiles/<profile>/`.

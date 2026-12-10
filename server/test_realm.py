@@ -13,6 +13,7 @@ from threading import Barrier
 from urllib.request import Request, urlopen
 import unittest
 
+import psycopg
 import yaml
 
 
@@ -260,3 +261,44 @@ class RealmTest(unittest.TestCase):
                 for x in (48, 24):
                     self.assertEqual(post(f"play/2/{x}/8", token)[1:7], f"{x:03}008".encode())
                 self.assertEqual(post("talk/2/2/1/0", token), active)
+
+    def test_saved_quest_journal(self):
+        with server() as (post, _):
+            owner, visitor = post("players"), post("players")
+            post("characters/0/0/0/0/JOURNAL", owner)
+            self.assertEqual(post("journal/0", owner), b"L0")
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                character, player = db.execute(
+                    "SELECT character_id, player_id FROM characters WHERE name = 'JOURNAL'"
+                ).fetchone()
+                db.execute("INSERT INTO player_positions (player_id, area_id, x, y) VALUES (%s,3,72,40)", (player,))
+            post("accept/3/8/5", owner)
+            record = post("journal/0", owner)
+            self.assertEqual(record[12:].rstrip(), b"The Wolf Problem")
+            entry = record[2:12].decode()
+            review = post(f"quest/{entry}/0", owner)
+            self.assertEqual((len(review), review[:1]), (121, b"D"))
+            for field in (b"Forest Wolf", b"3 in Wolf Forest", b"Village Elder", b"50 gold / 100 XP"):
+                self.assertIn(field, review)
+            self.assertEqual(post(f"quest/{entry}/0", visitor), b"GONE")
+            post(f"abandon/{entry}", visitor)
+            self.assertEqual(post("journal/0", owner), record)
+            self.assertEqual(post(f"abandon/{entry}", owner), b"OK")
+            self.assertEqual(post("journal/0", owner), b"L0")
+            self.assertTrue(post("talk/3/8/5/0", owner).startswith(b"O"))
+            post("accept/3/8/5", owner)
+            post(f"abandon/{entry}", owner)  # Replay from the previous acceptance.
+            current = post("journal/0", owner)
+            self.assertNotEqual(current[2:12], record[2:12])
+            self.assertEqual(current[12:], record[12:])
+
+            # Saved quests can survive a content edit that removes their definitions.
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                for i in range(4):
+                    db.execute("INSERT INTO character_quests (character_id, quest_id) VALUES (%s,%s)",
+                               (character, f"retired_{i}"))
+            first, last = post("journal/0", owner), post("journal/1", owner)
+            self.assertEqual((len(first), first[:2], last[:2]), (122, b"L1", b"L0"))
+            self.assertEqual(last[12:].rstrip(), b"retired_3")
+            self.assertIn(b"unavailable", post(f"quest/{last[2:12].decode()}/0", owner))
+            self.assertEqual(post("journal/0", visitor), b"L0")

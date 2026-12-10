@@ -9,6 +9,7 @@ import secrets
 import psycopg
 from psycopg.rows import dict_row
 import time
+import textwrap
 from threading import Lock
 
 from typing import Annotated
@@ -315,6 +316,73 @@ def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, p
 def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int,
                  player: int = Depends(player_id)) -> str:
     return npc_dialogue(areas, world, player, area_id, col, row, 0, True)
+
+
+# The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
+JournalPage = Annotated[int, PathParam(ge=0, le=65535)]
+JournalEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
+
+
+def journal_field(text: str) -> str:
+    return re.sub(r"[^ -~]", "?", text)[:20].ljust(20)
+
+
+@router.post("/v1/journal/{page}", response_class=PlainTextResponse)
+def quest_journal(world: LiveWorld, page: JournalPage, player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        rows = connection.execute("""
+            SELECT q.entry_id, q.quest_id FROM character_quests q
+            JOIN characters c USING (character_id) WHERE c.player_id = %s
+            ORDER BY q.entry_id LIMIT 5 OFFSET %s
+        """, (player, page * 4)).fetchall()
+    records = []
+    for entry, quest_id in rows[:4]:
+        quest = world.quests.get(quest_id)
+        records.append(f"{entry:010d}" + journal_field(quest.name if quest else quest_id))
+    return ("L1" if len(rows) > 4 else "L0") + "".join(records)
+
+
+@router.post("/v1/quest/{entry}/{page}", response_class=PlainTextResponse)
+def review_quest(world: LiveWorld, entry: JournalEntry, page: JournalPage,
+                 player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        row = connection.execute("""
+            SELECT q.quest_id FROM character_quests q JOIN characters c USING (character_id)
+            WHERE c.player_id = %s AND q.entry_id = %s
+        """, (player, entry)).fetchone()
+    if row is None:
+        return "GONE"
+    quest = world.quests.get(row[0])
+    if quest is None:
+        title, lines = row[0], ["Quest details", "unavailable."]
+    else:
+        title = quest.name
+        lines = []
+        if quest.description:
+            lines.extend(textwrap.wrap(quest.description, 20))
+        for objective in quest.objectives:
+            monster = world.monsters[objective.monster_id].name
+            zone = world.zones[objective.zone_id].name
+            lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
+            lines.extend(textwrap.wrap(f"{objective.count} in {zone}", 20))
+        lines.extend(["Return to", *textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20)])
+        lines.extend(textwrap.wrap(f"{quest.rewards.gold} gold / {quest.rewards.experience} XP", 20))
+    start = page * 5
+    if start >= len(lines):
+        return "GONE"
+    kind = "M" if start + 5 < len(lines) else "D"
+    body = "".join(journal_field(line) for line in lines[start:start + 5])
+    return kind + journal_field(title) + body.ljust(100)
+
+
+@router.post("/v1/abandon/{entry}", response_class=PlainTextResponse)
+def abandon_quest(entry: JournalEntry, player: int = Depends(player_id)) -> str:
+    with open_db() as connection:
+        connection.execute("""
+            DELETE FROM character_quests q USING characters c
+            WHERE q.character_id = c.character_id AND c.player_id = %s AND q.entry_id = %s
+        """, (player, entry))
+    return "OK"
 
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)

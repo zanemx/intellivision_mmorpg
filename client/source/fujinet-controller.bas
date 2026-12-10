@@ -11,7 +11,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
-    DIM #dialog_text(120)
+    DIM #dialog_text(120), #journal_data(122), #quest_handle(10)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
     CONST ROOM_RECORD = 8
@@ -55,6 +55,11 @@ CONST LOAD_FIGURES = 10
 CONST LOAD_OBJECTS = 11
 CONST TALK_NPC = 12
 CONST ACCEPT_QUEST = 13
+CONST LIST_QUESTS = 14
+CONST REVIEW_QUEST = 15
+CONST DROP_QUEST = 16
+' Keypad 1 shares a direction bit. Read its full code before disc movement.
+CONST KEYPAD_ONE = $81
 CONST NPC_TILE = 9
 CONST MAX_X = 152
 CONST MAX_Y = 80
@@ -211,6 +216,7 @@ character_select:
     option_row = 3 : option_value = hero_cls : text_pos = 103 : GOSUB print_option
     option_row = 4 : option_value = spec : text_pos = 123 : GOSUB print_option
     option_row = 1 : option_value = gender : text_pos = 112 : GOSUB print_option
+    PRINT AT 160 COLOR 5,"KEY 1: QUEST JOURNAL"
     PRINT AT 201 COLOR 6,"BUTTON: ENTER WORLD"
 select_wait:
     GOSUB read_input
@@ -451,6 +457,7 @@ restore_avatar:
 play:
     GOSUB room_frame
     IF #npc_request THEN GOTO try_npc
+    IF #journal_request THEN GOTO open_journal
     IF gate_request THEN GOTO try_gate
     IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
     idle_frames = idle_frames + 1
@@ -481,6 +488,13 @@ try_npc:
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
+    GOTO return_to_map
+open_journal:
+    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    in_world = 0
+    GOSUB reset_world
+    GOSUB quest_journal
+return_to_map:
     #release_disc = 1
     CLS
     GOSUB draw_hud
@@ -552,7 +566,7 @@ reset_world: PROCEDURE
         #anim_hero(mob) = ABSENT
     NEXT mob
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
-    #npc_request = 0 : #release_disc = 0
+    #npc_request = 0 : #journal_request = 0 : #release_disc = 0
     local_slot = 255
     RETURN
 END
@@ -642,11 +656,12 @@ END
 ' A diagonal tries the horizontal step first. Walking into a gate asks the
 ' main loop to cross instead.
 try_start_move: PROCEDURE
-    IF gate_request OR #npc_request THEN RETURN
+    IF gate_request OR #npc_request OR #journal_request THEN RETURN
     IF #release_disc THEN
-        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT THEN RETURN
+        IF CONT.UP OR CONT.DOWN OR CONT.LEFT OR CONT.RIGHT OR CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN RETURN
         #release_disc = 0
     END IF
+    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #journal_request = 1 : RETURN
     try_col = me_col : try_row = me_row
     IF CONT.LEFT THEN
         IF me_col > 0 THEN try_col = me_col - 1
@@ -883,6 +898,139 @@ END
 
 ' ---- Menus and text ---------------------------------------------------------
 
+quest_journal: PROCEDURE
+    #journal_page = 0
+journal_list:
+    request_kind = LIST_QUESTS
+    GOSUB journal_fetch
+    IF #journal_len < 2 OR (#journal_len - 2) % 30 <> 0 THEN GOTO journal_error
+    IF #journal_data(0) <> 76 OR (#journal_data(1) <> 48 AND #journal_data(1) <> 49) THEN GOTO journal_error
+    #quest_count = (#journal_len - 2) / 30
+    IF #quest_count = 0 AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
+    FOR cell = 0 TO #journal_len - 1
+        IF cell >= 2 AND (cell - 2) % 30 < 10 THEN
+            IF #journal_data(cell) < 48 OR #journal_data(cell) > 57 THEN GOTO journal_error
+        END IF
+    NEXT cell
+    #journal_pick = 0
+    CLS
+    PRINT AT 0 COLOR 6,"QUEST JOURNAL"
+    IF #quest_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
+    IF #journal_page OR #journal_data(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
+    PRINT AT 220 COLOR 5,"BUTTON: SELECT"
+journal_rows:
+    FOR menu_row = 0 TO #quest_count
+        text_color = 7
+        IF menu_row = #journal_pick THEN text_color = 6
+        IF menu_row = #quest_count THEN
+            PRINT AT 160 COLOR text_color,"BACK TO MAP"
+        ELSE
+            #text_offset = 12 + menu_row * 30
+            text_pos = 40 + menu_row * 20
+            GOSUB journal_line
+        END IF
+    NEXT menu_row
+journal_choose:
+    GOSUB modal_input
+    IF input_code = IN_UP AND #journal_pick > 0 THEN #journal_pick = #journal_pick - 1 : GOTO journal_rows
+    IF input_code = IN_DOWN AND #journal_pick < #quest_count THEN #journal_pick = #journal_pick + 1 : GOTO journal_rows
+    IF input_code = IN_LEFT AND #journal_page > 0 THEN #journal_page = #journal_page - 1 : GOTO journal_list
+    IF input_code = IN_RIGHT AND #journal_data(1) = 49 THEN #journal_page = #journal_page + 1 : GOTO journal_list
+    IF input_code <> IN_BUTTON THEN GOTO journal_choose
+    IF #journal_pick = #quest_count THEN RETURN
+    FOR cell = 0 TO 9
+        #quest_handle(cell) = #journal_data(2 + #journal_pick * 30 + cell)
+    NEXT cell
+    #review_page = 0
+journal_review:
+    request_kind = REVIEW_QUEST
+    GOSUB journal_fetch
+    IF #journal_len = 4 AND #journal_data(0) = 71 THEN GOTO journal_list
+    IF #journal_len <> 121 OR (#journal_data(0) <> 68 AND #journal_data(0) <> 77) THEN GOTO journal_error
+journal_details:
+    CLS
+    FOR menu_row = 0 TO 5
+        #text_offset = 1 + menu_row * 20
+        text_pos = menu_row * 20 : text_color = 6
+        IF menu_row > 0 THEN text_pos = text_pos + 20 : text_color = 7
+        GOSUB journal_line
+    NEXT menu_row
+    IF #review_page OR #journal_data(0) = 77 THEN PRINT AT 140 COLOR 5,"LEFT/RIGHT: PAGE"
+    #journal_pick = 0
+    #confirm_drop = 0
+    GOTO journal_actions
+journal_confirm:
+    CLS
+    PRINT AT 0 COLOR 2,"ABANDON THIS QUEST?"
+    #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB journal_line
+    #journal_pick = 0 : #confirm_drop = 1
+journal_actions:
+    text_color = 6
+    IF #journal_pick THEN text_color = 7
+    IF #confirm_drop THEN
+        PRINT AT 160 COLOR text_color,"KEEP QUEST"
+    ELSE
+        PRINT AT 160 COLOR text_color,"BACK TO LIST"
+    END IF
+    text_color = 7
+    IF #journal_pick THEN text_color = 6
+    PRINT AT 180 COLOR text_color,"ABANDON QUEST"
+    PRINT AT 220 COLOR 5,"BUTTON: SELECT"
+journal_action_wait:
+    GOSUB modal_input
+    IF input_code = IN_UP THEN #journal_pick = 0 : GOTO journal_actions
+    IF input_code = IN_DOWN THEN #journal_pick = 1 : GOTO journal_actions
+    IF #confirm_drop = 0 THEN
+        IF input_code = IN_LEFT AND #review_page > 0 THEN #review_page = #review_page - 1 : GOTO journal_review
+        IF input_code = IN_RIGHT AND #journal_data(0) = 77 THEN #review_page = #review_page + 1 : GOTO journal_review
+    END IF
+    IF input_code <> IN_BUTTON THEN GOTO journal_action_wait
+    IF #confirm_drop = 0 THEN
+        IF #journal_pick THEN GOTO journal_confirm
+        GOTO journal_list
+    END IF
+    IF #journal_pick = 0 THEN GOTO journal_details
+    request_kind = DROP_QUEST
+    GOSUB journal_fetch
+    IF #journal_len <> 2 OR #journal_data(0) <> 79 OR #journal_data(1) <> 75 THEN GOTO journal_error
+    GOTO journal_list
+journal_error:
+    CLS
+    PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
+    PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
+    PRINT AT 220 COLOR 5,"BUTTON: BACK"
+journal_error_wait:
+    GOSUB modal_input
+    IF input_code <> IN_BUTTON THEN GOTO journal_error_wait
+    RETURN
+END
+
+journal_fetch: PROCEDURE
+    #journal_len = 0 : #menu_release = 1 : idle_frames = 0
+    GOSUB api_post
+    IF fn_ok = 0 THEN RETURN
+    IF reply_len > 0 AND reply_len <= 122 THEN
+        #journal_len = reply_len
+        FOR cell = 0 TO reply_len - 1
+            key_char = PEEK(FN_RX + cell) AND 255
+            IF key_char < 32 OR key_char > 126 THEN #journal_len = 0
+            IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
+            #journal_data(cell) = key_char
+        NEXT cell
+    END IF
+    GOSUB api_close
+    RETURN
+END
+
+journal_line: PROCEDURE
+    FOR digit = 0 TO 19
+        key_char = #journal_data(#text_offset + digit)
+        GOSUB print_char
+        text_pos = text_pos + 1
+    NEXT digit
+    RETURN
+END
+
 npc_screen: PROCEDURE
     #dialog_page = 0
     request_kind = TALK_NPC
@@ -927,11 +1075,7 @@ fetch_dialog:
     END IF
     #menu_release = 1 : idle_frames = 0
 dialog_wait:
-    GOSUB read_input
-    IF #menu_release THEN
-        IF last_input = 0 THEN #menu_release = 0
-        input_code = 0
-    END IF
+    GOSUB modal_input
     IF #dialog_kind = 79 THEN
         IF input_code = IN_UP THEN #dialog_pick = 0 : GOSUB draw_choices
         IF input_code = IN_DOWN THEN #dialog_pick = 1 : GOSUB draw_choices
@@ -941,6 +1085,15 @@ dialog_wait:
         IF #dialog_kind <> 79 OR #dialog_pick THEN RETURN
         #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
     END IF
+    GOTO dialog_wait
+END
+
+modal_input: PROCEDURE
+    GOSUB read_input
+    IF #menu_release THEN
+        IF last_input = 0 AND CONT1 <> KEYPAD_ONE AND CONT2 <> KEYPAD_ONE THEN #menu_release = 0
+        input_code = 0
+    END IF
     idle_frames = idle_frames + 1
     IF idle_frames >= 100 THEN
         ' Keep presence alive without drawing a roster over the dialogue.
@@ -949,7 +1102,7 @@ dialog_wait:
         IF fn_ok THEN GOSUB api_close
         idle_frames = 0
     END IF
-    GOTO dialog_wait
+    RETURN
 END
 
 draw_choices: PROCEDURE
@@ -1225,14 +1378,31 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
-    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind >= LOAD_FIGURES THEN
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR (request_kind >= LOAD_FIGURES AND request_kind <= ACCEPT_QUEST) THEN
         url_coord = area_id : GOSUB append_coord
     END IF
-    IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind >= TALK_NPC THEN
+    IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN
         url_coord = target_x : GOSUB append_coord
         url_coord = target_y : GOSUB append_coord
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
+    ELSEIF request_kind >= LIST_QUESTS THEN
+        IF request_kind <> LIST_QUESTS THEN
+            POKE FN_TX + fn_payload,47
+            fn_payload = fn_payload + 1
+            FOR fn_i = 0 TO 9
+                POKE FN_TX + fn_payload,#quest_handle(fn_i)
+                fn_payload = fn_payload + 1
+            NEXT fn_i
+        END IF
+        IF request_kind <> DROP_QUEST THEN
+            IF request_kind = LIST_QUESTS THEN #page_number = #journal_page ELSE #page_number = #review_page
+            POKE FN_TX + fn_payload,47
+            FOR fn_i = 0 TO 4
+                POKE FN_TX + fn_payload + 1 + fn_i,48 + (#page_number / page_divisor(fn_i)) % 10
+            NEXT fn_i
+            fn_payload = fn_payload + 6
+        END IF
     ELSEIF request_kind = REALM_ORIGIN THEN
         url_coord = realm_id / 10 : GOSUB append_choice
         POKE (FN_TX + fn_payload),48 + realm_id % 10
@@ -1360,10 +1530,15 @@ path_text:
     DATA 47,118,49,47,111,98,106,101,99,116,115   ' /v1/objects
     DATA 47,118,49,47,116,97,108,107   ' /v1/talk
     DATA 47,118,49,47,97,99,99,101,112,116   ' /v1/accept
+    DATA 47,118,49,47,106,111,117,114,110,97,108   ' /v1/journal
+    DATA 47,118,49,47,113,117,101,115,116   ' /v1/quest
+    DATA 47,118,49,47,97,98,97,110,100,111,110   ' /v1/abandon
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11
+page_divisor:
+    DATA 10000,1000,100,10,1
 
 stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,

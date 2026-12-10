@@ -161,6 +161,21 @@ NPC name, three dialogue rows, accept label, decline label. Only an offer
 uses the last two fields. The ROM polls the room while reading. Declining
 or closing the screen requires no quest write.
 
+### Quest journal
+
+From the map, keypad 1 opens the journal after the last movement sync. The
+ROM continues polling room presence while the journal is open. These routes
+take the standard player credential and operate on the caller's character.
+
+| POST | ASCII reply |
+| --- | --- |
+| `/v1/journal/{page}` | `L0` (last page) or `L1` (another page), then up to four records. Each record contains a ten-digit acceptance ID and a space-padded 20-character quest title. An empty journal replies `L0`. |
+| `/v1/quest/{entry}/{page}` | `D` (last page) or `M` (more), followed by the title and five detail rows, each 20 printable ASCII characters. Missing entries or detail pages reply `GONE`. |
+| `/v1/abandon/{entry}` | `OK` once this acceptance is absent from the caller's journal. Retaking the quest creates a fresh ID, so resending an old request is safe. |
+
+Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
+Detail rows describe the objective, turn-in NPC, and authored reward.
+
 ### Card-grid movement
 
 The current ROM moves heroes a whole 8×8 card at a time (up, down, left or
