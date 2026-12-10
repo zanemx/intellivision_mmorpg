@@ -25,23 +25,23 @@
 
 ## 1. Core World Engine
 
-- [ ] Centralized World Registry
-- [ ] YAML-based world definitions
-- [ ] World content loader
-- [ ] Pydantic schema validation
-- [ ] Cross-reference validation
-- [ ] Permanent unique content IDs
-- [ ] World content versioning
-- [ ] In-memory content caching
+- [x] ~~Centralized World Registry~~
+- [x] ~~YAML-based world definitions~~
+- [x] ~~World content loader~~
+- [x] ~~Pydantic schema validation~~
+- [x] ~~Cross-reference validation~~
+- [x] ~~Permanent unique content IDs~~
+- [x] ~~World content versioning~~
+- [x] ~~In-memory content caching~~
 - [ ] Dynamic server-side content updates
-- [ ] Separation of world definitions and persistent state
+- [x] ~~Separation of world definitions and persistent state~~
 
 ## 2. NPC System
 
-- [ ] Data-driven NPC definitions
-- [ ] NPC names and descriptions
-- [ ] NPC sprites
-- [ ] NPC world positioning
+- [x] ~~Data-driven NPC definitions~~
+- [x] ~~NPC names and descriptions~~
+- [x] ~~NPC sprites~~
+- [x] ~~NPC world positioning~~
 - [ ] NPC interaction detection
 - [ ] Context-sensitive dialogue
 - [ ] Branching dialogue trees
@@ -55,7 +55,7 @@
 
 ## 3. Quest System
 
-- [ ] Data-driven quest definitions
+- [x] ~~Data-driven quest definitions~~
 - [ ] Quest acceptance and turn-in
 - [ ] Quest prerequisites
 - [ ] Level requirements
@@ -99,26 +99,26 @@
 
 ## 4. Character System
 
-- [ ] Player accounts
-- [ ] Character creation
-- [ ] Character selection
-- [ ] Character classes
-- [ ] Character levels
+- [x] ~~Player accounts~~
+- [x] ~~Character creation~~
+- [x] ~~Character selection~~
+- [x] ~~Character classes~~
+- [x] ~~Character levels~~
 - [ ] Experience progression
-- [ ] Persistent character statistics
-- [ ] Health
+- [x] ~~Persistent character statistics~~
+- [x] ~~Health~~
 - [ ] Mana
-- [ ] Stamina
-- [ ] Strength
+- [x] ~~Stamina~~
+- [x] ~~Strength~~
 - [ ] Dexterity
-- [ ] Intelligence
+- [x] ~~Intelligence~~
 - [ ] Vitality
 - [ ] Character death
 - [ ] Character respawning
 
 ## 5. Skill Tree System
 
-- [ ] YAML-based skill definitions
+- [x] ~~YAML-based skill definitions~~
 - [ ] Class-specific skill trees
 - [ ] Skill points
 - [ ] Skill ranks
@@ -133,10 +133,10 @@
 
 ## 6. Item System
 
-- [ ] Centralized item registry
-- [ ] Data-driven item definitions
+- [x] ~~Centralized item registry~~
+- [x] ~~Data-driven item definitions~~
 - [ ] Unique item instances
-- [ ] Item descriptions
+- [x] ~~Item descriptions~~
 - [ ] Item sprites
 - [ ] Item rarity
 - [ ] Item durability
@@ -145,7 +145,7 @@
 - [ ] Item attribute modifiers
 - [ ] Item upgrades
 - [ ] Item stacking
-- [ ] Item value
+- [x] ~~Item value~~
 - [ ] Item trading
 - [ ] Item crafting
 
@@ -153,7 +153,7 @@
 
 #### Weapons
 
-- Swords
+- ~~Swords~~
 - Axes
 - Maces
 - Daggers
@@ -173,7 +173,7 @@
 
 #### Consumables
 
-- Health potions
+- ~~Health potions~~
 - Mana potions
 - Food
 - Scrolls
@@ -225,16 +225,16 @@
 
 ## 9. World and Exploration
 
-- [ ] Overworld map
-- [ ] Individual zones
-- [ ] Towns and villages
-- [ ] Forests
+- [x] ~~Overworld map~~
+- [x] ~~Individual zones~~
+- [x] ~~Towns and villages~~
+- [x] ~~Forests~~
 - [ ] Caves
 - [ ] Dungeons
-- [ ] Castles
+- [x] ~~Castles~~
 - [ ] Indoor locations
-- [ ] Zone transitions
-- [ ] Collision detection
+- [x] ~~Zone transitions~~
+- [x] ~~Collision detection~~
 - [ ] Discoverable locations
 - [ ] Locked locations
 - [ ] Level-restricted zones
@@ -261,12 +261,12 @@
 
 ## 11. Multiplayer System
 
-- [ ] Persistent online world
-- [ ] FujiNet connectivity
-- [ ] Player authentication
-- [ ] Player sessions
-- [ ] Player position synchronization
-- [ ] Nearby player visibility
+- [x] ~~Persistent online world~~
+- [x] ~~FujiNet connectivity~~
+- [x] ~~Player authentication~~
+- [x] ~~Player sessions~~
+- [x] ~~Player position synchronization~~
+- [x] ~~Nearby player visibility~~
 - [ ] Shared enemy encounters
 - [ ] Cooperative combat
 - [ ] Player parties
@@ -275,9 +275,9 @@
 - [ ] Player messaging
 - [ ] Guilds
 - [ ] Friends list
-- [ ] Online player list
-- [ ] Disconnect recovery
-- [ ] Server-side gameplay validation
+- [x] ~~Online player list~~
+- [x] ~~Disconnect recovery~~
+- [x] ~~Server-side gameplay validation~~
 
 ## 12. Internal Event System
 
@@ -300,15 +300,15 @@ A centralized event system allows independent game engines to communicate withou
 
 ## 13. Intellivision Client
 
-- [ ] Title screen
+- [x] ~~Title screen~~
 - [ ] Login screen
-- [ ] Character selection screen
-- [ ] Overworld navigation
+- [x] ~~Character selection screen~~
+- [x] ~~Overworld navigation~~
 - [ ] Side-scrolling encounters
-- [ ] Player sprite rendering
-- [ ] NPC sprite rendering
-- [ ] Enemy sprite rendering
-- [ ] Other player rendering
+- [x] ~~Player sprite rendering~~
+- [x] ~~NPC sprite rendering~~
+- [x] ~~Enemy sprite rendering~~
+- [x] ~~Other player rendering~~
 - [ ] Dialogue interface
 - [ ] Quest acceptance interface
 - [ ] Quest journal
@@ -318,41 +318,41 @@ A centralized event system allows independent game engines to communicate withou
 - [ ] Character statistics screen
 - [ ] Merchant interface
 - [ ] Health and resource indicators
-- [ ] Controller navigation
-- [ ] Network connection indicators
-- [ ] Compact network protocol
-- [ ] Sprite and memory optimization
+- [x] ~~Controller navigation~~
+- [x] ~~Network connection indicators~~
+- [x] ~~Compact network protocol~~
+- [x] ~~Sprite and memory optimization~~
 - [ ] Sound effects
 - [ ] Background music
 
 ## 14. Backend and Infrastructure
 
-- [ ] Python FastAPI game server
-- [ ] REST API
-- [ ] Compact Intellivision network endpoints
+- [x] ~~Python FastAPI game server~~
+- [x] ~~REST API~~
+- [x] ~~Compact Intellivision network endpoints~~
 - [ ] SQLite development database
-- [ ] PostgreSQL production database when needed
-- [ ] Database migrations
-- [ ] Session management
-- [ ] Server-side game engines
-- [ ] Persistent player storage
-- [ ] Automated backups
+- [x] ~~PostgreSQL production database when needed~~
+- [x] ~~Database migrations~~
+- [x] ~~Session management~~
+- [x] ~~Server-side game engines~~
+- [x] ~~Persistent player storage~~
+- [x] ~~Automated backups~~
 - [ ] Structured logging
-- [ ] Server health monitoring
+- [x] ~~Server health monitoring~~
 - [ ] Docker deployment
 - [ ] Cloud hosting
 - [ ] Staging environment
-- [ ] Production environment
-- [ ] CI/CD pipeline
-- [ ] Automated integration testing
+- [x] ~~Production environment~~
+- [x] ~~CI/CD pipeline~~
+- [x] ~~Automated integration testing~~
 - [ ] Multiplayer load testing
-- [ ] Content deployment pipeline
+- [x] ~~Content deployment pipeline~~
 
 ## 15. World Studio — Developer Tools
 
 Eventually, I'd build a separate web-based application for creating and managing the game world.
 
-- [ ] World overview dashboard
+- [x] ~~World overview dashboard~~
 - [ ] NPC editor
 - [ ] Quest editor
 - [ ] Visual quest chain editor
@@ -373,4 +373,4 @@ Eventually, I'd build a separate web-based application for creating and managing
 - [ ] Content publishing
 - [ ] Player administration
 - [ ] Game balancing tools
-- [ ] Server event monitoring
+- [x] ~~Server event monitoring~~
