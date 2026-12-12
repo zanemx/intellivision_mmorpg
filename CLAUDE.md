@@ -112,6 +112,12 @@ Text color tells players what it is. Follow this on every screen:
   `CONT.KEY`, plus one `#pad_now` snapshot per frame) or `read_input`. Never
   compare raw `CONT1`/`CONT2` codes for keypad keys: a single raw read during a
   press can return a partial code that looks like the disc or a side button.
+- Map screens show each room's ground color through the color stack: the
+  first map card (BACKTAB position 20) carries the stack-advance bit $2000,
+  so the status row stays black and every map card after it shows the ground
+  (`area_ground`, by area id). Anything printed at position 20 must keep
+  $2000, or the whole map turns black. Terrain or heroes in the ground's own
+  color are drawn in black.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
 - 8 hardware sprites, 64 GRAM cards (0–52 in use: 26–38 are redefined while
