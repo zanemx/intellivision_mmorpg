@@ -11,6 +11,8 @@ permissions:
 
 jobs:
   build:
+    outputs:
+      version: ${{ steps.version.outputs.code }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +25,13 @@ jobs:
       - uses: android-actions/setup-android@v3
       - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - uses: gradle/actions/setup-gradle@v4
+      - name: Reserve the production version range for main
+        id: version
+        run: echo "code=$((1000000 + $(git rev-list --first-parent --count HEAD)))" >> "$GITHUB_OUTPUT"
+        if: github.event_name == 'push'
       - run: client/android/build.sh
+        env:
+          GAME_VERSION_CODE: ${{ steps.version.outputs.code }}
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-apk
@@ -60,10 +68,10 @@ jobs:
           sha256sum Paralellia.apk > SHA256SUMS
       - name: Publish versioned APK
         env:
+          version: ${{ needs.build.outputs.version }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          version=$(git rev-list --first-parent --count HEAD)
           tag="android-$version-${GITHUB_SHA:0:12}"
           if gh release view "$tag" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/draft"; then
             if [[ $(cat "$RUNNER_TEMP/draft") == false ]]; then exit 0; fi
