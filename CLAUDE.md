@@ -79,7 +79,8 @@ up to date. If Caleb says he already pulled, do this before testing.
 
 - The ROM uses JLP RAM. Put new arrays and most new variables in 16-bit
   (`#name`) form so they land in JLP RAM ($8040-$9BFF, about 7,000 words).
-  8-bit scratch RAM is 78 of 228 bytes; keep it for hot scalars.
+  8-bit scratch RAM is 93 of 228 bytes (as IntyBASIC 1.5.1 reports); keep it
+  for hot scalars.
 - `tools/build_rom.py` stops IntyBASIC's startup from clearing JLP RAM past
   $9BFF (doing so erases the FujiNet mailbox) and adds `fujinet = 1` to the
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.

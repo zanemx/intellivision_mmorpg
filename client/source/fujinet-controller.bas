@@ -1800,7 +1800,7 @@ print_option: PROCEDURE
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"DWARF  "
         IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"ELF    "
     ELSEIF option_row = 3 THEN
-        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"PALADIN"
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"WARRIOR"
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"PRIEST "
         IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"MAGE   "
         PRINT AT text_pos + 8,CLASS_CARD + option_value * 16 + 6

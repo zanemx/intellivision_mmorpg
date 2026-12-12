@@ -211,7 +211,7 @@ To add a **new NPC or monster silhouette**, wire it into the cartridge and realm
    test realm, open the rebuilt ROM, and walk onto and off the figure's tile
    to check that it redraws. Players need the updated ROM to see new art.
 
-Player class artwork lives in `world/assets/sprites/classes/`. The Paladin
+Player class artwork lives in `world/assets/sprites/classes/`. The Warrior
 uses `warrior.png`, the Priest uses `priest.png`, and the Mage uses `mage.png`.
 Each has a matching `_step.png` for the middle of a walking step. The menus
 preview the standing pose. In the world, both poses use the player's assigned
@@ -261,7 +261,7 @@ cc source/gromfix.c -o gromfix
 ## Fighting wolves
 
 From Village Exterior, take the north gate to Forest Entrance. Face a wolf
-with the disc or arrow keys and press **3**, a side button, or **Right Shift**. Paladins swing into the next tile. Priests and Mages shoot up to
+with the disc or arrow keys and press **3**, a side button, or **Right Shift**. Warriors swing into the next tile. Priests and Mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 

@@ -11,7 +11,7 @@ the Training Grounds and enter Finkeep Courtyard through the north gate.
 The courtyard's north doors lead to Village Exterior. Follow the village
 road north to Forest Entrance. Its east trail leads to Grobers Lake.
 FujiNet fetches each area when you enter. Up to 15 players share the realm,
-each in a distinct color with a class sprite (paladin,
+each in a distinct color with a class sprite (warrior,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,
 and restores your area and position on the next launch.
 
