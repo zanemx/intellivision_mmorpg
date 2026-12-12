@@ -27,6 +27,8 @@ main=app/src/main
 assets=$main/assets
 game=$assets/paralellia
 mkdir -p "$game" "$assets/licenses"
+cp -R "$android_dir/res/." "$main/res/"
+sed -i -e 's|@mipmap/ic_launcher_round"|@mipmap/paralellia"|g' -e 's|@mipmap/ic_launcher"|@mipmap/paralellia"|g' "$main/AndroidManifest.xml"
 cp "$android_dir/app.gradle.kts" app/build.gradle.kts
 cp "$android_dir/Paralellia.kt" "$main/java/online/fujinet/go/intv/"
 sed -i '/<application$/a\        android:name="online.fujinet.go.intv.Paralellia"' "$main/AndroidManifest.xml"
