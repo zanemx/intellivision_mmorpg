@@ -9,7 +9,14 @@
 ' ROM needs --jlp plus the mailbox-safe startup patch that script applies.
     DIM #credential(32), #origin(64)
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
-    DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
+    ' Each remote has a ring of confirmed or inferred walkable card destinations.
+    DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
+    DIM #stride(15), #lead(15), #warm(15), #px(15), #py(15), #direction(15), #arrival_dir(15)
+    DIM #peer_mob(15), #owner(7), #wanted(15), #priority(15)
+    DIM #trail(8), #frontier(80), #parent(220)
+    CONST MAX_TRAIL = 8
+    CONST LEAD_FRAMES = 10
+    CONST ROSTER_GRACE = 180
     DIM #realm_ids(8), #char_name(8)
     DIM #slot_name(24), #slot_g(3), #slot_r(3), #slot_c(3), #slot_s(3), #slot_lv(3)
     DIM #cell_band(220)
@@ -537,7 +544,9 @@ play:
     IF gate_request THEN GOTO try_gate
     IF #queued_steps OR #shot THEN GOTO sync_step
     idle_frames = idle_frames + 1
-    IF idle_frames < 22 THEN GOTO play
+    ' In company, sample the room sooner so short walks and turns reach observers.
+    IF idle_frames < 12 THEN GOTO play
+    IF roster_size < 2 AND idle_frames < 22 THEN GOTO play
     request_kind = POLL_ROOM
     GOSUB exchange_room
     IF reload_area THEN GOTO load_current_area
@@ -665,11 +674,13 @@ END
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
+        #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
     NEXT hero
     FOR mob = 0 TO 7
         SPRITE mob,0
-        #anim_hero(mob) = ABSENT
+        IF mob < 7 THEN #owner(mob) = ABSENT
     NEXT mob
+    #roster_age = 0 : #peers_walking = 0
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
@@ -910,89 +921,42 @@ END
 
 ' ---- Other heroes ---------------------------------------------------------------
 
-' Sprites 1-6 slide other heroes. Sprite 7 draws the local caster bolt.
 step_remotes: PROCEDURE
-    FOR ea = 1 TO 6
-        IF #anim_hero(ea) <> ABSENT THEN
-            IF #anim_x(ea) < #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) + 1
-            IF #anim_x(ea) > #anim_tx(ea) THEN #anim_x(ea) = #anim_x(ea) - 1
-            IF #anim_y(ea) < #anim_ty(ea) THEN #anim_y(ea) = #anim_y(ea) + 1
-            IF #anim_y(ea) > #anim_ty(ea) THEN #anim_y(ea) = #anim_y(ea) - 1
-            eh = #anim_hero(ea)
-            IF #anim_x(ea) = #anim_tx(ea) AND #anim_y(ea) = #anim_ty(ea) THEN
-                #anim_hero(ea) = ABSENT
-                SPRITE ea,0
-                ecell = (#anim_ty(ea) / 8) * 20 + #anim_tx(ea) / 8
-                #shown(eh) = ecell
-                GOSUB draw_cell
-            ELSE
-                #walk_phase = #anim_x(ea) + #anim_y(ea) + 2 : GOSUB walking_hero_card
-                SPRITE ea,$0208 + #anim_x(ea),$0108 + #anim_y(ea) + 8,#ecard
-            END IF
-        END IF
-    NEXT ea
+    IF roster_size < 2 THEN RETURN
+    #roster_age = #roster_age + 1
+    IF #roster_age = ROSTER_GRACE THEN
+        FOR rh = 0 TO 14
+            IF rh <> local_slot THEN #room_xy(rh) = ABSENT
+        NEXT rh
+        roster_size = 1 : GOSUB update_remotes
+        RETURN
+    END IF
+    IF #peers_walking = 0 THEN RETURN
+    FOR rh = 0 TO 14
+        IF #depth(rh) THEN GOSUB step_peer
+    NEXT rh
     RETURN
 END
 
-' Brings the screen in line with the roster in #room_xy. A hero that moved up
-' to three cards in a straight line slides there; anything else just appears.
+' Only a validated roster changes membership. Queues survive missed polls.
 update_remotes: PROCEDURE
+    #roster_age = 0
     FOR rh = 0 TO 14
-        IF rh <> local_slot THEN
-            IF #room_xy(rh) = ABSENT THEN
-                #new_cell = ABSENT
-            ELSE
-                #new_cell = ((#room_xy(rh) AND 255) / 8) * 20 + (#room_xy(rh) / 256) / 8
-            END IF
-            ra = 0
-            FOR ea = 1 TO 6
-                IF #anim_hero(ea) = rh THEN ra = ea
-            NEXT ea
-            IF ra THEN
-                IF (#anim_ty(ra) / 8) * 20 + #anim_tx(ra) / 8 <> #new_cell THEN
-                    ' Changed course mid-slide: finish at the new card without sliding.
-                    #anim_hero(ra) = ABSENT : SPRITE ra,0
-                    #shown(rh) = #new_cell
-                    IF #new_cell <> ABSENT THEN ecell = #new_cell : GOSUB draw_cell
-                END IF
-            ELSEIF #shown(rh) <> #new_cell THEN
-                #old_cell = #shown(rh)
-                IF #old_cell = ABSENT OR #new_cell = ABSENT THEN
-                    #shown(rh) = #new_cell
-                    IF #old_cell <> ABSENT THEN ecell = #old_cell : GOSUB draw_cell
-                    IF #new_cell <> ABSENT THEN ecell = #new_cell : GOSUB draw_cell
-                ELSE
-                    GOSUB start_remote_slide
-                END IF
-            END IF
+        #new_cell = ABSENT
+        IF rh <> local_slot AND #room_xy(rh) <> ABSENT THEN
+            #new_cell = ((#room_xy(rh) AND 255) / 8) * 20 + (#room_xy(rh) / 2048)
+        END IF
+        IF #feet(rh) = ABSENT OR #new_cell = ABSENT THEN
+            IF #feet(rh) <> #new_cell THEN GOSUB place_peer
+        ELSEIF #new_cell <> #tail_cell(rh) THEN
+            GOSUB queue_route
+        ELSEIF #depth(rh) = 0 THEN
+            #warm(rh) = 0
         END IF
     NEXT rh
-    IF local_slot <= 14 THEN #shown(local_slot) = ABSENT
+    IF #peers_walking THEN GOSUB choose_peer_sprites
     PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
     PRINT AT HUD_ROW + 19 COLOR 5,"P"
-    RETURN
-END
-
-start_remote_slide: PROCEDURE
-    ox = (#old_cell % 20) * 8 : oy = (#old_cell / 20) * 8
-    nx = (#new_cell % 20) * 8 : ny = (#new_cell / 20) * 8
-    ra = 0
-    IF ox = nx OR oy = ny THEN
-        IF ox + 24 >= nx AND nx + 24 >= ox AND oy + 24 >= ny AND ny + 24 >= oy THEN
-            FOR ea = 1 TO 6
-                IF #anim_hero(ea) = ABSENT THEN ra = ea
-            NEXT ea
-        END IF
-    END IF
-    #shown(rh) = ABSENT
-    ecell = #old_cell : GOSUB draw_cell
-    IF ra THEN
-        #anim_hero(ra) = rh
-        #anim_x(ra) = ox : #anim_y(ra) = oy : #anim_tx(ra) = nx : #anim_ty(ra) = ny
-    ELSE
-        #shown(rh) = #new_cell
-        ecell = #new_cell : GOSUB draw_cell
-    END IF
     RETURN
 END
 
@@ -1145,6 +1109,11 @@ exchange_room: PROCEDURE
 publish_roster:
     ' Publish only a completely validated snapshot.
     FOR hero = 0 TO 14
+        IF #feet(hero) <> ABSENT AND #next_xy(hero) <> ABSENT THEN
+            IF #hero_class(hero) <> #next_class(hero) THEN
+                rh = hero : #new_cell = ABSENT : GOSUB place_peer
+            END IF
+        END IF
         #room_xy(hero) = #next_xy(hero)
         IF #next_xy(hero) <> ABSENT THEN #hero_class(hero) = #next_class(hero)
     NEXT hero
@@ -1165,14 +1134,6 @@ room_done:
         IF #menu_len THEN GOSUB draw_hud
     END IF
 room_failed:
-    IF position_ok = 0 AND was_full = 0 AND roster_size > 1 THEN
-        ' Lost contact: show only our own hero until the server answers again.
-        FOR hero = 0 TO 14
-            IF hero <> local_slot THEN #room_xy(hero) = ABSENT
-        NEXT hero
-        roster_size = 1
-        GOSUB update_remotes
-    END IF
     RETURN
 END
 
@@ -3228,6 +3189,205 @@ END
 notice_frame: PROCEDURE
     #notice_frames = #notice_frames - 1
     IF #notice_frames = 0 THEN #fish_message = ABSENT : GOSUB draw_hud
+    RETURN
+END
+
+' ---- Remote walk playback (expansion ROM) -----------------------------------
+' First sight, a departure, or a discontinuity. Release only this hero's sprite.
+place_peer: PROCEDURE
+    IF #depth(rh) THEN #peers_walking = #peers_walking - 1
+    #depth(rh) = 0 : #head(rh) = 0 : #stride(rh) = 0
+    #arrival_dir(rh) = 0 : #warm(rh) = 0
+    ra = #peer_mob(rh)
+    IF ra THEN SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
+    #old_cell = #shown(rh) : #shown(rh) = #new_cell
+    #feet(rh) = #new_cell : #tail_cell(rh) = #new_cell
+    IF #old_cell <> ABSENT THEN ecell = #old_cell : GOSUB draw_cell
+    IF #new_cell <> ABSENT THEN
+        #px(rh) = (#new_cell % 20) * 8 : #py(rh) = (#new_cell / 20) * 8
+        ecell = #new_cell : GOSUB draw_cell
+    END IF
+    RETURN
+END
+
+' Work backwards from the observed destination so trail can be appended atomically.
+' Prefer a straight run or one turn, continuing the previous axis out of the tail.
+queue_route: PROCEDURE
+    #start_cell = #tail_cell(rh)
+    #sx = #start_cell % 20 : #sy = #start_cell / 20
+    #gx = #new_cell % 20 : #gy = #new_cell / 20
+    IF ABS(#gx - #sx) + ABS(#gy - #sy) > MAX_TRAIL THEN GOTO peer_warp
+    #vertical_first = 1
+    IF #arrival_dir(rh) = 20 OR #arrival_dir(rh) = -20 THEN #vertical_first = 0
+    ' When the endpoint reverses the old heading, turn onto the other axis first.
+    IF (#arrival_dir(rh) = 1 AND #gx < #sx) OR (#arrival_dir(rh) = -1 AND #gx > #sx) THEN #vertical_first = 0
+    IF (#arrival_dir(rh) = 20 AND #gy < #sy) OR (#arrival_dir(rh) = -20 AND #gy > #sy) THEN #vertical_first = 1
+    GOSUB try_corner
+    IF #length = 0 THEN
+        #vertical_first = 1 - #vertical_first : GOSUB try_corner
+        IF #length = 0 THEN GOSUB find_detour
+    END IF
+    IF #length = 0 OR #depth(rh) + #length > 16 THEN GOTO peer_warp
+    IF #depth(rh) = 0 THEN
+        ' Buffer a fresh short walk once. A refill just after underrun can play immediately.
+        #lead(rh) = 0
+        IF #warm(rh) = 0 AND #length < 4 THEN #lead(rh) = LEAD_FRAMES
+        #peers_walking = #peers_walking + 1
+    END IF
+    #warm(rh) = 1
+    IF #length > 1 THEN
+        #arrival_dir(rh) = #new_cell - #trail(1)
+    ELSE
+        #arrival_dir(rh) = #new_cell - #start_cell
+    END IF
+    WHILE #length
+        #length = #length - 1
+        #route(rh * 16 + ((#head(rh) + #depth(rh)) AND 15)) = #trail(#length)
+        #depth(rh) = #depth(rh) + 1
+    WEND
+    #tail_cell(rh) = #new_cell
+    RETURN
+peer_warp:
+    GOSUB place_peer
+    RETURN
+END
+
+try_corner: PROCEDURE
+    #cx = #gx : #cy = #gy : #length = 0
+    WHILE #cx <> #sx OR #cy <> #sy
+        #node = #cy * 20 + #cx
+        IF #area_tiles(#node) > 1 THEN #length = 0 : RETURN
+        #trail(#length) = #node : #length = #length + 1
+        IF #cx = #sx OR (#vertical_first AND #cy <> #sy) THEN
+            IF #cy < #sy THEN #cy = #cy + 1 ELSE #cy = #cy - 1
+        ELSE
+            IF #cx < #sx THEN #cx = #cx + 1 ELSE #cx = #cx - 1
+        END IF
+    WEND
+    RETURN
+END
+
+' Bounded breadth-first search for an obstacle in both simple paths.
+' parent is zero for unseen cells. Clear just the entries used by this search.
+find_detour: PROCEDURE
+    #read_node = 0 : #write_node = 1 : #frontier(0) = #start_cell
+    #parent(#start_cell) = #start_cell + 1
+    WHILE #read_node < #write_node AND #parent(#new_cell) = 0
+        #node = #frontier(#read_node) : #read_node = #read_node + 1
+        #cx = #node % 20
+        IF #cx > 0 THEN #neighbor = #node - 1 : GOSUB visit_neighbor
+        IF #cx < 19 THEN #neighbor = #node + 1 : GOSUB visit_neighbor
+        IF #node >= 20 THEN #neighbor = #node - 20 : GOSUB visit_neighbor
+        IF #node < 200 THEN #neighbor = #node + 20 : GOSUB visit_neighbor
+    WEND
+    #length = 0
+    IF #parent(#new_cell) THEN
+        #node = #new_cell
+        WHILE #node <> #start_cell AND #length < MAX_TRAIL
+            #trail(#length) = #node : #length = #length + 1
+            #node = #parent(#node) - 1
+        WEND
+        IF #node <> #start_cell THEN #length = 0
+    END IF
+    FOR #read_node = 0 TO #write_node - 1
+        #parent(#frontier(#read_node)) = 0
+    NEXT #read_node
+    RETURN
+END
+
+visit_neighbor: PROCEDURE
+    IF #write_node >= 80 OR #area_tiles(#neighbor) > 1 OR #parent(#neighbor) THEN RETURN
+    #parent(#neighbor) = #node + 1
+    #frontier(#write_node) = #neighbor : #write_node = #write_node + 1
+    RETURN
+END
+
+' Prefer nearby movers. For equal distance keep an existing sprite, then slot order.
+choose_peer_sprites: PROCEDURE
+    IF #peers_walking <= 6 THEN
+        FOR #peer = 0 TO 14
+            #wanted(#peer) = 1
+        NEXT #peer
+        RETURN
+    END IF
+    FOR #peer = 0 TO 14
+        #wanted(#peer) = 0 : #priority(#peer) = 255
+        IF #depth(#peer) THEN
+            #priority(#peer) = (ABS((#feet(#peer) % 20) - me_col) + ABS((#feet(#peer) / 20) - me_row)) * 2
+            IF #peer_mob(#peer) = 0 THEN #priority(#peer) = #priority(#peer) + 1
+        END IF
+    NEXT #peer
+    FOR #rank = 1 TO 6
+        #best = 255
+        FOR #peer = 0 TO 14
+            IF #priority(#peer) < #best THEN #best = #priority(#peer) : #pick = #peer
+        NEXT #peer
+        #wanted(#pick) = 1 : #priority(#pick) = 255
+    NEXT #rank
+    RETURN
+END
+
+step_peer: PROCEDURE
+    IF #lead(rh) THEN #lead(rh) = #lead(rh) - 1 : RETURN
+    ra = #peer_mob(rh)
+    IF #stride(rh) = 0 THEN
+        #direction(rh) = #route(rh * 16 + #head(rh)) - #feet(rh)
+        IF ra AND #wanted(rh) = 0 THEN
+            SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0 : ra = 0
+            #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
+        END IF
+        IF ra = 0 AND #wanted(rh) THEN
+            FOR ea = 1 TO 6
+                IF #owner(ea) = ABSENT THEN ra = ea : GOTO peer_claim
+            NEXT ea
+            GOTO peer_advance
+peer_claim:
+            #owner(ra) = rh : #peer_mob(rh) = ra
+            ' STIC latches MOB registers at VBlank. Stage it over the standing
+            ' card for one frame before exposing the terrain underneath.
+            eh = rh : GOSUB hero_card
+            SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+            RETURN
+        END IF
+    END IF
+peer_advance:
+    IF ra AND #shown(rh) <> ABSENT THEN
+        #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
+    END IF
+    ' A deep queue catches up at two pixels/frame. Always land exactly on corners.
+    #pixels = 1
+    IF #depth(rh) > 5 AND #stride(rh) < 7 THEN #pixels = 2
+    IF #direction(rh) = 1 THEN
+        #px(rh) = #px(rh) + #pixels
+    ELSEIF #direction(rh) = -1 THEN
+        #px(rh) = #px(rh) - #pixels
+    ELSEIF #direction(rh) = 20 THEN
+        #py(rh) = #py(rh) + #pixels
+    ELSE
+        #py(rh) = #py(rh) - #pixels
+    END IF
+    #stride(rh) = #stride(rh) + #pixels
+    IF #stride(rh) = 8 THEN
+        #stride(rh) = 0 : #old_cell = #feet(rh) : #feet(rh) = #old_cell + #direction(rh)
+        #head(rh) = (#head(rh) + 1) AND 15 : #depth(rh) = #depth(rh) - 1
+        IF ra = 0 THEN
+            #shown(rh) = #feet(rh) : ecell = #old_cell : GOSUB draw_cell
+            ecell = #feet(rh) : GOSUB draw_cell
+        END IF
+        IF #depth(rh) = 0 THEN
+            IF ra THEN
+                SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
+                #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
+            END IF
+            #peers_walking = #peers_walking - 1
+            IF #peers_walking >= 6 THEN GOSUB choose_peer_sprites
+            RETURN
+        END IF
+    END IF
+    IF ra THEN
+        eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
+        SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+    END IF
     RETURN
 END
 
