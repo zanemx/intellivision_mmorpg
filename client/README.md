@@ -123,7 +123,9 @@ down, left or right). Your hero starts sliding the moment you press the
 disc: a hardware sprite carries it to the next card, then it is drawn back
 into the background and the sprite is freed. Holding the disc keeps it
 walking. The ROM reports your card with `POST /v1/play/{area}/{x}/{y}` in the
-background and moves you back only if the server refuses the move. Other
+background. A late reply leaves your hero on the card you reached. On a slow
+connection you can walk up to four more cards while a report is pending,
+then walking resumes when the realm confirms it. Other
 heroes stand as background cards too and slide over with a sprite when the
 roster shows they moved, so all 15 can be on screen without flicker. While
 idle, the ROM polls the room roughly twice per second. The status bar on the

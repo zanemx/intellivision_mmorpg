@@ -104,6 +104,7 @@ CONST SLOT_BUTTON = 14
 CONST HUD_ROW = 0
 ' Frames per pixel while walking: 1 crosses a card in 8 frames.
 CONST WALK_FRAMES = 1
+CONST MAX_CARD_STEPS = 4  ' Realm limit for a single movement report.
 ' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
 CONST CLASS_CARD = $0850
 ' GRAM 39-40: the moth's two wing frames; 41-42: vine tiles (leaf, tendril).
@@ -437,13 +438,17 @@ hero_options_input:
 ' next card, then the hero is drawn back into the background and the sprite is
 ' freed, so every standing hero is visible without flicker. Your own steps start
 ' at once (room_frame runs them every frame, even while FujiNet is busy) and the
-' main loop reports your card to the server, which only corrects a refused move.
+' main loop sends bounded walks and keeps their targets fixed until acknowledged.
 ' Map rows sit on screen rows 1-11; row 0 is the status bar.
 enter_world:
     CLS
     PRINT AT 84 COLOR 7,"LOADING MAP"
 load_current_area:
     in_world = 0
+    IF reload_area = 2 THEN
+        reload_area = 0 : GOSUB reset_world
+        GOTO characters
+    END IF
     request_kind = LOAD_MAP
     GOSUB fetch_map
     IF map_ok = 0 THEN
@@ -496,6 +501,7 @@ fetch_area_objects:
         NEXT ecell
     END IF
     GOSUB reset_world
+    #entering_area = 1 : #queued_steps = 0 : #ordered = 0
     CLS
     GOSUB draw_hud
     GOSUB draw_map
@@ -507,10 +513,13 @@ restore_avatar:
         GOSUB retry_delay
         GOTO restore_avatar
     END IF
-    ' Snap to the card grid. An off-grid save (older ROMs) is corrected by the first sync.
-    me_col = reply_x / 8 : me_row = reply_y / 8
-    me_x = me_col * 8 : me_y = me_row * 8
-    sent_x = reply_x : sent_y = reply_y
+    IF #entering_area THEN
+        ' Only area admission sets our card from a roster. Align older saved positions.
+        me_col = reply_x / 8 : me_row = reply_y / 8
+        me_x = me_col * 8 : me_y = me_row * 8
+        IF me_x <> reply_x OR me_y <> reply_y THEN #queued_steps = 1
+        #entering_area = 0
+    END IF
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     IF #night THEN GOSUB relight
@@ -520,8 +529,7 @@ play:
     IF #npc_request THEN GOTO try_npc
     IF #map_menu THEN GOTO open_map_menu
     IF gate_request THEN GOTO try_gate
-    IF #shot THEN GOTO sync_step
-    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    IF #queued_steps OR #shot THEN GOTO sync_step
     idle_frames = idle_frames + 1
     IF idle_frames < 22 THEN GOTO play
     request_kind = POLL_ROOM
@@ -532,20 +540,22 @@ play:
     GOTO play
 
 sync_step:
-    ' Report the card we are on (or walking to). Steps taken while this request
-    ' is in flight are sent by the next pass; the server accepts short paths.
+    ' Freeze this batch and its action. Input can fill the next batch during I/O.
     target_x = me_col * 8 : target_y = me_row * 8
-    #sent_shot = #shot
+    #sent_shot = #shot : #queued_steps = 0
+retry_step:
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
     IF reload_area THEN GOTO load_current_area
     IF position_ok = 0 THEN
-        ' A lost reply can follow a successful save; the next pass resends.
         GOSUB retry_delay
-        GOTO play
+        ' Let the player explicitly leave a session whose pending move cannot sync.
+        IF #map_menu = MENU_EXIT THEN
+            in_world = 0 : GOSUB reset_world
+            GOTO characters
+        END IF
+        GOTO retry_step
     END IF
-    sent_x = reply_x : sent_y = reply_y
-    IF reply_x <> target_x OR reply_y <> target_y THEN GOSUB snap_to_server
     IF #catch_pending THEN
         #catch_pending = 0 : GOSUB read_professions
         #fish_message = ABSENT
@@ -553,15 +563,14 @@ sync_step:
     GOTO play
 
 try_npc:
-    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    IF #queued_steps OR #shot THEN GOTO sync_step
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
     #refresh_level = #realm_has_xp
     GOTO return_to_map
 open_map_menu:
-    IF #shot THEN GOTO sync_step
-    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    IF #queued_steps OR #shot THEN GOTO sync_step
     in_world = 0
     menu_key = #map_menu
     GOSUB reset_world
@@ -584,7 +593,7 @@ return_to_map:
 
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
-    IF me_col * 8 <> sent_x OR me_row * 8 <> sent_y THEN GOTO sync_step
+    IF #queued_steps OR #shot THEN GOTO sync_step
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
@@ -598,7 +607,12 @@ confirm_gate:
         IF reply_len = 2 THEN
             IF (PEEK(FN_RX) AND 255) = 79 AND (PEEK(FN_RX + 1) AND 255) = 75 THEN gate_ack = 1
         END IF
-        IF reply_len = 7 AND (PEEK(FN_RX) AND 255) = 66 THEN gate_ack = 2
+        IF reply_len = 7 THEN
+            gate_ack = 2
+            FOR fn_i = 0 TO 6
+                IF (PEEK(FN_RX + fn_i) AND 255) <> blocked_text(fn_i) THEN gate_ack = 0
+            NEXT fn_i
+        END IF
         GOSUB api_close
         IF gate_ack = 1 THEN GOTO show_area
         IF gate_ack = 2 THEN GOTO load_current_area
@@ -862,6 +876,8 @@ try_start_move: PROCEDURE
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
+    IF #queued_steps >= MAX_CARD_STEPS THEN RETURN
+    #queued_steps = #queued_steps + 1
     ' Leave the old card first, so whatever else stands there shows again.
     moving = 1 : walk_tick = 0
     ecell = me_row * 20 + me_col
@@ -876,18 +892,6 @@ END
 place_me_sprite: PROCEDURE
     eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
     SPRITE 0,$0208 + me_x,$0108 + me_y + 8,#ecard
-    RETURN
-END
-
-' The server refused a move: stand where it says.
-snap_to_server: PROCEDURE
-    SPRITE 0,0
-    moving = 0 : #npc_request = 0
-    ecell = me_row * 20 + me_col
-    me_col = reply_x / 8 : me_row = reply_y / 8
-    me_x = me_col * 8 : me_y = me_row * 8
-    GOSUB draw_cell
-    ecell = me_row * 20 + me_col : GOSUB draw_cell
     RETURN
 END
 
@@ -1078,7 +1082,8 @@ exchange_room: PROCEDURE
     position_ok = 0 : idle_frames = 0 : reload_area = 0
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO room_failed
-    IF reply_len = 6 AND (PEEK(FN_RX) AND 255) = 82 THEN reload_area = 1 : GOTO room_done
+    GOSUB check_reload
+    IF reload_area THEN GOTO room_done
     IF reply_len = 4 THEN
         IF (PEEK(FN_RX) AND 255) = 70 AND (PEEK(FN_RX + 1) AND 255) = 85 THEN
             IF (PEEK(FN_RX + 2) AND 255) = 76 AND (PEEK(FN_RX + 3) AND 255) = 76 THEN
@@ -1091,7 +1096,9 @@ exchange_room: PROCEDURE
         END IF
         GOTO room_done
     END IF
-    IF (PEEK(FN_RX) AND 255) = 33 OR (PEEK(FN_RX) AND 255) = 35 THEN
+    #marker = PEEK(FN_RX) AND 255
+    IF #ordered AND #marker <> 37 THEN GOTO room_done
+    IF #marker = 33 OR #marker = 35 OR #marker = 37 THEN
         GOSUB read_combat
         IF position_ok = 0 THEN GOTO room_done
         GOTO publish_roster
@@ -1115,6 +1122,9 @@ exchange_room: PROCEDURE
             next_local = hero : reply_x = pair_x : reply_y = pair_y
         END IF
     NEXT record_offset
+    IF request_kind = MOVE_IN_ROOM THEN
+        IF reply_x <> target_x OR reply_y <> target_y THEN GOTO room_done
+    END IF
     IF #legacy_wolves = 0 THEN
         #legacy_wolves = 1 : GOSUB refresh_wolf_spawns
     END IF
@@ -1170,24 +1180,6 @@ decode_pair: PROCEDURE
 END
 
 
-' Keep roster, vitals and wolves in a single FujiNet exchange.
-append_fight: PROCEDURE
-    FOR fn_i = 0 TO 15
-        POKE FN_TX + fn_payload, fight_query(fn_i)
-        fn_payload = fn_payload + 1
-    NEXT fn_i
-    IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
-        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
-        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
-        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
-        POKE FN_TX + fn_payload + 6,61
-        POKE FN_TX + fn_payload + 7,48 + #serial / 100
-        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
-        POKE FN_TX + fn_payload + 9,48 + #serial % 10
-        fn_payload = fn_payload + 10
-    END IF
-    RETURN
-END
 read_combat: PROCEDURE
     IF reply_len < 16 THEN RETURN
     FOR hero = 0 TO 14
@@ -1203,7 +1195,7 @@ read_combat: PROCEDURE
     #i = 7 : GOSUB three_digits : #next_serial = #value
     #result = (PEEK(FN_RX + 10) AND 255) - 48
     #i = 11 : #incoming_count = 0 : #incoming_deaths = ABSENT
-    IF (PEEK(FN_RX) AND 255) = 35 THEN
+    IF #marker <> 33 THEN
         #incoming_deaths = (PEEK(FN_RX + #i) AND 255) - 48
         IF #incoming_deaths > 63 THEN RETURN
         #i = #i + 1
@@ -1234,6 +1226,10 @@ combat_roster:
         #next_xy(hero) = pair_x * 256 + pair_y : #next_class(hero) = digit
         IF record_offset = #i THEN next_local = hero : reply_x = pair_x : reply_y = pair_y
     NEXT record_offset
+    IF request_kind = MOVE_IN_ROOM THEN
+        IF reply_x <> target_x OR reply_y <> target_y THEN RETURN
+        IF #marker = 37 AND #next_serial <> (#serial + 1) % 1000 THEN RETURN
+    END IF
     IF #legacy_wolves THEN
         #legacy_wolves = 0 : GOSUB refresh_wolf_spawns
     END IF
@@ -1271,7 +1267,9 @@ combat_roster:
         END IF
         #shot = 0 : #sent_shot = 0
     END IF
-    #combat = 1 : #serial = #next_serial
+    #combat = 1
+    IF #ordered = 0 OR #entering_area OR request_kind = MOVE_IN_ROOM THEN #serial = #next_serial
+    IF #marker = 37 THEN #ordered = 1
     roster_size = #roster_bytes / 4 : position_ok = 1
     RETURN
 END
@@ -1783,7 +1781,7 @@ modal_input: PROCEDURE
         request_kind = POLL_ROOM
         GOSUB api_post
         IF fn_ok THEN
-            IF reply_len = 6 AND (PEEK(FN_RX) AND 255) = 82 THEN reload_area = 1
+            GOSUB check_reload
             GOSUB api_close
         END IF
         idle_frames = 0
@@ -2075,6 +2073,10 @@ api_post: PROCEDURE
         fn_payload = fn_payload + name_len
     END IF
     IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM THEN GOSUB append_fight
+    IF request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
+        POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
+        GOSUB append_hero_query
+    END IF
     fn_dev = $71 : fn_cmd = $4F : fn_nparams = 2
     fn_p0 = 13 : fn_p1 = 0
     GOSUB fuji_call
@@ -2575,6 +2577,58 @@ enter_suffix:
 delete_suffix:
     DATA 47,100,101,108,101,116,101   ' /delete
 
+' Keep roster, vitals and wolves in a single FujiNet exchange.
+append_fight: PROCEDURE
+    FOR fn_i = 0 TO 24
+        POKE FN_TX + fn_payload, fight_query(fn_i)
+        fn_payload = fn_payload + 1
+    NEXT fn_i
+    GOSUB append_hero_query
+    IF request_kind = MOVE_IN_ROOM THEN
+        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
+        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
+        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
+        POKE FN_TX + fn_payload + 6,61
+        POKE FN_TX + fn_payload + 7,48 + #serial / 100
+        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
+        POKE FN_TX + fn_payload + 9,48 + #serial % 10
+        fn_payload = fn_payload + 10
+    END IF
+    RETURN
+END
+
+append_hero_query: PROCEDURE
+    POKE FN_TX + fn_payload,104 : POKE FN_TX + fn_payload + 1,61  ' h=
+    fn_payload = fn_payload + 2
+    FOR fn_i = 0 TO 7
+        IF #char_name(fn_i) = 32 THEN EXIT FOR
+        POKE FN_TX + fn_payload,#char_name(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    RETURN
+END
+
+check_reload: PROCEDURE
+    IF reply_len = 8 THEN
+        FOR fn_i = 0 TO 7
+            IF (PEEK(FN_RX + fn_i) AND 255) <> reselect_text(fn_i) THEN RETURN
+        NEXT fn_i
+        reload_area = 2 : RETURN
+    END IF
+    IF reply_len <> 6 THEN RETURN
+    FOR fn_i = 0 TO 5
+        IF (PEEK(FN_RX + fn_i) AND 255) <> reload_text(fn_i) THEN RETURN
+    NEXT fn_i
+    reload_area = 1
+    RETURN
+END
+
+reselect_text:
+    DATA 82,69,83,69,76,69,67,84  ' RESELECT
+reload_text:
+    DATA 82,69,76,79,65,68  ' RELOAD
+blocked_text:
+    DATA 66,76,79,67,75,69,68  ' BLOCKED
+
 bolt_bitmap:
     BITMAP "00010000"
     BITMAP "00010000"
@@ -2645,6 +2699,7 @@ xp_query:
     DATA 63,120,112,61,49  ' ?xp=1
 fight_query:
     DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
+    DATA 38,111,114,100,101,114,61,49,38  ' &order=1&
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
