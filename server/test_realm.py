@@ -316,6 +316,19 @@ class RealmTest(unittest.TestCase):
             self.assertIn(b"unavailable", post(f"quest/{last[2:12].decode()}/0", owner))
             self.assertEqual(post("journal/0", visitor), b"L0")
 
+    def test_world_clock(self):
+        with server() as (post, _):
+            token = post("players")
+            reply = post("clock", token)
+            self.assertRegex(reply, rb"^[DN][0-9]{4}$")
+            self.assertTrue(0 < int(reply[1:]) <= 900)
+        from main import daylight
+        self.assertEqual(daylight(0), ("D", 900))
+        self.assertEqual(daylight(899), ("D", 1))
+        self.assertEqual(daylight(900), ("N", 300))
+        self.assertEqual(daylight(1199), ("N", 1))
+        self.assertEqual(daylight(1200), ("D", 900))
+
     def test_three_character_slots(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             db.execute("UPDATE room_presence SET last_seen=0")  # Release earlier rosters.

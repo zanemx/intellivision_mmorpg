@@ -142,6 +142,15 @@ list, so a retried delete is harmless. If the deleted hero was active, the
 earliest remaining hero becomes active; with none left, the room routes reply
 `NOCHR`. `BADNM` as above.
 
+### `POST /v1/clock` (token)
+
+The realm's day/night phase: `D` (day) or `N` (night) followed by four digits,
+the whole seconds until the phase changes (`D0423`). Every realm shares one
+20-minute cycle counted from the Unix epoch: 15 minutes of day, then 5 of
+night. `INTV_DAY_SECONDS` and `INTV_NIGHT_SECONDS` override the lengths, for
+example to test night quickly. Cartridges poll it every few seconds while in
+the world; older cartridges never ask and always show day.
+
 ### `GET /v1/armory/{name}` (public, JSON)
 
 The full character sheet for web pages, like Quicksilver's character
