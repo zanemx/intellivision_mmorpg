@@ -62,6 +62,7 @@ class QuestRequirements(ContentModel):
 
 
 class QuestDefinition(WorldDefinition):
+    repeatable: bool = False
     requirements: QuestRequirements = Field(default_factory=QuestRequirements)
     objectives: Annotated[WorldSequence[Objective], Field(min_length=1)]
     turn_in_npc_id: WorldId

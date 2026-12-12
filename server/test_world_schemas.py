@@ -106,6 +106,10 @@ class WorldSchemaTest(unittest.TestCase):
                 quest = QuestDefinition.model_validate({**fields, **authored})
                 self.assertEqual(quest.requirements.min_level, expected)
                 self.assertEqual(quest.requirements.completed_quest_ids, ())
+                self.assertFalse(quest.repeatable)
+        self.assertTrue(QuestDefinition(**fields, repeatable=True).repeatable)
+        with self.assertRaises(ValidationError):
+            QuestDefinition(**fields, repeatable="true")
 
         for parents in ([], ["intro", "hunt"]):
             with self.subTest(parents=parents):

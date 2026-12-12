@@ -1,5 +1,6 @@
 id: six_yellow_perch
 name: Six Yellow Perch
+repeatable: true
 description: Fish from the shore of Grobers Lake. Return to Fisherman Reed after landing six Yellow Perch.
 objectives:
   - type: catch

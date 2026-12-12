@@ -905,12 +905,84 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(b"Catch Yellow Perch", pages)
                 self.assertIn(b"6/6 caught", pages)
                 post("play/5/40/48", token)
-                rewards = race([lambda: post(talk + "0", token)] * 2)
+                self.assertIn(b"Six yellow perch!", post(talk + "0", token))
+                rewards = race([lambda: post(talk + "1", token)] * 2)
                 self.assertEqual(sum(b"60 gold / 120 XP" in reply for reply in rewards), 1)
                 self.assertEqual(post("journal/0", token), b"L0")
                 self.assertIn(b"Yellow Perch x8", post("inventory/0", token))
                 self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                             (cid,)).fetchone(), (60, 120))
+                self.assertEqual(marker(post, token), 1)
+                self.assertIn(b"The perch still bite", post("accept/5/5/5", token))  # Lost first-run reply.
+                self.assertEqual(post("journal/0", token), b"L0")
+
+            # A paid run from an earlier session becomes a new offer on page zero.
+            with server(custom) as (post, _):
+                self.assertIn(b"See those reeds?", post(talk + "0", token))
+                self.assertIn(b"The fish are yours", post(talk + "1", token))
+                accepts = race([lambda: post("accept/5/5/5", token)] * 2)
+                self.assertEqual(accepts[0], accepts[1])
+                second = post("journal/0", token)
+                self.assertTrue(second.rstrip().endswith(b"0/6"))
+                self.assertNotEqual(second[2:12].decode(), entry)
+                post("abandon/" + entry, token)  # A stale action cannot abandon the new run.
+                self.assertEqual(post("journal/0", token), second)
+                self.assertEqual(post(f"quest/{entry}/0", token), b"GONE")
+                for caught in range(1, 7):
+                    db.execute("UPDATE characters SET fish_ready=0 WHERE character_id=%s", (cid,))
+                    self.assertEqual(post(cast + str(7 + caught), token)[10:11], b"5")
+                post("play/5/40/48", token)
+                self.assertIn(b"Six yellow perch!", post(talk + "0", token))
+                self.assertIn(b"60 gold / 120 XP", post(talk + "1", token))
+                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (120, 240))
+
+    def test_abandoned_repeat_preserves_saved_prerequisite_and_rechecks_level(self):
+        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            for name, requirements in (("six_yellow_perch", {"min_level": 3}),
+                                       ("minnow_census", {"completed_quest_ids": ["six_yellow_perch"]})):
+                source = custom / f"quests/{name}.yaml"
+                quest = yaml.safe_load(source.read_text())
+                quest["requirements"] = requirements
+                source.write_text(yaml.safe_dump(quest))
+            source = custom / "npcs/lake_fisherman.yaml"
+            npc = yaml.safe_load(source.read_text())
+            npc["additional_dialogue_ids"] = ["minnow_census"]
+            npc["quest_ids"].append("minnow_census")
+            source.write_text(yaml.safe_dump(npc))
+            with server(custom) as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/RECAST", token)
+                cid, pid = db.execute("UPDATE characters SET experience=1300 WHERE name='RECAST' "
+                                      "RETURNING character_id,player_id").fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
+                # This is how the original, one-time version saved a completion.
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) "
+                           "VALUES (%s,'six_yellow_perch',true)", (cid,))
+                talk, accept = "talk/5/5/5/0", "accept/5/5/5"
+                menu = post(talk + "?menu=1", token)
+                self.assertEqual(menu[:1], b"C")
+                self.assertIn(b"! Six Yellow Perch", menu[21:41])
+                self.assertIn(b"! A Minnow Census", menu[41:61])
+                self.assertIn(b"See those reeds?", post(talk, token))
+                db.execute("UPDATE characters SET experience=0 WHERE character_id=%s", (cid,))
+                self.assertEqual(post(accept, token), b"BLOCKED")
+                db.execute("UPDATE characters SET experience=1300 WHERE character_id=%s", (cid,))
+                post(talk, token)
+                post(accept, token)
+                entry = post("journal/0", token)[2:12].decode()
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+                menu = "talk/3/10/5/0?menu=1"
+                self.assertIn(b"! A Minnow Census", post(menu, token))
+                post("abandon/" + entry, token)
+                self.assertEqual(post("journal/0", token), b"L0")
+                self.assertIn(b"! A Minnow Census", post(menu, token))
+                db.execute("UPDATE player_positions SET area_id=5,x=40,y=48 WHERE player_id=%s", (pid,))
+                self.assertEqual(post(accept, token), b"BLOCKED")
+                self.assertIn(b"See those reeds?", post(talk, token))
+                self.assertIn(b"Cast from the bank", post(accept, token))
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/6"))
 
     def test_collection_credits_new_catches_once_and_leaves_them_in_the_bag(self):
         with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

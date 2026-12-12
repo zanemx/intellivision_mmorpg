@@ -68,7 +68,7 @@
 - [x] ~~Choose among multiple quests at one NPC~~
 - [ ] Branching quests
 - [ ] Multiple quest objectives
-- [ ] Repeatable quests
+- [x] ~~Repeatable quests~~ (return to Fisherman Reed for another six-perch tally)
 - [ ] Daily quests
 - [ ] Main storyline quests
 - [ ] Side quests

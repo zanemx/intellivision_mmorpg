@@ -1,7 +1,7 @@
 """Per-hero map markers and quest unlock notices for the cartridge."""
 import re
 
-from quest_dialogue import can_offer, choose_quest, npc_dialogues, read_journal
+from quest_dialogue import can_offer, choose_quest, has_offer, npc_dialogues, read_journal
 
 
 def marker_for(npc, world, level, journal):
@@ -9,11 +9,11 @@ def marker_for(npc, world, level, journal):
     if quest_id is None:
         return 0
     entry = journal.get(quest_id)
-    if entry is None:
+    quest = world.quests[quest_id]
+    if has_offer(npc, quest, level, journal):
         return 1  # Available
     if entry.completed:
         return 0
-    quest = world.quests[quest_id]
     if entry.ready(quest):
         return 3 if quest.turn_in_npc_id == npc.id else 0
     return 2  # In progress

@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, grant_item, inventory_page, item_label
-from quest_dialogue import choice_key, conversation_choices, npc_dialogues, read_journal, resolve_conversation
+from quest_dialogue import choice_key, conversation_choices, has_offer, npc_dialogues, read_journal, resolve_conversation
 from quest_discovery import discovery_packet, queue_unlocks
 from quest_progress import credit_objective, objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
@@ -338,20 +338,20 @@ def reward_lines(rewards, world):
 
 def turn_in_lines(npc, dialogue, quest, world):
     lines = list(dialogue.turn_in.lines)
-    if npc.additional_dialogue_ids:
-        # Page zero selects the quest. Credit only on a subsequent, bound page.
+    if npc.additional_dialogue_ids or quest.repeatable:
+        # Bind the turn-in before paying. A retry of the reward page stays on this run.
         lines.extend([""] * (-len(lines) % 3))
     return lines + reward_lines(quest.rewards, world)
 
 
-def conversation_menu(npc, world, choices, journal, page):
+def conversation_menu(npc, world, level, choices, journal, page):
     start = page * 3
     visible = choices[start:start + 3]
     if not visible:
         return "BLOCKED"
     labels = []
     for quest_id in visible:
-        mark = "?" if quest_id in journal else "!"
+        mark = "!" if has_offer(npc, world.quests[quest_id], level, journal) else "?"
         labels.append(menu_field(f"{mark} {world.quests[quest_id].name}"))
     keys = "".join(choice_key(quest_id) for quest_id in visible)
     return ("C" + menu_field(npc.name) + "".join(labels).ljust(60) + keys.ljust(36)
@@ -379,7 +379,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if browse:
             choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal)
             if len(choices) > 1 or page:
-                return conversation_menu(npc, world, choices, journal, page)
+                return conversation_menu(npc, world, hero[4], choices, journal, page)
         dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept, selected)
         if dialogue is None:
             if page == 0 and not accept and selected is None:

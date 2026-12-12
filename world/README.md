@@ -177,7 +177,13 @@ supplies that answer. [A Minnow Census](quests/minnow_census.yaml) opens at Bash
 after A Village Request and sends the hero fishing at Grobers Lake.
 [Fisherman Reed](npcs/lake_fisherman.yaml) offers [Six Yellow Perch](quests/six_yellow_perch.yaml)
 from level 1 on the lake's west bank. His quest uses the Yellow Perch in the
-lake's fishing loot table.
+lake's fishing loot table. Reed offers another run after each paid turn-in.
+
+Set the top-level `repeatable: true` on a quest to enable this behavior.
+The default is `false`. A hero who still meets the requirements can speak to
+the giver again and accept a fresh journal entry. Each entry starts at zero
+and can earn the full reward once. A previous turn-in continues to satisfy
+other quests' prerequisites while the hero repeats or abandons a later run.
 
 For example, [Bash](npcs/bash.yaml) has these bindings:
 

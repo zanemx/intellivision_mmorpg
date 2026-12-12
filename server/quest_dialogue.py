@@ -11,6 +11,7 @@ class JournalState(NamedTuple):
     defeats: int
     completed: bool
     objective_counts: dict
+    completed_before: bool = False
 
     def ready(self, quest):
         counts = saved_counts(quest.id, self.objective_counts, self.defeats)
@@ -21,13 +22,27 @@ def read_journal(db, cid, *, for_update=False):
     sql = """SELECT quest_id,entry_id,defeats,completed,objective_counts
              FROM character_quests WHERE character_id=%s"""
     rows = db.execute(sql + (" FOR UPDATE" if for_update else ""), (cid,))
-    return {row[0]: JournalState(*row) for row in rows}
+    journal = {row[0]: JournalState(*row) for row in rows}
+    history = db.execute("SELECT quest_id,entry_id FROM quest_first_completions WHERE character_id=%s", (cid,))
+    for quest_id, first_entry in history:
+        if quest_id in journal:
+            journal[quest_id] = journal[quest_id]._replace(completed_before=True)
+        else:
+            # A hero can abandon a repeat and still qualify for its follow-ups.
+            journal[quest_id] = JournalState(quest_id, first_entry, 0, True, {}, True)
+    return journal
 
 
 def can_offer(npc, quest, level, journal):
     requirements = quest.requirements
     return (quest.id in npc.quest_ids and level >= requirements.min_level
-            and all(key in journal and journal[key].completed for key in requirements.completed_quest_ids))
+            and all(key in journal and (journal[key].completed or journal[key].completed_before)
+                    for key in requirements.completed_quest_ids))
+
+
+def has_offer(npc, quest, level, journal):
+    entry = journal.get(quest.id)
+    return (entry is None or (entry.completed and quest.repeatable)) and can_offer(npc, quest, level, journal)
 
 
 def npc_dialogues(npc, world):
@@ -45,16 +60,18 @@ def conversation_choices(npc, world, level, dialogues, journal):
         needs_speech = speech and entry and not entry.completed and not entry.objective_counts.get(f"speak_to/{npc.id}")
         if quest_id not in npc.quest_ids and quest.turn_in_npc_id != npc.id and not needs_speech:
             continue
-        if entry and entry.completed:
+        if has_offer(npc, quest, level, journal):
+            priority = (1, quest.requirements.min_level, 0)
+        elif entry is None:
+            continue
+        elif entry.completed:
             priority = (0, 0, 0)
-        elif entry and npc.id == quest.turn_in_npc_id and entry.ready(quest):
+        elif npc.id == quest.turn_in_npc_id and entry.ready(quest):
             priority = (3, 0, 0)
         elif needs_speech:
             priority = (2, 0, 0)
-        elif entry or can_offer(npc, quest, level, journal):
-            priority = (1, quest.requirements.min_level, int(entry is not None))
         else:
-            continue
+            priority = (1, quest.requirements.min_level, 1)
         choices.append((priority, quest_id))
     choices.sort(key=lambda choice: choice[0], reverse=True)
     current = [quest_id for priority, quest_id in choices if priority[0]]
@@ -73,7 +90,9 @@ def choice_key(quest_id):
 def resolve_conversation(db, world, npc, cid, level, journal, page, accept, selected=None):
     dialogues = npc_dialogues(npc, world)
     multiple = bool(npc.additional_dialogue_ids)
+    bind = multiple or any(world.quests[key].repeatable for key in dialogues)
     starting = page == 0 and not accept
+    reading_offer = starting
     if starting:
         choices = conversation_choices(npc, world, level, dialogues, journal)
         if selected is None:
@@ -83,28 +102,45 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept, sele
             if len(matches) != 1:
                 return None, None
             quest_id = matches[0]
-    elif multiple:
+    elif bind:
         pin = db.execute("SELECT quest_id,entry_id FROM npc_conversations WHERE character_id=%s AND npc_id=%s",
                          (cid, npc.id)).fetchone()
-        if not pin or pin[0] not in dialogues:
+        if pin and pin[0] in dialogues:
+            quest_id, previous_entry = pin
+            current = journal.get(quest_id)
+            if previous_entry is not None and (not current or current.entry_id != previous_entry):
+                return None, None
+            reading_offer = previous_entry is None
+        elif multiple or pin:
             return None, None
-        quest_id, previous_entry = pin
-        current = journal.get(quest_id)
-        if previous_entry is not None and (not current or current.entry_id != previous_entry):
-            return None, None
+        else:
+            quest_id = world.dialogue[npc.dialogue_id].quest_id
     else:
         quest_id = world.dialogue[npc.dialogue_id].quest_id
 
     if selected is not None and (quest_id is None or choice_key(quest_id) != selected):
         return None, None
     if quest_id is None:
-        if multiple:
+        if bind:
             db.execute("DELETE FROM npc_conversations WHERE character_id=%s AND npc_id=%s", (cid, npc.id))
         return None, None
 
     entry = journal.get(quest_id)
-    if entry is None and not can_offer(npc, world.quests[quest_id], level, journal):
-        return None, None
+    quest = world.quests[quest_id]
+    repeat_offer = reading_offer and entry is not None and entry.completed and quest.repeatable
+    if (entry is None or repeat_offer) and not can_offer(npc, quest, level, journal):
+        if starting and entry:
+            repeat_offer = False  # The hero can still read their completed dialogue.
+        else:
+            return None, None
+    if repeat_offer:
+        if accept:
+            db.execute("""INSERT INTO quest_first_completions (character_id,quest_id,entry_id)
+                          VALUES (%s,%s,%s) ON CONFLICT (character_id,quest_id) DO NOTHING""",
+                       (cid, quest_id, entry.entry_id))
+            db.execute("DELETE FROM character_quests WHERE character_id=%s AND quest_id=%s AND completed",
+                       (cid, quest_id))
+        entry = None
     if accept:
         if quest_id not in npc.quest_ids:
             return None, None
@@ -114,7 +150,7 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept, sele
                 RETURNING quest_id,entry_id,defeats,completed,objective_counts
             """, (cid, quest_id)).fetchone()
             entry = JournalState(*row)
-    if multiple and (starting or accept):
+    if bind and (starting or accept):
         db.execute("""
             INSERT INTO npc_conversations (character_id,npc_id,quest_id,entry_id) VALUES (%s,%s,%s,%s)
             ON CONFLICT (character_id,npc_id) DO UPDATE SET quest_id=excluded.quest_id,entry_id=excluded.entry_id
