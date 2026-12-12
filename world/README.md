@@ -216,6 +216,13 @@ Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–9, and The
 Mountain Expedition at 10 and up. The Elder offers The Wolf Problem first
 at level 1, A Village Request after it, and The Forgotten Ruins from level 5.
 
+The cartridge draws a marker one map card above a quest NPC. Leave a visible
+map card above their head, clear of another NPC and the top-row gauges. A gold
+`!` means the selected conversation offers a quest. A gray `?` means work
+remains. A gold `?` marks the NPC who can pay the reward. After turn-in the
+marker reflects the next conversation. These markers follow each hero's own
+journal. Crossing a minimum level also shows a brief HUD notice naming the giver.
+
 ## Validating a definition
 
 The Pydantic models validate one definition at a time. The server package

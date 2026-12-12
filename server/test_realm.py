@@ -672,6 +672,74 @@ class QuestAndRecoveryTest(unittest.TestCase):
             hero = next(row for row in dashboard("/database/characters")["rows"] if row["name"] == "DUSK")
             self.assertEqual((hero["level"], hero["experience"], hero["experience_needed"]), (60, 5000000, 0))
 
+    def test_quest_markers_track_each_heroes_dialogue_without_selecting_it(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            owner, other = post("players"), post("players")
+            for token, name in ((owner, "HUNTER"), (other, "FRIEND")):
+                post("characters/0/0/0/0/" + name, token)
+                db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
+                              SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+            cid, = db.execute("SELECT character_id FROM characters WHERE name='HUNTER'").fetchone()
+
+            def marker(token, name, col):
+                packet = post("discovery/3/0000000000?h=" + name, token)
+                self.assertEqual((len(packet), packet[:3]), (107, b"Q03"))
+                cell = 5 * 20 + col
+                return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
+
+            self.assertEqual(marker(owner, "HUNTER", 10), 1)
+            self.assertEqual(post("accept/3/10/5", owner), b"BLOCKED")
+            post("talk/3/10/5/0", owner)
+            post("accept/3/10/5", owner)
+            self.assertEqual(marker(owner, "HUNTER", 10), 2)
+            self.assertEqual(marker(owner, "HUNTER", 8), 1)
+            self.assertEqual(marker(other, "FRIEND", 10), 1)
+            db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest": 4}'
+                          WHERE character_id=%s""", (cid,))
+            self.assertEqual(marker(owner, "HUNTER", 10), 3)
+            self.assertEqual(db.execute("SELECT gold FROM characters WHERE character_id=%s", (cid,)).fetchone(), (0,))
+            post("talk/3/10/5/0", owner)
+            post("talk/3/10/5/1", owner)
+            self.assertEqual(marker(owner, "HUNTER", 10), 0)
+            db.execute("UPDATE characters SET experience=1300 WHERE character_id=%s", (cid,))
+            self.assertEqual(marker(owner, "HUNTER", 10), 1)
+            post("talk/3/10/5/0", owner)
+            post("accept/3/10/5", owner)
+            entry = post("journal/0", owner)[2:12].decode()
+            post("abandon/" + entry, owner)
+            self.assertEqual(marker(owner, "HUNTER", 10), 1)
+
+    def test_level_crossing_notice_survives_restart_until_its_hero_acknowledges(self):
+        with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            with server() as (post, _):
+                owner = post("players")
+                post("characters/0/0/0/0/MINER", owner)
+                post("characters/0/0/0/0/SCOUT", owner)
+                route = "discovery/1/0?h=MINER"
+                self.assertEqual(post(route, owner)[3:33], b"0000000000" + b" " * 20)
+                db.execute("UPDATE characters SET experience=1299 WHERE name='MINER'")
+                self.assertEqual(post(route, owner)[3:13], b"0000000000")
+                db.execute("UPDATE characters SET experience=1300 WHERE name='MINER'")
+                replies = race([lambda: post(route, owner)] * 2)
+                self.assertEqual(replies[0], replies[1])
+                notice_id = int(replies[0][3:13])
+                self.assertGreater(notice_id, 0)
+                self.assertEqual(replies[0][13:33].strip(), b"QUEST: BASH")
+                self.assertEqual(post("discovery/3/0?h=MINER", owner), b"RELOAD")
+                post("characters/SCOUT/enter", owner)
+                self.assertEqual(post(route, owner), b"RESELECT")
+                self.assertEqual(post(f"discovery/1/{notice_id}?h=SCOUT", owner)[3:13], b"0000000000")
+                post("characters/MINER/enter", owner)
+            with server() as (post, _):
+                self.assertEqual(post(route, owner), replies[0])
+                ack = f"discovery/1/{notice_id}?h=MINER"
+                self.assertEqual(post(ack, owner)[3:13], b"0000000000")
+                self.assertEqual(post(ack, owner), post(route, owner))
+                db.execute("UPDATE characters SET experience=0 WHERE name='MINER'")
+                post(route, owner)
+                db.execute("UPDATE characters SET experience=1300 WHERE name='MINER'")
+                self.assertEqual(post(route, owner)[3:13], b"0000000000")
+
     def test_level_offers_follow_the_hero_and_keep_the_displayed_quest(self):
         with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             with server() as (post, _):

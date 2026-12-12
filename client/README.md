@@ -150,6 +150,11 @@ fishing by one level. Inventory uses the same colored icons.
 | Epic | Purple | Moonfin Char | 3.5% |
 | Legendary | Gold | Gilded Sturgeon | 0.5% |
 
+Quest givers show a gold **!** above their heads when they have a quest for
+your hero. A gray **?** means objectives remain. A gold **?** means you
+can collect the reward there. When a level unlocks a new quest, the status
+row briefly names its giver while you keep moving.
+
 To speak to the Village Elder, push the
 disc toward him from the next tile. Use Up or Down to highlight a reply
 and the side button (Right Shift on a keyboard) to choose it. Accepting

@@ -22,6 +22,7 @@ from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, grant_item, inventory_page, item_label
 from quest_dialogue import resolve_conversation
+from quest_discovery import discovery_packet
 from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -315,6 +316,16 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
     return area.objects_packet
+
+
+@router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
+def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
+                    ack: Annotated[int, PathParam(ge=0, le=2147483647)], h: str,
+                    player: int = Depends(player_id)) -> str:
+    if area_id not in areas:
+        raise HTTPException(status_code=404, detail="Unknown area")
+    with open_db() as db:
+        return discovery_packet(db, areas, world, player, h, area_id, ack)
 
 
 def reward_lines(rewards, world):

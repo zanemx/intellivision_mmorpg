@@ -15,6 +15,7 @@
     DIM #cell_band(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
+    DIM #quest_cards(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
@@ -70,6 +71,7 @@ CONST LOAD_PROFESSIONS = 21
 CONST ENTER_CHARACTER = 22
 CONST DELETE_CHARACTER = 23
 CONST LOAD_CLOCK = 24
+CONST LOAD_DISCOVERY = 25
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -128,7 +130,7 @@ CONST STORY_PAGES = 5
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
     ' 26-33 gauges and 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
-    ' (defined by show_splash), 53 eyes in the dark. 54-63 are free.
+    ' (defined by show_splash), 53 eyes in the dark, 54-55 quest markers.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -141,7 +143,7 @@ CONST STORY_PAGES = 5
     WAIT
     DEFINE 43,9,gray_font
     WAIT
-    DEFINE 53,1,eyes_bitmap
+    DEFINE 53,3,eyes_bitmap
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -441,6 +443,7 @@ hero_options_input:
 ' main loop sends bounded walks and keeps their targets fixed until acknowledged.
 ' Map rows sit on screen rows 1-11; row 0 is the status bar.
 enter_world:
+    GOSUB reset_notice
     CLS
     PRINT AT 84 COLOR 7,"LOADING MAP"
 load_current_area:
@@ -466,6 +469,7 @@ show_area:
     NEXT cell
     FOR cell = 0 TO 219
         #base_cards(cell) = tile_words(#area_tiles(cell))
+        #quest_cards(cell) = 0
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
@@ -523,6 +527,8 @@ restore_avatar:
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     IF #night THEN GOSUB relight
+    GOSUB fetch_discovery
+    IF reload_area THEN GOTO load_current_area
 
 play:
     GOSUB room_frame
@@ -534,6 +540,8 @@ play:
     IF idle_frames < 22 THEN GOTO play
     request_kind = POLL_ROOM
     GOSUB exchange_room
+    IF reload_area THEN GOTO load_current_area
+    GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
@@ -560,6 +568,8 @@ retry_step:
         #catch_pending = 0 : GOSUB read_professions
         #fish_message = ABSENT
     END IF
+    GOSUB poll_discovery
+    IF reload_area THEN GOTO load_current_area
     GOTO play
 
 try_npc:
@@ -685,8 +695,8 @@ draw_map: PROCEDURE
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
-        GOSUB base_card
         #cell_band(ecell) = #night * 2 : #keep_ink = 0
+        GOSUB base_card
         GOSUB light_card
         PRINT AT ecell + 20,#ecard
     NEXT ecell
@@ -695,6 +705,7 @@ END
 
 ' Status bar: name and level on the left; the right side is kept for a target.
 draw_hud: PROCEDURE
+    IF #notice_frames THEN GOSUB draw_notice : RETURN
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
     NEXT cell
@@ -754,6 +765,7 @@ END
 base_card: PROCEDURE
     #ecard = #base_cards(ecell)
     IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #area_tiles(ecell) <> NPC_TILE THEN #ecard = tile_words(#area_tiles(ecell))
+    IF #quest_cards(ecell) AND #cell_band(ecell) < 2 THEN #ecard = #quest_cards(ecell)
     ' Terrain or a figure in the ground's own color is drawn in black instead.
     IF (#ecard AND $0800) THEN
         IF (#ecard AND $1007) = #ground_fg THEN #ecard = #ecard AND $EFF8
@@ -783,6 +795,7 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
+    IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
         IF #level_up_frames = 0 THEN GOSUB draw_hud
@@ -1235,7 +1248,7 @@ combat_roster:
     END IF
     ' Baseline on entry. Only a fully validated newer snapshot can queue a howl.
     IF #incoming_deaths <> ABSENT AND #death_seen <> ABSENT THEN
-        IF #incoming_deaths <> #death_seen AND #sent_shot AND #result >= 6 THEN #refresh_level = #realm_has_xp
+        IF #incoming_deaths <> #death_seen AND #sent_shot AND #result >= 6 THEN #refresh_level = #realm_has_xp : #quest_tick = 8
         #deaths_waiting = #deaths_waiting + ((#incoming_deaths - #death_seen) AND 63)
     END IF
     #death_seen = #incoming_deaths
@@ -1330,6 +1343,7 @@ fishing_frame: PROCEDURE
         IF #fish_feedback < 55 AND #menu_text(1) = 49 THEN #fish_label = 6
     END IF
     IF #fish_cell <> ABSENT THEN #fish_label = 2
+    IF #notice_frames THEN RETURN
     IF #fish_label = #fish_message THEN RETURN
     #fish_message = #fish_label
     IF #fish_label = 0 THEN GOSUB draw_hud
@@ -2017,6 +2031,7 @@ api_post: PROCEDURE
         POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
+    IF request_kind = LOAD_DISCOVERY THEN GOSUB append_discovery
     IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR (request_kind >= LOAD_FIGURES AND request_kind <= ACCEPT_QUEST) THEN
         url_coord = area_id : GOSUB append_coord
     END IF
@@ -2727,10 +2742,11 @@ path_text:
     DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
     DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
     DATA 47,118,49,47,99,108,111,99,107   ' /v1/clock
+    DATA 47,118,49,47,100,105,115,99,111,118,101,114,121   ' /v1/discovery
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -3106,5 +3122,113 @@ eyes_bitmap:
     BITMAP "00000000"
     BITMAP "00000000"
     BITMAP "00000000"
+
+    ' GRAM 54: gold !. GRAM 55: the same ? in gray or gold.
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "00001100"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+
+quest_glyphs:
+    DATA 0,$09B6,$19B8,$09BE
+
+reset_notice: PROCEDURE
+    #notice_frames = 0
+    FOR #qi = 0 TO 9 : #notice_id(#qi) = 48 : NEXT #qi
+    RETURN
+END
+
+append_discovery: PROCEDURE
+    url_coord = area_id : GOSUB append_coord
+    POKE FN_TX + fn_payload,47 : fn_payload = fn_payload + 1
+    FOR fn_i = 0 TO 9
+        POKE FN_TX + fn_payload,#notice_id(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
+    GOSUB append_hero_query
+    RETURN
+END
+
+poll_discovery: PROCEDURE
+    IF position_ok = 0 THEN RETURN
+    #quest_tick = #quest_tick + 1
+    IF #quest_tick >= 8 THEN GOSUB fetch_discovery
+    RETURN
+END
+
+fetch_discovery: PROCEDURE
+    #quest_tick = 0 : request_kind = LOAD_DISCOVERY
+    GOSUB api_post
+    IF fn_ok = 0 THEN RETURN
+    GOSUB check_reload
+    IF reply_len <> 107 THEN GOTO discovery_done
+    IF (PEEK(FN_RX) AND 255) <> 81 THEN GOTO discovery_done
+    IF (PEEK(FN_RX+1) AND 255) <> 48 + area_id / 10 THEN GOTO discovery_done
+    IF (PEEK(FN_RX+2) AND 255) <> 48 + area_id % 10 THEN GOTO discovery_done
+    #new_notice = 0
+    FOR #qi = 0 TO 9
+        #qbyte = PEEK(FN_RX+3+#qi) AND 255
+        IF #qbyte < 48 OR #qbyte > 57 THEN GOTO discovery_done
+        IF #qbyte <> #notice_id(#qi) THEN #new_notice = 1
+    NEXT #qi
+    FOR #qi = 13 TO 32
+        #qbyte = PEEK(FN_RX+#qi) AND 255
+        IF #qbyte < 32 OR #qbyte > 126 THEN GOTO discovery_done
+    NEXT #qi
+    FOR #qi = 33 TO 106
+        #qbyte = PEEK(FN_RX+#qi) AND 255
+        IF #qbyte < 33 OR #qbyte > 96 THEN GOTO discovery_done
+    NEXT #qi
+    ' Draw in the world card above the NPC, leaving the NPC and collision grid intact.
+    FOR #qcell = 20 TO 219
+        #qcard = 0
+        IF #area_tiles(#qcell) = NPC_TILE THEN
+            #qbyte = (PEEK(FN_RX+33+#qcell/3) AND 255) - 33
+            #qcard = quest_glyphs((#qbyte / quest_divisors(#qcell % 3)) AND 3)
+        END IF
+        ecell = #qcell - 20
+        IF #area_tiles(ecell) = NPC_TILE OR ecell < 4 OR (ecell >= 16 AND ecell < 20) THEN #qcard = 0
+        IF #quest_cards(ecell) <> #qcard THEN
+            #quest_cards(ecell) = #qcard : GOSUB draw_cell
+        END IF
+    NEXT #qcell
+    IF #new_notice AND #notice_frames = 0 AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
+        FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
+        FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
+        #notice_frames = 180 : GOSUB draw_notice
+        #quest_tick = 8
+    END IF
+discovery_done:
+    GOSUB api_close
+    RETURN
+END
+
+quest_divisors:
+    DATA 1,4,16
+
+draw_notice: PROCEDURE
+    FOR #qi = 0 TO 19
+        key_char = #notice_text(#qi) : text_pos = #qi : text_color = 6 : GOSUB print_char
+    NEXT #qi
+    RETURN
+END
+
+notice_frame: PROCEDURE
+    #notice_frames = #notice_frames - 1
+    IF #notice_frames = 0 THEN #fish_message = ABSENT : GOSUB draw_hud
+    RETURN
+END
 
     ASM ORG DATA_RETURN

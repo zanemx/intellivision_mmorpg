@@ -49,7 +49,7 @@
 - [x] ~~NPC interaction detection~~
 - [x] ~~Context-sensitive dialogue~~
 - [ ] Branching dialogue trees
-- [ ] NPC quest indicators
+- [x] ~~NPC quest indicators~~
 - [ ] NPC movement patterns
 - [ ] NPC merchants
 - [ ] NPC skill trainers

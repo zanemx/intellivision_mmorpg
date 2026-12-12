@@ -236,6 +236,38 @@ figure packet. Older cartridges continue fetching the original terrain packets.
 
 ### NPCs and dialogue
 
+#### Per-character quest discovery
+
+`POST /v1/discovery/{area}/{ack}?h={hero}` takes the usual player credential.
+The cartridge requests the current area's markers on entry, after closing
+dialogue or the journal, and periodically during play. The reply uses the
+active hero's journal and the same quest selection as talking to the NPC.
+Reading markers has no effect on the NPC conversation or quest rewards.
+A stale hero returns `RESELECT`, a different saved area returns `RELOAD`.
+
+| Offset | Bytes | Contents |
+|---|---:|---|
+| 0 | 3 | `Q` and the two-digit area ID |
+| 3 | 10 | Decimal notice ID, all zeros when there is no notice |
+| 13 | 20 | Space-padded HUD message, blank when there is no notice |
+| 33 | 74 | Marker states for 220 NPC positions in row-major order |
+
+Subtract 33 from each marker byte, then read three two-bit states, least
+significant first. The two spare positions in the final byte are zero.
+State 0 clears the marker, 1 is an available offer (gold `!`), 2 is an
+unfinished objective (gray `?`), and 3 is a ready turn-in (gold `?`).
+The ROM draws the glyph one map card above the NPC. Heroes crossing that
+card draw in front. Area collision and the static objects packet remain independent.
+
+Send zero for the first acknowledgement. After displaying a notice, send its
+ID in the next discovery request. Unacknowledged notices survive disconnects.
+A repeated acknowledgement is safe and applies only to the named active hero.
+Crossing a quest's minimum level queues one notice per hero and quest. Existing
+heroes start at their level at migration. The 107-byte reply fits the current
+FujiNet read buffer. Earlier cartridges continue using the original world routes.
+
+#### Talking to an NPC
+
 The current ROM requests `POST /v1/objects/{area}` on area entry. It uses the
 112-byte figure packet layout. Codes 0–3 select the same artwork as the figure
 layer. Codes 4–7 mark a solid NPC and select artwork 0–3 respectively.

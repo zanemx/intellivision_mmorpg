@@ -20,6 +20,11 @@ def can_offer(npc, quest, level):
     return quest.id in npc.quest_ids and level >= quest.requirements.min_level
 
 
+def npc_dialogues(npc, world):
+    conversations = (world.dialogue[key] for key in npc.dialogue_ids)
+    return {dialogue.quest_id: dialogue for dialogue in conversations}
+
+
 def choose_quest(npc, world, level, dialogues, journal):
     # Equal priorities retain the NPC's authored dialogue order.
     choices = []
@@ -39,8 +44,7 @@ def choose_quest(npc, world, level, dialogues, journal):
 
 
 def resolve_conversation(db, world, npc, cid, level, page, accept):
-    conversations = (world.dialogue[key] for key in npc.dialogue_ids)
-    dialogues = {dialogue.quest_id: dialogue for dialogue in conversations}
+    dialogues = npc_dialogues(npc, world)
     rows = db.execute("""
         SELECT quest_id,entry_id,defeats,completed,objective_counts FROM character_quests
         WHERE character_id=%s AND quest_id=ANY(%s) FOR UPDATE
