@@ -314,10 +314,10 @@ class RealmTest(unittest.TestCase):
 
     def test_saved_stat_pages(self):
         with server() as (post, _):
-            mage, paladin = post("players"), post("players")
+            mage, warrior = post("players"), post("players")
             self.assertEqual(post("sheet/0", mage), b"NOCHR")
             post("characters/1/2/2/2/LARK", mage)
-            post("characters/0/0/0/0/KITE", paladin)
+            post("characters/0/0/0/0/KITE", warrior)
             # Exercise actual saved values, including the widest supported signed percentage.
             with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
                 db.execute("UPDATE characters SET experience=44000, health=137, critical_strike=-2147483648 WHERE name='LARK'")
@@ -331,8 +331,8 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(fields(attrs), [b"137", b"10", b"10", b"12", b"10", b"10", b"10"])
             self.assertEqual(combat[:24].rstrip(), b"S112Elf Mage Wise")
             self.assertEqual(fields(combat), [b"0", b"18", b"52%", b"-2147483648%", b"12%", b"12%", b"10%"])
-            other = post("sheet/0", paladin)
-            self.assertEqual(other[:24].rstrip(), b"S001Human Paladin Tough")
+            other = post("sheet/0", warrior)
+            self.assertEqual(other[:24].rstrip(), b"S001Human Warrior Tough")
             self.assertEqual(fields(other)[:2], [b"100", b"12"])
 
     def test_wolf_fight(self):

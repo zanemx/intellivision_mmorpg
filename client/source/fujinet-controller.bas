@@ -1800,7 +1800,7 @@ print_option: PROCEDURE
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"DWARF  "
         IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"ELF    "
     ELSEIF option_row = 3 THEN
-        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"PALADIN"
+        IF option_value = 0 THEN PRINT AT text_pos COLOR 7,"WARRIOR"
         IF option_value = 1 THEN PRINT AT text_pos COLOR 7,"PRIEST "
         IF option_value = 2 THEN PRINT AT text_pos COLOR 7,"MAGE   "
         PRINT AT text_pos + 8,CLASS_CARD + option_value * 16 + 6
@@ -1827,7 +1827,7 @@ option_describe: PROCEDURE
         IF option_value = 2 THEN PRINT AT 180 COLOR 5,"GRACEFUL FOREST FOLK"
         PRINT AT 200 COLOR 5,"NO STAT EFFECT YET"
     ELSEIF option_row = 3 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"HOLY KNIGHT (TANK)" : PRINT AT 200 COLOR 5,"PROTECTS THE PARTY"
+        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 5,"PROTECTS THE PARTY"
         IF option_value = 1 THEN PRINT AT 180 COLOR 5,"HEALER" : PRINT AT 200 COLOR 5,"KEEPS THE PARTY UP"
         IF option_value = 2 THEN PRINT AT 180 COLOR 5,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 5,"DEALS MAGIC DAMAGE"
     ELSEIF option_row = 4 THEN

@@ -68,8 +68,13 @@ Codes used everywhere:
 | --- | --- | --- | --- |
 | gender | Male | Female | |
 | race | Human | Dwarf | Elf |
-| class | Paladin (tank) | Priest (healer) | Mage (DPS) |
+| class | Warrior (tank) | Priest (healer) | Mage (DPS) |
 | specialization | Tough (+2 strength) | Quick (+2 agility) | Wise (+2 intelligence) |
+
+Class 0 was called Paladin before the Warrior rename. The code and every
+reply layout are unchanged; the sheet's class word now reads `Warrior`
+(same seven letters). Older cartridges still label it PALADIN on the
+creation screen until players update the ROM.
 
 Names are 1–8 characters, `A`–`Z` and `0`–`9`, starting with a letter, and
 unique on the realm. Each player may have `MAX_CHARACTERS` characters

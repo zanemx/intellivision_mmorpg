@@ -658,7 +658,7 @@ def create_character(
 
 GENDERS = ("Male", "Female")
 RACES = ("Human", "Dwarf", "Elf")
-CLASSES = ("Paladin", "Priest", "Mage")
+CLASSES = ("Warrior", "Priest", "Mage")
 SPECIALIZATIONS = ("Tough", "Quick", "Wise")
 
 
