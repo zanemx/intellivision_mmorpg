@@ -1,6 +1,7 @@
 ' Intellivision MMORPG client.
-' Flow: title -> server list (master list) -> connect -> create or select a
-' character -> the training grounds outside Finkeep, shared with other players.
+' Flow: title -> server list (master list) -> connect -> three character slots
+' (create, delete or pick a hero) -> the training grounds outside Finkeep,
+' shared with other players. Keypad 3 in the world returns to the slots.
 ' The server assigns the same palette slot to a hero on every client.
 ' Code stays in $5000-$6FFF; menus and data go to $A000 (below). $7000 is
 ' probed by the EXEC at boot and $9C00-$9F3F is the FujiNet mailbox.
@@ -10,6 +11,7 @@
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
+    DIM #slot_name(24), #slot_g(3), #slot_r(3), #slot_c(3), #slot_s(3), #slot_lv(3)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
@@ -64,12 +66,22 @@ CONST LIST_ITEMS = 18
 CONST USE_ITEM = 19
 CONST DISCARD_ITEM = 20
 CONST LOAD_PROFESSIONS = 21
-' Keypad contacts share direction bits. Check the full code before disc movement.
-CONST KEYPAD_ONE = $81
-CONST KEYPAD_TWO = $41
-CONST KEYPAD_ATTACK = $21  ' 3
-CONST KEYPAD_BAG = $82     ' 4
-CONST KEYPAD_PROF = $42    ' 5
+CONST ENTER_CHARACTER = 22
+CONST DELETE_CHARACTER = 23
+' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
+' 12 none). Keypad contacts share bits with the disc and side buttons, and a
+' single raw read during a press can return a partial code, so the disc and
+' side buttons are ignored for PAD_QUIET frames after any keypad contact.
+' Menus are named by their key. 2/4/6/8 shoot up/left/right/down.
+CONST MENU_JOURNAL = 1
+CONST MENU_EXIT = 3        ' leave the world for the character slots
+CONST MENU_PROF = 5
+CONST MENU_STATS = 7
+CONST MENU_BAG = 9
+CONST KEY_CLEAR = 10
+CONST KEY_ENTER = 11
+CONST KEY_NONE = 12
+CONST PAD_QUIET = 6
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
 CONST MAX_X = 152
@@ -81,6 +93,12 @@ CONST IN_LEFT = 3
 CONST IN_RIGHT = 4
 CONST IN_BUTTON = 5
 CONST IN_CLOSE_MENU = 6
+' Character slot screen commands (1-3 jump straight to a slot).
+CONST SLOT_CLEAR = 10
+CONST SLOT_ENTER = 11
+CONST SLOT_UP = 12
+CONST SLOT_DOWN = 13
+CONST SLOT_BUTTON = 14
 CONST HUD_ROW = 0
 ' Frames per pixel while walking: 1 crosses a card in 8 frames.
 CONST WALK_FRAMES = 1
@@ -222,28 +240,7 @@ characters:
     IF char_count = 0 THEN GOTO create_hero
 
 character_select:
-    #sheet_page = 0 : GOSUB read_sheet
-    CLS
-    PRINT AT 2 COLOR 6,"CHARACTER SELECT"
-    PRINT AT 61 COLOR 6,">"
-    text_pos = 62 : text_color = 6 : GOSUB print_name
-    PRINT AT 83 COLOR 7,"LEVEL "
-    PRINT AT 89 COLOR 7,<>char_level
-    option_row = 2 : option_value = race : text_pos = 92 : GOSUB print_option
-    option_row = 3 : option_value = hero_cls : text_pos = 103 : GOSUB print_option
-    option_row = 4 : option_value = spec : text_pos = 123 : GOSUB print_option
-    option_row = 1 : option_value = gender : text_pos = 112 : GOSUB print_option
-    IF #menu_len = 128 THEN
-        text_pos = 140 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
-    END IF
-    PRINT AT 160 COLOR 5,"1:JOURNAL  2:STATS"
-    PRINT AT 180 COLOR 5,"3:ATTACK   4:BAG"
-    PRINT AT 200 COLOR 5,"5:PROFESSIONS"
-    PRINT AT 221 COLOR 6,"BUTTON: ENTER WORLD"
-select_wait:
-    GOSUB read_input
-    IF input_code <> IN_BUTTON THEN GOTO select_wait
-    GOTO enter_world
+    GOTO slot_screen
 
 ' ---- 4a. Create a hero (Quicksilver-style choices) ------------------------
 create_hero:
@@ -258,6 +255,7 @@ edit_name:
     PRINT AT 162 COLOR 7,"UP/DOWN: LETTER"
     PRINT AT 182 COLOR 7,"LEFT/RIGHT: MOVE"
     PRINT AT 202 COLOR 7,"BUTTON: DONE"
+    IF char_count THEN PRINT AT 222 COLOR 7,"CLEAR: BACK"
     name_pos = 0
 edit_name_draw:
     FOR fn_i = 0 TO 7
@@ -268,6 +266,7 @@ edit_name_draw:
         GOSUB print_char
     NEXT fn_i
 edit_name_input:
+    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
     GOSUB read_input
     key_char = #char_name(name_pos)
     IF input_code = IN_UP THEN
@@ -328,6 +327,7 @@ hero_options:
     PRINT AT 101 COLOR 7,"CLASS"
     PRINT AT 121 COLOR 7,"SPEC"
     PRINT AT 141 COLOR 7,"CREATE"
+    IF char_count THEN PRINT AT 222 COLOR 7,"CLEAR: BACK"
     text_pos = 49 : text_color = 7 : GOSUB print_name
     FOR option_row = 1 TO 4
         GOSUB option_get
@@ -345,6 +345,7 @@ hero_options_draw:
     NEXT menu_row
     GOSUB option_describe
 hero_options_input:
+    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
     GOSUB read_input
     IF input_code = IN_UP AND option_row > 0 THEN option_row = option_row - 1 : GOTO hero_options_draw
     IF input_code = IN_DOWN AND option_row < 5 THEN option_row = option_row + 1 : GOTO hero_options_draw
@@ -397,6 +398,7 @@ hero_options_input:
     GOSUB parse_characters
     GOSUB api_close
     IF char_count = 0 OR char_count = 255 THEN GOTO connect_failed
+    #slot_pick = char_count - 1
     GOTO character_select
 
 ' ---- 5. The world -----------------------------------------------------------
@@ -528,9 +530,10 @@ open_map_menu:
     in_world = 0
     menu_key = #map_menu
     GOSUB reset_world
-    IF menu_key = KEYPAD_TWO THEN
+    IF menu_key = MENU_EXIT THEN menu_key = 0 : GOTO characters
+    IF menu_key = MENU_STATS THEN
         GOSUB character_stats
-    ELSEIF menu_key = KEYPAD_PROF THEN
+    ELSEIF menu_key = MENU_PROF THEN
         GOSUB professions_menu
     ELSE
         GOSUB browse_list
@@ -701,12 +704,13 @@ END
 
 read_map_keys: PROCEDURE
     ' Read the full keypad codes before interpreting their shared disc and side-button bits.
-    #held_menu = 0
-    IF CONT1 = KEYPAD_ONE OR CONT2 = KEYPAD_ONE THEN #held_menu = KEYPAD_ONE
-    IF CONT1 = KEYPAD_TWO OR CONT2 = KEYPAD_TWO THEN #held_menu = KEYPAD_TWO
-    IF CONT1 = KEYPAD_BAG OR CONT2 = KEYPAD_BAG THEN #held_menu = KEYPAD_BAG
-    IF CONT1 = KEYPAD_PROF OR CONT2 = KEYPAD_PROF THEN #held_menu = KEYPAD_PROF
-    #attack_key = (CONT1 = KEYPAD_ATTACK OR CONT2 = KEYPAD_ATTACK)
+    #held_menu = 0 : #shoot_dir = 0
+    GOSUB read_pad
+    IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
+    IF #pad_key = 2 THEN #shoot_dir = IN_UP
+    IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
+    IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
+    IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
     RETURN
 END
 
@@ -765,19 +769,18 @@ END
 try_start_move: PROCEDURE
     IF gate_request OR #npc_request OR #map_menu THEN RETURN
     IF #release_disc THEN
-        IF CONT1 OR CONT2 THEN RETURN
+        IF #pad_now THEN RETURN
         #release_disc = 0
     END IF
     IF #fish_cell <> ABSENT THEN RETURN
     IF #held_menu THEN #map_menu = #held_menu : RETURN
-    IF #attack_key THEN RETURN
-    IF #shot THEN RETURN
-    IF #combat AND CONT.BUTTON THEN RETURN
+    IF #shot OR #pad_quiet THEN RETURN
+    IF #combat AND (#pad_now AND $E0) THEN RETURN
     try_col = me_col : try_row = me_row
-    IF CONT.LEFT THEN
+    IF #pad_now AND 8 THEN
         #facing = IN_LEFT
         IF me_col > 0 THEN try_col = me_col - 1
-    ELSEIF CONT.RIGHT THEN
+    ELSEIF #pad_now AND 2 THEN
         #facing = IN_RIGHT
         IF me_col < 19 THEN try_col = me_col + 1
     END IF
@@ -791,10 +794,10 @@ try_start_move: PROCEDURE
         END IF
         try_col = me_col
     END IF
-    IF CONT.UP THEN
+    IF #pad_now AND 4 THEN
         #facing = IN_UP
         IF me_row > 0 THEN try_row = me_row - 1
-    ELSEIF CONT.DOWN THEN
+    ELSEIF #pad_now AND 1 THEN
         #facing = IN_DOWN
         IF me_row < 10 THEN try_row = me_row + 1
     END IF
@@ -1221,19 +1224,22 @@ combat_roster:
     RETURN
 END
 
+' Keypad 2/4/6/8 attack up/left/right/down, turning the hero to face the shot.
+' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
     IF #held_menu THEN RETURN
-    IF CONT.BUTTON = 0 AND #attack_key = 0 THEN #button_held = 0 : RETURN
+    IF #shoot_dir = 0 AND ((#pad_now AND $E0) = 0 OR #pad_quiet <> 0) THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
-    #shot = #facing
-    IF #shore_cell <> ABSENT AND #attack_key = 0 THEN
+    IF #shoot_dir = 0 THEN
+        IF #shore_cell = ABSENT THEN RETURN
         #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
         #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
         ecell = #fish_cell : GOSUB draw_cell
         RETURN
     END IF
+    #facing = #shoot_dir : #shot = #facing
     IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
         ' Show the cast immediately, including a tap made midway through a step.
@@ -1524,11 +1530,11 @@ browse_list: PROCEDURE
     #list_pick = 0 : #list_page = 0
 fetch_list:
     request_kind = LIST_QUESTS
-    IF menu_key = KEYPAD_BAG THEN request_kind = LIST_ITEMS
+    IF menu_key = MENU_BAG THEN request_kind = LIST_ITEMS
     GOSUB fetch_menu_text
     IF #menu_len < 2 OR #menu_len > 122 OR (#menu_len - 2) % 30 <> 0 THEN GOTO list_error
     IF #menu_text(0) <> 76 THEN
-        IF menu_key <> KEYPAD_BAG OR #menu_text(0) <> 73 THEN GOTO list_error
+        IF menu_key <> MENU_BAG OR #menu_text(0) <> 73 THEN GOTO list_error
     END IF
     IF #menu_text(1) <> 48 AND #menu_text(1) <> 49 THEN GOTO list_error
     #list_count = (#menu_len - 2) / 30
@@ -1538,13 +1544,13 @@ fetch_list:
             IF #menu_text(cell) < 48 OR #menu_text(cell) > 57 THEN GOTO list_error
         END IF
     NEXT cell
-    IF menu_key <> KEYPAD_BAG OR #list_count = 0 THEN
+    IF menu_key <> MENU_BAG OR #list_count = 0 THEN
         #list_pick = 0
     ELSEIF #list_pick >= #list_count THEN
         #list_pick = #list_count - 1
     END IF
     CLS
-    IF menu_key = KEYPAD_BAG THEN
+    IF menu_key = MENU_BAG THEN
         PRINT AT 0 COLOR 6,"INVENTORY"
         PRINT AT 180 COLOR 5,"4: CLOSE"
         IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"YOUR BAG IS EMPTY"
@@ -1578,7 +1584,7 @@ list_choose:
     FOR cell = 0 TO 9
         #entry_handle(cell) = #menu_text(2 + #list_pick * 30 + cell)
     NEXT cell
-    IF menu_key = KEYPAD_BAG THEN
+    IF menu_key = MENU_BAG THEN
         GOSUB inventory_item
         IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
         GOTO fetch_list
@@ -1639,7 +1645,7 @@ journal_action_wait:
     GOTO fetch_list
 list_error:
     CLS
-    IF menu_key = KEYPAD_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
+    IF menu_key = MENU_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
     PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
     PRINT AT 220 COLOR 5,"BUTTON: BACK"
 list_error_wait:
@@ -1712,9 +1718,9 @@ modal_input: PROCEDURE
     IF #menu_release THEN
         IF CONT1 = 0 AND CONT2 = 0 THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = KEYPAD_BAG OR menu_key = KEYPAD_PROF THEN
+    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_PROF THEN
         GOSUB read_map_keys
-        IF #held_menu OR #attack_key THEN input_code = 0
+        IF #held_menu OR #shoot_dir OR #pad_quiet THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
     END IF
     idle_frames = idle_frames + 1
@@ -1741,30 +1747,6 @@ draw_choices: PROCEDURE
     RETURN
 END
 
-' Fresh presses only; directions auto-repeat when held, the button never does.
-read_input: PROCEDURE
-    WAIT
-    input_code = 0
-    IF CONT.BUTTON THEN
-        input_code = IN_BUTTON
-    ELSEIF CONT.UP THEN
-        input_code = IN_UP
-    ELSEIF CONT.DOWN THEN
-        input_code = IN_DOWN
-    ELSEIF CONT.LEFT THEN
-        input_code = IN_LEFT
-    ELSEIF CONT.RIGHT THEN
-        input_code = IN_RIGHT
-    END IF
-    IF input_code = 0 OR input_code <> last_input THEN
-        last_input = input_code : held_frames = 0
-        RETURN
-    END IF
-    held_frames = held_frames + 1
-    IF input_code = IN_BUTTON OR held_frames < 20 THEN input_code = 0 : RETURN
-    held_frames = 14
-    RETURN
-END
 
 ' Prints ASCII key_char at text_pos in text_color; unprintable bytes show as "?".
 print_char: PROCEDURE
@@ -1837,28 +1819,6 @@ option_describe: PROCEDURE
     ELSE
         PRINT AT 180 COLOR 5,"BUTTON: CREATE HERO"
     END IF
-    RETURN
-END
-
-' Reads "<count><18-byte records>" from FN_RX; keeps the first character.
-' char_count is 255 when the reply is malformed.
-parse_characters: PROCEDURE
-    char_count = 255
-    digit = (PEEK(FN_RX) AND 255) - 48
-    IF digit > 9 THEN RETURN
-    IF reply_len <> 1 + digit * 18 THEN RETURN
-    IF digit > 0 THEN
-        gender = (PEEK(FN_RX + 5) AND 255) - 48
-        race = (PEEK(FN_RX + 6) AND 255) - 48
-        hero_cls = (PEEK(FN_RX + 7) AND 255) - 48
-        spec = (PEEK(FN_RX + 8) AND 255) - 48
-        IF gender > 1 OR race > 2 OR hero_cls > 2 OR spec > 2 THEN RETURN
-        char_level = ((PEEK(FN_RX + 9) AND 255) - 48) * 10 + (PEEK(FN_RX + 10) AND 255) - 48
-        FOR fn_i = 0 TO 7
-            #char_name(fn_i) = PEEK(FN_RX + 11 + fn_i) AND 255
-        NEXT fn_i
-    END IF
-    char_count = digit
     RETURN
 END
 
@@ -2046,6 +2006,8 @@ api_post: PROCEDURE
         url_coord = realm_id / 10 : GOSUB append_choice
         POKE (FN_TX + fn_payload),48 + realm_id % 10
         fn_payload = fn_payload + 1
+    ELSEIF request_kind >= ENTER_CHARACTER THEN
+        GOSUB append_hero_path
     ELSEIF request_kind = CREATE_CHARACTER THEN
         url_coord = gender : GOSUB append_choice
         url_coord = race : GOSUB append_choice
@@ -2159,6 +2121,255 @@ END
     ASM DATA_RETURN:
     ASM ORG $F000
 
+' ---- Character slots ----------------------------------------------------------
+' Three slots, two rows each, in creation order. The button plays a hero or, on
+' an empty slot, opens the creation screen; CLEAR then ENTER deletes a hero.
+' This code lives in the $F000 window because the other code segments are full.
+slot_screen:
+    CLS
+    PRINT AT 2 COLOR 6,"CHARACTER SELECT"
+    IF #slot_pick > 2 THEN #slot_pick = 0
+    #slot_confirm = 0
+    ' A key still held from the previous screen (such as 3) must be released first.
+    #key_last = CONT.KEY : #pad_quiet = PAD_QUIET
+slot_draw:
+    FOR #slot_i = 0 TO 2
+        GOSUB draw_slot
+    NEXT #slot_i
+    GOSUB draw_slot_help
+slot_wait:
+    GOSUB slot_keys
+    IF #slot_cmd = 0 THEN GOTO slot_wait
+    IF #slot_confirm THEN
+        IF #slot_cmd = SLOT_CLEAR THEN #slot_confirm = 0 : GOSUB draw_slot_help
+        IF #slot_cmd = SLOT_ENTER THEN GOTO delete_slot
+        GOTO slot_wait
+    END IF
+    IF #slot_cmd <= 3 THEN #slot_pick = #slot_cmd - 1 : GOTO slot_draw
+    IF #slot_cmd = SLOT_UP AND #slot_pick > 0 THEN #slot_pick = #slot_pick - 1 : GOTO slot_draw
+    IF #slot_cmd = SLOT_DOWN AND #slot_pick < 2 THEN #slot_pick = #slot_pick + 1 : GOTO slot_draw
+    IF #slot_cmd = SLOT_BUTTON THEN
+        IF #slot_pick >= char_count THEN GOTO create_hero
+        GOTO enter_slot
+    END IF
+    IF #slot_cmd = SLOT_CLEAR AND #slot_pick < char_count THEN
+        #slot_confirm = 1 : GOSUB draw_slot_help
+    END IF
+    GOTO slot_wait
+
+enter_slot:
+    #slot_i = #slot_pick : GOSUB load_slot
+    PRINT AT 200 COLOR 7,"ENTERING...         "
+    request_kind = ENTER_CHARACTER
+    GOSUB api_post
+    IF fn_ok = 0 THEN
+        PRINT AT 200 COLOR 2,"NO REPLY. TRY AGAIN "
+        GOTO slot_wait
+    END IF
+    IF reply_len <> 2 OR (PEEK(FN_RX) AND 255) <> 79 THEN
+        ' GONE or BADNM: the list changed elsewhere, so fetch it again.
+        GOSUB api_close
+        PRINT AT 200 COLOR 2,"HERO UNAVAILABLE    "
+        GOSUB retry_delay
+        GOTO characters
+    END IF
+    GOSUB api_close
+    #sheet_page = 0 : GOSUB read_sheet
+    GOTO enter_world
+
+delete_slot:
+    #slot_i = #slot_pick : GOSUB load_slot
+    #slot_confirm = 0
+    PRINT AT 220 COLOR 7,"DELETING...         "
+    request_kind = DELETE_CHARACTER
+    GOSUB api_post
+    IF fn_ok = 0 THEN
+        PRINT AT 220 COLOR 2,"NO REPLY. TRY AGAIN "
+        GOSUB retry_delay
+        GOTO slot_draw
+    END IF
+    GOSUB parse_characters
+    GOSUB api_close
+    IF char_count = 255 THEN GOTO connect_failed
+    GOTO slot_draw
+
+' Draws slot #slot_i on screen rows 2-3, 5-6 or 8-9.
+draw_slot: PROCEDURE
+    #slot_pos = 40 + #slot_i * 60
+    PRINT AT #slot_pos,"                    "
+    PRINT AT #slot_pos + 20,"                    "
+    text_color = 7
+    IF #slot_i = #slot_pick THEN text_color = 6 : PRINT AT #slot_pos COLOR 6,">"
+    IF #slot_i < char_count THEN
+        FOR fn_i = 0 TO 7
+            key_char = #slot_name(#slot_i * 8 + fn_i)
+            text_pos = #slot_pos + 1 + fn_i
+            GOSUB print_char
+        NEXT fn_i
+        PRINT AT #slot_pos + 13 COLOR 7,"LV"
+        PRINT AT #slot_pos + 16 COLOR 7,<>#slot_lv(#slot_i)
+        option_row = 2 : option_value = #slot_r(#slot_i) : text_pos = #slot_pos + 22 : GOSUB print_option
+        option_row = 3 : option_value = #slot_c(#slot_i) : text_pos = #slot_pos + 29 : GOSUB print_option
+    ELSEIF #slot_i = #slot_pick THEN
+        PRINT AT #slot_pos + 2 COLOR 6,"+ NEW CHARACTER"
+    ELSE
+        PRINT AT #slot_pos + 2 COLOR 5,"+ NEW CHARACTER"
+    END IF
+    RETURN
+END
+
+draw_slot_help: PROCEDURE
+    PRINT AT 200,"                    "
+    IF #slot_confirm THEN
+        PRINT AT 200 COLOR 2,"DELETE"
+        #slot_i = #slot_pick : GOSUB load_slot
+        text_pos = 207 : text_color = 2 : GOSUB print_name
+        FOR fn_i = 1 TO 7
+            IF #char_name(fn_i) = 32 THEN EXIT FOR
+        NEXT fn_i
+        PRINT AT 207 + fn_i COLOR 2,"?"
+        PRINT AT 220 COLOR 2,"ENTER:YES  CLEAR:NO "
+        RETURN
+    END IF
+    IF #slot_pick < char_count THEN
+        PRINT AT 200 COLOR 5,"BUTTON:PLAY CLR:DEL"
+    ELSE
+        PRINT AT 200 COLOR 5,"BUTTON:NEW CHARACTER"
+    END IF
+    PRINT AT 220 COLOR 7,"DISC:MOVE 1-3:SLOT  "
+    RETURN
+END
+
+' Copies slot #slot_i into the current hero variables used by the world and URLs.
+load_slot: PROCEDURE
+    gender = #slot_g(#slot_i) : race = #slot_r(#slot_i)
+    hero_cls = #slot_c(#slot_i) : spec = #slot_s(#slot_i)
+    char_level = #slot_lv(#slot_i)
+    FOR fn_i = 0 TO 7
+        #char_name(fn_i) = #slot_name(#slot_i * 8 + fn_i)
+    NEXT fn_i
+    RETURN
+END
+
+' Sets #slot_cmd from a fresh press: 1-3, SLOT_CLEAR, SLOT_ENTER (keypad), or
+' SLOT_UP, SLOT_DOWN, SLOT_BUTTON (disc and side buttons).
+slot_keys: PROCEDURE
+    #slot_cmd = 0
+    GOSUB read_pad
+    IF #pad_key <> #key_last THEN
+        IF #pad_key >= 1 AND #pad_key <= 3 THEN #slot_cmd = #pad_key
+        IF #pad_key = KEY_CLEAR THEN #slot_cmd = SLOT_CLEAR
+        IF #pad_key = KEY_ENTER THEN #slot_cmd = SLOT_ENTER
+        #key_last = #pad_key
+    END IF
+    GOSUB read_input
+    IF input_code = IN_UP THEN #slot_cmd = SLOT_UP
+    IF input_code = IN_DOWN THEN #slot_cmd = SLOT_DOWN
+    IF input_code = IN_BUTTON THEN #slot_cmd = SLOT_BUTTON
+    RETURN
+END
+
+' Fresh presses only; directions auto-repeat when held, the button never does.
+read_input: PROCEDURE
+    WAIT
+    input_code = 0
+    ' A keypad contact (one column bit) is never the disc or a side button.
+    #pad_now = (CONT1 OR CONT2) AND $FF
+    #pad_raw = #pad_now AND $E0
+    IF #pad_raw = $80 OR #pad_raw = $40 OR #pad_raw = $20 THEN #pad_quiet = PAD_QUIET
+    IF #pad_quiet THEN
+        IF #pad_raw = 0 THEN #pad_quiet = #pad_quiet - 1
+        last_input = 0 : held_frames = 0
+        RETURN
+    END IF
+    IF #pad_raw THEN
+        input_code = IN_BUTTON
+    ELSEIF #pad_now AND 4 THEN
+        input_code = IN_UP
+    ELSEIF #pad_now AND 1 THEN
+        input_code = IN_DOWN
+    ELSEIF #pad_now AND 8 THEN
+        input_code = IN_LEFT
+    ELSEIF #pad_now AND 2 THEN
+        input_code = IN_RIGHT
+    END IF
+    IF input_code = 0 OR input_code <> last_input THEN
+        last_input = input_code : held_frames = 0
+        RETURN
+    END IF
+    held_frames = held_frames + 1
+    IF input_code = IN_BUTTON OR held_frames < 20 THEN input_code = 0 : RETURN
+    held_frames = 14
+    RETURN
+END
+
+' Reads the debounced keypad key into #pad_key and keeps #pad_quiet counting
+' down from the last frame any keypad contact (or partial code) was seen.
+read_pad: PROCEDURE
+    ' One controller read per frame: keys, disc and buttons all use #pad_now.
+    #pad_key = CONT.KEY
+    #pad_now = (CONT1 OR CONT2) AND $FF
+    #pad_raw = #pad_now AND $E0
+    IF #pad_quiet THEN #pad_quiet = #pad_quiet - 1
+    IF #pad_key <> KEY_NONE OR #pad_raw = $80 OR #pad_raw = $40 OR #pad_raw = $20 THEN #pad_quiet = PAD_QUIET
+    RETURN
+END
+
+' Reads "<count><18-byte records>" from FN_RX into the slots (up to three).
+' char_count is 255 when the reply is malformed.
+parse_characters: PROCEDURE
+    char_count = 255
+    digit = (PEEK(FN_RX) AND 255) - 48
+    IF digit > 9 THEN RETURN
+    IF reply_len <> 1 + digit * 18 THEN RETURN
+    FOR #slot_i = 0 TO 2
+        IF #slot_i >= digit THEN EXIT FOR
+        #slot_rec = FN_RX + 1 + #slot_i * 18
+        gender = (PEEK(#slot_rec + 4) AND 255) - 48
+        race = (PEEK(#slot_rec + 5) AND 255) - 48
+        hero_cls = (PEEK(#slot_rec + 6) AND 255) - 48
+        spec = (PEEK(#slot_rec + 7) AND 255) - 48
+        IF gender > 1 OR race > 2 OR hero_cls > 2 OR spec > 2 THEN RETURN
+        #slot_g(#slot_i) = gender : #slot_r(#slot_i) = race
+        #slot_c(#slot_i) = hero_cls : #slot_s(#slot_i) = spec
+        #slot_lv(#slot_i) = ((PEEK(#slot_rec + 8) AND 255) - 48) * 10 + (PEEK(#slot_rec + 9) AND 255) - 48
+        FOR fn_i = 0 TO 7
+            #slot_name(#slot_i * 8 + fn_i) = PEEK(#slot_rec + 10 + fn_i) AND 255
+        NEXT fn_i
+    NEXT #slot_i
+    char_count = digit
+    IF char_count > 3 THEN char_count = 3
+    RETURN
+END
+
+' Appends /{name}/enter or /{name}/delete for the hero in #char_name.
+append_hero_path: PROCEDURE
+    POKE FN_TX + fn_payload,47
+    fn_payload = fn_payload + 1
+    FOR fn_i = 0 TO 7
+        IF #char_name(fn_i) = 32 THEN EXIT FOR
+        POKE FN_TX + fn_payload,#char_name(fn_i)
+        fn_payload = fn_payload + 1
+    NEXT fn_i
+    IF request_kind = ENTER_CHARACTER THEN
+        FOR fn_i = 0 TO 5
+            POKE FN_TX + fn_payload + fn_i,enter_suffix(fn_i)
+        NEXT fn_i
+        fn_payload = fn_payload + 6
+    ELSE
+        FOR fn_i = 0 TO 6
+            POKE FN_TX + fn_payload + fn_i,delete_suffix(fn_i)
+        NEXT fn_i
+        fn_payload = fn_payload + 7
+    END IF
+    RETURN
+END
+
+enter_suffix:
+    DATA 47,101,110,116,101,114   ' /enter
+delete_suffix:
+    DATA 47,100,101,108,101,116,101   ' /delete
+
 bolt_bitmap:
     BITMAP "00010000"
     BITMAP "00010000"
@@ -2256,9 +2467,9 @@ path_text:
     DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
     DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14
 page_divisor:
     DATA 10000,1000,100,10,1
 

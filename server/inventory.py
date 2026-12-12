@@ -30,7 +30,7 @@ def item_label(world, item_id, suffix="", *, rarity=False):
 def inventory_page(db, world, player, page, rarity=False):
     rows = db.execute("""
         SELECT handle, item_id, quantity FROM character_inventory JOIN characters USING (character_id)
-        WHERE player_id = %s ORDER BY item_id LIMIT 5 OFFSET %s
+        WHERE player_id = %s AND active ORDER BY item_id LIMIT 5 OFFSET %s
     """, (player, page * 4)).fetchall()
     reply = [("I" if rarity else "L") + str(int(len(rows) > 4))]
     for handle, item_id, quantity in rows[:4]:
@@ -46,7 +46,7 @@ def act_on_stack(db, world, player, handle, use):
     stack = db.execute("""
         SELECT i.item_id, i.quantity, c.character_id, c.health
         FROM character_inventory i JOIN characters c USING (character_id)
-        WHERE c.player_id = %s AND i.handle = %s FOR UPDATE OF i, c
+        WHERE c.player_id = %s AND c.active AND i.handle = %s FOR UPDATE OF i, c
     """, (player, handle)).fetchone()
     if stack is None:
         return "Stack changed"

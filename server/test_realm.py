@@ -80,9 +80,13 @@ class RealmTest(unittest.TestCase):
             winner = 1 - replies.index(b"TAKEN")
             self.assertEqual(create("HERO", tokens[winner]), replies[winner])
             loser = tokens[1-winner]
-            replies = race([lambda n=n: create(n, loser) for n in ("BLUE", "RED")])
+            # Four racing creations for one player: three slots fill, one is refused.
+            replies = race([lambda n=n: create(n, loser) for n in ("BLUE", "RED", "GOLD", "JADE")])
             self.assertEqual(replies.count(b"LIMIT"), 1)
-            loser_name = ("BLUE", "RED")[1 - replies.index(b"LIMIT")]
+            listing = post("characters", loser)
+            self.assertEqual(listing[:1], b"3")
+            # The first hero saved is active, so cartridges without slots play it.
+            loser_name = listing[11:19].decode().strip()
             for i, token in enumerate(tokens[2:]):
                 self.assertEqual(len(create(f"P{i}", token)), 19)
             for token in tokens[:3]:
@@ -90,10 +94,10 @@ class RealmTest(unittest.TestCase):
             views = [post("room", t) for t in tokens[:3]]
             first = dashboard("/database/characters")
             last = dashboard("/database/characters?page=999")
-            self.assertEqual([first["pages"], last["page"], last["total"]], [2, 2, 16])
+            self.assertEqual([first["pages"], last["page"], last["total"]], [2, 2, 18])
             names = [r["name"] for r in first["rows"] + last["rows"]]
             self.assertEqual(names, sorted(set(names)))
-            self.assertEqual(len(names), 16)
+            self.assertEqual(len(names), 18)
             for collection, fields in (("colors", {"name", "slot"}), ("positions", {"name", "x", "y"}),
                                        ("presence", {"name", "last_seen"})):
                 records = dashboard("/database/" + collection)
@@ -107,7 +111,7 @@ class RealmTest(unittest.TestCase):
             self.assertCountEqual(arrival_names, ["HERO", "P0", loser_name])
             instance = snapshot["server_instance"]
             self.assertEqual(snapshot["profiles"], 16)
-            self.assertEqual(snapshot["heroes"], 16)
+            self.assertEqual(snapshot["heroes"], 18)
             self.assertEqual(snapshot["capacity"], 15)
             self.assertEqual(len(snapshot["players"]), 3)
             self.assertTrue(all(p["area_id"] == 1 for p in snapshot["players"]))
@@ -311,6 +315,62 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(last[12:].rstrip(), b"retired_3")
             self.assertIn(b"unavailable", post(f"quest/{last[2:12].decode()}/0", owner))
             self.assertEqual(post("journal/0", visitor), b"L0")
+
+    def test_three_character_slots(self):
+        with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            db.execute("UPDATE room_presence SET last_seen=0")  # Release earlier rosters.
+            me, other = post("players"), post("players")
+            for path in ("0/0/0/0/SLOTA", "1/2/2/2/SLOTB", "0/1/1/1/SLOTC"):
+                listing = post("characters/" + path, me)
+            self.assertEqual(post("characters/0/0/0/0/SLOTD", me), b"LIMIT")
+            post("characters/0/0/0/0/SLOTX", other)
+            # Slots list in creation order; the first hero is active until another is entered.
+            self.assertEqual(listing[:1], b"3")
+            self.assertEqual([listing[i+10:i+18].strip() for i in (1, 19, 37)], [b"SLOTA", b"SLOTB", b"SLOTC"])
+            self.assertEqual(post("sheet/0", me)[:24].rstrip(), b"S001Human Warrior Tough")
+
+            spawn = post("room", me)[1:7]
+            db.execute("""UPDATE player_positions SET x=72, y=16 WHERE player_id =
+                          (SELECT player_id FROM characters WHERE name='SLOTA')""")
+            self.assertEqual(post("room", me)[1:7], b"072016")
+
+            # Entering another hero parks the first at its spot and starts its offline clock.
+            self.assertEqual(post("characters/SLOTB/enter", me), b"OK")
+            self.assertEqual(post("sheet/0", me)[:24].rstrip(), b"S001Elf Mage Wise")
+            self.assertEqual(post("room", me)[1:7], spawn)
+            parked = db.execute("""SELECT active, saved_x, saved_y, saved_area, offline_since_ms IS NOT NULL
+                                   FROM characters WHERE name='SLOTA'""").fetchone()
+            self.assertEqual(parked, (False, 72, 16, 1, True))
+            arrivals = [e["name"] for e in dashboard()["events"] if e["kind"] == "arrival"]
+            self.assertEqual(arrivals[-1], "SLOTB")
+            self.assertEqual(post("characters/SLOTB/enter", me), b"OK")  # Re-entering keeps playing.
+            self.assertEqual(post("characters/SLOTA/enter", me), b"OK")
+            self.assertEqual(post("room", me)[1:7], b"072016")
+            self.assertEqual(post("characters/SLOTX/enter", me), b"GONE")
+            self.assertEqual(post("characters/NOBODY/enter", me), b"GONE")
+            self.assertEqual(post("characters/slota/enter", me), b"BADNM")
+
+            # Deleting removes the hero's quests and items; another player's hero is untouched.
+            slot_c = db.execute("SELECT character_id FROM characters WHERE name='SLOTC'").fetchone()[0]
+            db.execute("INSERT INTO character_quests (character_id, quest_id) VALUES (%s, 'wolf_problem')", (slot_c,))
+            db.execute("INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, 'lake_fish', 2)",
+                       (slot_c,))
+            self.assertEqual(post("characters/SLOTX/delete", me), post("characters", me))  # Not mine.
+            after = post("characters/SLOTC/delete", me)
+            self.assertEqual(after[:1], b"2")
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM character_quests WHERE character_id=%s",
+                                        (slot_c,)).fetchone()[0], 0)
+            self.assertEqual(post("characters/SLOTC/delete", me), after)  # A retried delete is harmless.
+            self.assertEqual(post("characters", other)[:1], b"1")
+
+            # Deleting the active hero hands play to the earliest remaining one.
+            self.assertEqual(post("characters/SLOTA/delete", me)[:1], b"1")
+            self.assertEqual(post("sheet/0", me)[:24].rstrip(), b"S001Elf Mage Wise")
+            self.assertEqual(post("characters/SLOTB/delete", me), b"0")
+            self.assertEqual(post("room", me), b"NOCHR")
+            # The freed slots can be filled again, and the first new hero plays at once.
+            post("characters/0/0/0/0/SLOTA", me)
+            self.assertEqual(post("room", me)[1:7], spawn)
 
     def test_saved_stat_pages(self):
         with server() as (post, _):

@@ -79,15 +79,23 @@ up to date. If Caleb says he already pulled, do this before testing.
 
 - The ROM uses JLP RAM. Put new arrays and most new variables in 16-bit
   (`#name`) form so they land in JLP RAM ($8040-$9BFF, about 7,000 words).
-  8-bit scratch RAM is 93 of 228 bytes (as IntyBASIC 1.5.1 reports); keep it
-  for hot scalars.
+  8-bit scratch RAM is 93 of 222 bytes (as IntyBASIC 1.5.1 reports; the
+  debounced `CONT.KEY` keypad reader takes 6); keep it for hot scalars.
 - `tools/build_rom.py` stops IntyBASIC's startup from clearing JLP RAM past
   $9BFF (doing so erases the FujiNet mailbox) and adds `fujinet = 1` to the
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.
-- Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM). Never let it reach $7000 (the EXEC probes it at boot and the
+- Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM),
+  plus the character slots and keypad input after the data in the $F000
+  window (`ASM ORG $F000`, ending below $FFFF). The other segments are within
+  about 100 words of full, so put large new procedures in the $F000 window.
+  Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
   hangs the bundled Mini EXEC.
+- Read controls through `read_pad` (keypad digits from the debounced
+  `CONT.KEY`, plus one `#pad_now` snapshot per frame) or `read_input`. Never
+  compare raw `CONT1`/`CONT2` codes for keypad keys: a single raw read during a
+  press can return a partial code that looks like the disc or a side button.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
 - 8 hardware sprites, 64 GRAM cards (0–25 in use; see the comment by the
