@@ -346,6 +346,16 @@ the saved card after login, a gate crossing or an explicit `RELOAD`.
 If a move keeps failing, keypad **3** leaves for Character Select. Re-entering
 restores the last saved card.
 
+For other heroes, each roster supplies a destination. The ROM queues the
+observed destinations per color slot and animates the walk between them.
+It follows walkable cards around corners and places the hero directly at
+the reported card if a short route cannot be recovered. A turn that starts
+and ends on the same card between polls is invisible to the observer.
+The six nearest moving heroes get sprites. Additional movers advance one
+background card at a time. A missed reply lets queued steps finish. A valid
+roster that omits a hero removes it immediately, and 180 play frames without
+a valid roster clear the remote heroes from the screen.
+
 A gate request may also be one card step onto the gate tile. Spawn
 points and gate arrivals are card-aligned, so older cartridges stay on the
 grid too. Positions saved off the grid by earlier cartridges are snapped by
