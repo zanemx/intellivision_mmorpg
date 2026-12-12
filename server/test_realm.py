@@ -23,7 +23,7 @@ from world_data.initialization import initialize_world
 
 
 @contextmanager
-def server(world_path=None):
+def server(world_path=None, json_base="/v1/dashboard"):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         listener.listen()
@@ -42,10 +42,10 @@ def server(world_path=None):
             def post(path, body=b""):
                 with urlopen(Request(base + "/v1/" + path, data=body), timeout=8) as r:
                     return r.read()
-            def dashboard(suffix=""):
-                with urlopen(base + "/v1/dashboard" + suffix, timeout=8) as response:
+            def get_json(suffix=""):
+                with urlopen(base + json_base + suffix, timeout=8) as response:
                     return json.load(response)
-            yield post, dashboard
+            yield post, get_json
         finally:
             process.terminate()
             process.wait(timeout=8)
@@ -623,6 +623,32 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("""
                 SELECT sum(quantity) FROM character_inventory JOIN characters USING (character_id)
                 WHERE player_id=%s""", (pid,)).fetchone(), (2,))
+
+    def test_public_armory_lists_saved_slots_with_separate_inventories(self):
+        with server(json_base="/v1/armory") as (post, armory):
+            self.assertEqual(armory(), {"characters": [], "next_after": None})
+            owner = post("players")
+            post("characters/0/0/0/0/ASTER", owner)
+            post("characters/1/2/2/2/ASH", owner)
+            self.assertIsNone(armory("/ash")["color_slot"])
+            post("characters/ASTER/enter", owner)
+            post("room", owner)
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("""
+                    INSERT INTO character_inventory (character_id, item_id, quantity)
+                    SELECT character_id, 'moonfin_char', 3 FROM characters WHERE name = 'ASH'
+                """)
+            self.assertEqual([r["name"] for r in armory("?search=aS")["characters"]], ["ASH", "ASTER"])
+            self.assertEqual(armory("/ash")["inventory"], [{"name": "Moonfin Char", "quantity": 3, "rarity": "epic"}])
+            self.assertEqual(armory("/aster")["inventory"], [])
+            self.assertIsInstance(armory("/aster")["color_slot"], int)
+            for i in range(11):
+                post(f"characters/0/1/1/0/P{i:02}", post("players"))
+            first = armory("?search=p")
+            last = armory("?search=p&after=" + first["next_after"])
+            self.assertEqual(len(first["characters"]), 10)
+            self.assertEqual(last, {"characters": [{"name": "P10", "hero_class": "Priest", "level": 1}],
+                                    "next_after": None})
 
     def test_experience_thresholds_and_character_views(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

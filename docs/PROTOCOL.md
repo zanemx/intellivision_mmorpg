@@ -151,6 +151,13 @@ night. `INTV_DAY_SECONDS` and `INTV_NIGHT_SECONDS` override the lengths, for
 example to test night quickly. Cartridges poll it every few seconds while in
 the world; older cartridges never ask and always show day.
 
+### `GET /v1/armory` (public, JSON)
+
+Lists up to ten saved characters in name order, including offline heroes.
+`search` matches a case-insensitive name prefix. Each entry in `characters`
+contains `name`, `hero_class`, and `level`. Pass `next_after` as `after` with
+the same search to read the next page. A null cursor marks the last page.
+
 ### `GET /v1/armory/{name}` (public, JSON)
 
 The full character sheet for web pages, like Quicksilver's character
@@ -159,7 +166,10 @@ viewer. It includes level, lifetime `experience`, XP earned in this level
 health, armor, strength, agility, intelligence, will,
 stamina, damage rate, luck, hit rate, critical strike, dodge, resist magic
 and skill chance. The starting values are placeholders until the stat
-formulas are designed.
+formulas are designed. The sheet also includes the last assigned `color_slot`
+(null before the first assignment) and an `inventory` array with the display
+name, quantity, and optional rarity of each carried stack. Name lookup is
+case-insensitive. An unknown character returns HTTP 404.
 
 ### `POST /v1/sheet/{page}` (authenticated, ASCII)
 

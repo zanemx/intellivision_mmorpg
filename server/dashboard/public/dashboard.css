@@ -764,3 +764,126 @@ footer i {
   line-height: 1;
   padding: 3px;
 }
+
+.armory { padding-bottom: 36px; }
+.armory-heading { align-items: center; flex-wrap: wrap; }
+.armory button, .armory-picker button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border: 1px solid #59706a;
+  border-radius: 3px;
+  background: #21312f;
+  color: var(--ink);
+  font: 600 14px/1.35 system-ui, sans-serif;
+  cursor: pointer;
+}
+.armory button:hover, .armory-picker button:hover { border-color: var(--gold); }
+.armory-find { display: inline-flex; align-items: center; gap: 12px; }
+.armory-glass {
+  position: relative;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--gold);
+  border-radius: 50%;
+}
+.armory-glass::after {
+  content: ""; position: absolute; width: 7px; height: 2px;
+  background: var(--gold); transform: rotate(45deg); top: 10px; left: 8px;
+}
+.armory-hero, .armory-section {
+  border: 1px solid var(--line);
+  background: var(--panel);
+}
+.armory-hero { display: grid; }
+.armory-portrait {
+  position: relative;
+  aspect-ratio: 3 / 2;
+  background: #253b38 url("/dashboard/assets/armory-terrace.webp") center / cover;
+  image-rendering: pixelated;
+}
+.armory-portrait canvas {
+  position: absolute;
+  bottom: 21%;
+  left: 50%;
+  width: 24%;
+  transform: translateX(-50%);
+  image-rendering: pixelated;
+  filter: drop-shadow(2px 3px 0 #101b1dd9);
+}
+.armory-identity { align-self: center; min-width: 0; padding: clamp(18px, 3vw, 38px); }
+.armory-origin {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px;
+  color: var(--gold); font: 600 12px/1.5 monospace; letter-spacing: 1.2px;
+}
+.armory-presence { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); letter-spacing: 0; }
+.armory-presence::before { content: ""; width: 6px; height: 6px; background: currentColor; }
+.armory-presence.online { color: var(--mint); }
+.armory-identity h2 {
+  margin: 12px 0 5px; font-size: clamp(18px, 3.1vw, 34px);
+  line-height: 1.45; letter-spacing: -1px; overflow-wrap: anywhere;
+}
+.armory-class { margin: 0; color: #e9d9b1; font-size: clamp(16px, 1.8vw, 20px); }
+.armory-spec { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
+.armory-xp { margin: clamp(16px, 2vw, 26px) 0 0; }
+.armory-xp div { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
+.armory-xp span, .armory-vitals dt { color: var(--muted); font-size: 13px; }
+.armory-xp b { color: var(--gold); font: 13px/1.6 monospace; }
+.armory-xp progress {
+  display: block; appearance: none; width: 100%; height: 6px; margin: 6px 0 0;
+  border: 0; background: #354241; color: var(--gold);
+}
+.armory-xp progress::-webkit-progress-bar { background: #354241; }
+.armory-xp progress::-webkit-progress-value { background: var(--gold); }
+.armory-xp progress::-moz-progress-bar { background: var(--gold); }
+.armory-vitals { display: flex; flex-wrap: wrap; gap: 16px 28px; margin: 18px 0 0; }
+.armory-vitals dd { margin: 2px 0 0; font: 600 17px/1.4 monospace; }
+.armory-vitals small { color: var(--muted); font: 11px monospace; }
+.armory-details { display: grid; gap: 14px; margin-top: 16px; align-items: start; }
+.armory-section { min-width: 0; padding: 17px 20px 12px; }
+.armory-section h3 { margin: 0 0 10px; color: var(--gold); font: 12px/1.65 var(--pixel); }
+.armory-section dl, .armory-section ul { padding: 0; margin: 0; list-style: none; }
+.armory-section dl div, .armory-bag li { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; padding: 6px 0; font-size: 14px; }
+.armory-section dl div + div, .armory-bag li + li { border-top: 1px solid #314143; }
+.armory-section dt, .armory-bag p { color: var(--muted); }
+.armory-section dd, .armory-bag b { margin: 0; font: 600 14px/1.5 monospace; }
+.armory-bag li span { overflow-wrap: anywhere; }
+.armory-bag li small { display: block; color: var(--muted); text-transform: capitalize; }
+.armory-bag p { margin: 14px 0; font-size: 14px; }
+.armory-message { padding: 18px 0; color: var(--muted); }
+.armory-message button { margin-left: 10px; }
+.armory-picker {
+  width: min(410px, calc(100% - 32px));
+  max-height: 85vh; max-height: 85dvh; overflow-y: auto;
+  padding: 16px 20px; border: 1px solid #65766e; background: var(--panel); color: var(--ink);
+  box-shadow: 0 12px 50px #0008;
+}
+.armory-picker::backdrop { background: #091214cc; }
+.picker-heading, .picker-pages { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.picker-heading h2 { font-size: 13px; }
+.picker-heading button { background: transparent; border: 0; font-size: 24px; }
+.armory-picker input {
+  width: 100%; min-height: 44px; margin: 10px 0; padding: 8px 12px;
+  border: 1px solid #677970; background: var(--bg); color: var(--ink); font: inherit;
+}
+.armory-picker input:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.armory-picker ul { list-style: none; padding: 0; margin: 0; }
+.armory-picker li + li { border-top: 1px solid var(--line); }
+.armory-picker li a {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  min-height: 48px; padding: 6px; color: var(--ink); text-decoration: none;
+}
+.armory-picker li a:hover, .armory-picker li a[aria-current] { color: var(--gold); background: #233431; }
+.armory-picker li a span, .picker-pages span { font-size: 13px; color: var(--muted); }
+.armory-picker button:disabled { opacity: .45; cursor: default; }
+.picker-pages { border-top: 1px solid var(--line); padding-top: 12px; }
+@media (min-width: 720px) {
+  .armory-hero { grid-template-columns: 1fr 1fr; }
+  .armory-portrait { aspect-ratio: auto; min-height: 275px; background-size: 100% 100%; }
+  .armory-identity { padding-block: clamp(24px, 3.5vw, 44px); }
+  .armory-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 740px) {
+  .bar { height: auto; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
+  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; height: 44px; }
+  .dashboard-tabs a { justify-content: center; }
+}

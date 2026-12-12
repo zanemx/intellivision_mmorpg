@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "test": "node --test",
-    "build": "esbuild src/dashboard.jsx --bundle --minify --outfile=public/dashboard.js"
+    "build": "esbuild src/dashboard.jsx --bundle --loader:.png=dataurl --minify --outfile=public/dashboard.js"
   },
   "dependencies": {
     "react": "^19.0.0",

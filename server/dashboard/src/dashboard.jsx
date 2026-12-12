@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
+import { Armory } from "./armory";
 import { Database } from "./database";
 import { Features } from "./features";
 
@@ -207,16 +208,18 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features"];
+const tabs = ["Overview", "Database", "Features", "Armory"];
 
-function currentView() {
-  return tabs.find((tab) => window.location.hash === "#" + tab.toLowerCase()) ?? "Overview";
+function currentRoute() {
+  const hash = window.location.hash;
+  if (hash.startsWith("#armory/")) return { view: "Armory", name: hash.slice(8).toUpperCase() };
+  return { view: tabs.find((tab) => hash === "#" + tab.toLowerCase()) ?? "Overview" };
 }
 
 function App() {
-  const [view, setView] = useState(currentView);
+  const [{ view, name }, setRoute] = useState(currentRoute);
   useEffect(() => {
-    const changed = () => setView(currentView());
+    const changed = () => setRoute(currentRoute());
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
@@ -252,7 +255,9 @@ function App() {
       </header>
       <RealmNotifications data={data} />
       <main>
-        {view === "Features" ? (
+        {view === "Armory" ? (
+          <Armory name={name} realm={data} presenceAvailable={!!data && !failed} />
+        ) : view === "Features" ? (
           <Features />
         ) : view === "Database" ? (
           <Database />

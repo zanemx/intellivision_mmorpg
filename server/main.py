@@ -828,17 +828,42 @@ def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = 
     return packet
 
 
+@router.get("/v1/armory")
+def armory_directory(search: Annotated[str, Query(max_length=8)] = "",
+                     after: Annotated[str, Query(max_length=8)] = "") -> dict:
+    """Browse saved heroes by name, including those outside the realm."""
+    with open_db(timeout=2) as db:
+        rows = db.execute("""
+            SELECT name, class, level FROM characters
+            WHERE starts_with(name, %s) AND name > %s ORDER BY name LIMIT %s
+        """, (search.upper(), after.upper(), PAGE_SIZE + 1)).fetchall()
+    return {
+        "characters": [{"name": name, "hero_class": CLASSES[cls], "level": level}
+                       for name, cls, level in rows[:PAGE_SIZE]],
+        "next_after": rows[PAGE_SIZE - 1][0] if len(rows) > PAGE_SIZE else None,
+    }
+
+
 @router.get("/v1/armory/{name}")
-def armory(name: str) -> dict:
-    """Public character sheet, like Quicksilver's web character viewer."""
-    with open_db() as connection:
-        connection.row_factory = dict_row
-        row = connection.execute(
-            "SELECT *" + SHEET_FROM + " WHERE name = %s", (name.upper(),)
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="No such character")
-    return character_sheet(row)
+def armory(name: str, world: LiveWorld) -> dict:
+    """Public character sheet and carried items for the dashboard armory."""
+    with open_db(timeout=2) as db:
+        db.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        db.row_factory = dict_row
+        row = db.execute("SELECT *" + SHEET_FROM + " LEFT JOIN player_colors USING (player_id)"
+                         " WHERE name = %s", (name.upper(),)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail="No such character")
+        stacks = db.execute("SELECT item_id, quantity FROM character_inventory"
+                            " WHERE character_id = %s ORDER BY item_id", (row["character_id"],)).fetchall()
+    inventory = []
+    for stack in stacks:
+        item = world.items.get(stack["item_id"])
+        inventory.append({
+            "name": item.name if item else stack["item_id"].replace("_", " ").title(),
+            "quantity": stack["quantity"], "rarity": item.rarity if item else None,
+        })
+    return {**character_sheet(row), "color_slot": row["slot"], "inventory": inventory}
 
 
 def character_sheet(row):

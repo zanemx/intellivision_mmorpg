@@ -140,6 +140,10 @@ and browse one section at a time. Each level-two Markdown heading appears in the
 Technical debt is tracked in [techdebt.md](server/dashboard/public/techdebt.md).
 Wrap completed items in `~~double tildes~~` to strike them out.
 
+Open **Armory** at `/dashboard#armory` to see a hero’s cartridge sprite, level
+progress, attributes, combat stats, and inventory. Choose **Find character** to
+browse saved heroes or search by name. Each character has a shareable profile link.
+
 ## Starting this project with Claude
 
 Open Claude Code in the repo and paste:
