@@ -15,7 +15,14 @@ class Paralellia : Application() {
         install("intv-fujinet-controller.cfg", File(root, "carts/paralellia.cfg"))
         install("miniexec.bin", File(root, "roms/exec.bin"))
         install("minigrom.bin", File(root, "roms/grom.bin"))
-        install("origin", File(root, "fujinet/SD/FujiNet/494d0102.key"))
+        val keys = File(root, "fujinet/SD/FujiNet")
+        install("origin", File(keys, "494d0102.key"))
+        // This firmware returns a read error for a missing AppKey. An empty
+        // AppKey tells the ROM to register. createNewFile preserves existing heroes.
+        for (realm in 1..99) {
+            val key = (16 + realm).toString(16).padStart(2, '0')
+            File(keys, "494d01${key}.key").createNewFile()
+        }
         MachineSettingsStore(this).apply {
             cartPath = cart.absolutePath
             cartName = "Paralellia"
