@@ -21,8 +21,10 @@ clickable hand controller on its right. Click a side button to select and hold
 the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
-After the title screen, a short illustrated story introduces the realm:
-the lorefolk who fled to Paralellia as the age of reason spread doubt, the moth
+The game opens with a classic Intellivision-style title card, "Part12 Studios
+presents PARALLELIA". After the title screen, a short illustrated story
+introduces the realm: the lorefolk who fled to Parallelia as the age of reason
+spread doubt, the moth
 that still carries messages between the realms, and Crowvel's siege of the
 Kingdom of the Crimson Forest. Press a side button to turn each page, or
 **CLEAR** to skip to the server list. To change the story, edit the pages in

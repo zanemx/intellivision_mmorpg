@@ -86,8 +86,9 @@ up to date. If Caleb says he already pulled, do this before testing.
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.
 - Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM),
   plus the character slots and keypad input after the data in the $F000
-  window (`ASM ORG $F000`, ending below $FFFF). The other segments are within
-  about 100 words of full, so put large new procedures in the $F000 window.
+  window (`ASM ORG $F000`, ending below $FFFF). Every segment, the $F000 window
+  included, is now within about 100 words of full; ask before adding a large
+  feature so space can be planned (for example a bank-switched page).
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
@@ -98,5 +99,6 @@ up to date. If Caleb says he already pulled, do this before testing.
   press can return a partial code that looks like the disc or a side button.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (0–29 in use; see the comment by the
-  `DEFINE` calls), 16 colors.
+- 8 hardware sprites, 64 GRAM cards (0–50 in use; see the comment by the
+  `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+  gray prompts use the GRAM letters printed by `print_gray`.

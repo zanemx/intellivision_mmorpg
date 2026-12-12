@@ -107,12 +107,18 @@ CONST CLASS_CARD = $0850
 ' GRAM 26-27: the moth's two wing frames; 28-29: vine tiles (leaf, tendril).
 CONST MOTH_CARD = $1800 + 26 * 8 + 6   ' yellow-green MOB card
 CONST VINE_CARD = $0800 + 28 * 8 + 5   ' green background card
+' GRAM 30-50: our own gray capitals for prompts (built-in text can't be gray).
+CONST GRAY_CARD = $1800 + 29 * 8       ' plus 8 per glyph number 1-21
+CONST GRAY_NEXT_SKIP = 0
+CONST GRAY_NEW_CHAR = 1
+CONST GRAY_PLAY_DEL = 2
+CONST GRAY_NEW_BUTTON = 3
 CONST STORY_PAGES = 5
 
     MODE 0,0,0,0,0
     CLS
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
-    ' 26-27 moth, 28-29 vine. 30-63 are free.
+    ' 26-27 moth, 28-29 vine, 30-50 gray prompt letters. 51-63 are free.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -123,17 +129,22 @@ CONST STORY_PAGES = 5
     WAIT
     DEFINE 26,4,moth_vine_bitmaps
     WAIT
+    DEFINE 30,11,gray_font
+    WAIT
+    DEFINE 41,10,VARPTR gray_font(44)
+    WAIT
     #facing = IN_DOWN
     GOSUB reset_world
     in_world = 0 : idle_frames = 0
     last_input = 0 : held_frames = 0
 
 ' ---- 1. Title --------------------------------------------------------------
+    GOSUB show_splash
 title:
     CLS
     text_pos = 20 : GOSUB draw_vine
     text_pos = 180 : GOSUB draw_vine
-    PRINT AT 45 COLOR 6,"PARALELLIA"
+    PRINT AT 45 COLOR 6,"PARALLELIA"
     PRINT AT 83 COLOR 2,"KINGDOM OF THE"
     PRINT AT 103 COLOR 2,"CRIMSON FOREST"
     PRINT AT 221 COLOR 5,"ONLINE VIA FUJINET"
@@ -2132,6 +2143,240 @@ END
     ASM DATA_RETURN:
     ASM ORG $F000
 
+' ---- Gray prompts ---------------------------------------------------------------
+' Prints gray line #gray_line (20 columns) at text_pos using GRAM letters 30-50.
+print_gray: PROCEDURE
+    #gray_ptr = #gray_line * 10
+    FOR fn_i = 0 TO 9
+        #gray_w = gray_lines(#gray_ptr + fn_i)
+        #gray_c = gray_map(#gray_w / 256)
+        IF #gray_c THEN #gray_c = GRAY_CARD + #gray_c * 8
+        PRINT AT text_pos + fn_i * 2,#gray_c
+        #gray_c = gray_map(#gray_w AND 255)
+        IF #gray_c THEN #gray_c = GRAY_CARD + #gray_c * 8
+        PRINT AT text_pos + fn_i * 2 + 1,#gray_c
+    NEXT fn_i
+    RETURN
+END
+
+' Classic late-70s title card: white on dark green, then the game's title screen.
+show_splash: PROCEDURE
+    ' MODE takes effect at the next frame and borrows PRINT's color until then.
+    MODE 0,4,4,4,4 : BORDER 4 : WAIT
+    CLS
+    PRINT AT 23 COLOR 7,"Part12 Studios"
+    PRINT AT 66 COLOR 7,"presents"
+    PRINT AT 105 COLOR 7,"PARALLELIA"
+    PRINT AT 183 COLOR 7,"Copyright 2026"
+    FOR #story_c = 0 TO 239
+        GOSUB read_input
+        IF input_code = IN_BUTTON THEN EXIT FOR
+    NEXT #story_c
+    MODE 0,0,0,0,0 : BORDER 0 : WAIT
+    CLS
+    RETURN
+END
+
+gray_map:
+    ' ASCII 32-90: glyph number in gray_font, 0 for a blank.
+    DATA 0,0,0,0,0,0,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,19,1,9,21,7,0,0,18,14,0,13,10,0,5,4,15,0,11,12,3,2,0,17,8,20,0
+gray_lines:
+    DATA PACKED "BUTTON:NEXT CLR:SKIP"
+    DATA PACKED "  + NEW CHARACTER   "
+    DATA PACKED "BUTTON:PLAY CLR:DEL "
+    DATA PACKED "BUTTON:NEW CHARACTER"
+
+gray_font:
+    ' B
+    BITMAP "01111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111100"
+    BITMAP "00000000"
+    ' U
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    ' T
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    ' O
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    ' N
+    BITMAP "01100110"
+    BITMAP "01110110"
+    BITMAP "01111110"
+    BITMAP "01101110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' :
+    BITMAP "00000000"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "00000000"
+    BITMAP "00111000"
+    BITMAP "00111000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' E
+    BITMAP "01111110"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01111100"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01111110"
+    BITMAP "00000000"
+    ' X
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' C
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    ' L
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01111110"
+    BITMAP "00000000"
+    ' R
+    BITMAP "01111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111100"
+    BITMAP "01111000"
+    BITMAP "01101100"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' S
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "01100000"
+    BITMAP "00111100"
+    BITMAP "00000110"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    ' K
+    BITMAP "01100110"
+    BITMAP "01101100"
+    BITMAP "01111000"
+    BITMAP "01110000"
+    BITMAP "01111000"
+    BITMAP "01101100"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' I
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    ' P
+    BITMAP "01111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111100"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "01100000"
+    BITMAP "00000000"
+    ' +
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' W
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' H
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' A
+    BITMAP "00111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    ' Y
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    ' D
+    BITMAP "01111100"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "01111100"
+    BITMAP "00000000"
+
 ' ---- Intro story -------------------------------------------------------------
 ' Six pages between vines while the moth, messenger between the realms,
 ' flutters across the top. The button turns the page; CLEAR skips to the servers.
@@ -2151,7 +2396,7 @@ story_draw:
     NEXT fn_i
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
-    PRINT AT 220 COLOR 5,"BUTTON:NEXT CLR:SKIP"
+    text_pos = 220 : #gray_line = GRAY_NEXT_SKIP : GOSUB print_gray
 story_wait:
     GOSUB read_input
     GOSUB moth_frame
@@ -2223,9 +2468,9 @@ moth_vine_bitmaps:
     BITMAP "00000110"
 
 story_text:
-    DATA PACKED "     PARALELLIA     "
+    DATA PACKED "     PARALLELIA     "
     DATA PACKED "ALONGSIDE OUR WORLD "
-    DATA PACKED "LIES PARALELLIA,    "
+    DATA PACKED "LIES PARALLELIA,    "
     DATA PACKED "A REALM OF LEGEND.  "
     DATA PACKED "                    "
     DATA PACKED "AS THE AGE OF REASON"
@@ -2249,7 +2494,7 @@ story_text:
     DATA PACKED "CARRIES MESSAGES    "
     DATA PACKED "BETWEEN THE REALM OF"
     DATA PACKED "THE REAL AND        "
-    DATA PACKED "PARALELLIA.         "
+    DATA PACKED "PARALLELIA.         "
     DATA PACKED " THE CRIMSON FOREST "
     DATA PACKED "THE WIZARD CROWVEL  "
     DATA PACKED "HAS TAKEN THE SOUTH "
@@ -2364,7 +2609,7 @@ draw_slot: PROCEDURE
     ELSEIF #slot_i = #slot_pick THEN
         PRINT AT #slot_pos + 2 COLOR 6,"+ NEW CHARACTER"
     ELSE
-        PRINT AT #slot_pos + 2 COLOR 7,"+ NEW CHARACTER"   ' GROM text has no gray; white stays clear of the vine
+        text_pos = #slot_pos : #gray_line = GRAY_NEW_CHAR : GOSUB print_gray
     END IF
     RETURN
 END
@@ -2383,9 +2628,9 @@ draw_slot_help: PROCEDURE
         RETURN
     END IF
     IF #slot_pick < char_count THEN
-        PRINT AT 200 COLOR 5,"BUTTON:PLAY CLR:DEL"
+        text_pos = 200 : #gray_line = GRAY_PLAY_DEL : GOSUB print_gray
     ELSE
-        PRINT AT 200 COLOR 5,"BUTTON:NEW CHARACTER"
+        text_pos = 200 : #gray_line = GRAY_NEW_BUTTON : GOSUB print_gray
     END IF
     PRINT AT 220 COLOR 7,"DISC:MOVE 1-3:SLOT  "
     RETURN
