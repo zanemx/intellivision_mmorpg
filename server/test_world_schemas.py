@@ -82,6 +82,27 @@ class WorldSchemaTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValidationError):
                 QuestRewards.model_validate({"gold": 0, "experience": 0, key: -1})
 
+    def test_quest_requirements(self):
+        fields = {
+            **COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0},
+            "objectives": [{"type": "defeat", "zone_id": "forest", "monster_id": "wolf", "count": 1}],
+        }
+        for authored, expected in (({}, 1), ({"requirements": {}}, 1),
+                                   ({"requirements": {"min_level": 3}}, 3)):
+            with self.subTest(authored=authored):
+                quest = QuestDefinition.model_validate({**fields, **authored})
+                self.assertEqual(quest.requirements.min_level, expected)
+
+        for level in (0, -1, 1.5, 3.0, "3", True, None):
+            with self.subTest(level=level):
+                with self.assertRaises(ValidationError) as caught:
+                    QuestDefinition(**fields, requirements={"min_level": level})
+                self.assertEqual(caught.exception.errors()[0]["loc"], ("requirements", "min_level"))
+
+        for requirements in (None, [], 3, {"min_lvl": 3}):
+            with self.subTest(requirements=requirements), self.assertRaises(ValidationError):
+                QuestDefinition(**fields, requirements=requirements)
+
     def test_item_prices_and_combat_values(self):
         self.assertEqual(WeaponDefinition(**COMMON, attack=1, price=0).price, 0)
         self.assertIsNone(ArmorDefinition(**COMMON, defense=1).price)

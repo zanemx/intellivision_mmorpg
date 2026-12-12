@@ -158,6 +158,37 @@ His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
 When both quests are active, a forest wolf kill advances both until each reaches its goal.
 
+#### Quest level requirements
+
+Set `requirements.min_level` to the minimum character level for a quest.
+Use an unquoted YAML integer of 1 or higher. Omitting `requirements` or
+writing `requirements: {}` gives the quest a minimum level of 1.
+The only supported requirement is `min_level`. Unknown keys, an explicit
+`null`, and values such as `"3"`, `3.0`, or `true` fail validation.
+The load error identifies the source file and the invalid field.
+
+[The Copper Mines](quests/copper_mines.yaml) declares level 3 in its definition.
+
+```yaml
+id: copper_mines
+name: The Copper Mines
+description: Clear the forest road for a crew bound for the copper mines.
+requirements:
+  min_level: 3
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 3
+turn_in_npc_id: bash
+rewards:
+  gold: 50
+  experience: 100
+```
+
+The realm loads this value into `world.quests["copper_mines"].requirements.min_level`
+at startup. NPC offers and quest acceptance do not yet use this value.
+
 ## Validating a definition
 
 The Pydantic models validate one definition at a time. The server package
@@ -296,8 +327,8 @@ PY
 
 Map ownership comes from `map.zone_id`. Coordinate bounds and local spawn
 placement are already enforced when the loader validates individual files.
-The current schemas express quest rewards as gold, experience and optional items. Quest and
-skill prerequisites, skill ranks, direct zone connections, and item
+The current schemas express quest rewards as gold, experience and optional items. Prior
+quest completion, skill prerequisites, skill ranks, direct zone connections, and item
 restrictions have no fields in this format, so prerequisite cycles and rank
 limits cannot occur in a registered definition.
 
@@ -322,7 +353,7 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 | `maps/` | Playable layouts with terrain, spawn points, and gates. See [Forest Entrance](maps/forest_entrance.yaml). |
 | `assets/sprites/` | Shared PNG artwork grouped under `npcs/`, `monsters/`, and `classes/`. |
 | `npcs/` | NPC placements, dialogues, and quests. See the [Village Elder](npcs/village_elder.yaml). |
-| `quests/` | Objectives, turn-in NPCs, and rewards. See [The Wolf Problem](quests/wolf_problem.yaml). |
+| `quests/` | Level requirements, objectives, turn-in NPCs, and rewards. See [The Copper Mines](quests/copper_mines.yaml). |
 | `dialogue/` | Conversation text and choices. See the [Elder's dialogue](dialogue/village_elder.yaml). |
 | `monsters/` | Enemy stats, sprites, and loot table references. See the [Forest Wolf](monsters/forest_wolf.yaml). |
 | `items/` | Item definitions grouped by the categories below. |

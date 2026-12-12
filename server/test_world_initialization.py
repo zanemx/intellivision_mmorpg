@@ -104,6 +104,17 @@ class WorldStartupTest(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(await get_json(app, "/readyz"), (503, {"detail": "World unavailable"}))
             db.assert_not_called()
 
+    async def test_authored_quest_levels_in_server_memory(self):
+        expected_levels = {
+            "village_request": 1, "copper_mines": 3, "forgotten_ruins": 5, "mountain_expedition": 10,
+            "wolf_problem": 1, "bash_wolf_hunt": 1,
+        }
+        app = create_app(ROOT / "world")
+        async with app.router.lifespan_context(app):
+            for quest_id, level in expected_levels.items():
+                with self.subTest(quest_id=quest_id):
+                    self.assertEqual(app.state.world.quests[quest_id].requirements.min_level, level)
+
     async def test_independent_apps_release_only_their_own_registry(self):
         self.write("one/zones/camp.yml", ZONE)
         self.write("two/zones/lake.yml", ZONE.replace("camp", "lake"))

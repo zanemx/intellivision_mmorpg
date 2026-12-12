@@ -166,6 +166,17 @@ class WorldLoaderTest(unittest.TestCase):
         bad.unlink()
         self.assertEqual(list(self.loader.load().zones), [good])
 
+    def test_invalid_quest_level_reports_source_and_field(self):
+        path = self.write("quests/hunt.yaml",
+                          "id: hunt\nname: Hunt\nrequirements: {min_level: 0}\n"
+                          "objectives: [{type: defeat, monster_id: wolf, zone_id: forest, count: 1}]\n"
+                          "turn_in_npc_id: elder\nrewards: {gold: 0, experience: 0}\n")
+        with self.assertRaisesRegex(WorldLoadError, r"requirements\.min_level") as caught:
+            self.loader.load()
+        self.assertEqual(caught.exception.path, path)
+        self.assertIn(str(path), str(caught.exception))
+        self.assertIn("greater than 0", str(caught.exception))
+
     def test_dangling_references_are_preserved(self):
         path = self.write("monsters/cub.yml", "id: cub\nname: Cub\nmax_health: 3\n"
                                               "attack: 1\nloot_table_id: future_loot")

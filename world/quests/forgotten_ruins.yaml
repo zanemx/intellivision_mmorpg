@@ -1,0 +1,14 @@
+id: forgotten_ruins
+name: The Forgotten Ruins
+description: Thin the wolf pack along the surveyors' return route from the ruins.
+requirements:
+  min_level: 5
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 4
+turn_in_npc_id: village_elder
+rewards:
+  gold: 60
+  experience: 120

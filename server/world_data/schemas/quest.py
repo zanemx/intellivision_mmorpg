@@ -28,7 +28,12 @@ class QuestRewards(ContentModel):
     items: WorldSequence[RewardItem] = ()
 
 
+class QuestRequirements(ContentModel):
+    min_level: PositiveInt = 1
+
+
 class QuestDefinition(WorldDefinition):
+    requirements: QuestRequirements = Field(default_factory=QuestRequirements)
     objectives: Annotated[WorldSequence[QuestObjective], Field(min_length=1)]
     turn_in_npc_id: WorldId
     rewards: QuestRewards

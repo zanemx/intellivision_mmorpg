@@ -1,0 +1,14 @@
+id: copper_mines
+name: The Copper Mines
+description: Clear the forest road for a crew bound for the copper mines.
+requirements:
+  min_level: 3
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 3
+turn_in_npc_id: bash
+rewards:
+  gold: 50
+  experience: 100
