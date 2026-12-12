@@ -108,9 +108,6 @@ CONST CLASS_CARD = $0850
 ' The world redefines 26-38 (gauges, bolt, float, catch), so menu art starts at 39.
 CONST MOTH_CARD = $1800 + 39 * 8 + 6   ' yellow-green MOB card
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
-' Character Select glow: the chosen slot's rows bright, the vines beside it dim.
-CONST GLOW_DIM = 11
-CONST GLOW_BRIGHT = 2
 ' GRAM 43-51: our own capitals for gray (inactive) text; built-in text can't be gray.
 CONST GRAY_CARD = $1800 + 42 * 8       ' plus 8 per glyph number 1-9
 CONST GRAY_NEW_CHAR = 0
@@ -2297,8 +2294,6 @@ moth_vine_bitmaps:
 ' an empty slot, opens the creation screen; CLEAR then ENTER deletes a hero.
 ' This code lives in the $F000 window because the other code segments are full.
 slot_screen:
-    ' Background stack for the glow: black, dim, bright, dim (see slot_glow).
-    MODE 0,0,GLOW_DIM,GLOW_BRIGHT,GLOW_DIM : WAIT
     CLS
     PRINT AT 2 COLOR 6,"CHARACTER SELECT"
     text_pos = 20 : GOSUB draw_vine
@@ -2325,7 +2320,7 @@ slot_wait:
     IF #slot_cmd = SLOT_UP AND #slot_pick > 0 THEN #slot_pick = #slot_pick - 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_DOWN AND #slot_pick < 2 THEN #slot_pick = #slot_pick + 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_BUTTON THEN
-        IF #slot_pick >= char_count THEN MODE 0,0,0,0,0 : WAIT : GOTO create_hero
+        IF #slot_pick >= char_count THEN GOTO create_hero
         GOTO enter_slot
     END IF
     IF #slot_cmd = SLOT_CLEAR AND #slot_pick < char_count THEN
@@ -2350,7 +2345,6 @@ enter_slot:
         GOTO characters
     END IF
     GOSUB api_close
-    MODE 0,0,0,0,0 : WAIT
     #sheet_page = 0 : GOSUB read_sheet
     GOTO enter_world
 
@@ -2369,18 +2363,6 @@ delete_slot:
     GOSUB api_close
     IF char_count = 255 THEN GOTO connect_failed
     GOTO slot_draw
-
-' Lights the chosen slot. The color stack (black, dim, bright, dim) advances at
-' the first card of a row carrying $2000: the vine row above turns dim, the two
-' slot rows bright, the vine row below dim, and the next row back to black.
-slot_glow: PROCEDURE
-    FOR fn_i = 1 TO 11
-        #slot_rec = PEEK($0200 + fn_i * 20) AND $DFFF
-        IF fn_i = 1 + #slot_pick * 3 OR fn_i = 2 + #slot_pick * 3 OR fn_i = 4 + #slot_pick * 3 OR fn_i = 5 + #slot_pick * 3 THEN #slot_rec = #slot_rec OR $2000
-        POKE $0200 + fn_i * 20,#slot_rec
-    NEXT fn_i
-    RETURN
-END
 
 ' Draws slot #slot_i on screen rows 2-3, 5-6 or 8-9.
 draw_slot: PROCEDURE
@@ -2418,7 +2400,6 @@ draw_slot_help: PROCEDURE
         NEXT fn_i
         PRINT AT 207 + fn_i COLOR 7,"?"
         PRINT AT 220 COLOR 2,"ENTER:YES  CLEAR:NO "
-        GOSUB slot_glow
         RETURN
     END IF
     IF #slot_pick < char_count THEN
@@ -2427,7 +2408,6 @@ draw_slot_help: PROCEDURE
         PRINT AT 200 COLOR 2,"BUTTON:NEW CHARACTER"
     END IF
     PRINT AT 220 COLOR 2,"DISC:MOVE 1-3:SLOT  "
-    GOSUB slot_glow
     RETURN
 END
 
