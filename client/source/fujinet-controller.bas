@@ -2224,14 +2224,14 @@ moth_vine_bitmaps:
 
 story_text:
     DATA PACKED "     PARALELLIA     "
-    DATA PACKED "BEYOND OUR WORLD    "
+    DATA PACKED "ALONGSIDE OUR WORLD "
     DATA PACKED "LIES PARALELLIA,    "
     DATA PACKED "A REALM OF LEGEND.  "
     DATA PACKED "                    "
     DATA PACKED "AS THE AGE OF REASON"
     DATA PACKED "GREW, DOUBT DROVE   "
-    DATA PACKED "THE FOLK OF OLD LORE"
-    DATA PACKED "FROM OUR WORLD.     "
+    DATA PACKED "THE LOREFOLK FROM   "
+    DATA PACKED "OUR WORLD.          "
     DATA PACKED "    THE LOREFOLK    "
     DATA PACKED "DRAGONS, FAIRIES AND"
     DATA PACKED "CREATURES FROM THE  "
@@ -2364,7 +2364,7 @@ draw_slot: PROCEDURE
     ELSEIF #slot_i = #slot_pick THEN
         PRINT AT #slot_pos + 2 COLOR 6,"+ NEW CHARACTER"
     ELSE
-        PRINT AT #slot_pos + 2 COLOR 5,"+ NEW CHARACTER"
+        PRINT AT #slot_pos + 2 COLOR 7,"+ NEW CHARACTER"   ' GROM text has no gray; white stays clear of the vine
     END IF
     RETURN
 END
