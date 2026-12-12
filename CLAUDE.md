@@ -75,6 +75,18 @@ up to date. If Caleb says he already pulled, do this before testing.
    Tell Caleb which commit is running and which servers and profiles restarted.
    Report any restart failure before calling the game ready to test.
 
+## Screen colors
+
+Text color tells players what it is. Follow this on every screen:
+
+- **White (7):** text to read: story, descriptions, names, questions.
+- **Yellow (6):** the highlighted choice and screen titles.
+- **Red (2):** controls: buttons, disc, keypad keys ("BUTTON: BACK",
+  "DISC:MOVE", "CLEAR: BACK").
+- **Gray (8):** inactive or empty items, such as an empty character slot.
+  Built-in text can't be gray, so use `print_gray` and its GRAM letters.
+- **Green (5):** the vine and status lines such as "ONLINE VIA FUJINET".
+
 ## Intellivision limits to respect
 
 - The ROM uses JLP RAM. Put new arrays and most new variables in 16-bit
@@ -86,8 +98,12 @@ up to date. If Caleb says he already pulled, do this before testing.
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.
 - Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM),
   plus the character slots and keypad input after the data in the $F000
-  window (`ASM ORG $F000`, ending below $FFFF). The other segments are within
-  about 100 words of full, so put large new procedures in the $F000 window.
+  window (`ASM ORG $F000`, ending below $FFFF). Story text and the gray
+  letters live in the $C040–$CFFF window (`ASM ORG $C040`, part of the JLP
+  42K map, with about 3,500 words free). Never place anything at $C000–$C03F
+  (it mirrors the STIC) or $E000–$EFFF (ECS ROM). $5000, $A000 and $D000 are
+  within about 100 words of full; put new data in the $C040 window and new
+  procedures in whichever of $C040 or $F000 has room.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
@@ -98,5 +114,7 @@ up to date. If Caleb says he already pulled, do this before testing.
   press can return a partial code that looks like the disc or a side button.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (0–25 in use; see the comment by the
-  `DEFINE` calls), 16 colors.
+- 8 hardware sprites, 64 GRAM cards (0–52 in use: 26–38 are redefined while
+  in the world, so menu art lives at 39 and up; see the comment by the
+  `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+  gray text uses the GRAM letters printed by `print_gray`.
