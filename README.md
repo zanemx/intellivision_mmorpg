@@ -15,6 +15,8 @@ each in a distinct color with a class sprite (warrior,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,
 and restores your area and position on the next launch.
 
+[Download Paralellia for Android](https://github.com/zanemx/intellivision_mmorpg/releases/latest/download/Paralellia.apk) (Android 8 or later). Open the APK on your phone, allow your browser to install it if prompted, and select **FINKEEP** in the game. Each successful push build on `main` updates this link. Install newer APKs over the existing app to keep your heroes.
+
 On a Mac, launch with `python3 client/play.py` instead of `run.sh` (setup
 in [client/README.md](client/README.md)). Each desktop ROM window has its own
 clickable hand controller on its right. Click a side button to select and hold
