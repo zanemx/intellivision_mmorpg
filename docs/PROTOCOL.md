@@ -327,8 +327,16 @@ and either:
   while the previous request was in flight arrive as one short walk. An
   off-grid saved position counts from the card holding its top-left corner.
 
-Otherwise the server keeps the saved position and the ROM moves its hero back
-there. A gate request may also be one card step onto the gate tile. Spawn
+The ROM keeps one move in flight and queues up to four further card steps.
+When that queue fills, the hero finishes the current step and waits. The ROM
+retries the same target and action after a lost or mismatched reply. An
+acknowledgment releases the next batch. Ordinary rosters, including the poll
+on return from a menu, never reposition the local hero. Room admission uses
+the saved card after login, a gate crossing or an explicit `RELOAD`.
+If a move keeps failing, keypad **3** leaves for Character Select. Re-entering
+restores the last saved card.
+
+A gate request may also be one card step onto the gate tile. Spawn
 points and gate arrivals are card-aligned, so older cartridges stay on the
 grid too. Positions saved off the grid by earlier cartridges are snapped by
 the ROM on entry: it reports the card under the hero's top-left corner, which
@@ -436,6 +444,22 @@ Later increases trigger death sounds, including kills by other heroes. A
 retried hit retains its result and death count. With 28 wolves and 15 heroes
 the extended reply fills the 129-byte mailbox exactly. The ROM also accepts
 the original `!` reply from earlier realms.
+
+With `&order=1` on a combat request, the realm uses the same layout as the
+audio reply with a `%` prefix. The serial now covers every movement request,
+including a walk with direction 0. An entry poll supplies the next serial.
+Ordered polls and moves include `h=NAME` for the selected hero. If that name
+doesn't match the active character, the realm replies `RESELECT` and the ROM
+returns to Character Select. Gate previews and confirmations also accept
+`h=NAME` and reply `BLOCKED` if the active character has changed.
+The ROM sends the advertised serial as `s=NNN` on each move. A valid move saves the target,
+applies any action and advances the serial modulo 1000 in one transaction.
+An acknowledgment must contain the requested coordinates and the next serial.
+An exact retry of the last command at its saved position returns the result
+again. The realm returns `RELOAD` for a conflicting serial or an illegal
+destination so the ROM can fetch the current map and saved position.
+Earlier realms answer with their existing roster formats. On those realms
+the ROM matches the returned coordinates to its outstanding request.
 
 A shoreline cast uses the movement route and the same action serial as an
 attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm

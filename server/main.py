@@ -121,8 +121,8 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 
 
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
-              combat_world: WorldRegistry | None = None, direction: int = 0, serial: int = 0,
-              audio: bool = False) -> str:
+              combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
+              audio: bool = False, ordered: bool = False, hero_name: str | None = None) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -139,12 +139,14 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             FROM expired e WHERE c.player_id=e.player_id AND c.active
         """, (now - 10,))
         hero = connection.execute("""
-            SELECT class, health, will, offline_since_ms, offline_health_fraction
+            SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial, last_ordered_move, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
+        if ordered and (hero is None or hero[-1] != hero_name):
+            return "RESELECT"
         if hero is None:
             return "NOCHR"
-        hero_class, health, will, offline_since, fraction = hero
+        hero_class, health, will, offline_since, fraction, expected, last_command, _ = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -156,6 +158,13 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         area = areas[area_id]
         forest = None
         layout = area.layout
+        previous = saved[:2] if saved and saved_area == area_id else None
+        command = [area_id, *move, direction] if ordered and move is not None else None
+        if command is not None and serial != expected:
+            # A lost reply can be retried, even after a realm restart. An older
+            # command or a competing command with the same serial cannot write.
+            if (serial + 1) % 1000 != expected or move != previous or command != last_command:
+                return "RELOAD"
         if combat_world is not None:
             forest = Forest(connection, combat_world, area, area_id, now)
             forest.advance(now)
@@ -183,11 +192,13 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             if peer_area == area_id:
                 peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
-        previous = saved[:2] if saved and saved_area == area_id else None
         position = previous if previous and layout.walkable(*previous) else None
         if position and move and layout.walkable(*move) and (
                 is_one_step(position, move) or layout.card_path(position, move, MAX_CARD_STEPS)):
             position = move
+        if command is not None and position != move:
+            forest.save()
+            return "RELOAD"  # Re-fetch terrain and spawn before accepting further input.
         if position is None:
             position = next(
                 ((x, y) for x, y in area.spawns
@@ -213,7 +224,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         roster = [(color, *position, player), *peers]
         if forest is not None:
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now, audio)
+                                   direction, serial, now, audio, ordered, command)
             return prefix + "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
                                     for slot, x, y, pid in roster)
     return "".join(
@@ -283,8 +294,10 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
-                fight: bool = False, audio: bool = False, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None, audio=audio)
+                fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None,
+                player: int = Depends(player_id)) -> str:
+    return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None,
+                     audio=audio, ordered=fight and order, hero_name=h)
 
 
 @router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
@@ -504,17 +517,26 @@ def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               fight: bool = False, d: Annotated[int, Query(ge=0, le=8)] = 0,
-              s: Annotated[int, Query(ge=0, le=999)] = 0, audio: bool = False, player: int = Depends(player_id)) -> str:
-    return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s, audio)
+              s: Annotated[int | None, Query(ge=0, le=999)] = None, audio: bool = False,
+              order: bool = False, h: str | None = None, player: int = Depends(player_id)) -> str:
+    if fight and order and s is None:
+        raise HTTPException(status_code=422, detail="Ordered moves require a serial")
+    return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
+                     ordered=fight and order, hero_name=h)
 
 
-def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None) -> str:
+def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,
+             hero_name: str | None = None) -> str:
     area = areas.get(source)
     link = area.exit_at(x, y) if area else None
     if link is None or (destination is not None and destination != link.area):
         return "BLOCKED"
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
+        if hero_name is not None and not connection.execute(
+            "SELECT 1 FROM characters WHERE player_id=%s AND active AND name=%s", (player, hero_name)
+        ).fetchone():
+            return "BLOCKED"
         saved = connection.execute("SELECT x, y, area_id FROM player_positions WHERE player_id = %s",
                                    (player,)).fetchone()
         # A confirmation can be retried after the first acknowledgement was lost.
@@ -539,13 +561,15 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
 
 
 @router.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
-def preview_gate(areas: LiveAreas, source: int, x: int, y: int, player: int = Depends(player_id)) -> str:
-    return use_gate(areas, player, source, x, y)
+def preview_gate(areas: LiveAreas, source: int, x: int, y: int, h: str | None = None,
+                 player: int = Depends(player_id)) -> str:
+    return use_gate(areas, player, source, x, y, hero_name=h)
 
 
 @router.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
-def cross_gate(areas: LiveAreas, source: int, x: int, y: int, destination: int, player: int = Depends(player_id)) -> str:
-    return use_gate(areas, player, source, x, y, destination)
+def cross_gate(areas: LiveAreas, source: int, x: int, y: int, destination: int, h: str | None = None,
+               player: int = Depends(player_id)) -> str:
+    return use_gate(areas, player, source, x, y, destination, h)
 
 
 # ---- Server list ("master list") -------------------------------------------

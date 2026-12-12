@@ -223,7 +223,7 @@ class Forest:
             WHERE character_id = %s""", (now + 0.75, int(gained), item_id, gained, cid))
         grant_item(self.db, cid, item_id, 1)
 
-    def packet(self, player, pos, direction, serial, now, audio=False):
+    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready
@@ -241,26 +241,29 @@ class Forest:
         self.db.execute("UPDATE room_presence SET vitals_ms=%s,health_fraction=%s,energy_fraction=%s "
                         "WHERE player_id=%s", (now_ms, hp_frac, en_frac, player))
         result = 0
-        if direction and serial == expected:
+        # An ordered walk consumes the same serial as a combined walk and attack.
+        # Polls (direction None) only advertise the next serial.
+        if (command is not None or direction) and serial == expected:
             if direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 if now >= fish_ready and self.room.is_fishable(pos[0] + dx, pos[1] + dy):
                     self.catch_fish(cid, now)
                     result = FISH_CAUGHT
-            elif now >= ready:
+            elif direction and now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)
                 ready = now + STEP
             expected = (expected + 1) % 1000
-            self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s
-                WHERE character_id=%s""", (expected, ready, result, cid))
+            self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s,
+                last_ordered_move=%s WHERE character_id=%s""",
+                            (expected, ready, result, command, cid))
         elif direction and (serial + 1) % 1000 == expected:
             # Only a matching action can replay a catch or an attack effect.
             if (direction > 4) == (previous == FISH_CAUGHT):
                 result = previous
         self.save()
         cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
-        header = "#" if audio else "!"
-        deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio else ""
+        header = "%" if ordered else "#" if audio else "!"
+        deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio or ordered else ""
         return f"{header}{hp:03}{en:03}{expected:03}{result}{deaths}{cells}!"
 
     def save(self):

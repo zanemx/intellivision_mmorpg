@@ -520,6 +520,53 @@ class QuestAndRecoveryTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
 
+    def test_ordered_walks_and_retries(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/WALKER", token)
+            db.execute("UPDATE characters SET attack_serial=999 WHERE name='WALKER'")
+
+            def play(path="", serial=None, direction=0):
+                query = "?fight=1&order=1&h=WALKER"
+                if serial is not None:
+                    query += f"&s={serial}&d={direction}"
+                return post("play/1" + path + query, token)
+
+            initial = play()
+            self.assertEqual((initial[:1], initial[7:11]), (b"%", b"9990"))
+            # The first reply is lost. Two retries race, and the command wraps exactly once.
+            walk = lambda: play("/80/32", 999)
+            accepted = walk()
+            self.assertEqual(accepted[7:11], b"0000")
+            self.assertEqual(race([walk, walk]), [accepted, accepted])
+            self.assertEqual(play("/80/32", 999, 4), b"RELOAD")  # Different action, same serial.
+            self.assertEqual(play("/88/32", 999), b"RELOAD")     # Different card, same serial.
+
+            attack = play("/72/32", 0, 4)
+            self.assertEqual(attack[7:11], b"0011")
+            self.assertEqual(play("/72/32", 0, 4), attack)
+            self.assertEqual(walk(), b"RELOAD")  # Late write after returning to the starting card.
+            self.assertEqual(play("/40/32", 2), b"RELOAD")  # Future serial.
+            self.assertEqual(play("/32/32", 1, 4), b"RELOAD")  # Five cards, including an action.
+            self.assertEqual(play("/48/48", 1), b"RELOAD")  # Water.
+            self.assertEqual(play()[7:11], b"0010")
+            self.assertEqual(post("play/1", token)[1:7], b"072032")
+
+            self.assertEqual(play("/72/8", 1)[7:11], b"0020")
+            self.assertEqual(post("cross/1/72/0/2", token), b"OK")
+            self.assertEqual(play("/72/8", 1), b"RELOAD")
+            self.assertEqual(post("play/2", token)[1:7], b"072072")
+
+            # A second client on the same profile selects a different hero.
+            post("characters/0/0/0/0/RUNNER", token)
+            self.assertEqual(post("characters/RUNNER/enter", token), b"OK")
+            self.assertEqual(play(), b"RESELECT")
+            self.assertEqual(play("/80/32", 1), b"RESELECT")  # Same serial as the new hero.
+            self.assertEqual(post("play/1?fight=1&order=1&h=RUNNER", token)[7:11], b"0010")
+            post("play/1/72/8", token)
+            self.assertEqual(post("cross/1/72/0/2?h=WALKER", token), b"BLOCKED")
+            self.assertEqual(post("play/1", token)[1:7], b"072008")
+
     def test_shoreline_casts_use_fishable_water_and_credit_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
