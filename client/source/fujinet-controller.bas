@@ -104,19 +104,21 @@ CONST HUD_ROW = 0
 CONST WALK_FRAMES = 1
 ' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
 CONST CLASS_CARD = $0850
-' GRAM 26-27: the moth's two wing frames; 28-29: vine tiles (leaf, tendril).
-CONST MOTH_CARD = $1800 + 26 * 8 + 6   ' yellow-green MOB card
-CONST VINE_CARD = $0800 + 28 * 8 + 5   ' green background card
-' GRAM 30-38: our own capitals for gray (inactive) text; built-in text can't be gray.
-CONST GRAY_CARD = $1800 + 29 * 8       ' plus 8 per glyph number 1-9
+' GRAM 39-40: the moth's two wing frames; 41-42: vine tiles (leaf, tendril).
+' The world redefines 26-38 (gauges, bolt, float, catch), so menu art starts at 39.
+CONST MOTH_CARD = $1800 + 39 * 8 + 6   ' yellow-green MOB card
+CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
+' GRAM 43-51: our own capitals for gray (inactive) text; built-in text can't be gray.
+CONST GRAY_CARD = $1800 + 42 * 8       ' plus 8 per glyph number 1-9
 CONST GRAY_NEW_CHAR = 0
 CONST STORY_PAGES = 5
 
     MODE 0,0,0,0,0
     CLS
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
-    ' 26-27 moth, 28-29 vine, 30-38 gray letters, 51 title-card bar
-    ' (defined by show_splash). 39-50 and 52-63 are free.
+    ' 26-33 gauges and 34-38 bolt, float and catch (redefined in the world),
+    ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
+    ' (defined by show_splash). 53-63 are free.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -125,9 +127,9 @@ CONST STORY_PAGES = 5
     WAIT
     DEFINE 24,2,figure_bitmaps
     WAIT
-    DEFINE 26,4,moth_vine_bitmaps
+    DEFINE 39,4,moth_vine_bitmaps
     WAIT
-    DEFINE 30,9,gray_font
+    DEFINE 43,9,gray_font
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -2160,10 +2162,10 @@ END
 show_splash: PROCEDURE
     ' MODE takes effect at the next frame and borrows PRINT's color until then.
     MODE 0,11,11,11,11 : BORDER 11 : WAIT
-    DEFINE 51,1,bar_bitmap : WAIT
+    DEFINE 52,1,bar_bitmap : WAIT
     CLS
     FOR fn_i = 0 TO 7
-        SPRITE fn_i,$0208 + 16 + fn_i * 16 + (fn_i / 4) * 12,$0110,$0800 + 51 * 8 + 7 - fn_i
+        SPRITE fn_i,$0208 + 16 + fn_i * 16 + (fn_i / 4) * 12,$0110,$0800 + 52 * 8 + 7 - fn_i
     NEXT fn_i
     PRINT AT 63 COLOR 7,"Part12 Studios"
     PRINT AT 86 COLOR 7,"presents"

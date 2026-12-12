@@ -114,6 +114,7 @@ Text color tells players what it is. Follow this on every screen:
   press can return a partial code that looks like the disc or a side button.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (0–50 in use; see the comment by the
+- 8 hardware sprites, 64 GRAM cards (0–52 in use: 26–38 are redefined while
+  in the world, so menu art lives at 39 and up; see the comment by the
   `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
-  gray prompts use the GRAM letters printed by `print_gray`.
+  gray text uses the GRAM letters printed by `print_gray`.
