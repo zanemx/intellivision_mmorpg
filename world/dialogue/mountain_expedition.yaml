@@ -1,0 +1,24 @@
+id: mountain_expedition
+name: Mountain Expedition Dialogue
+quest_id: mountain_expedition
+offer:
+  lines:
+    - "Six wolves trail"
+    - "our packhorses."
+    - "Clear the trail?"
+  choices:
+    accept: "I'll help."
+    decline: "Not now."
+active:
+  lines:
+    - "Six wolves to drive"
+    - "off in Wolf Forest."
+    - "Then we can climb."
+turn_in:
+  lines:
+    - "The packs are tied."
+    - "We leave at dawn."
+completed:
+  lines:
+    - "The horses made it"
+    - "over the ridge."

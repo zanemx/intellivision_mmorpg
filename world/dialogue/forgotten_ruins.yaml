@@ -1,0 +1,23 @@
+id: forgotten_ruins
+name: Forgotten Ruins Dialogue
+quest_id: forgotten_ruins
+offer:
+  lines:
+    - "Four wolves haunt"
+    - "the surveyors' path."
+    - "Bring the crew home?"
+  choices:
+    accept: "I'll help."
+    decline: "Not now."
+active:
+  lines:
+    - "Thin the wolf pack"
+    - "in Wolf Forest."
+turn_in:
+  lines:
+    - "The crew is safe."
+    - "They found old maps."
+completed:
+  lines:
+    - "The maps now hang"
+    - "in our village hall."

@@ -68,6 +68,27 @@ class WorldValidatorTest(unittest.TestCase):
         self.assertTrue(world.quests)
         self.assertIsNone(WorldValidator(world).validate())
 
+    def test_additional_dialogues_bind_distinct_offered_quests(self):
+        self.write_hunt()
+        self.write_quest("second")
+        path = self.root / "dialogue/offer.yaml"
+        second = yaml.safe_load(path.read_text())
+        second.update(id="extra", quest_id="second")
+        self.write("dialogue/extra.yaml", **second)
+        self.write_npc("elder", quest_ids=["hunt", "second"], additional_dialogue_ids=["extra"])
+        self.validate()
+
+        for offers, dialogues, message in (
+            (["hunt", "second"], ["missing"], "Dialogue 'missing' does not exist"),
+            (["hunt", "second"], [], "Offered quest 'second' needs dialogue"),
+            (["hunt"], ["offer"], "already has dialogue for quest 'hunt'"),
+            (["hunt"], ["extra"], "neither offers nor receives"),
+        ):
+            with self.subTest(offers=offers, dialogues=dialogues):
+                self.write_npc("elder", quest_ids=offers, additional_dialogue_ids=dialogues)
+                with self.assertRaisesRegex(WorldValidationError, message):
+                    self.validate()
+
     def test_rom_area_ids_and_gate_destinations(self):
         self.write("zones/woods.yml", rules={"combat_allowed": False})
         self.write_map("draft", spawn_points={"entry": {"x": 1, "y": 1}})

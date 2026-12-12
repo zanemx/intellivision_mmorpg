@@ -285,6 +285,7 @@ class RealmTest(unittest.TestCase):
                     "SELECT character_id, player_id FROM characters WHERE name = 'JOURNAL'"
                 ).fetchone()
                 db.execute("INSERT INTO player_positions (player_id, area_id, x, y) VALUES (%s,3,72,40)", (player,))
+            self.assertTrue(post("talk/3/8/5/0", owner).startswith(b"O"))
             post("accept/3/8/5", owner)
             record = post("journal/0", owner)
             self.assertEqual(record[12:].rstrip(), b"The Wolf Problem 0/3")
@@ -671,8 +672,133 @@ class QuestAndRecoveryTest(unittest.TestCase):
             hero = next(row for row in dashboard("/database/characters")["rows"] if row["name"] == "DUSK")
             self.assertEqual((hero["level"], hero["experience"], hero["experience_needed"]), (60, 5000000, 0))
 
-    def test_elder_and_bash_wolf_quests(self):
+    def test_level_offers_follow_the_hero_and_keep_the_displayed_quest(self):
+        with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            with server() as (post, _):
+                owner, other = post("players"), post("players")
+                for token, name in ((owner, "MINER"), (other, "NOVICE")):
+                    post("characters/0/0/0/0/" + name, token)
+                    db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
+                                  SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+                cid, = db.execute("SELECT character_id FROM characters WHERE name='MINER'").fetchone()
+
+                def level(value):
+                    db.execute("""UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels
+                                  WHERE level=%s) WHERE character_id=%s""", (value, cid))
+
+                bash = "talk/3/10/5/"
+                elder = "talk/3/8/5/"
+                accept = "accept/3/10/5"
+                self.assertEqual(post(accept, owner), b"BLOCKED")
+                level(2)
+                self.assertIn(b"four in Wolf Forest", post(bash + "0", owner))
+                level(3)
+                opening = post(bash + "0", owner)
+                self.assertEqual((opening[:1], len(opening)), (b"M", 121))
+                self.assertIn(b"The copper crew", opening)
+                level(2)
+                self.assertEqual(post(bash + "1", owner), b"BLOCKED")
+                self.assertEqual(post(accept, owner), b"BLOCKED")
+                self.assertEqual(post("journal/0", owner), b"L0")
+                level(3)
+                self.assertEqual(post(bash + "0", owner), opening)
+                self.assertIn(b"four in Wolf Forest", post(bash + "0", other))
+                level(4)
+                self.assertIn(b"Wolves stalk", post(elder + "0", owner))
+                level(5)
+                self.assertIn(b"Four wolves haunt", post(elder + "0", owner))
+                level(9)
+                self.assertEqual(post(bash + "0", owner), opening)
+                level(10)
+
+            # A different worker still knows which offer Bash actually showed.
+            with server() as (post, _):
+                final = post(bash + "1", owner)
+                self.assertEqual((final[:1], len(final)), (b"O", 121))
+                self.assertIn(b"the old mine road", final)
+                replies = race([lambda: post(accept, owner)] * 2)
+                self.assertEqual(replies[0], replies[1])
+                self.assertIn(b"Look for three", replies[0])
+                self.assertIn(b"The Copper Mines", post("journal/0", owner))
+                self.assertEqual(post("journal/0", other), b"L0")
+                self.assertIn(b"Six wolves trail", post(bash + "0", owner))
+                self.assertIn(b"Then we can climb", post(accept, owner))
+                db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest": 6}'
+                              WHERE character_id=%s""", (cid,))
+                # A level change cannot strand accepted quests. Both are ready.
+                level(1)
+                self.assertIn(b"The carts got in", post(bash + "0", owner))
+                replies = race([lambda: post(bash + "1", owner)] * 2)
+                self.assertEqual(sum(b"50 gold / 100 XP" in reply for reply in replies), 1)
+                self.assertEqual(sum(b"The mine is working" in reply for reply in replies), 1)
+                self.assertIn(b"The packs are tied", post(bash + "0", owner))
+                self.assertIn(b"80 gold / 160 XP", post(bash + "1", owner))
+                self.assertEqual(db.execute("SELECT gold FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (130,))
+                self.assertEqual(post("journal/0", owner), b"L0")
+
+    def test_village_request_and_abandoned_offer_retry(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/WOOD", token)
+            cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='WOOD'").fetchone()
+            db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,40,3)", (pid,))
+            talk, accept = "talk/3/8/5/", "accept/3/8/5"
+            self.assertIn(b"Wolves stalk", post(talk + "0", token))
+            post(accept, token)
+            db.execute("UPDATE character_quests SET defeats=3 WHERE character_id=%s", (cid,))
+            self.assertIn(b"The road is quiet", post(talk + "0", token))
+            self.assertIn(b"50 gold / 100 XP", post(talk + "1", token))
+            self.assertIn(b"A wolf waits", post(talk + "0", token))
+            self.assertIn(b"from Wolf Forest?", post(talk + "1", token))
+            self.assertIn(b"One wolf is enough", post(accept, token))
+            entry = post("journal/0", token)[2:12].decode()
+            post("abandon/" + entry, token)
+            self.assertEqual(post(accept, token), b"BLOCKED")
+            self.assertEqual(post("journal/0", token), b"L0")
+            self.assertIn(b"A wolf waits", post(talk + "0", token))
+
+            # Reopening this hero after a slot switch requires a fresh offer.
+            post("characters/0/0/0/0/ALT", token)
+            self.assertEqual(post("characters/ALT/enter", token), b"OK")
+            self.assertEqual(post("characters/WOOD/enter", token), b"OK")
+            self.assertEqual(post(accept, token), b"BLOCKED")
+            self.assertIn(b"A wolf waits", post(talk + "0", token))
+
+    def test_locked_single_conversation_has_no_offer_or_acceptance(self):
+        with TemporaryDirectory() as temp:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            source = custom / "npcs/bash.yaml"
+            npc = yaml.safe_load(source.read_text())
+            npc.update(dialogue_id="copper_mines", quest_ids=["copper_mines"])
+            npc.pop("additional_dialogue_ids")
+            source.write_text(yaml.safe_dump(npc))
+            with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+                token = post("players")
+                post("characters/0/0/0/0/LOCKED", token)
+                db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
+                              SELECT player_id,72,40,3 FROM characters WHERE name='LOCKED'""")
+                talk, accept = "talk/3/10/5/0", "accept/3/10/5"
+                greeting = post(talk, token)
+                self.assertEqual((len(greeting), greeting[:1], greeting[81:].strip()), (121, b"A", b""))
+                self.assertNotIn(b"copper", greeting)
+                self.assertEqual(post(accept, token), b"BLOCKED")
+                self.assertEqual(post("journal/0", token), b"L0")
+                db.execute("UPDATE characters SET experience=1300 WHERE name='LOCKED'")
+                self.assertIn(b"Look for three", post(accept, token))
+
+    def test_legacy_single_dialogue_elder_and_bash_wolf_quests(self):
+        # An older world still uses direct acceptance and its original turn-in pagination.
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp.name) / "world")
+        for name in ("village_elder", "bash"):
+            path = custom / "npcs" / f"{name}.yaml"
+            npc = yaml.safe_load(path.read_text())
+            npc.pop("additional_dialogue_ids")
+            npc["quest_ids"] = npc["quest_ids"][:1]
+            path.write_text(yaml.safe_dump(npc))
+        with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/2/0/ELDERQA", token)
             cid, pid = db.execute("UPDATE characters SET experience=11050 WHERE name='ELDERQA' "

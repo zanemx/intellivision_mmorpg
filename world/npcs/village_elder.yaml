@@ -4,5 +4,10 @@ map_id: village_exterior
 position: {x: 8, y: 5}
 sprite: assets/sprites/npcs/village_elder.png
 dialogue_id: village_elder
+additional_dialogue_ids:
+  - village_request
+  - forgotten_ruins
 quest_ids:
   - wolf_problem
+  - village_request
+  - forgotten_ruins

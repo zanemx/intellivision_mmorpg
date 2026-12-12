@@ -1,0 +1,26 @@
+id: copper_mines
+name: Copper Mines Dialogue
+quest_id: copper_mines
+offer:
+  lines:
+    - "The copper crew is"
+    - "waiting at the gate."
+    - "Three wolves prowl"
+    - "the old mine road."
+    - "Can you clear it?"
+  choices:
+    accept: "I'll help."
+    decline: "Not now."
+active:
+  lines:
+    - "Follow the north"
+    - "road to Wolf Forest."
+    - "Look for three."
+turn_in:
+  lines:
+    - "The carts got in."
+    - "Here's your share."
+completed:
+  lines:
+    - "Hear the hammers?"
+    - "The mine is working."

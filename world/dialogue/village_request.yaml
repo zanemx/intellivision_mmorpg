@@ -1,0 +1,24 @@
+id: village_request
+name: Village Request Dialogue
+quest_id: village_request
+offer:
+  lines:
+    - "A wolf waits where"
+    - "we gather firewood."
+    - "Will you drive it"
+    - "from Wolf Forest?"
+  choices:
+    accept: "I'll help."
+    decline: "Not now."
+active:
+  lines:
+    - "One wolf is enough."
+    - "Look past the gate."
+turn_in:
+  lines:
+    - "Our woodcutters can"
+    - "walk home again."
+completed:
+  lines:
+    - "There's dry wood"
+    - "by every hearth."

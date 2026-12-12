@@ -258,6 +258,21 @@ NPC name, three dialogue rows, accept label, decline label. Only an offer
 uses the last two fields. The ROM polls the room while reading. Declining
 or closing the screen requires no quest write.
 
+Talking on page zero selects a conversation for the active character. The realm
+prioritizes a ready turn-in, then the highest-level eligible offer or unfinished
+quest. Unfinished quests break level ties, followed by the NPC's dialogue order.
+A completed conversation or a choice-free `A` greeting fills an otherwise empty
+list. Only new offers require the hero to meet the quest's minimum level.
+
+For an NPC with multiple conversations, the realm remembers the selected quest
+per character and NPC. Further pages and acceptance use that selection across
+requests and restarts. Switching characters closes that hero's conversations.
+Acceptance checks the current level in the transaction
+that creates the journal entry. A missing selection, abandoned acceptance, or
+newly ineligible offer returns `BLOCKED`. Starting another conversation on page
+zero replaces the selection for that character and NPC, including when two
+clients share a character. Single-conversation NPCs also support direct acceptance.
+
 ### Quest journal
 
 From the map, keypad 1 opens the journal after the last movement sync. The
@@ -278,7 +293,9 @@ the turn-in NPC, and the authored reward. At 3/3,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
-Later conversations use the completed dialogue, including after a retry.
+For an NPC with multiple conversations, rewards start on a subsequent page.
+Retrying that final page returns completed dialogue. Starting a new conversation
+can reveal another eligible quest.
 
 ### Inventory
 

@@ -141,8 +141,11 @@ and [three Forest Wolves at Forest Entrance](../docs/screenshots/forest-wolves.p
 
 ### Quests and dialogue
 
-An NPC's `quest_ids` lists the quests it offers. Its `dialogue_id` selects
-the conversation, whose `quest_id` binds the text and choices to that quest.
+An NPC's `quest_ids` lists the quests it offers. Its `dialogue_id` names
+the first conversation. Use `additional_dialogue_ids` for more conversations.
+Each dialogue file binds its text and choices to one `quest_id`. Give each
+offered quest its own conversation. A turn-in NPC can also bind dialogue for
+a quest that another NPC offers.
 Write each dialogue line and choice label as a quoted string of at most 20
 printable ASCII characters. Each line occupies one display row. The ROM shows
 three lines per page and places the choices on the final offer page. Accepting
@@ -157,6 +160,19 @@ Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wo
 His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
 When both quests are active, a forest wolf kill advances both until each reaches its goal.
+
+For example, [Bash](npcs/bash.yaml) has these bindings:
+
+```yaml
+dialogue_id: bash
+additional_dialogue_ids: [copper_mines, mountain_expedition]
+quest_ids: [bash_wolf_hunt, copper_mines, mountain_expedition]
+```
+
+His [Copper Mines conversation](dialogue/copper_mines.yaml) uses five offer
+lines across two pages. Write the `active`, `turn_in`, and `completed` lines
+in the same file. For an NPC with several conversations, rewards begin on a
+separate page. Reopening the conversation selects a quest before awarding any reward.
 
 #### Quest level requirements
 
@@ -186,8 +202,19 @@ rewards:
   experience: 100
 ```
 
-The realm loads this value into `world.quests["copper_mines"].requirements.min_level`
-at startup. NPC offers and quest acceptance do not yet use this value.
+The realm checks the active character's level when they speak to the NPC and
+again when they accept. In order of priority, the NPC discusses:
+
+1. A quest ready to turn in here.
+2. The highest-minimum-level quest among eligible offers and unfinished journal
+   entries. At the same minimum level, an unfinished entry comes first.
+3. A completed quest, or a short greeting if there is nothing to discuss.
+
+Ties use the NPC's dialogue order. Already accepted quests can still progress
+and turn in if their minimum level changes. For a hero with an empty journal,
+Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–9, and The
+Mountain Expedition at 10 and up. The Elder offers The Wolf Problem first
+at level 1, A Village Request after it, and The Forgotten Ruins from level 5.
 
 ## Validating a definition
 
@@ -318,7 +345,7 @@ PY
 | Definition | Checks |
 | --- | --- |
 | Map | The owning zone, each destination map, the named arrival on that destination, and every monster named in a spawn group exist. |
-| NPC | The assigned map, dialogue, and offered quests exist. The NPC occupies a walkable tile. Its dialogue concerns a quest the NPC offers or receives for turn-in. |
+| NPC | Check the map, walkable placement, and all referenced quests and dialogues. Each offered quest has one dialogue. Each dialogue concerns a distinct quest the NPC offers or receives for turn-in. |
 | Dialogue | The conversation's bound quest exists. |
 | Quest | The turn-in NPC and any item rewards exist. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
 | Monster | Its loot table exists. |

@@ -4,5 +4,10 @@ map_id: village_exterior
 position: {x: 10, y: 5}
 sprite: assets/sprites/classes/warrior.png
 dialogue_id: bash
+additional_dialogue_ids:
+  - copper_mines
+  - mountain_expedition
 quest_ids:
   - bash_wolf_hunt
+  - copper_mines
+  - mountain_expedition

@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, grant_item, inventory_page, item_label
+from quest_dialogue import resolve_conversation
 from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -324,67 +325,59 @@ def reward_lines(rewards, world):
     return lines
 
 
+def turn_in_lines(npc, dialogue, quest, world):
+    lines = list(dialogue.turn_in.lines)
+    if npc.additional_dialogue_ids:
+        # Page zero selects the quest. Credit only on a subsequent, bound page.
+        lines.extend([""] * (-len(lines) % 3))
+    return lines + reward_lines(quest.rewards, world)
+
+
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                  col: int, row: int, page: int, accept: bool) -> str:
     area = areas.get(area_id)
     npc = area.npcs.get((col, row)) if area else None
     if npc is None or page < 0:
         return "BLOCKED"
-    dialogue = world.dialogue[npc.dialogue_id]
     with open_db() as connection:
         # Position, kill credit, and reward writes use the same serialization
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level
             FROM characters c JOIN player_positions p USING (player_id)
-            WHERE c.player_id = %s AND c.active FOR UPDATE OF p
+            WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
-        quest = (hero[0], dialogue.quest_id)
-        if accept:
-            if dialogue.quest_id not in npc.quest_ids:
-                return "BLOCKED"
-            connection.execute("""
-                INSERT INTO character_quests (character_id, quest_id) VALUES (%s, %s)
-                ON CONFLICT DO NOTHING
-            """, quest)
-        active = connection.execute("""
-            SELECT defeats,completed,objective_counts FROM character_quests WHERE character_id=%s AND quest_id=%s
-            FOR UPDATE
-        """, quest).fetchone()
-        definition = world.quests[dialogue.quest_id]
-        if not active and dialogue.quest_id not in npc.quest_ids:
+        dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], page, accept)
+        if dialogue is None:
+            if page == 0 and not accept:
+                return "A" + menu_field(npc.name) + menu_field("No work for you yet.") + " " * 80
             return "BLOCKED"
+        definition = world.quests[dialogue.quest_id]
         section = dialogue.offer
         turn_in = False
         if active:
-            defeats, completed, counts = active
-            totals = objective_totals(definition, saved_counts(definition.id, counts, defeats))
-            turn_in = (not completed and not accept and npc.id == definition.turn_in_npc_id
-                       and all(done == need for done, need in totals))
+            turn_in = (not active.completed and not accept and npc.id == definition.turn_in_npc_id
+                       and active.ready(definition))
             section = dialogue.active
-            if completed:
+            if active.completed:
                 section = dialogue.completed
                 # A lost final turn-in reply can be retried after completion.
                 if page * 3 >= len(section.lines):
-                    turn_in_rows = len(dialogue.turn_in.lines) + len(reward_lines(definition.rewards, world))
+                    turn_in_rows = len(turn_in_lines(npc, dialogue, definition, world))
                     if page == (turn_in_rows - 1) // 3:
                         page = (len(section.lines) - 1) // 3
-            elif turn_in:
-                section = dialogue.turn_in
-        dialogue_lines = list(section.lines)
-        if turn_in:
-            rewards = definition.rewards
-            dialogue_lines.extend(reward_lines(rewards, world))
+        dialogue_lines = turn_in_lines(npc, dialogue, definition, world) if turn_in else section.lines
         start = page * 3
         lines = dialogue_lines[start:start + 3]
         if not lines:
             return "BLOCKED"
         if turn_in and start + 3 >= len(dialogue_lines):
+            rewards = definition.rewards
             connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
-                               quest)
+                               (hero[0], definition.id))
             connection.execute("UPDATE characters SET gold=gold+%s, experience=experience+%s WHERE character_id=%s",
                                (rewards.gold, rewards.experience, hero[0]))
             for item in rewards.items:
@@ -734,6 +727,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
         "DELETE FROM player_positions WHERE player_id = %s RETURNING x, y, area_id", (player,)
     ).fetchone()
     if current:
+        connection.execute("DELETE FROM npc_conversations WHERE character_id = %s", current)
         connection.execute("UPDATE forest_wolves SET target = NULL WHERE target = %s", current)
         connection.execute("""
             UPDATE characters SET active = false, saved_x = %s, saved_y = %s, saved_area = %s,

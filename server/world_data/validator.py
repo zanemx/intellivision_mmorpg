@@ -120,16 +120,25 @@ class WorldValidator:
 
         for i, quest_id in enumerate(npc.quest_ids):
             yield from _reference(f"quest_ids[{i}]", quest_id, self.world.quests, "Quest")
-        dialogue = self.world.dialogue.get(npc.dialogue_id)
-        if dialogue is None:
-            yield "dialogue_id", f"Dialogue {npc.dialogue_id!r} does not exist."
-        else:
+        bound = set()
+        for index, dialogue_id in enumerate(npc.dialogue_ids):
+            field = "dialogue_id" if index == 0 else f"additional_dialogue_ids[{index - 1}]"
+            dialogue = self.world.dialogue.get(dialogue_id)
+            if dialogue is None:
+                yield field, f"Dialogue {dialogue_id!r} does not exist."
+                continue
+            if dialogue.quest_id in bound:
+                yield field, f"This NPC already has dialogue for quest {dialogue.quest_id!r}."
+            bound.add(dialogue.quest_id)
             quest = self.world.quests.get(dialogue.quest_id)
             if quest is not None and quest.id not in npc.quest_ids and quest.turn_in_npc_id != npc.id:
-                yield "dialogue_id", (
+                yield field, (
                     f"Dialogue {dialogue.id!r} concerns quest {quest.id!r}, "
                     f"which this NPC neither offers nor receives for turn-in."
                 )
+        for index, quest_id in enumerate(npc.quest_ids):
+            if quest_id in self.world.quests and quest_id not in bound:
+                yield f"quest_ids[{index}]", f"Offered quest {quest_id!r} needs dialogue on this NPC."
 
     def _dialogue(self, dialogue: DialogueDefinition) -> Findings:
         yield from _reference("quest_id", dialogue.quest_id, self.world.quests, "Quest")
