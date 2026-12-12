@@ -99,7 +99,7 @@ class Forest:
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
-            JOIN room_presence r USING (player_id) WHERE p.area_id=%s
+            JOIN room_presence r USING (player_id) WHERE p.area_id=%s AND c.active
         """, (area_id,)):
             tile = x // CARD, y // CARD
             if active:
@@ -172,10 +172,11 @@ class Forest:
             for other in self.wolves:
                 if other.target == defeated:
                     other.target = None
-            self.db.execute("UPDATE characters SET health=%s, energy=100 WHERE player_id=%s",
+            self.db.execute("UPDATE characters SET health=%s, energy=100 WHERE player_id=%s AND active",
                             (FULL_HEALTH, hero.player))
         else:
-            self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s", (hero.health, hero.player))
+            self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s AND active",
+                            (hero.health, hero.player))
 
     def attack(self, pos, cid, hero_class, hero_level, direction, now):
         dx, dy = DIRECTIONS[direction - 1]
@@ -226,7 +227,8 @@ class Forest:
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready
-            FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s""", (player,)).fetchone()
+            FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s AND active""",
+            (player,)).fetchone()
         cid, cls, health, energy, expected, ready, previous, will, level, last_ms, after_ms, hp_frac, en_frac, fish_ready = row
         now_ms = int(now * 1000)
         last_ms = now_ms if last_ms is None else last_ms

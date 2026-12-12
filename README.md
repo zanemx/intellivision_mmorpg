@@ -21,9 +21,23 @@ clickable hand controller on its right. Click a side button to select and hold
 the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
-Press **4** on the map to open your inventory. Browse stacks with **Up/Down**,
-then press a side button or **Right Shift** to use or discard one item. Press
-**4** again to close it. **3** attacks in the direction you face.
+Each player has three character slots. On **Character Select**, move with the
+disc or press **1**–**3**, press a side button to play a hero or to start a
+**+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. In the
+world, the disc moves you and the keypad does the rest:
+
+| Key | In the world |
+| --- | --- |
+| **2** / **4** / **6** / **8** | Attack up / left / right / down |
+| **1** | Quest journal |
+| **3** | Leave the world for Character Select |
+| **5** | Professions |
+| **7** | Character sheet |
+| **9** | Inventory |
+| Side button | Fish when facing water from shore |
+
+In the inventory, browse stacks with **Up/Down**, then press a side button or
+**Right Shift** to use or discard one item. Press **9** again to close it.
 
 At Grobers Lake, face the water from shore and press a side button to fish.
 Each catch adds one fish to your bag. Press **5** for **Professions** to see

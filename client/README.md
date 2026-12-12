@@ -156,17 +156,33 @@ Use Up/Down to highlight a quest and the side button (Right Shift) to review
 its objective, turn-in NPC, and reward. Use Left/Right when more pages are
 available. To abandon it, select **Abandon Quest** twice. **Keep Quest**
 cancels the confirmation. An abandoned quest can be accepted from its NPC again.
-Press **2** on the keyboard or controller keypad from the map to see your
-character sheet. Character Select and both sheet pages show your level and
-XP toward the next level. A new hero starts at **0 / 400**. Earn XP by
+Press **7** on the keyboard or controller keypad from the map to see your
+character sheet. Both sheet pages show your level and XP toward the next
+level, and Character Select shows each hero's level. A new hero starts at **0 / 400**. Earn XP by
 defeating wolves and turning in quests. Use **Right** for combat stats, **Left** for attributes, and
 a side button or **Right Shift** to return to the map. The [character sheet
 screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
-Press **4** from the map to open your inventory. Use **Up/Down** to highlight a
+Press **9** from the map to open your inventory. Use **Up/Down** to highlight a
 stack and a **side button** or **Right Shift** to select it. Use **Left/Right**
 to change pages. **Use One** consumes a potion or fish to heal your hero.
 **Discard One** asks you to choose **Keep Item** or confirm the discard.
-Press **4** again to return to the map.
+Press **9** again to return to the map.
+
+## Character slots
+
+Each player has three slots, listed in the order the heroes were created.
+On Character Select:
+
+- **Disc Up/Down** or keypad **1**–**3** chooses a slot.
+- A **side button** plays the chosen hero, or opens the creation screen on a
+  **+ NEW CHARACTER** slot. **CLEAR** backs out of creation when you already
+  have a hero.
+- **CLEAR** on a hero asks **DELETE NAME?**; **ENTER** deletes it with its
+  quests and items, and **CLEAR** cancels.
+
+In the world, keypad **3** leaves for Character Select. Each hero returns to
+the spot where you last played it, and a new hero starts in the training
+grounds.
 
 Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
@@ -261,7 +277,9 @@ cc source/gromfix.c -o gromfix
 ## Fighting wolves
 
 From Village Exterior, take the north gate to Forest Entrance. Face a wolf
-with the disc or arrow keys and press **3**, a side button, or **Right Shift**. Warriors swing into the next tile. Priests and Mages shoot up to
+with the disc or arrow keys and attack with keypad **2** (up), **4** (left),
+**6** (right) or **8** (down); your hero turns to face the attack. The side
+button only fishes, when you face water from shore. Warriors swing into the next tile. Priests and Mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 

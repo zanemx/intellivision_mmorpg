@@ -36,7 +36,7 @@ MAX_CARD_STEPS = 4
 router = APIRouter()
 REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("realms.json")))
 # One character per player for now; the tables and replies already allow more.
-MAX_CHARACTERS = 1
+MAX_CHARACTERS = 3
 CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,7}")
 REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
 # Placeholder starting sheet from the Quicksilver character screen. The formulas
@@ -136,11 +136,11 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             )
             UPDATE characters c SET offline_since_ms = floor((e.last_seen + 10) * 1000),
                 offline_health_fraction = e.health_fraction
-            FROM expired e WHERE c.player_id=e.player_id
+            FROM expired e WHERE c.player_id=e.player_id AND c.active
         """, (now - 10,))
         hero = connection.execute("""
             SELECT class, health, will, offline_since_ms, offline_health_fraction
-            FROM characters WHERE player_id=%s
+            FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if hero is None:
             return "NOCHR"
@@ -203,12 +203,12 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if offline_since is not None:
             health, fraction = recover_meter(health, fraction, int(now * 1000) - offline_since, will)
             connection.execute("""UPDATE characters SET health=%s, offline_since_ms=NULL,
-                               offline_health_fraction=0 WHERE player_id=%s""", (health, player))
+                               offline_health_fraction=0 WHERE player_id=%s AND active""", (health, player))
             connection.execute("UPDATE room_presence SET health_fraction=%s WHERE player_id=%s",
                                (fraction, player))
         classes = {player: hero_class}
         for _, _, _, peer_id in peers:
-            peer_class = first_character_class(connection, peer_id)
+            peer_class = active_character_class(connection, peer_id)
             classes[peer_id] = 9 if peer_class is None else peer_class
         roster = [(color, *position, player), *peers]
         if forest is not None:
@@ -233,9 +233,9 @@ def is_card_step(start: tuple[int, int], end: tuple[int, int]) -> bool:
     return (dx, dy) in ((CARD, 0), (0, CARD)) and end[0] % CARD == 0 and end[1] % CARD == 0
 
 
-def first_character_class(connection: psycopg.Connection, player: int) -> int | None:
+def active_character_class(connection: psycopg.Connection, player: int) -> int | None:
     row = connection.execute(
-        "SELECT class FROM characters WHERE player_id = %s ORDER BY character_id LIMIT 1",
+        "SELECT class FROM characters WHERE player_id = %s AND active",
         (player,),
     ).fetchone()
     return None if row is None else row[0]
@@ -325,7 +325,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         hero = connection.execute("""
             SELECT c.character_id, p.x, p.y, p.area_id
             FROM characters c JOIN player_positions p USING (player_id)
-            WHERE c.player_id = %s FOR UPDATE OF p
+            WHERE c.player_id = %s AND c.active FOR UPDATE OF p
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
@@ -411,7 +411,7 @@ def professions(world: LiveWorld, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
             SELECT fishing_level, last_fish_id, last_fishing_gain
-            FROM characters WHERE player_id = %s""", (player,)).fetchone()
+            FROM characters WHERE player_id = %s AND active""", (player,)).fetchone()
     if row is None:
         return "NOCHR"
     level, item_id, gained = row
@@ -439,7 +439,7 @@ def quest_journal(world: LiveWorld, page: MenuPage, player: int = Depends(player
     with open_db() as connection:
         rows = connection.execute("""
             SELECT q.entry_id, q.quest_id, q.objective_counts, q.defeats FROM character_quests q
-            JOIN characters c USING (character_id) WHERE c.player_id = %s AND NOT q.completed
+            JOIN characters c USING (character_id) WHERE c.player_id = %s AND c.active AND NOT q.completed
             ORDER BY q.entry_id LIMIT 5 OFFSET %s
         """, (player, page * 4)).fetchall()
     records = []
@@ -461,7 +461,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
     with open_db() as connection:
         row = connection.execute("""
             SELECT q.quest_id,q.defeats,q.objective_counts FROM character_quests q JOIN characters c USING (character_id)
-            WHERE c.player_id = %s AND q.entry_id = %s AND NOT q.completed
+            WHERE c.player_id = %s AND c.active AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
     if row is None:
         return "GONE"
@@ -496,7 +496,7 @@ def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         connection.execute("""
             DELETE FROM character_quests q USING characters c
-            WHERE q.character_id = c.character_id AND c.player_id = %s AND q.entry_id = %s AND NOT q.completed
+            WHERE q.character_id = c.character_id AND c.player_id = %s AND c.active AND q.entry_id = %s AND NOT q.completed
         """, (player, entry))
     return "OK"
 
@@ -530,7 +530,7 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
             return areas[link.area].packet
         if not arrived:
             released = connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
-                                          "(SELECT character_id FROM characters WHERE player_id=%s)", (player,))
+                                          "(SELECT character_id FROM characters WHERE player_id=%s AND active)", (player,))
             if released.rowcount:
                 connection.execute("UPDATE room_presence SET health_after_ms=%s,health_fraction=0 WHERE player_id=%s",
                                    (int(now * 1000), player))
@@ -653,6 +653,95 @@ def create_character(
             f"VALUES ({', '.join(['%s'] * len(columns))})",
             (player, name, gender, race, hero_class, specialization, *stats.values()),
         )
+        # A player's first hero is active at once, so cartridges that never
+        # send /enter keep playing it.
+        connection.execute("""
+            UPDATE characters SET active = true WHERE name = %s AND NOT EXISTS
+                (SELECT 1 FROM characters WHERE player_id = %s AND active)
+        """, (name, player))
+        return character_list(connection, player)
+
+
+def owned_character(connection: psycopg.Connection, player: int, name: str) -> int | None:
+    row = connection.execute(
+        "SELECT character_id FROM characters WHERE player_id = %s AND name = %s FOR UPDATE",
+        (player, name),
+    ).fetchone()
+    return None if row is None else row[0]
+
+
+def activate(connection: psycopg.Connection, player: int, chosen: int | None) -> None:
+    """Make `chosen` the player's active hero, parking the previous one.
+
+    The caller holds the room_presence lock. The outgoing hero leaves the
+    room as if its presence had expired now: it keeps its spot and starts its
+    offline recovery clock. `chosen` None leaves the player with no hero.
+    """
+    current = connection.execute(
+        "SELECT character_id FROM characters WHERE player_id = %s AND active FOR UPDATE", (player,)
+    ).fetchone()
+    if current and current[0] == chosen:
+        return
+    now_ms = int(time.time() * 1000)
+    left = connection.execute(
+        "DELETE FROM room_presence WHERE player_id = %s RETURNING health_fraction", (player,)
+    ).fetchone()
+    spot = connection.execute(
+        "DELETE FROM player_positions WHERE player_id = %s RETURNING x, y, area_id", (player,)
+    ).fetchone()
+    if current:
+        connection.execute("UPDATE forest_wolves SET target = NULL WHERE target = %s", current)
+        connection.execute("""
+            UPDATE characters SET active = false, saved_x = %s, saved_y = %s, saved_area = %s,
+                offline_since_ms = CASE WHEN %s THEN %s ELSE offline_since_ms END,
+                offline_health_fraction = CASE WHEN %s THEN %s ELSE offline_health_fraction END
+            WHERE character_id = %s
+        """, (*(spot or (None, None, None)), left is not None, now_ms,
+              left is not None, left[0] if left else 0, current[0]))
+    if chosen is None:
+        return
+    saved = connection.execute("""
+        UPDATE characters SET active = true WHERE character_id = %s
+        RETURNING saved_x, saved_y, saved_area
+    """, (chosen,)).fetchone()
+    # A hero that has never played starts at the area's spawn point.
+    if saved[0] is not None:
+        write_position(connection, player, *saved)
+
+
+@router.post("/v1/characters/{name}/enter", response_class=PlainTextResponse)
+def enter_character(name: str, player: int = Depends(player_id)) -> str:
+    if not CHARACTER_NAME.fullmatch(name):
+        return "BADNM"
+    with open_db() as connection:
+        connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
+        chosen = owned_character(connection, player, name)
+        if chosen is None:
+            return "GONE"
+        activate(connection, player, chosen)
+    return "OK"
+
+
+@router.post("/v1/characters/{name}/delete", response_class=PlainTextResponse)
+def delete_character(name: str, player: int = Depends(player_id)) -> str:
+    if not CHARACTER_NAME.fullmatch(name):
+        return "BADNM"
+    with open_db() as connection:
+        connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
+        doomed = owned_character(connection, player, name)
+        if doomed is not None:
+            active = connection.execute(
+                "SELECT active FROM characters WHERE character_id = %s", (doomed,)
+            ).fetchone()[0]
+            if active:
+                # The earliest remaining hero takes over, for cartridges without slots.
+                heir = connection.execute("""
+                    SELECT character_id FROM characters WHERE player_id = %s AND character_id <> %s
+                    ORDER BY character_id LIMIT 1
+                """, (player, doomed)).fetchone()
+                activate(connection, player, heir[0] if heir else None)
+            connection.execute("DELETE FROM characters WHERE character_id = %s", (doomed,))
+        # A retried delete after a lost reply finds the hero already gone.
         return character_list(connection, player)
 
 
@@ -680,7 +769,8 @@ def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = 
     fields = SHEET_PAGES[page]
     with open_db() as connection:
         connection.row_factory = dict_row
-        row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s", (player,)).fetchone()
+        row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s AND active",
+                                 (player,)).fetchone()
     if row is None:
         return "NOCHR"
     sheet = character_sheet(row)
@@ -759,9 +849,9 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     rows = db.execute("""
                         SELECT h.name, h.class, h.level, c.slot, p.x, p.y, p.area_id
                         FROM room_presence r
-                        JOIN characters h USING (player_id)
-                        JOIN player_colors c USING (player_id)
-                        JOIN player_positions p USING (player_id)
+                        JOIN characters h ON h.player_id = r.player_id AND h.active
+                        JOIN player_colors c ON c.player_id = r.player_id
+                        JOIN player_positions p ON p.player_id = r.player_id
                         WHERE r.last_seen > %s ORDER BY h.name
                     """, (now - 10,)).fetchall()
                     profiles, heroes = db.execute("""

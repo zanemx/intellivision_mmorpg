@@ -30,8 +30,9 @@ because the FujiNet PC HTTP client refuses an empty POST.
 2. `POST /v1/realms` on the master list → server list screen.
 3. `POST /v1/realms/{id}` → address of the chosen realm.
 4. Load this realm's token, or `POST /v1/players` and save it.
-5. `POST /v1/characters` → character select, or the creation screen,
-   which sends `POST /v1/characters/{g}/{r}/{c}/{s}/{name}`.
+5. `POST /v1/characters` → character select (three slots), or the creation
+   screen, which sends `POST /v1/characters/{g}/{r}/{c}/{s}/{name}`. Choosing
+   a hero sends `POST /v1/characters/{name}/enter`.
 6. Fetch the saved area with `POST /v1/map`. Poll `POST /v1/play/{area}`
    while idle and append `/{x}/{y}` to report the hero's card after it moves.
 7. At a gate, fetch the destination, validate the layout and confirm the crossing.
@@ -78,7 +79,14 @@ creation screen until players update the ROM.
 
 Names are 1–8 characters, `A`–`Z` and `0`–`9`, starting with a letter, and
 unique on the realm. Each player may have `MAX_CHARACTERS` characters
-(currently 1); the reply format already allows up to 9.
+(currently 3); the reply format allows up to 9. Records are listed in
+creation order, so a hero keeps its slot.
+
+One of a player's heroes is **active**. Every route that acts on "your hero"
+(room, play, map, gate, cross, talk, journal, sheet, inventory, items,
+professions and the combat exchange) uses the active hero, so those routes
+are unchanged. A player's first hero becomes active when it is created.
+Cartridges without slots never send `/enter` and keep playing that hero.
 
 ### `POST /v1/characters` (token)
 
@@ -109,6 +117,30 @@ again rather than an error. Otherwise errors are five-letter words:
 | `BADNM` | The name breaks the rules above |
 
 Out-of-range codes get HTTP 422.
+
+### `POST /v1/characters/{name}/enter` (token)
+
+Makes the named hero, which must belong to the caller, the active hero and
+replies `OK`. The previously active hero leaves the room at once, keeps its
+area and position for its next visit, and starts its offline recovery as if
+its presence had expired. A hero that has never played starts at the spawn
+point of the training grounds. Entering the hero that is already active
+changes nothing, so a retry is harmless.
+
+| Reply | Meaning |
+| --- | --- |
+| `OK` | The hero is active; continue with `POST /v1/map` |
+| `GONE` | The caller has no hero with that name |
+| `BADNM` | The name breaks the rules above |
+
+### `POST /v1/characters/{name}/delete` (token)
+
+Deletes the named hero with its quests and inventory, then replies with the
+caller's character list in the format above. The name in the URL is the
+confirmation. A name the caller doesn't own deletes nothing and returns the
+list, so a retried delete is harmless. If the deleted hero was active, the
+earliest remaining hero becomes active; with none left, the room routes reply
+`NOCHR`. `BADNM` as above.
 
 ### `GET /v1/armory/{name}` (public, JSON)
 
@@ -367,7 +399,7 @@ A combat reply contains the following fields, in order.
 | 1 | Literal `!` ending the wolf list |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
-Keypad **3** or a combat side-button press sends a movement request with the current card position,
+Keypad **2**, **8**, **4** or **6** sends a movement request with the current card position,
 `&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the
 advertised serial. The realm resolves the attack from the accepted position.
 Retrying the same serial returns its result without dealing damage again.
