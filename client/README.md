@@ -138,7 +138,10 @@ Fisherman Reed stands just north of the west trail. Push the disc toward him
 and accept **Six Yellow Perch**. Press **1** to check your tally, then return
 to Reed after the sixth perch for 60 gold and 120 XP. You keep the fish.
 Speak to him again to accept another round. Each round needs six fresh catches
-and pays the same reward.
+and pays the same reward. When you finish your first round, Reed also offers
+**Perch for the Village**. Bring three Yellow Perch to the Village Elder.
+Fish already in your bag count. Advance the Elder's turn-in dialogue to give
+him three perch for 30 gold and 50 XP.
 To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
 press a side button (Right Shift on a keyboard). The float bobs for a moment,
 then the HUD shows the fish you landed beside a fish icon in its rarity color.

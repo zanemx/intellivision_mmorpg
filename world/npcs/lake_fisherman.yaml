@@ -4,4 +4,5 @@ map_id: grobers_lake
 position: {x: 5, y: 5}
 sprite: assets/sprites/npcs/village_elder.png
 dialogue_id: six_yellow_perch
-quest_ids: [six_yellow_perch]
+additional_dialogue_ids: [perch_for_the_village]
+quest_ids: [six_yellow_perch, perch_for_the_village]

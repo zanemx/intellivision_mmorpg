@@ -358,7 +358,12 @@ the turn-in NPC, and the authored reward. At 3/3,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
-For a repeatable quest or an NPC with multiple conversations, rewards start on a subsequent page.
+Delivery progress follows the active hero's inventory. Journal detail shows the
+requested item, quantity in the bag, and recipient. The recipient's ready
+marker follows the same quantities. Reading the final reward page rechecks
+and removes the required stacks or units and pays the reward in one transaction.
+
+For a delivery, a repeatable quest, or an NPC with multiple conversations, rewards start on a subsequent page.
 Retrying that final page returns completed dialogue. Starting a new conversation
 can reveal another eligible quest. A repeatable quest becomes an offer again
 on page zero when the hero meets its requirements. Acceptance starts a fresh

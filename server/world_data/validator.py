@@ -151,9 +151,14 @@ class WorldValidator:
             yield from _reference(f"requirements.completed_quest_ids[{i}]", quest_id, self.world.quests, "Quest")
         for i, reward in enumerate(quest.rewards.items):
             yield from _reference(f"rewards.items[{i}].item_id", reward.item_id, self.world.items, "Item")
+        recipient = self.world.npcs.get(quest.turn_in_npc_id)
+        if quest.delivery_items and recipient and not any(
+            self.world.dialogue[key].quest_id == quest.id for key in recipient.dialogue_ids if key in self.world.dialogue
+        ):
+            yield "turn_in_npc_id", f"NPC {recipient.id!r} needs dialogue to receive delivery quest {quest.id!r}."
         for i, objective in enumerate(quest.objectives):
             field = f"objectives[{i}]"
-            if objective.type in ("collect", "catch"):
+            if objective.type in ("collect", "catch", "deliver"):
                 yield from _reference(f"{field}.item_id", objective.item_id, self.world.items, "Item")
                 continue
             if objective.type == "speak_to":

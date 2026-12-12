@@ -1,0 +1,17 @@
+id: perch_for_the_village
+name: Reed's Supper Run
+quest_id: perch_for_the_village
+offer:
+  lines:
+    - "The Elder has a pot"
+    - "on for supper. Take"
+    - "him 3 Yellow Perch?"
+  choices: {accept: "I'll take them.", decline: "Maybe later."}
+active:
+  lines:
+    - "Take 3 Yellow Perch"
+    - "to the Village Elder"
+turn_in:
+  lines: ["The Elder is waiting"]
+completed:
+  lines: ["Smell the fish stew?"]

@@ -1,0 +1,13 @@
+id: perch_for_the_village
+name: Perch for the Village
+description: Bring three Yellow Perch from Reed's lake to the Village Elder for supper.
+requirements:
+  completed_quest_ids: [six_yellow_perch]
+objectives:
+  - type: deliver
+    item_id: yellow_perch
+    count: 3
+turn_in_npc_id: village_elder
+rewards:
+  gold: 30
+  experience: 50

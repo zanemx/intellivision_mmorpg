@@ -170,6 +170,7 @@ When both quests are active, a forest wolf kill advances both until each reaches
 | Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
 | Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
+| Deliver | `{type: deliver, item_id: yellow_perch, count: 3}` | The journal uses the hero's current inventory, including items owned before acceptance. Spending or discarding items reduces readiness. |
 
 [The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
 offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)
@@ -178,6 +179,12 @@ after A Village Request and sends the hero fishing at Grobers Lake.
 [Fisherman Reed](npcs/lake_fisherman.yaml) offers [Six Yellow Perch](quests/six_yellow_perch.yaml)
 from level 1 on the lake's west bank. His quest uses the Yellow Perch in the
 lake's fishing loot table. Reed offers another run after each paid turn-in.
+
+After the first turn-in of Six Yellow Perch, Reed offers [Perch for the Village](quests/perch_for_the_village.yaml).
+For a delivery, set a positive integer `count`, reference an existing `item_id`,
+and bind dialogue for the quest on its `turn_in_npc_id`. The giver and recipient
+may be different NPCs. The final reward page consumes all required quantities
+and pays the hero in the same transaction. The hero keeps any surplus.
 
 Set the top-level `repeatable: true` on a quest to enable this behavior.
 The default is `false`. A hero who still meets the requirements can speak to

@@ -9,6 +9,7 @@ additional_dialogue_ids:
   - forgotten_ruins
   - miners_return
   - copper_bell
+  - perch_delivery_elder
 quest_ids:
   - wolf_problem
   - village_request

@@ -1,0 +1,17 @@
+id: perch_delivery_elder
+name: The Elder's Fish Stew
+quest_id: perch_for_the_village
+offer:
+  lines: ["Reed knows the lake."]
+  choices: {accept: "All right.", decline: "Later."}
+active:
+  lines:
+    - "Bring 3 Yellow Perch"
+    - "for the supper pot."
+turn_in:
+  lines:
+    - "The pot is boiling."
+    - "Hand over 3 perch"
+    - "for the village stew"
+completed:
+  lines: ["Supper is served!"]

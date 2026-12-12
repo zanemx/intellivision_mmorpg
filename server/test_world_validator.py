@@ -220,17 +220,26 @@ class WorldValidatorTest(unittest.TestCase):
         self.write_hunt()
         self.write_quest(objectives=[{"type": "speak_to", "npc_id": "absent"},
                                     {"type": "collect", "item_id": "missing", "count": 2},
-                                    {"type": "catch", "item_id": "missing_fish", "count": 6}])
+                                    {"type": "catch", "item_id": "missing_fish", "count": 6},
+                                    {"type": "deliver", "item_id": "missing_perch", "count": 3}])
         with self.assertRaises(WorldValidationError) as caught:
             self.validate()
         self.assertEqual([issue.field for issue in caught.exception.issues],
-                         ["objectives[0].npc_id", "objectives[1].item_id", "objectives[2].item_id"])
+                         ["objectives[0].npc_id", "objectives[1].item_id", "objectives[2].item_id", "objectives[3].item_id"])
         self.write_npc("scout", dialogue_id="offer")
         self.write_quest(objectives=[{"type": "speak_to", "npc_id": "scout"},
                                     {"type": "collect", "item_id": "pelt", "count": 2}])
         self.validate()
         self.write_npc("scout", dialogue_id="missing")
         with self.assertRaisesRegex(WorldValidationError, "needs dialogue for quest 'hunt'"):
+            self.validate()
+
+    def test_delivery_requires_dialogue_at_recipient(self):
+        self.write_hunt()
+        self.write_quest(objectives=[{"type": "deliver", "item_id": "pelt", "count": 2}])
+        self.validate()
+        self.write_npc("warden", dialogue_id="missing")
+        with self.assertRaisesRegex(WorldValidationError, "needs dialogue to receive delivery quest 'hunt'"):
             self.validate()
 
     def test_quest_chains_report_missing_ids_self_references_and_cycles(self):

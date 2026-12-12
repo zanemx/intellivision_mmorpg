@@ -84,7 +84,7 @@
 - [ ] Kill enemies
 - [x] ~~Collect items~~
 - [x] ~~Catch a specific fish~~ (Fisherman Reed's Six Yellow Perch at Grobers Lake)
-- [ ] Deliver items
+- [x] ~~Deliver items~~ (bring Reed's perch to the Village Elder in Perch for the Village)
 - [ ] Discover locations
 - [x] ~~Speak to NPCs~~
 - [ ] Defeat bosses

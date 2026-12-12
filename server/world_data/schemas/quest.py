@@ -11,6 +11,7 @@ class ObjectiveType(str, Enum):
     SPEAK_TO = "speak_to"
     COLLECT = "collect"
     CATCH = "catch"
+    DELIVER = "deliver"
 
 
 class QuestObjective(ContentModel):
@@ -42,12 +43,19 @@ class CatchObjective(ItemObjective):
     type: Literal[ObjectiveType.CATCH]
 
 
+class DeliverObjective(ItemObjective):
+    type: Literal[ObjectiveType.DELIVER]
+
+
 class RewardItem(ContentModel):
     item_id: WorldId
     quantity: PositiveInt
 
 
-Objective = Annotated[QuestObjective | SpeakToObjective | CollectObjective | CatchObjective, Field(discriminator="type")]
+Objective = Annotated[
+    QuestObjective | SpeakToObjective | CollectObjective | CatchObjective | DeliverObjective,
+    Field(discriminator="type"),
+]
 
 
 class QuestRewards(ContentModel):
@@ -67,3 +75,11 @@ class QuestDefinition(WorldDefinition):
     objectives: Annotated[WorldSequence[Objective], Field(min_length=1)]
     turn_in_npc_id: WorldId
     rewards: QuestRewards
+
+    @property
+    def delivery_items(self) -> dict[str, int]:
+        items = {}
+        for obj in self.objectives:
+            if obj.type == ObjectiveType.DELIVER:
+                items[obj.item_id] = items.get(obj.item_id, 0) + obj.count
+        return items

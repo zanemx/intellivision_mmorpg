@@ -2,6 +2,7 @@
 from hashlib import sha256
 from typing import NamedTuple
 
+from inventory import delivery_stacks
 from quest_progress import objective_totals, saved_counts
 
 
@@ -11,25 +12,28 @@ class JournalState(NamedTuple):
     defeats: int
     completed: bool
     objective_counts: dict
+    carried: dict[str, int]
     completed_before: bool = False
 
     def ready(self, quest):
         counts = saved_counts(quest.id, self.objective_counts, self.defeats)
-        return all(done == need for done, need in objective_totals(quest, counts))
+        return all(done == need for done, need in objective_totals(quest, counts, self.carried))
 
 
-def read_journal(db, cid, *, for_update=False):
+def read_journal(db, world, cid, *, for_update=False):
     sql = """SELECT quest_id,entry_id,defeats,completed,objective_counts
              FROM character_quests WHERE character_id=%s"""
-    rows = db.execute(sql + (" FOR UPDATE" if for_update else ""), (cid,))
-    journal = {row[0]: JournalState(*row) for row in rows}
+    rows = db.execute(sql + (" FOR UPDATE" if for_update else ""), (cid,)).fetchall()
+    active_ids = [quest_id for quest_id, _, _, completed, _ in rows if not completed]
+    carried = delivery_stacks(db, world, cid, active_ids, for_update=for_update)
+    journal = {row[0]: JournalState(*row, carried=carried) for row in rows}
     history = db.execute("SELECT quest_id,entry_id FROM quest_first_completions WHERE character_id=%s", (cid,))
     for quest_id, first_entry in history:
         if quest_id in journal:
             journal[quest_id] = journal[quest_id]._replace(completed_before=True)
         else:
             # A hero can abandon a repeat and still qualify for its follow-ups.
-            journal[quest_id] = JournalState(quest_id, first_entry, 0, True, {}, True)
+            journal[quest_id] = JournalState(quest_id, first_entry, 0, True, {}, {}, completed_before=True)
     return journal
 
 
@@ -76,10 +80,6 @@ def conversation_choices(npc, world, level, dialogues, journal):
     choices.sort(key=lambda choice: choice[0], reverse=True)
     current = [quest_id for priority, quest_id in choices if priority[0]]
     return current or [quest_id for _, quest_id in choices[:1]]
-
-
-def choose_quest(npc, world, level, dialogues, journal):
-    return next(iter(conversation_choices(npc, world, level, dialogues, journal)), None)
 
 
 def choice_key(quest_id):
@@ -149,7 +149,7 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept, sele
                 INSERT INTO character_quests (character_id,quest_id) VALUES (%s,%s)
                 RETURNING quest_id,entry_id,defeats,completed,objective_counts
             """, (cid, quest_id)).fetchone()
-            entry = JournalState(*row)
+            entry = JournalState(*row, carried={})
     if bind and (starting or accept):
         db.execute("""
             INSERT INTO npc_conversations (character_id,npc_id,quest_id,entry_id) VALUES (%s,%s,%s,%s)

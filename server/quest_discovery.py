@@ -1,22 +1,22 @@
 """Per-hero map markers and quest unlock notices for the cartridge."""
 import re
 
-from quest_dialogue import can_offer, choose_quest, has_offer, npc_dialogues, read_journal
+from quest_dialogue import can_offer, conversation_choices, has_offer, npc_dialogues, read_journal
 
 
 def marker_for(npc, world, level, journal):
-    quest_id = choose_quest(npc, world, level, npc_dialogues(npc, world), journal)
-    if quest_id is None:
-        return 0
-    entry = journal.get(quest_id)
-    quest = world.quests[quest_id]
-    if has_offer(npc, quest, level, journal):
-        return 1  # Available
-    if entry.completed:
-        return 0
-    if entry.ready(quest):
-        return 3 if quest.turn_in_npc_id == npc.id else 0
-    return 2  # In progress
+    for quest_id in conversation_choices(npc, world, level, npc_dialogues(npc, world), journal):
+        quest = world.quests[quest_id]
+        if has_offer(npc, quest, level, journal):
+            return 1  # Available
+        entry = journal[quest_id]
+        if not entry.completed:
+            if not entry.ready(quest):
+                return 2  # In progress
+            if quest.turn_in_npc_id == npc.id:
+                return 3  # Ready here
+            # A hand-in elsewhere can share this giver with another available quest.
+    return 0
 
 
 def queue_unlocks(db, areas, world, cid, level, journal, requirement_changed):
@@ -59,7 +59,7 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack):
     cid, level, previous_level, saved_area = hero
     if saved_area != area_id:
         return "RELOAD"
-    journal = read_journal(db, cid)
+    journal = read_journal(db, world, cid)
     notice_id, message = next_notice(db, areas, world, cid, previous_level, level, journal, ack)
     # Three 2-bit states per printable byte; the final two unused cells stay zero.
     packed = [0] * 74

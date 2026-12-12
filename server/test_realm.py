@@ -19,6 +19,7 @@ import psycopg
 import yaml
 
 from migrate import migrate
+from quest_dialogue import choice_key
 from inventory import grant_item
 from world_data.initialization import initialize_world
 
@@ -937,6 +938,101 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                             (cid,)).fetchone(), (120, 240))
 
+    def test_perch_delivery_uses_current_inventory_and_pays_once(self):
+        key = choice_key("perch_for_the_village")
+        select = "?q=" + key
+        reed = "talk/5/5/5/"
+        elder = "talk/3/8/5/"
+        with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            with server() as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/COURIER", token)
+                cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='COURIER'").fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
+                world = initialize_world("world")
+                grant_item(db, world, cid, "yellow_perch", 3)
+                self.assertNotIn(key.encode(), post(reed + "0?menu=1", token))
+                self.assertEqual(post("accept/5/5/5" + select, token), b"BLOCKED")
+                # A paid catch from an older realm also unlocks the delivery.
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) "
+                           "VALUES (%s,'six_yellow_perch',true)", (cid,))
+                self.assertIn(key.encode(), post(reed + "0?menu=1", token))
+                self.assertIn(b"3 Yellow Perch?", post(reed + "0" + select, token))
+                post("accept/5/5/5" + select, token)
+                entry = post("journal/0", token)[2:12].decode()
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"3/3"))
+                post("abandon/" + entry, token)
+                self.assertIn(b"Yellow Perch x3", post("inventory/0", token))
+                post(reed + "0" + select, token)
+                post("accept/5/5/5" + select, token)
+                entry = post("journal/0", token)[2:12].decode()
+                self.assertIn(b"to the Village Elder", post(reed + "0" + select, token))
+                packet = post("discovery/5/0?h=COURIER", token)
+                cell = 5 * 20 + 5
+                self.assertEqual(((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, 1)  # Reed offers a repeat.
+                self.assertEqual(post(elder + "0" + select, token), b"BLOCKED")
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+
+            with server() as (post, _):
+                def elder_marker():
+                    packet = post("discovery/3/0?h=COURIER", token)
+                    cell = 5 * 20 + 8
+                    return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
+
+                self.assertEqual(elder_marker(), 3)
+                self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
+                handle = post("inventory/0", token)[2:12].decode()
+                post("item/discard/" + handle, token)
+                self.assertEqual(post(elder + "1" + select, token), b"BLOCKED")
+                self.assertEqual(elder_marker(), 2)
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/3"))
+                self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
+                grant_item(db, world, cid, "yellow_perch", 3)
+                detail = post(f"quest/{entry}/0", token) + post(f"quest/{entry}/1", token)
+                for line in (b"Deliver 3 Yellow", b"5 in bag", b"Village Elder", b"Ready to turn in"):
+                    self.assertIn(line, detail)
+                self.assertEqual(elder_marker(), 3)
+                self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
+                handle = post("inventory/0", token)[2:12].decode()
+                rewards = race([lambda: post(elder + "1" + select, token)] * 2)
+                self.assertCountEqual([reply[21:41].strip() for reply in rewards],
+                                      [b"30 gold / 50 XP", b"Supper is served!"])
+                self.assertIn(b"Stack changed", post("item/discard/" + handle, token))
+                self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
+                self.assertEqual(post("journal/0", token), b"L0")
+                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (30, 50))
+                db.execute("UPDATE player_positions SET area_id=5,x=40,y=48 WHERE player_id=%s", (pid,))
+                self.assertNotIn(key.encode(), post(reed + "0?menu=1", token))
+                self.assertIn(b"See those reeds?", post(reed + "0", token))
+
+    def test_delivery_requires_all_items_and_deletes_exact_stacks(self):
+        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            path = custom / "quests/perch_for_the_village.yaml"
+            quest = yaml.safe_load(path.read_text())
+            quest["objectives"] += [{"type": "deliver", "item_id": "yellow_perch", "count": 1},
+                                    {"type": "deliver", "item_id": "mud_minnow", "count": 1}]
+            path.write_text(yaml.safe_dump(quest))
+            world = initialize_world(custom)
+            with server(custom) as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/SUPPER", token)
+                cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='SUPPER'").fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'perch_for_the_village')", (cid,))
+                grant_item(db, world, cid, "yellow_perch", 3)
+                grant_item(db, world, cid, "mud_minnow", 1)
+                select = "?q=" + choice_key("perch_for_the_village")
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"4/5"))
+                self.assertIn(b"Bring 3 Yellow Perch", post("talk/3/8/5/0" + select, token))
+                self.assertEqual(post("talk/3/8/5/1" + select, token), b"BLOCKED")
+                grant_item(db, world, cid, "yellow_perch", 1)
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"5/5"))
+                self.assertIn(b"Hand over 3 perch", post("talk/3/8/5/0" + select, token))
+                self.assertIn(b"30 gold / 50 XP", post("talk/3/8/5/1" + select, token))
+                self.assertEqual(post("inventory/0", token), b"L0")
+
     def test_abandoned_repeat_preserves_saved_prerequisite_and_rechecks_level(self):
         with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
@@ -948,7 +1044,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 source.write_text(yaml.safe_dump(quest))
             source = custom / "npcs/lake_fisherman.yaml"
             npc = yaml.safe_load(source.read_text())
-            npc["additional_dialogue_ids"] = ["minnow_census"]
+            npc["additional_dialogue_ids"].insert(0, "minnow_census")
             npc["quest_ids"].append("minnow_census")
             source.write_text(yaml.safe_dump(npc))
             with server(custom) as (post, _):
@@ -1177,9 +1273,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp.name) / "world")
-        for relative in ("quests/copper_bell.yaml", "dialogue/copper_bell.yaml", "dialogue/copper_bell_foundry.yaml"):
+        for relative in ("quests/copper_bell.yaml", "dialogue/copper_bell.yaml", "dialogue/copper_bell_foundry.yaml",
+                         "quests/perch_for_the_village.yaml", "dialogue/perch_for_the_village.yaml",
+                         "dialogue/perch_delivery_elder.yaml"):
             (custom / relative).unlink()
-        for name in ("village_elder", "bash"):
+        for name in ("village_elder", "bash", "lake_fisherman"):
             path = custom / "npcs" / f"{name}.yaml"
             npc = yaml.safe_load(path.read_text())
             npc.pop("additional_dialogue_ids")

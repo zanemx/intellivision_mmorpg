@@ -5,7 +5,7 @@ from psycopg.types.json import Jsonb
 def objective_key(obj):
     if obj.type == "speak_to":
         return f"speak_to/{obj.npc_id}"
-    if obj.type in ("collect", "catch"):
+    if obj.type in ("collect", "catch", "deliver"):
         return f"{obj.type.value}/{obj.item_id}"
     return f"defeat/{obj.monster_id}/{obj.zone_id}"
 
@@ -20,9 +20,18 @@ def saved_counts(quest_id, counts, defeats):
     return counts
 
 
-def objective_totals(quest, counts):
-    return [(min(counts.get(objective_key(obj), 0), obj.count), obj.count)
-            for obj in quest.objectives]
+def objective_totals(quest, counts, carried):
+    remaining = dict(carried)
+    totals = []
+    for obj in quest.objectives:
+        if obj.type == "deliver":
+            available = remaining.get(obj.item_id, 0)
+            done = min(available, obj.count)
+            remaining[obj.item_id] = available - done
+        else:
+            done = min(counts.get(objective_key(obj), 0), obj.count)
+        totals.append((done, obj.count))
+    return totals
 
 
 def credit_defeat(db, world, cid, monster_id, zone_id):

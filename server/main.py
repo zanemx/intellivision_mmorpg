@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
-from inventory import act_on_stack, grant_item, inventory_page, item_label
+from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from quest_dialogue import choice_key, conversation_choices, has_offer, npc_dialogues, read_journal, resolve_conversation
 from quest_discovery import discovery_packet, queue_unlocks
 from quest_progress import credit_objective, objective_totals, saved_counts
@@ -338,7 +338,7 @@ def reward_lines(rewards, world):
 
 def turn_in_lines(npc, dialogue, quest, world):
     lines = list(dialogue.turn_in.lines)
-    if npc.additional_dialogue_ids or quest.repeatable:
+    if npc.additional_dialogue_ids or quest.repeatable or quest.delivery_items:
         # Bind the turn-in before paying. A retry of the reward page stays on this run.
         lines.extend([""] * (-len(lines) % 3))
     return lines + reward_lines(quest.rewards, world)
@@ -375,7 +375,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
-        journal = read_journal(connection, hero[0], for_update=True)
+        journal = read_journal(connection, world, hero[0], for_update=True)
         if browse:
             choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal)
             if len(choices) > 1 or page:
@@ -405,6 +405,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if not lines:
             return "BLOCKED"
         if turn_in and start + 3 >= len(dialogue_lines):
+            for item_id, quantity in definition.delivery_items.items():
+                remove_from_stack(connection, hero[0], item_id, active.carried[item_id], quantity)
             rewards = definition.rewards
             connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
                                (hero[0], definition.id))
@@ -484,16 +486,18 @@ def item_action(world: LiveWorld, entry: MenuEntry, action: Literal["use", "disc
 def quest_journal(world: LiveWorld, page: MenuPage, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         rows = connection.execute("""
-            SELECT q.entry_id, q.quest_id, q.objective_counts, q.defeats FROM character_quests q
+            SELECT q.entry_id, q.quest_id, q.objective_counts, q.defeats, q.character_id FROM character_quests q
             JOIN characters c USING (character_id) WHERE c.player_id = %s AND c.active AND NOT q.completed
             ORDER BY q.entry_id LIMIT 5 OFFSET %s
         """, (player, page * 4)).fetchall()
+        visible = rows[:4]
+        carried = delivery_stacks(connection, world, rows[0][4], [row[1] for row in visible]) if visible else {}
     records = []
-    for entry, quest_id, counts, defeats in rows[:4]:
+    for entry, quest_id, counts, defeats, _ in visible:
         quest = world.quests.get(quest_id)
         label = quest_id
         if quest:
-            totals = objective_totals(quest, saved_counts(quest_id, counts, defeats))
+            totals = objective_totals(quest, saved_counts(quest_id, counts, defeats), carried)
             progress = f"{sum(done for done, _ in totals)}/{sum(need for _, need in totals)}"
             width = max(0, 19 - len(progress))
             label = f"{quest.name[:width].rstrip()} {progress}".strip()
@@ -506,11 +510,12 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT q.quest_id,q.defeats,q.objective_counts FROM character_quests q JOIN characters c USING (character_id)
+            SELECT q.quest_id,q.defeats,q.objective_counts,q.character_id FROM character_quests q JOIN characters c USING (character_id)
             WHERE c.player_id = %s AND c.active AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
-    if row is None:
-        return "GONE"
+        if row is None:
+            return "GONE"
+        carried = delivery_stacks(connection, world, row[3], [row[0]])
     quest = world.quests.get(row[0])
     if quest is None:
         title, lines = row[0], ["Quest details", "unavailable."]
@@ -519,7 +524,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
         lines = []
         if quest.description:
             lines.extend(textwrap.wrap(quest.description, 20))
-        totals = objective_totals(quest, saved_counts(quest.id, row[2], row[1]))
+        totals = objective_totals(quest, saved_counts(quest.id, row[2], row[1]), carried)
         for objective, (done, need) in zip(quest.objectives, totals):
             if objective.type == "speak_to":
                 lines.extend(textwrap.wrap(f"Speak to {world.npcs[objective.npc_id].name}", 20))
@@ -527,6 +532,10 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             elif objective.type == "collect":
                 lines.extend(textwrap.wrap(f"Collect {world.items[objective.item_id].name}", 20))
                 lines.append(f"{done}/{need} collected")
+            elif objective.type == "deliver":
+                name = world.items[objective.item_id].name
+                lines.extend(textwrap.wrap(f"Deliver {need} {name}", 20))
+                lines.append(f"{carried.get(objective.item_id, 0)} in bag")
             elif objective.type == "catch":
                 lines.extend(textwrap.wrap(f"Catch {world.items[objective.item_id].name}", 20))
                 lines.append(f"{done}/{need} caught")
