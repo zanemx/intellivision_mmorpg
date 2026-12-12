@@ -115,6 +115,7 @@ Text color tells players what it is. Follow this on every screen:
 - Map screens show each room's ground color through the color stack: the
   first map card (BACKTAB position 20) carries the stack-advance bit $2000,
   so the status row stays black and every map card after it shows the ground
+  (the H and E gauges at the ends of map row 0 also stay black; `light_card` handles them)
   (`area_ground`, by area id). Anything printed at position 20 must keep
   $2000, or the whole map turns black. Terrain or heroes in the ground's own
   color are drawn in black.

@@ -12,6 +12,7 @@
     DIM #anim_hero(8), #anim_x(8), #anim_y(8), #anim_tx(8), #anim_ty(8)
     DIM #realm_ids(8), #char_name(8)
     DIM #slot_name(24), #slot_g(3), #slot_r(3), #slot_c(3), #slot_s(3), #slot_lv(3)
+    DIM #cell_band(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
@@ -68,6 +69,7 @@ CONST DISCARD_ITEM = 20
 CONST LOAD_PROFESSIONS = 21
 CONST ENTER_CHARACTER = 22
 CONST DELETE_CHARACTER = 23
+CONST LOAD_CLOCK = 24
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -108,6 +110,13 @@ CONST CLASS_CARD = $0850
 ' The world redefines 26-38 (gauges, bolt, float, catch), so menu art starts at 39.
 CONST MOTH_CARD = $1800 + 39 * 8 + 6   ' yellow-green MOB card
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
+' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
+CONST EYES_CARD = $0800 + 53 * 8 + 6
+' Light radius in tiles (3 for everyone until light items exist): squared
+' distance up to LIGHT_LIT is lit, up to LIGHT_DIM dim, beyond that dark.
+CONST LIGHT_LIT = 12
+CONST LIGHT_DIM = 30
+CONST NIGHT_SIGHT = 49
 ' GRAM 43-51: our own capitals for gray (inactive) text; built-in text can't be gray.
 CONST GRAY_CARD = $1800 + 42 * 8       ' plus 8 per glyph number 1-9
 CONST GRAY_NEW_CHAR = 0
@@ -118,7 +127,7 @@ CONST STORY_PAGES = 5
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
     ' 26-33 gauges and 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
-    ' (defined by show_splash). 53-63 are free.
+    ' (defined by show_splash), 53 eyes in the dark. 54-63 are free.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -130,6 +139,8 @@ CONST STORY_PAGES = 5
     DEFINE 39,4,moth_vine_bitmaps
     WAIT
     DEFINE 43,9,gray_font
+    WAIT
+    DEFINE 53,1,eyes_bitmap
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -442,6 +453,7 @@ load_current_area:
     END IF
 show_area:
     in_world = 0
+    GOSUB fetch_clock
     area_id = pending_area
     FOR cell = 0 TO 109
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
@@ -501,6 +513,7 @@ restore_avatar:
     sent_x = reply_x : sent_y = reply_y
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
+    IF #night THEN GOSUB relight
 
 play:
     GOSUB room_frame
@@ -514,6 +527,8 @@ play:
     request_kind = POLL_ROOM
     GOSUB exchange_room
     IF reload_area THEN GOTO load_current_area
+    #clock_tick = #clock_tick + 1
+    IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
     GOTO play
 
 sync_step:
@@ -649,14 +664,16 @@ draw_map: PROCEDURE
     ' color stack, so every map card after it shows this room's ground color.
     IF area_id < 6 THEN #ground = area_ground(area_id) ELSE #ground = 4
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
-    MODE 0,0,#ground,#ground,#ground
+    ' Stack black, ground, black, ground: each advance toggles lit and dark.
+    MODE 0,0,#ground,0,#ground
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
         GOSUB base_card
-        IF ecell = 0 THEN #ecard = #ecard OR $2000
+        #cell_band(ecell) = #night * 2 : #keep_ink = 0
+        GOSUB light_card
         PRINT AT ecell + 20,#ecard
     NEXT ecell
     RETURN
@@ -701,20 +718,21 @@ END
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     GOSUB base_card
+    #keep_ink = 0
     IF #wolf_count THEN
         FOR #wi = 0 TO #wolf_count - 1
-            IF #wolves(#wi) = ecell THEN #ecard = figure_words(2)
+            IF #wolves(#wi) = ecell THEN GOSUB wolf_card
         NEXT #wi
     END IF
     FOR ei = 0 TO 14
-        IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
+        IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card : #keep_ink = 1
     NEXT ei
     IF local_ready THEN
-        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
+        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card : #keep_ink = 1
     END IF
-    IF ecell = #fx_cell THEN #ecard = #fx_art
-    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8)
-    IF ecell = 0 THEN #ecard = #ecard OR $2000
+    IF ecell = #fx_cell THEN #ecard = #fx_art : #keep_ink = 1
+    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8) : #keep_ink = 1
+    GOSUB light_card
     PRINT AT ecell + 20,#ecard
     RETURN
 END
@@ -773,7 +791,7 @@ step_local: PROCEDURE
     IF local_ready = 0 OR local_slot > 14 THEN RETURN
     IF moving = 0 THEN
         GOSUB try_start_move
-        IF moving THEN GOSUB place_me_sprite
+        IF moving THEN GOSUB place_me_sprite : IF #night THEN GOSUB relight
         RETURN
     END IF
     walk_tick = walk_tick + 1
@@ -1428,7 +1446,7 @@ draw_gauges: PROCEDURE
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
         #gauge_pos = 20 + #g
         IF #g >= 4 THEN #gauge_pos = #gauge_pos + 12
-        IF #gauge_pos = 20 THEN #ink = #ink OR $2000   ' keep the ground's stack advance
+        IF #gauge_pos = 36 THEN GOSUB gauge_advance
         PRINT AT #gauge_pos,$0800 + (26 + #g) * 8 + #ink
     NEXT #g
     DEFINE 26,8,#gauge
@@ -2042,7 +2060,7 @@ api_post: PROCEDURE
         url_coord = realm_id / 10 : GOSUB append_choice
         POKE (FN_TX + fn_payload),48 + realm_id % 10
         fn_payload = fn_payload + 1
-    ELSEIF request_kind >= ENTER_CHARACTER THEN
+    ELSEIF request_kind = ENTER_CHARACTER OR request_kind = DELETE_CHARACTER THEN
         GOSUB append_hero_path
     ELSEIF request_kind = CREATE_CHARACTER THEN
         url_coord = gender : GOSUB append_choice
@@ -2653,10 +2671,11 @@ path_text:
     DATA 47,118,49,47,105,116,101,109,47,117,115,101   ' /v1/item/use
     DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
     DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
+    DATA 47,118,49,47,99,108,111,99,107   ' /v1/clock
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -2932,5 +2951,105 @@ story_text:
     DATA PACKED "GROUNDS OUTSIDE     "
     DATA PACKED "FINKEEP.            "
     DATA PACKED "                    "
+
+
+' ---- Day and night --------------------------------------------------------------
+' Asks the realm clock for day (D) or night (N). Realms without /v1/clock stay day.
+' A change while in the world relights the room.
+fetch_clock: PROCEDURE
+    request_kind = LOAD_CLOCK
+    GOSUB api_post
+    #clock_was = #night
+    IF fn_ok THEN
+        IF reply_len = 5 THEN #night = ((PEEK(FN_RX) AND 255) = 78)
+        GOSUB api_close
+    END IF
+    IF #night THEN #night = 1
+    IF in_world AND local_ready AND #night <> #clock_was THEN GOSUB relight
+    RETURN
+END
+
+' Recomputes each map cell's light band around the hero (0 lit, 1 dim, 2 dark,
+' all lit by day) and redraws the cells that changed, plus the cell after any
+' lit/dark edge so its color-stack advance bit is right.
+relight: PROCEDURE
+    #force = 0 : #lc = 0
+    FOR #lrow = 0 TO 10
+        #ldy = #lrow - me_row : IF #ldy < 0 THEN #ldy = -#ldy
+        FOR #lcol = 0 TO 19
+            #lband = 0
+            IF #night THEN
+                #ldx = #lcol - me_col : IF #ldx < 0 THEN #ldx = -#ldx
+                #ld2 = 99
+                IF #ldx < 11 AND #ldy < 11 THEN #ld2 = light_squares(#ldx) + light_squares(#ldy)
+                IF #ld2 > LIGHT_LIT THEN #lband = 1
+                IF #ld2 > LIGHT_DIM THEN #lband = 2
+            END IF
+            #lnext = 0 : #lchg = #force
+            IF #lband <> #cell_band(#lc) THEN
+                IF (#lband = 0) <> (#cell_band(#lc) = 0) THEN #lnext = 1
+                #cell_band(#lc) = #lband : #lchg = 1
+            END IF
+            IF #lchg THEN ecell = #lc : GOSUB draw_cell
+            #force = #lnext : #lc = #lc + 1
+        NEXT #lcol
+    NEXT #lrow
+    RETURN
+END
+
+' Applies ecell's light band to #ecard: darkness turns terrain into dark-blue
+' silhouettes (creatures and heroes set #keep_ink), and the card carries the
+' stack-advance bit wherever lit meets dark (the status row above is dark).
+light_card: PROCEDURE
+    #lband = #cell_band(ecell)
+    IF #lband = 2 AND #keep_ink = 0 THEN
+        ' Paths and water vanish in the dark; trees, walls and buildings stay
+        ' as dark-blue silhouettes so the room keeps its shape.
+        #ltile = #area_tiles(ecell)
+        IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
+            #ecard = 0
+        ELSEIF (#ecard AND $0800) THEN
+            #ecard = (#ecard AND $EFF8) OR 1
+        END IF
+    END IF
+    ' The health and energy gauges (map row 0, columns 0-3 and 16-19) always
+    ' sit on black, like the status row above them.
+    #llit = (#lband = 0) AND (ecell > 3) AND (ecell < 16 OR ecell > 19)
+    #lprev = 0
+    IF ecell > 4 AND (ecell < 17 OR ecell > 20) THEN #lprev = (#cell_band(ecell - 1) = 0)
+    IF #llit <> #lprev THEN #ecard = #ecard OR $2000
+    RETURN
+END
+
+' A wolf shows in light; in darkness a dwarf sees only its eyes, nearby.
+wolf_card: PROCEDURE
+    IF #cell_band(ecell) < 2 THEN #ecard = figure_words(2) : #keep_ink = 1 : RETURN
+    IF race <> 1 THEN RETURN
+    #ldx = (ecell % 20) - me_col : IF #ldx < 0 THEN #ldx = -#ldx
+    #ldy = (ecell / 20) - me_row : IF #ldy < 0 THEN #ldy = -#ldy
+    IF #ldx < 11 AND #ldy < 11 THEN
+        IF light_squares(#ldx) + light_squares(#ldy) <= NIGHT_SIGHT THEN #ecard = EYES_CARD : #keep_ink = 1
+    END IF
+    RETURN
+END
+
+' The energy gauge's first card ends a lit row segment when the cell before it is lit.
+gauge_advance: PROCEDURE
+    IF #cell_band(15) = 0 THEN #ink = #ink OR $2000
+    RETURN
+END
+
+light_squares:
+    DATA 0,1,4,9,16,25,36,49,64,81,100
+
+eyes_bitmap:
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "01100110"
+    BITMAP "01100110"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
 
     ASM ORG DATA_RETURN

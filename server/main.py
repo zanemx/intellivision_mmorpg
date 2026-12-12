@@ -567,6 +567,26 @@ def load_realms() -> list[dict]:
     return realms[:8]
 
 
+# Every realm shares one day/night cycle, counted from the Unix epoch so it
+# survives restarts: 15 minutes of day, then 5 of night, unless overridden.
+DAY_SECONDS = int(os.environ.get("INTV_DAY_SECONDS", "900"))
+NIGHT_SECONDS = int(os.environ.get("INTV_NIGHT_SECONDS", "300"))
+
+
+def daylight(now: float) -> tuple[str, int]:
+    """Return ("D" or "N", whole seconds until the phase changes)."""
+    into = int(now) % (DAY_SECONDS + NIGHT_SECONDS)
+    if into < DAY_SECONDS:
+        return "D", DAY_SECONDS - into
+    return "N", DAY_SECONDS + NIGHT_SECONDS - into
+
+
+@router.post("/v1/clock", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
+def realm_clock() -> str:
+    phase, left = daylight(time.time())
+    return f"{phase}{min(left, 9999):04d}"
+
+
 @router.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
