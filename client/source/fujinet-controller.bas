@@ -104,10 +104,15 @@ CONST HUD_ROW = 0
 CONST WALK_FRAMES = 1
 ' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
 CONST CLASS_CARD = $0850
+' GRAM 26-27: the moth's two wing frames; 28-29: vine tiles (leaf, tendril).
+CONST MOTH_CARD = $1800 + 26 * 8 + 6   ' yellow-green MOB card
+CONST VINE_CARD = $0800 + 28 * 8 + 5   ' green background card
+CONST STORY_PAGES = 5
 
     MODE 0,0,0,0,0
     CLS
-    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures.
+    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
+    ' 26-27 moth, 28-29 vine. 30-63 are free.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -115,6 +120,8 @@ CONST CLASS_CARD = $0850
     DEFINE 16,8,tile_bitmaps
     WAIT
     DEFINE 24,2,figure_bitmaps
+    WAIT
+    DEFINE 26,4,moth_vine_bitmaps
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -124,6 +131,8 @@ CONST CLASS_CARD = $0850
 ' ---- 1. Title --------------------------------------------------------------
 title:
     CLS
+    text_pos = 20 : GOSUB draw_vine
+    text_pos = 180 : GOSUB draw_vine
     PRINT AT 45 COLOR 6,"PARALELLIA"
     PRINT AT 83 COLOR 2,"KINGDOM OF THE"
     PRINT AT 103 COLOR 2,"CRIMSON FOREST"
@@ -139,7 +148,9 @@ title_ready:
     PRINT AT 141 COLOR 7,"  PRESS BUTTON "
 title_wait:
     GOSUB read_input
+    GOSUB moth_frame
     IF input_code <> IN_BUTTON THEN GOTO title_wait
+    GOTO story
 
 ' ---- 2. Find a server: ask the master list ---------------------------------
 find_server:
@@ -2121,6 +2132,143 @@ END
     ASM DATA_RETURN:
     ASM ORG $F000
 
+' ---- Intro story -------------------------------------------------------------
+' Six pages between vines while the moth, messenger between the realms,
+' flutters across the top. The button turns the page; CLEAR skips to the servers.
+story:
+    #story_page = 0
+story_draw:
+    CLS
+    #story_ptr = #story_page * 90
+    FOR fn_i = 0 TO 8
+        IF fn_i = 0 THEN #story_pos = 0 : text_color = 6 ELSE #story_pos = (fn_i + 1) * 20 : text_color = 7
+        FOR #story_c = 0 TO 9
+            #story_w = story_text(#story_ptr)
+            PRINT AT #story_pos,(#story_w / 256) * 8 + text_color
+            PRINT AT #story_pos + 1,(#story_w AND 255) * 8 + text_color
+            #story_pos = #story_pos + 2 : #story_ptr = #story_ptr + 1
+        NEXT #story_c
+    NEXT fn_i
+    text_pos = 20 : GOSUB draw_vine
+    text_pos = 200 : GOSUB draw_vine
+    PRINT AT 220 COLOR 5,"BUTTON:NEXT CLR:SKIP"
+story_wait:
+    GOSUB read_input
+    GOSUB moth_frame
+    GOSUB read_pad
+    IF #pad_key = KEY_CLEAR THEN GOTO story_done
+    IF input_code <> IN_BUTTON THEN GOTO story_wait
+    #story_page = #story_page + 1
+    IF #story_page < STORY_PAGES THEN GOTO story_draw
+story_done:
+    SPRITE 0,0
+    GOTO find_server
+
+' One frame of the moth: it drifts left to right along the top vine, bobbing
+' and beating its wings, then wraps around.
+moth_frame: PROCEDURE
+    #moth_t = #moth_t + 1
+    IF #moth_t >= 352 THEN #moth_t = 0
+    SPRITE 0,$0200 + #moth_t / 2,$0100 + 10 + moth_bob((#moth_t / 4) AND 15),MOTH_CARD + ((#moth_t / 6) AND 1) * 8
+    RETURN
+END
+
+' A row of alternating vine tiles starting at text_pos (column 0 of a row).
+draw_vine: PROCEDURE
+    FOR fn_i = 0 TO 19
+        PRINT AT text_pos + fn_i,VINE_CARD + (fn_i AND 1) * 8
+    NEXT fn_i
+    RETURN
+END
+
+moth_bob:
+    DATA 0,1,2,3,3,4,3,3,2,1,0,0,1,1,1,0
+
+moth_vine_bitmaps:
+    ' Moth, wings open.
+    BITMAP "01000010"
+    BITMAP "00100100"
+    BITMAP "11011011"
+    BITMAP "11111111"
+    BITMAP "01111110"
+    BITMAP "00111100"
+    BITMAP "01011010"
+    BITMAP "00000000"
+    ' Moth, wings raised.
+    BITMAP "01000010"
+    BITMAP "00100100"
+    BITMAP "00011000"
+    BITMAP "01111110"
+    BITMAP "00111100"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00000000"
+    ' Vine rising, leaf above. Its stem leaves on row 3 and enters on row 5.
+    BITMAP "00000000"
+    BITMAP "01100000"
+    BITMAP "11110000"
+    BITMAP "01101011"
+    BITMAP "00001100"
+    BITMAP "11110000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    ' Vine falling, leaf below. Rows 3 and 5 meet the rising tile.
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11000000"
+    BITMAP "00110000"
+    BITMAP "00001111"
+    BITMAP "00001110"
+    BITMAP "00000110"
+
+story_text:
+    DATA PACKED "     PARALELLIA     "
+    DATA PACKED "BEYOND OUR WORLD    "
+    DATA PACKED "LIES PARALELLIA,    "
+    DATA PACKED "A REALM OF LEGEND.  "
+    DATA PACKED "                    "
+    DATA PACKED "AS THE AGE OF REASON"
+    DATA PACKED "GREW, DOUBT DROVE   "
+    DATA PACKED "THE FOLK OF OLD LORE"
+    DATA PACKED "FROM OUR WORLD.     "
+    DATA PACKED "    THE LOREFOLK    "
+    DATA PACKED "DRAGONS, FAIRIES AND"
+    DATA PACKED "CREATURES FROM THE  "
+    DATA PACKED "TALES OF EVERY LAND "
+    DATA PACKED "FLED THERE.         "
+    DATA PACKED "                    "
+    DATA PACKED "BESIDE HUMANS, ELVES"
+    DATA PACKED "AND DWARVES, THEIR  "
+    DATA PACKED "CULTURES LIVE ON.   "
+    DATA PACKED "      THE MOTH      "
+    DATA PACKED "FEW ON EARTH KNOW   "
+    DATA PACKED "THIS REALM EXISTS.  "
+    DATA PACKED "                    "
+    DATA PACKED "ONLY THE MOTH STILL "
+    DATA PACKED "CARRIES MESSAGES    "
+    DATA PACKED "BETWEEN THE REALM OF"
+    DATA PACKED "THE REAL AND        "
+    DATA PACKED "PARALELLIA.         "
+    DATA PACKED " THE CRIMSON FOREST "
+    DATA PACKED "THE WIZARD CROWVEL  "
+    DATA PACKED "HAS TAKEN THE SOUTH "
+    DATA PACKED "OF THE KINGDOM OF   "
+    DATA PACKED "THE CRIMSON FOREST. "
+    DATA PACKED "                    "
+    DATA PACKED "FINKEEP CASTLE IS   "
+    DATA PACKED "THE LAST STAND.     "
+    DATA PACKED "                    "
+    DATA PACKED "     YOUR STORY     "
+    DATA PACKED "ADVENTURERS ARE     "
+    DATA PACKED "NEEDED.             "
+    DATA PACKED "                    "
+    DATA PACKED "YOUR HERO BEGINS IN "
+    DATA PACKED "THE TRAINING        "
+    DATA PACKED "GROUNDS OUTSIDE     "
+    DATA PACKED "FINKEEP.            "
+    DATA PACKED "                    "
+
 ' ---- Character slots ----------------------------------------------------------
 ' Three slots, two rows each, in creation order. The button plays a hero or, on
 ' an empty slot, opens the creation screen; CLEAR then ENTER deletes a hero.
@@ -2128,6 +2276,9 @@ END
 slot_screen:
     CLS
     PRINT AT 2 COLOR 6,"CHARACTER SELECT"
+    text_pos = 20 : GOSUB draw_vine
+    text_pos = 80 : GOSUB draw_vine
+    text_pos = 140 : GOSUB draw_vine
     IF #slot_pick > 2 THEN #slot_pick = 0
     #slot_confirm = 0
     ' A key still held from the previous screen (such as 3) must be released first.

@@ -98,5 +98,5 @@ up to date. If Caleb says he already pulled, do this before testing.
   press can return a partial code that looks like the disc or a side button.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (0–25 in use; see the comment by the
+- 8 hardware sprites, 64 GRAM cards (0–29 in use; see the comment by the
   `DEFINE` calls), 16 colors.

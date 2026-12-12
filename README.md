@@ -21,6 +21,13 @@ clickable hand controller on its right. Click a side button to select and hold
 the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
+After the title screen, a short illustrated story introduces the realm:
+the lorefolk who fled to Paralellia as the age of reason spread doubt, the moth
+that still carries messages between the realms, and Crowvel's siege of the
+Kingdom of the Crimson Forest. Press a side button to turn each page, or
+**CLEAR** to skip to the server list. To change the story, edit the pages in
+`tools/story.py`, run it, then rebuild the ROM with `tools/build_rom.py`.
+
 Each player has three character slots. On **Character Select**, move with the
 disc or press **1**–**3**, press a side button to play a hero or to start a
 **+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. In the
