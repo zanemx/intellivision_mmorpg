@@ -32,6 +32,7 @@ class ForestTest(unittest.TestCase):
                     patch("combat.random.choices", return_value=[entry]) as choose,
                     patch("combat.random.random", return_value=roll),
                     patch("inventory.credit_objective") as credit,
+                    patch("combat.credit_objective") as catch_credit,
                 ):
                     lake.catch_fish(9, 1.0)
                     choose.assert_called_once_with(entries, weights=weights)
@@ -39,6 +40,7 @@ class ForestTest(unittest.TestCase):
                     self.assertEqual(update.args[1], (1.75, int(gain), entry.item_id, gain, 9))
                     self.assertEqual(stack.args[1], (9, entry.item_id, 1))
                     credit.assert_called_once_with(self.db, self.world, 9, f"collect/{entry.item_id}", 1)
+                    catch_credit.assert_called_once_with(self.db, self.world, 9, f"catch/{entry.item_id}")
 
     def test_wolf_experience_scales_with_level(self):
         self.assertEqual([kill_experience(level, 3) for level in range(1, 10)],

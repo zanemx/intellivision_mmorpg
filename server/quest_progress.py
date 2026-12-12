@@ -5,8 +5,8 @@ from psycopg.types.json import Jsonb
 def objective_key(obj):
     if obj.type == "speak_to":
         return f"speak_to/{obj.npc_id}"
-    if obj.type == "collect":
-        return f"collect/{obj.item_id}"
+    if obj.type in ("collect", "catch"):
+        return f"{obj.type.value}/{obj.item_id}"
     return f"defeat/{obj.monster_id}/{obj.zone_id}"
 
 

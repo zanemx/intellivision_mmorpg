@@ -10,6 +10,7 @@ class ObjectiveType(str, Enum):
     DEFEAT = "defeat"
     SPEAK_TO = "speak_to"
     COLLECT = "collect"
+    CATCH = "catch"
 
 
 class QuestObjective(ContentModel):
@@ -28,10 +29,17 @@ class SpeakToObjective(ContentModel):
         return 1
 
 
-class CollectObjective(ContentModel):
-    type: Literal[ObjectiveType.COLLECT]
+class ItemObjective(ContentModel):
     item_id: WorldId
     count: PositiveInt
+
+
+class CollectObjective(ItemObjective):
+    type: Literal[ObjectiveType.COLLECT]
+
+
+class CatchObjective(ItemObjective):
+    type: Literal[ObjectiveType.CATCH]
 
 
 class RewardItem(ContentModel):
@@ -39,7 +47,7 @@ class RewardItem(ContentModel):
     quantity: PositiveInt
 
 
-Objective = Annotated[QuestObjective | SpeakToObjective | CollectObjective, Field(discriminator="type")]
+Objective = Annotated[QuestObjective | SpeakToObjective | CollectObjective | CatchObjective, Field(discriminator="type")]
 
 
 class QuestRewards(ContentModel):

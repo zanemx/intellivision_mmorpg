@@ -1,0 +1,26 @@
+id: six_yellow_perch
+name: Reed's Perch Tally
+quest_id: six_yellow_perch
+offer:
+  lines:
+    - "See those reeds?"
+    - "Perch school there."
+    - "Land six yellow"
+    - "perch and tell me."
+    - "The fish are yours."
+  choices:
+    accept: "I'll cast a line."
+    decline: "Another time."
+active:
+  lines:
+    - "Cast from the bank."
+    - "Look for gold scales"
+    - "and dark stripes."
+turn_in:
+  lines:
+    - "Six yellow perch!"
+    - "A fine morning."
+completed:
+  lines:
+    - "The perch still bite"
+    - "along this bank."

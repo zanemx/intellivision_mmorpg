@@ -19,6 +19,7 @@ import psycopg
 import yaml
 
 from migrate import migrate
+from inventory import grant_item
 from world_data.initialization import initialize_world
 
 
@@ -855,6 +856,61 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"A clear high note!", post(elder + "0?q=" + key, token))
             self.assertIn(b"20 gold / 60 XP", post(elder + "1?q=" + key, token))
             self.assertEqual(post("journal/0", token), b"L0")
+
+    def test_fisherman_counts_six_new_perch_and_pays_once(self):
+        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            loot = custom / "loot_tables/grobers_lake.yaml"
+            table = yaml.safe_load(loot.read_text())
+
+            def stock_lake(species):
+                table["entries"] = [{"item_id": species, "quantity": 1, "chance_percent": 100}]
+                loot.write_text(yaml.safe_dump(table))
+
+            def marker(post, token):
+                packet = post("discovery/5/0?h=PERCH", token)
+                cell = 5 * 20 + 5
+                return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
+
+            talk = "talk/5/5/5/"
+            cast = "play/5/48/48?fight=1&audio=1&d=8&s="
+            stock_lake("mud_minnow")
+            with server(custom) as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/PERCH", token)
+                cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='PERCH'").fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,8,48,5)", (pid,))
+                self.assertEqual(post("accept/5/5/5", token), b"BLOCKED")
+                post("play/5/40/48", token)  # Four steps east from the lake gate.
+                self.assertEqual(marker(post, token), 1)
+                self.assertIn(b"Fisherman Reed", post(talk + "0?menu=1", token))
+                self.assertIn(b"The fish are yours", post(talk + "1", token))
+                self.assertIn(b"Cast from the bank", post("accept/5/5/5", token))
+                grant_item(db, initialize_world(custom), cid, "yellow_perch", 2)
+                self.assertEqual(post(cast + "1", token)[10:11], b"5")
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/6"))
+                self.assertEqual(marker(post, token), 2)
+
+            stock_lake("yellow_perch")
+            with server(custom) as (post, _):
+                for caught in range(1, 7):
+                    db.execute("UPDATE characters SET fish_ready=0 WHERE character_id=%s", (cid,))
+                    action = cast + str(caught + 1)
+                    for reply in race([lambda: post(action, token)] * 2):
+                        self.assertEqual(reply[10:11], b"5")
+                    self.assertTrue(post("journal/0", token).rstrip().endswith(f"{caught}/6".encode()))
+                    self.assertEqual(marker(post, token), 3 if caught == 6 else 2)
+                entry = post("journal/0", token)[2:12].decode()
+                pages = post(f"quest/{entry}/0", token) + post(f"quest/{entry}/1", token)
+                self.assertIn(b"Catch Yellow Perch", pages)
+                self.assertIn(b"6/6 caught", pages)
+                post("play/5/40/48", token)
+                rewards = race([lambda: post(talk + "0", token)] * 2)
+                self.assertEqual(sum(b"60 gold / 120 XP" in reply for reply in rewards), 1)
+                self.assertEqual(post("journal/0", token), b"L0")
+                self.assertIn(b"Yellow Perch x8", post("inventory/0", token))
+                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (60, 120))
 
     def test_collection_credits_new_catches_once_and_leaves_them_in_the_bag(self):
         with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

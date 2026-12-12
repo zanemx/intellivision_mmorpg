@@ -333,8 +333,10 @@ an older realm displays it directly.
 
 The final active page at a `speak_to` target credits the selected quest once.
 New item grants advance matching `collect` objectives up to their target
-quantity. Spent or discarded items retain their journal credit. Both kinds
-use the existing journal and turn-in packets.
+quantity. A successful fishing cast also advances each active `catch` objective
+for the landed species by one. Replaying a cast serial preserves its original
+credit. The journal displays the number caught, and the hero keeps the fish
+after turn-in.
 
 ### Quest journal
 

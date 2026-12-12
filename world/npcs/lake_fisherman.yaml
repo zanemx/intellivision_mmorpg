@@ -1,0 +1,7 @@
+id: lake_fisherman
+name: Fisherman Reed
+map_id: grobers_lake
+position: {x: 5, y: 5}
+sprite: assets/sprites/npcs/village_elder.png
+dialogue_id: six_yellow_perch
+quest_ids: [six_yellow_perch]

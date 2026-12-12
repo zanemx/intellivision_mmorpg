@@ -134,6 +134,9 @@ north through the Training Grounds gate to enter Finkeep Courtyard. Go around
 the fountain and through the north doors to Village Exterior. The village's
 north gate leads to Forest Entrance, where the east trail leads to Grobers Lake.
 The lake has a walkable shore and no enemies. Use its west gate to return.
+Fisherman Reed stands just north of the west trail. Push the disc toward him
+and accept **Six Yellow Perch**. Press **1** to check your tally, then return
+to Reed after the sixth perch for 60 gold and 120 XP. You keep the fish.
 To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
 press a side button (Right Shift on a keyboard). The float bobs for a moment,
 then the HUD shows the fish you landed beside a fish icon in its rarity color.

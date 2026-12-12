@@ -83,6 +83,7 @@
 
 - [ ] Kill enemies
 - [x] ~~Collect items~~
+- [x] ~~Catch a specific fish~~ (Fisherman Reed's Six Yellow Perch at Grobers Lake)
 - [ ] Deliver items
 - [ ] Discover locations
 - [x] ~~Speak to NPCs~~

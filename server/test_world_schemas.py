@@ -86,10 +86,12 @@ class WorldSchemaTest(unittest.TestCase):
         fields = {**COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0}}
         speech = {"type": "speak_to", "npc_id": "bash"}
         collect = {"type": "collect", "item_id": "mud_minnow", "count": 2}
-        quest = QuestDefinition(**fields, objectives=[speech, collect])
-        self.assertEqual([obj.count for obj in quest.objectives], [1, 2])
+        catch = {"type": "catch", "item_id": "yellow_perch", "count": 6}
+        quest = QuestDefinition(**fields, objectives=[speech, collect, catch])
+        self.assertEqual([obj.count for obj in quest.objectives], [1, 2, 6])
         for invalid in ({**speech, "count": 2}, {"type": "speak_to"}, {**collect, "count": False},
-                        {**collect, "count": 0}, {**collect, "monster_id": "wolf"}, {"type": "collect", "count": 2}):
+                        {**collect, "count": 0}, {**collect, "monster_id": "wolf"}, {"type": "collect", "count": 2},
+                        {**catch, "count": 0}, {**catch, "count": "6"}, {"type": "catch", "count": 6}):
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 QuestDefinition(**fields, objectives=[invalid])
 

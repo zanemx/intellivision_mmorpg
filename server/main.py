@@ -527,6 +527,9 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             elif objective.type == "collect":
                 lines.extend(textwrap.wrap(f"Collect {world.items[objective.item_id].name}", 20))
                 lines.append(f"{done}/{need} collected")
+            elif objective.type == "catch":
+                lines.extend(textwrap.wrap(f"Catch {world.items[objective.item_id].name}", 20))
+                lines.append(f"{done}/{need} caught")
             else:
                 monster = world.monsters[objective.monster_id].name
                 zone = world.zones[objective.zone_id].name

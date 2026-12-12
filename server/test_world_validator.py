@@ -219,11 +219,12 @@ class WorldValidatorTest(unittest.TestCase):
     def test_conversation_and_collection_objectives_validate_their_targets(self):
         self.write_hunt()
         self.write_quest(objectives=[{"type": "speak_to", "npc_id": "absent"},
-                                    {"type": "collect", "item_id": "missing", "count": 2}])
+                                    {"type": "collect", "item_id": "missing", "count": 2},
+                                    {"type": "catch", "item_id": "missing_fish", "count": 6}])
         with self.assertRaises(WorldValidationError) as caught:
             self.validate()
         self.assertEqual([issue.field for issue in caught.exception.issues],
-                         ["objectives[0].npc_id", "objectives[1].item_id"])
+                         ["objectives[0].npc_id", "objectives[1].item_id", "objectives[2].item_id"])
         self.write_npc("scout", dialogue_id="offer")
         self.write_quest(objectives=[{"type": "speak_to", "npc_id": "scout"},
                                     {"type": "collect", "item_id": "pelt", "count": 2}])

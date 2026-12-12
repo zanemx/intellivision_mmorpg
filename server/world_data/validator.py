@@ -153,7 +153,7 @@ class WorldValidator:
             yield from _reference(f"rewards.items[{i}].item_id", reward.item_id, self.world.items, "Item")
         for i, objective in enumerate(quest.objectives):
             field = f"objectives[{i}]"
-            if objective.type == "collect":
+            if objective.type in ("collect", "catch"):
                 yield from _reference(f"{field}.item_id", objective.item_id, self.world.items, "Item")
                 continue
             if objective.type == "speak_to":

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 import random
 
 from inventory import grant_item, grant_loot
-from quest_progress import credit_defeat
+from quest_progress import credit_defeat, credit_objective
 from world import CARD
 from world_data.schemas.map import WALKABLE
 
@@ -222,6 +222,7 @@ class Forest:
                 fishing_level = fishing_level + %s, last_fish_id = %s, last_fishing_gain = %s
             WHERE character_id = %s""", (now + 0.75, int(gained), item_id, gained, cid))
         grant_item(self.db, self.world, cid, item_id, 1)
+        credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
         row = self.db.execute("""

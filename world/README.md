@@ -169,11 +169,15 @@ When both quests are active, a forest wolf kill advances both until each reaches
 | Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 3}` | The hero defeats the named monster in the named zone. |
 | Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
 | Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
+| Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
 
 [The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
 offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)
 supplies that answer. [A Minnow Census](quests/minnow_census.yaml) opens at Bash
 after A Village Request and sends the hero fishing at Grobers Lake.
+[Fisherman Reed](npcs/lake_fisherman.yaml) offers [Six Yellow Perch](quests/six_yellow_perch.yaml)
+from level 1 on the lake's west bank. His quest uses the Yellow Perch in the
+lake's fishing loot table.
 
 For example, [Bash](npcs/bash.yaml) has these bindings:
 
@@ -274,7 +278,7 @@ from 0 through 100, inclusive.
 Each model accepts its declared fields and checks their types. Names and
 descriptions must contain text when supplied. IDs start with a lowercase
 ASCII letter and use lowercase letters, digits and single underscores
-between words. Quest objectives support `defeat`, `speak_to`, and `collect`. Counts and
+between words. Quest objectives support `defeat`, `speak_to`, `collect`, and `catch`. Counts and
 quantities must be positive. Map validation checks the dimensions, terrain
 symbols and walkability of local placements. Two transitions cannot start
 on the same tile, and each monster spawn position must be distinct.
