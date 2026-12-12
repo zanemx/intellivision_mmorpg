@@ -648,12 +648,18 @@ reset_world: PROCEDURE
 END
 
 draw_map: PROCEDURE
+    ' The status row keeps black (stack color 0). The first map card advances the
+    ' color stack, so every map card after it shows this room's ground color.
+    IF area_id < 6 THEN #ground = area_ground(area_id) ELSE #ground = 4
+    #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
+    MODE 0,0,#ground,#ground,#ground
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
     ' reset_world cleared the roster; draw the cached terrain and figures directly.
     FOR ecell = 0 TO 219
         GOSUB base_card
+        IF ecell = 0 THEN #ecard = #ecard OR $2000
         PRINT AT ecell + 20,#ecard
     NEXT ecell
     RETURN
@@ -676,10 +682,13 @@ END
 
 ' BACKTAB word for hero slot eh, in its class bitmap and palette color.
 hero_card: PROCEDURE
+    ' A hero whose color matches the room's ground is drawn in black instead.
+    #hero_ink = stic_colors(eh)
+    IF #hero_ink = #ground_fg THEN #hero_ink = 0
     IF #hero_class(eh) < 3 THEN
-        #ecard = CLASS_CARD + #hero_class(eh) * 16 + stic_colors(eh)
+        #ecard = CLASS_CARD + #hero_class(eh) * 16 + #hero_ink
     ELSE
-        #ecard = $0800 + stic_colors(eh)
+        #ecard = $0800 + #hero_ink
     END IF
     RETURN
 END
@@ -708,6 +717,7 @@ draw_cell: PROCEDURE
     END IF
     IF ecell = #fx_cell THEN #ecard = #fx_art
     IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8)
+    IF ecell = 0 THEN #ecard = #ecard OR $2000
     PRINT AT ecell + 20,#ecard
     RETURN
 END
@@ -715,6 +725,10 @@ END
 base_card: PROCEDURE
     #ecard = #base_cards(ecell)
     IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #area_tiles(ecell) <> NPC_TILE THEN #ecard = tile_words(#area_tiles(ecell))
+    ' Terrain or a figure in the ground's own color is drawn in black instead.
+    IF (#ecard AND $0800) THEN
+        IF (#ecard AND $1007) = #ground_fg THEN #ecard = #ecard AND $EFF8
+    END IF
     RETURN
 END
 
@@ -1417,6 +1431,7 @@ draw_gauges: PROCEDURE
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
         #gauge_pos = 20 + #g
         IF #g >= 4 THEN #gauge_pos = #gauge_pos + 12
+        IF #gauge_pos = 20 THEN #ink = #ink OR $2000   ' keep the ground's stack advance
         PRINT AT #gauge_pos,$0800 + (26 + #g) * 8 + #ink
     NEXT #g
     DEFINE 26,8,#gauge
@@ -1739,7 +1754,8 @@ END
 modal_input: PROCEDURE
     GOSUB read_input
     IF #menu_release THEN
-        IF CONT1 = 0 AND CONT2 = 0 THEN #menu_release = 0
+        ' The debounced key lags release by a few frames; wait for it too.
+        IF CONT1 = 0 AND CONT2 = 0 AND CONT.KEY = KEY_NONE THEN #menu_release = 0
         input_code = 0
     ELSEIF menu_key = MENU_BAG OR menu_key = MENU_PROF THEN
         GOSUB read_map_keys
@@ -2677,6 +2693,11 @@ tile_cards:
     DATA 4,255,5,255
     DATA 6,7,8,9
 
+' Day ground color per area id: dark green grass (training grounds, village,
+' lake shore), gray courtyard stone, olive forest floor. Others use grass.
+area_ground:
+    DATA 4,4,8,4,11,4
+
 ' Ground, path, wall, tree, water, fountain, door, gate and training dummy.
 tile_words:
     DATA $0000,$08B3,$1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
@@ -2744,14 +2765,14 @@ tile_bitmaps:
     BITMAP "00011000"
     BITMAP "00011000"
 
-    BITMAP "00000000"
-    BITMAP "01100110"
+    BITMAP "11111111"
     BITMAP "10011001"
-    BITMAP "00000000"
-    BITMAP "00000000"
     BITMAP "01100110"
+    BITMAP "11111111"
+    BITMAP "11111111"
     BITMAP "10011001"
-    BITMAP "00000000"
+    BITMAP "01100110"
+    BITMAP "11111111"
 
     BITMAP "00011000"
     BITMAP "01011010"
@@ -2780,14 +2801,14 @@ tile_bitmaps:
     BITMAP "11111111"
     BITMAP "01010101"
 
-    BITMAP "00000000"
-    BITMAP "00100000"
-    BITMAP "00000000"
-    BITMAP "00000010"
-    BITMAP "00000000"
-    BITMAP "01000000"
-    BITMAP "00000000"
-    BITMAP "00000100"
+    BITMAP "11111111"
+    BITMAP "11011111"
+    BITMAP "11111111"
+    BITMAP "11111101"
+    BITMAP "11111111"
+    BITMAP "10111111"
+    BITMAP "11111111"
+    BITMAP "11111011"
 
     BITMAP "00011000"
     BITMAP "00011000"
