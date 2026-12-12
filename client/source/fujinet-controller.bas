@@ -107,19 +107,16 @@ CONST CLASS_CARD = $0850
 ' GRAM 26-27: the moth's two wing frames; 28-29: vine tiles (leaf, tendril).
 CONST MOTH_CARD = $1800 + 26 * 8 + 6   ' yellow-green MOB card
 CONST VINE_CARD = $0800 + 28 * 8 + 5   ' green background card
-' GRAM 30-50: our own gray capitals for prompts (built-in text can't be gray).
-CONST GRAY_CARD = $1800 + 29 * 8       ' plus 8 per glyph number 1-21
-CONST GRAY_NEXT_SKIP = 0
-CONST GRAY_NEW_CHAR = 1
-CONST GRAY_PLAY_DEL = 2
-CONST GRAY_NEW_BUTTON = 3
+' GRAM 30-38: our own capitals for gray (inactive) text; built-in text can't be gray.
+CONST GRAY_CARD = $1800 + 29 * 8       ' plus 8 per glyph number 1-9
+CONST GRAY_NEW_CHAR = 0
 CONST STORY_PAGES = 5
 
     MODE 0,0,0,0,0
     CLS
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
-    ' 26-27 moth, 28-29 vine, 30-50 gray prompt letters, 51 title-card bar
-    ' (defined by show_splash). 52-63 are free.
+    ' 26-27 moth, 28-29 vine, 30-38 gray letters, 51 title-card bar
+    ' (defined by show_splash). 39-50 and 52-63 are free.
     DEFINE 0,10,avatar_bitmap
     WAIT
     DEFINE 10,6,class_bitmaps
@@ -130,9 +127,7 @@ CONST STORY_PAGES = 5
     WAIT
     DEFINE 26,4,moth_vine_bitmaps
     WAIT
-    DEFINE 30,11,gray_font
-    WAIT
-    DEFINE 41,10,VARPTR gray_font(44)
+    DEFINE 30,9,gray_font
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -157,7 +152,7 @@ title_link:
     GOSUB retry_delay
     GOTO title_link
 title_ready:
-    PRINT AT 141 COLOR 7,"  PRESS BUTTON "
+    PRINT AT 141 COLOR 2,"  PRESS BUTTON "
 title_wait:
     GOSUB read_input
     GOSUB moth_frame
@@ -197,7 +192,7 @@ find_server:
         NEXT fn_i
     NEXT menu_row
     GOSUB api_close
-    PRINT AT 222 COLOR 6,"BUTTON: CONNECT"
+    PRINT AT 222 COLOR 2,"BUTTON: CONNECT"
     menu_pick = 0
 pick_server:
     FOR menu_row = 0 TO realm_count - 1
@@ -275,10 +270,10 @@ create_hero:
 edit_name:
     CLS
     PRINT AT 2 COLOR 6,"NAME YOUR HERO"
-    PRINT AT 162 COLOR 7,"UP/DOWN: LETTER"
-    PRINT AT 182 COLOR 7,"LEFT/RIGHT: MOVE"
-    PRINT AT 202 COLOR 7,"BUTTON: DONE"
-    IF char_count THEN PRINT AT 222 COLOR 7,"CLEAR: BACK"
+    PRINT AT 162 COLOR 2,"UP/DOWN: LETTER"
+    PRINT AT 182 COLOR 2,"LEFT/RIGHT: MOVE"
+    PRINT AT 202 COLOR 2,"BUTTON: DONE"
+    IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
     name_pos = 0
 edit_name_draw:
     FOR fn_i = 0 TO 7
@@ -350,7 +345,7 @@ hero_options:
     PRINT AT 101 COLOR 7,"CLASS"
     PRINT AT 121 COLOR 7,"SPEC"
     PRINT AT 141 COLOR 7,"CREATE"
-    IF char_count THEN PRINT AT 222 COLOR 7,"CLEAR: BACK"
+    IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
     text_pos = 49 : text_color = 7 : GOSUB print_name
     FOR option_row = 1 TO 4
         GOSUB option_get
@@ -980,7 +975,7 @@ three_digits: PROCEDURE
 END
 
 list_controls: PROCEDURE
-    PRINT AT 220 COLOR 5,"UP/DOWN  BTN:SELECT"
+    PRINT AT 220 COLOR 2,"UP/DOWN  BTN:SELECT"
     RETURN
 END
 
@@ -1034,7 +1029,7 @@ submit_item:
         PRINT AT 60 COLOR 2,"NO REPLY FROM REALM"
         PRINT AT 80 COLOR 7,"CHECK YOUR INVENTORY"
     END IF
-    PRINT AT 220 COLOR 5,"BUTTON: BACK TO BAG"
+    PRINT AT 220 COLOR 2,"BUTTON: BACK TO BAG"
 item_result_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1306,7 +1301,7 @@ fishing_frame: PROCEDURE
     IF #fish_label = #fish_message THEN RETURN
     #fish_message = #fish_label
     IF #fish_label = 0 THEN GOSUB draw_hud
-    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 5,"BUTTON TO FISH   "
+    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 2,"BUTTON TO FISH   "
     IF #fish_label = 2 THEN PRINT AT HUD_ROW COLOR 7,"LINE CAST...     "
     IF #fish_label = 3 THEN PRINT AT HUD_ROW COLOR 6,"CAUGHT A FISH!   "
     IF #fish_label = 4 THEN PRINT AT HUD_ROW COLOR 7,"NO BITE          "
@@ -1481,7 +1476,7 @@ fetch_sheet:
     IF #menu_len = 128 THEN
         text_pos = 200 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
     END IF
-    PRINT AT 221 COLOR 5,"L/R:PAGE  BTN:BACK"
+    PRINT AT 221 COLOR 2,"L/R:PAGE  BTN:BACK"
 sheet_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1492,7 +1487,7 @@ sheet_wait:
 sheet_failed:
     PRINT AT 40 COLOR 2,"STATS UNAVAILABLE"
     PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
-    PRINT AT 220 COLOR 5,"BUTTON: BACK"
+    PRINT AT 220 COLOR 2,"BUTTON: BACK"
 sheet_error_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1540,7 +1535,7 @@ professions_menu: PROCEDURE
     ELSE
         PRINT AT 40 COLOR 2,"SKILLS UNAVAILABLE"
     END IF
-    PRINT AT 220 COLOR 5,"5 OR BUTTON: BACK"
+    PRINT AT 220 COLOR 2,"5 OR BUTTON: BACK"
 professions_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1575,13 +1570,13 @@ fetch_list:
     CLS
     IF menu_key = MENU_BAG THEN
         PRINT AT 0 COLOR 6,"INVENTORY"
-        PRINT AT 180 COLOR 5,"4: CLOSE"
+        PRINT AT 180 COLOR 2,"9: CLOSE"
         IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"YOUR BAG IS EMPTY"
     ELSE
         PRINT AT 0 COLOR 6,"QUEST JOURNAL"
         IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
     END IF
-    IF #list_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 5,"LEFT/RIGHT: PAGE"
+    IF #list_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
     GOSUB list_controls
 list_rows:
     FOR menu_row = 0 TO #list_count
@@ -1626,7 +1621,7 @@ journal_details:
         IF menu_row > 0 THEN text_pos = text_pos + 20 : text_color = 7
         GOSUB print_menu_line
     NEXT menu_row
-    IF #review_page OR #menu_text(0) = 77 THEN PRINT AT 140 COLOR 5,"LEFT/RIGHT: PAGE"
+    IF #review_page OR #menu_text(0) = 77 THEN PRINT AT 140 COLOR 2,"LEFT/RIGHT: PAGE"
     #list_pick = 0
     #confirm_drop = 0
     GOTO journal_actions
@@ -1646,7 +1641,7 @@ journal_actions:
     text_color = 7
     IF #list_pick THEN text_color = 6
     PRINT AT 180 COLOR text_color,"ABANDON QUEST"
-    PRINT AT 220 COLOR 5,"BUTTON: SELECT"
+    PRINT AT 220 COLOR 2,"BUTTON: SELECT"
 journal_action_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1670,7 +1665,7 @@ list_error:
     CLS
     IF menu_key = MENU_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
     PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
-    PRINT AT 220 COLOR 5,"BUTTON: BACK"
+    PRINT AT 220 COLOR 2,"BUTTON: BACK"
 list_error_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1709,16 +1704,16 @@ fetch_dialog:
         NEXT cell
         IF #dialog_kind = 79 THEN
             GOSUB draw_choices
-            PRINT AT 220 COLOR 5,"BUTTON: SELECT"
+            PRINT AT 220 COLOR 2,"BUTTON: SELECT"
         ELSEIF #dialog_kind = 77 THEN
-            PRINT AT 220 COLOR 5,"BUTTON: MORE"
+            PRINT AT 220 COLOR 2,"BUTTON: MORE"
         ELSE
-            PRINT AT 220 COLOR 5,"BUTTON: BACK"
+            PRINT AT 220 COLOR 2,"BUTTON: BACK"
         END IF
     ELSE
         PRINT AT 60 COLOR 2,"DIALOGUE UNAVAILABLE"
         PRINT AT 100 COLOR 7,"SPEAK AGAIN TO RETRY"
-        PRINT AT 220 COLOR 5,"BUTTON: BACK"
+        PRINT AT 220 COLOR 2,"BUTTON: BACK"
     END IF
     #menu_release = 1 : idle_frames = 0
 dialog_wait:
@@ -1819,28 +1814,28 @@ END
 
 ' Two lines of help for the highlighted row of the creation screen.
 option_describe: PROCEDURE
-    PRINT AT 180 COLOR 5,"                    "
-    PRINT AT 200 COLOR 5,"                    "
+    PRINT AT 180 COLOR 7,"                    "
+    PRINT AT 200 COLOR 7,"                    "
     GOSUB option_get
     IF option_row = 0 THEN
-        PRINT AT 180 COLOR 5,"BUTTON: CHANGE NAME"
+        PRINT AT 180 COLOR 2,"BUTTON: CHANGE NAME"
     ELSEIF option_row = 1 THEN
-        PRINT AT 180 COLOR 5,"NO EFFECT ON STATS"
+        PRINT AT 180 COLOR 7,"NO EFFECT ON STATS"
     ELSEIF option_row = 2 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"FAVORED BY FATE"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"STURDY MOUNTAIN FOLK"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"GRACEFUL FOREST FOLK"
-        PRINT AT 200 COLOR 5,"NO STAT EFFECT YET"
+        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FAVORED BY FATE"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"STURDY MOUNTAIN FOLK"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"GRACEFUL FOREST FOLK"
+        PRINT AT 200 COLOR 7,"NO STAT EFFECT YET"
     ELSEIF option_row = 3 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 5,"PROTECTS THE PARTY"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"HEALER" : PRINT AT 200 COLOR 5,"KEEPS THE PARTY UP"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 5,"DEALS MAGIC DAMAGE"
+        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 7,"PROTECTS THE PARTY"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"HEALER" : PRINT AT 200 COLOR 7,"KEEPS THE PARTY UP"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 7,"DEALS MAGIC DAMAGE"
     ELSEIF option_row = 4 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 5,"HITS HARDER" : PRINT AT 200 COLOR 5,"+2 STRENGTH"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 5,"FAST AND NIMBLE" : PRINT AT 200 COLOR 5,"+2 AGILITY"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 5,"KEEN MIND" : PRINT AT 200 COLOR 5,"+2 INTELLIGENCE"
+        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"HITS HARDER" : PRINT AT 200 COLOR 7,"+2 STRENGTH"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"FAST AND NIMBLE" : PRINT AT 200 COLOR 7,"+2 AGILITY"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"KEEN MIND" : PRINT AT 200 COLOR 7,"+2 INTELLIGENCE"
     ELSE
-        PRINT AT 180 COLOR 5,"BUTTON: CREATE HERO"
+        PRINT AT 180 COLOR 2,"BUTTON: CREATE HERO"
     END IF
     RETURN
 END
@@ -2198,12 +2193,9 @@ bar_bitmap:
 
 gray_map:
     ' ASCII 32-90: glyph number in gray_font, 0 for a blank.
-    DATA 0,0,0,0,0,0,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,6,0,0,0,0,0,0,19,1,9,21,7,0,0,18,14,0,13,10,0,5,4,15,0,11,12,3,2,0,17,8,20,0
+    DATA 0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,7,0,5,0,3,0,0,6,0,0,0,0,0,2,0,0,0,8,0,9,0,0,4,0,0,0
 gray_lines:
-    DATA PACKED "BUTTON:NEXT CLR:SKIP"
     DATA PACKED "  + NEW CHARACTER   "
-    DATA PACKED "BUTTON:PLAY CLR:DEL "
-    DATA PACKED "BUTTON:NEW CHARACTER"
 
 ' ---- Intro story -------------------------------------------------------------
 ' Six pages between vines while the moth, messenger between the realms,
@@ -2224,7 +2216,7 @@ story_draw:
     NEXT fn_i
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
-    text_pos = 220 : #gray_line = GRAY_NEXT_SKIP : GOSUB print_gray
+    PRINT AT 220 COLOR 2,"BUTTON:NEXT CLR:SKIP"
 story_wait:
     GOSUB read_input
     GOSUB moth_frame
@@ -2398,22 +2390,22 @@ END
 draw_slot_help: PROCEDURE
     PRINT AT 200,"                    "
     IF #slot_confirm THEN
-        PRINT AT 200 COLOR 2,"DELETE"
+        PRINT AT 200 COLOR 7,"DELETE"
         #slot_i = #slot_pick : GOSUB load_slot
-        text_pos = 207 : text_color = 2 : GOSUB print_name
+        text_pos = 207 : text_color = 7 : GOSUB print_name
         FOR fn_i = 1 TO 7
             IF #char_name(fn_i) = 32 THEN EXIT FOR
         NEXT fn_i
-        PRINT AT 207 + fn_i COLOR 2,"?"
+        PRINT AT 207 + fn_i COLOR 7,"?"
         PRINT AT 220 COLOR 2,"ENTER:YES  CLEAR:NO "
         RETURN
     END IF
     IF #slot_pick < char_count THEN
-        text_pos = 200 : #gray_line = GRAY_PLAY_DEL : GOSUB print_gray
+        PRINT AT 200 COLOR 2,"BUTTON:PLAY CLR:DEL"
     ELSE
-        text_pos = 200 : #gray_line = GRAY_NEW_BUTTON : GOSUB print_gray
+        PRINT AT 200 COLOR 2,"BUTTON:NEW CHARACTER"
     END IF
-    PRINT AT 220 COLOR 7,"DISC:MOVE 1-3:SLOT  "
+    PRINT AT 220 COLOR 2,"DISC:MOVE 1-3:SLOT  "
     RETURN
 END
 
@@ -2789,41 +2781,14 @@ tile_bitmaps:
     ASM ORG $C040
 
 gray_font:
-    ' B
-    BITMAP "01111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111100"
+    ' +
     BITMAP "00000000"
-    ' U
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "00111100"
-    BITMAP "00000000"
-    ' T
+    BITMAP "00011000"
+    BITMAP "00011000"
     BITMAP "01111110"
     BITMAP "00011000"
     BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
     BITMAP "00000000"
-    ' O
-    BITMAP "00111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "00111100"
     BITMAP "00000000"
     ' N
     BITMAP "01100110"
@@ -2834,15 +2799,6 @@ gray_font:
     BITMAP "01100110"
     BITMAP "01100110"
     BITMAP "00000000"
-    ' :
-    BITMAP "00000000"
-    BITMAP "00111000"
-    BITMAP "00111000"
-    BITMAP "00000000"
-    BITMAP "00111000"
-    BITMAP "00111000"
-    BITMAP "00000000"
-    BITMAP "00000000"
     ' E
     BITMAP "01111110"
     BITMAP "01100000"
@@ -2852,13 +2808,13 @@ gray_font:
     BITMAP "01100000"
     BITMAP "01111110"
     BITMAP "00000000"
-    ' X
+    ' W
     BITMAP "01100110"
     BITMAP "01100110"
-    BITMAP "00111100"
-    BITMAP "00011000"
-    BITMAP "00111100"
     BITMAP "01100110"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "01111110"
     BITMAP "01100110"
     BITMAP "00000000"
     ' C
@@ -2869,78 +2825,6 @@ gray_font:
     BITMAP "01100000"
     BITMAP "01100110"
     BITMAP "00111100"
-    BITMAP "00000000"
-    ' L
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01111110"
-    BITMAP "00000000"
-    ' R
-    BITMAP "01111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111100"
-    BITMAP "01111000"
-    BITMAP "01101100"
-    BITMAP "01100110"
-    BITMAP "00000000"
-    ' S
-    BITMAP "00111100"
-    BITMAP "01100110"
-    BITMAP "01100000"
-    BITMAP "00111100"
-    BITMAP "00000110"
-    BITMAP "01100110"
-    BITMAP "00111100"
-    BITMAP "00000000"
-    ' K
-    BITMAP "01100110"
-    BITMAP "01101100"
-    BITMAP "01111000"
-    BITMAP "01110000"
-    BITMAP "01111000"
-    BITMAP "01101100"
-    BITMAP "01100110"
-    BITMAP "00000000"
-    ' I
-    BITMAP "00111100"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00111100"
-    BITMAP "00000000"
-    ' P
-    BITMAP "01111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111100"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "01100000"
-    BITMAP "00000000"
-    ' +
-    BITMAP "00000000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "01111110"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    ' W
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111110"
-    BITMAP "01111110"
-    BITMAP "01111110"
-    BITMAP "01100110"
     BITMAP "00000000"
     ' H
     BITMAP "01100110"
@@ -2960,23 +2844,23 @@ gray_font:
     BITMAP "01100110"
     BITMAP "01100110"
     BITMAP "00000000"
-    ' Y
+    ' R
+    BITMAP "01111100"
     BITMAP "01100110"
     BITMAP "01100110"
-    BITMAP "00111100"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
-    BITMAP "00011000"
+    BITMAP "01111100"
+    BITMAP "01111000"
+    BITMAP "01101100"
+    BITMAP "01100110"
     BITMAP "00000000"
-    ' D
-    BITMAP "01111100"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01100110"
-    BITMAP "01111100"
+    ' T
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
     BITMAP "00000000"
 
 story_text:

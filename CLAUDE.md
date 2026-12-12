@@ -75,6 +75,18 @@ up to date. If Caleb says he already pulled, do this before testing.
    Tell Caleb which commit is running and which servers and profiles restarted.
    Report any restart failure before calling the game ready to test.
 
+## Screen colors
+
+Text color tells players what it is. Follow this on every screen:
+
+- **White (7):** text to read: story, descriptions, names, questions.
+- **Yellow (6):** the highlighted choice and screen titles.
+- **Red (2):** controls: buttons, disc, keypad keys ("BUTTON: BACK",
+  "DISC:MOVE", "CLEAR: BACK").
+- **Gray (8):** inactive or empty items, such as an empty character slot.
+  Built-in text can't be gray, so use `print_gray` and its GRAM letters.
+- **Green (5):** the vine and status lines such as "ONLINE VIA FUJINET".
+
 ## Intellivision limits to respect
 
 - The ROM uses JLP RAM. Put new arrays and most new variables in 16-bit
