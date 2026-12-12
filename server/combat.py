@@ -205,7 +205,7 @@ class Forest:
                 if reward:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
                                     (reward, cid))
-                grant_loot(self.db, cid, self.world.loot_tables[self.spec.loot_table_id])
+                grant_loot(self.db, self.world, cid, self.world.loot_tables[self.spec.loot_table_id])
                 credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id)
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
@@ -221,7 +221,7 @@ class Forest:
             UPDATE characters SET fish_caught = fish_caught + 1, fish_ready = %s,
                 fishing_level = fishing_level + %s, last_fish_id = %s, last_fishing_gain = %s
             WHERE character_id = %s""", (now + 0.75, int(gained), item_id, gained, cid))
-        grant_item(self.db, cid, item_id, 1)
+        grant_item(self.db, self.world, cid, item_id, 1)
 
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
         row = self.db.execute("""

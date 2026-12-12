@@ -82,6 +82,17 @@ class WorldSchemaTest(unittest.TestCase):
             with self.subTest(key=key), self.assertRaises(ValidationError):
                 QuestRewards.model_validate({"gold": 0, "experience": 0, key: -1})
 
+    def test_talk_and_collect_objective_fields_are_type_specific(self):
+        fields = {**COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0}}
+        speech = {"type": "speak_to", "npc_id": "bash"}
+        collect = {"type": "collect", "item_id": "mud_minnow", "count": 2}
+        quest = QuestDefinition(**fields, objectives=[speech, collect])
+        self.assertEqual([obj.count for obj in quest.objectives], [1, 2])
+        for invalid in ({**speech, "count": 2}, {"type": "speak_to"}, {**collect, "count": False},
+                        {**collect, "count": 0}, {**collect, "monster_id": "wolf"}, {"type": "collect", "count": 2}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                QuestDefinition(**fields, objectives=[invalid])
+
     def test_quest_requirements(self):
         fields = {
             **COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0},

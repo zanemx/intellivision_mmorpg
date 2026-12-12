@@ -1,0 +1,25 @@
+id: copper_bell
+name: The Elder's Bell
+quest_id: copper_bell
+offer:
+  lines:
+    - "Our copper went into"
+    - "a bell for the gate."
+    - "Ask Bash how it rang"
+    - "when the mold broke."
+  choices:
+    accept: "I'll ask."
+    decline: "Later."
+active:
+  lines:
+    - "Bash is just across"
+    - "the village road."
+turn_in:
+  lines:
+    - "A clear high note!"
+    - "They'll hear us from"
+    - "the forest gates."
+completed:
+  lines:
+    - "That bell calls our"
+    - "miners home at dusk."

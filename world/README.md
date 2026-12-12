@@ -146,6 +146,9 @@ the first conversation. Use `additional_dialogue_ids` for more conversations.
 Each dialogue file binds its text and choices to one `quest_id`. Give each
 offered quest its own conversation. A turn-in NPC can also bind dialogue for
 a quest that another NPC offers.
+An NPC named in a `speak_to` objective also needs a conversation bound to that
+quest. Put its dialogue ID in the NPC's bindings and write the words the hero
+needs to hear in its `active.lines`. Only givers list the quest in `quest_ids`.
 Write each dialogue line and choice label as a quoted string of at most 20
 printable ASCII characters. Each line occupies one display row. The ROM shows
 three lines per page and places the choices on the final offer page. Accepting
@@ -160,6 +163,17 @@ Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wo
 His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
 When both quests are active, a forest wolf kill advances both until each reaches its goal.
+
+| Objective | Example YAML | When the journal advances |
+| --- | --- | --- |
+| Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 3}` | The hero defeats the named monster in the named zone. |
+| Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
+| Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
+
+[The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
+offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)
+supplies that answer. [A Minnow Census](quests/minnow_census.yaml) opens at Bash
+after A Village Request and sends the hero fishing at Grobers Lake.
 
 For example, [Bash](npcs/bash.yaml) has these bindings:
 
@@ -222,9 +236,13 @@ The realm checks the active character's requirements at the start of a
 conversation and again on acceptance. The NPC discusses the following in order.
 
 1. A quest ready to turn in here.
-2. The highest-minimum-level quest among eligible offers and unfinished journal
+2. An active quest with a conversation objective to finish here.
+3. The highest-minimum-level quest among eligible offers and unfinished journal
    entries. At the same minimum level, an unfinished entry comes first.
-3. A completed quest, or a short greeting if there is nothing to discuss.
+4. A completed quest, or a short greeting if there is nothing to discuss.
+
+When several quests apply, the cartridge offers a paged list in that order.
+The map marker represents the first conversation on the list.
 
 Ties use the NPC's dialogue order. Already accepted quests can still progress
 and turn in if their requirements change. For a hero with an empty journal,
@@ -256,7 +274,7 @@ from 0 through 100, inclusive.
 Each model accepts its declared fields and checks their types. Names and
 descriptions must contain text when supplied. IDs start with a lowercase
 ASCII letter and use lowercase letters, digits and single underscores
-between words. The current quest objective type is `defeat`. Counts and
+between words. Quest objectives support `defeat`, `speak_to`, and `collect`. Counts and
 quantities must be positive. Map validation checks the dimensions, terrain
 symbols and walkability of local placements. Two transitions cannot start
 on the same tile, and each monster spawn position must be distinct.
@@ -369,9 +387,9 @@ PY
 | Definition | Checks |
 | --- | --- |
 | Map | The owning zone, each destination map, the named arrival on that destination, and every monster named in a spawn group exist. |
-| NPC | Check the map, walkable placement, and all referenced quests and dialogues. Each offered quest has one dialogue. Each dialogue concerns a distinct quest the NPC offers or receives for turn-in. |
+| NPC | Check the map, walkable placement, and all referenced quests and dialogues. Each dialogue concerns a distinct quest the NPC offers, receives for turn-in, or participates in as a conversation target. |
 | Dialogue | The conversation's bound quest exists. |
-| Quest | All prerequisite quests exist and their chains are acyclic. The turn-in NPC and any item rewards exist. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
+| Quest | Prerequisite chains are acyclic. All referenced quests, NPCs, items and monsters exist. Defeat objectives require a combat zone, and conversation targets need dialogue for the quest. |
 | Monster | Its loot table exists. |
 | Character class | All starting items and available skills exist. |
 | Loot table | Each entry names an existing item. |

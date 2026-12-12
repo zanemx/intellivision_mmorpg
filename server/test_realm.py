@@ -800,10 +800,92 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(elder_marker(post(discover, token)), 3)
             self.assertIn(b"The carts are home.", post(elder + "0", token))
             self.assertIn(b"55 gold / 110 XP", post(elder + "1", token))
-            self.assertEqual(elder_marker(post(discover, token)), 0)
+            self.assertEqual(elder_marker(post(discover, token)), 1)
+            self.assertIn(b"Our copper went into", post(elder + "0", token))
             self.assertEqual(post("journal/0", token), b"L0")
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                         (cid,)).fetchone(), (105, 1510))
+
+    def test_quest_menu_selects_by_id_and_credits_the_selected_speaker(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/BELL", token)
+            cid, pid = db.execute("""UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels
+                                    WHERE level=10) WHERE name='BELL' RETURNING character_id,player_id""").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            for previous in ("copper_mines", "miners_return"):
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,%s,true)",
+                           (cid, previous))
+            elder, bash = "talk/3/8/5/", "talk/3/10/5/"
+
+            def menu(route, page):
+                packet = post(route + str(page) + "?menu=1", token)
+                self.assertEqual((packet[:1], len(packet)), (b"C", 121))
+                labels = [packet[start:start + 20].strip() for start in (21, 41, 61)]
+                keys = [packet[start:start + 12].decode() for start in (81, 93, 105)]
+                return dict(zip(labels, keys)), packet[117:118]
+
+            choices, more = menu(elder, 0)
+            self.assertEqual(more, b"1")
+            key = choices[b"! The Copper Bell"]
+            second, more = menu(elder, 1)
+            self.assertEqual(more, b"0")
+            self.assertIn(b"! A Village Request", second)
+            self.assertEqual(post(elder + "2?menu=1", token), b"BLOCKED")
+            self.assertEqual(post("accept/3/8/5?q=" + key, token), b"BLOCKED")  # Browsing never pins.
+            self.assertIn(b"Our copper went", post(elder + "0?q=" + key, token))
+            post(elder + "0?q=" + second[b"! A Village Request"], token)
+            self.assertEqual(post("accept/3/8/5?q=" + key, token), b"BLOCKED")
+            post(elder + "0?q=" + key, token)
+            self.assertIn(b"when the mold broke", post(elder + "1?q=" + key, token))
+            self.assertIn(b"Bash is just across", post("accept/3/8/5?q=" + key, token))
+            entry = post("journal/0", token)[2:12].decode()
+            self.assertIn(b"Speak to Bash", post(f"quest/{entry}/0", token) + post(f"quest/{entry}/1", token))
+            at_bash, _ = menu(bash, 0)
+            self.assertEqual(at_bash[b"? The Copper Bell"], key)
+            db.execute("UPDATE player_positions SET x=64 WHERE player_id=%s", (pid,))
+            self.assertEqual(post(bash + "0?q=" + key, token), b"BLOCKED")
+            db.execute("UPDATE player_positions SET x=72 WHERE player_id=%s", (pid,))
+            self.assertIn(b"Hear that high note", post(bash + "0?q=" + key, token))
+            self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/1"))
+            replies = race([lambda: post(bash + "1?q=" + key, token)] * 2)
+            self.assertTrue(all(b"bell rings clear" in reply for reply in replies))
+            self.assertTrue(post("journal/0", token).rstrip().endswith(b"1/1"))
+            self.assertNotIn(b"? The Copper Bell", menu(bash, 0)[0])
+            self.assertIn(b"A clear high note!", post(elder + "0?q=" + key, token))
+            self.assertIn(b"20 gold / 60 XP", post(elder + "1?q=" + key, token))
+            self.assertEqual(post("journal/0", token), b"L0")
+
+    def test_collection_credits_new_catches_once_and_leaves_them_in_the_bag(self):
+        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            path = custom / "loot_tables/grobers_lake.yaml"
+            table = yaml.safe_load(path.read_text())
+            table["entries"] = [{"item_id": "mud_minnow", "quantity": 1, "chance_percent": 100}]
+            path.write_text(yaml.safe_dump(table))
+            with server(custom) as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/CREEL", token)
+                cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='CREEL'").fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
+                db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'mud_minnow',1)", (cid,))
+                offer = post("talk/3/10/5/0?menu=1", token)
+                self.assertIn(b"! A Minnow Census", offer[41:61])
+                key = offer[93:105].decode()
+                post("talk/3/10/5/0?q=" + key, token)
+                post("accept/3/10/5?q=" + key, token)
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/2"))
+                db.execute("UPDATE player_positions SET area_id=5,x=48,y=48 WHERE player_id=%s", (pid,))
+                for serial in (1, 2):
+                    db.execute("UPDATE characters SET fish_ready=0 WHERE character_id=%s", (cid,))
+                    cast = f"play/5/48/48?fight=1&audio=1&d=8&s={serial}"
+                    self.assertEqual(post(cast, token), post(cast, token))
+                    self.assertTrue(post("journal/0", token).rstrip().endswith(f"{serial}/2".encode()))
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+                self.assertIn(b"Two in the shallows?", post("talk/3/10/5/0?q=" + key, token))
+                self.assertIn(b"35 gold / 70 XP", post("talk/3/10/5/1?q=" + key, token))
+                self.assertIn(b"Mud Minnow x3", post("inventory/0", token))
 
     def test_chain_checks_all_saved_completions_and_level_when_opening_and_accepting(self):
         with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -943,6 +1025,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
             npc.update(dialogue_id="copper_mines", quest_ids=["copper_mines"])
             npc.pop("additional_dialogue_ids")
             source.write_text(yaml.safe_dump(npc))
+            # Keep this fixture's single Bash conversation, and put the bell objective at the Elder.
+            bell = custom / "quests/copper_bell.yaml"
+            quest = yaml.safe_load(bell.read_text())
+            quest["objectives"][0]["npc_id"] = "village_elder"
+            bell.write_text(yaml.safe_dump(quest))
             with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
                 token = post("players")
                 post("characters/0/0/0/0/LOCKED", token)
@@ -962,6 +1049,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp.name) / "world")
+        for relative in ("quests/copper_bell.yaml", "dialogue/copper_bell.yaml", "dialogue/copper_bell_foundry.yaml"):
+            (custom / relative).unlink()
         for name in ("village_elder", "bash"):
             path = custom / "npcs" / f"{name}.yaml"
             npc = yaml.safe_load(path.read_text())

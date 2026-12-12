@@ -1,0 +1,22 @@
+id: minnow_census
+name: Bash Counts Minnows
+quest_id: minnow_census
+offer:
+  lines:
+    - "Are the mud minnows"
+    - "in Grobers Lake now?"
+    - "Tally two for me."
+    - "Keep what you catch."
+  choices:
+    accept: "I'll fish."
+    decline: "Not now."
+active:
+  lines:
+    - "Try the lake east of"
+    - "the forest entrance."
+turn_in:
+  lines:
+    - "Two in the shallows?"
+    - "The lake is mending."
+completed:
+  lines: ["Good fishing to you."]

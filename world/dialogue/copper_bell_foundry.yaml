@@ -1,0 +1,16 @@
+id: copper_bell_foundry
+name: Bash at the Foundry
+quest_id: copper_bell
+offer:
+  lines: ["See the Elder."]
+  choices: {accept: "All right.", decline: "Later."}
+active:
+  lines:
+    - "Hear that high note?"
+    - "The mold held true."
+    - "Tell the Elder his"
+    - "bell rings clear."
+turn_in:
+  lines: ["Tell the Elder."]
+completed:
+  lines: ["A fine bell indeed."]

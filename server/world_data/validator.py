@@ -132,7 +132,8 @@ class WorldValidator:
                 yield field, f"This NPC already has dialogue for quest {dialogue.quest_id!r}."
             bound.add(dialogue.quest_id)
             quest = self.world.quests.get(dialogue.quest_id)
-            if quest is not None and quest.id not in npc.quest_ids and quest.turn_in_npc_id != npc.id:
+            if (quest is not None and quest.id not in npc.quest_ids and quest.turn_in_npc_id != npc.id
+                    and not any(obj.type == "speak_to" and obj.npc_id == npc.id for obj in quest.objectives)):
                 yield field, (
                     f"Dialogue {dialogue.id!r} concerns quest {quest.id!r}, "
                     f"which this NPC neither offers nor receives for turn-in."
@@ -152,6 +153,17 @@ class WorldValidator:
             yield from _reference(f"rewards.items[{i}].item_id", reward.item_id, self.world.items, "Item")
         for i, objective in enumerate(quest.objectives):
             field = f"objectives[{i}]"
+            if objective.type == "collect":
+                yield from _reference(f"{field}.item_id", objective.item_id, self.world.items, "Item")
+                continue
+            if objective.type == "speak_to":
+                npc = self.world.npcs.get(objective.npc_id)
+                if npc is None:
+                    yield field + ".npc_id", f"NPC {objective.npc_id!r} does not exist."
+                elif not any(self.world.dialogue[key].quest_id == quest.id for key in npc.dialogue_ids
+                             if key in self.world.dialogue):
+                    yield field + ".npc_id", f"NPC {npc.id!r} needs dialogue for quest {quest.id!r}."
+                continue
             yield from _reference(f"{field}.monster_id", objective.monster_id, self.world.monsters, "Monster")
             zone = self.world.zones.get(objective.zone_id)
             if zone is None:

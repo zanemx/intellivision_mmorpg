@@ -1,25 +1,45 @@
 from enum import Enum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import BeforeValidator, Field, NonNegativeInt, PositiveInt
+from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .base import ContentModel, IdList, WorldDefinition, WorldId, WorldSequence
 
 
 class ObjectiveType(str, Enum):
     DEFEAT = "defeat"
+    SPEAK_TO = "speak_to"
+    COLLECT = "collect"
 
 
 class QuestObjective(ContentModel):
-    type: Annotated[ObjectiveType, BeforeValidator(lambda value: ObjectiveType(value))]
+    type: Literal[ObjectiveType.DEFEAT]
     monster_id: WorldId
     zone_id: WorldId
+    count: PositiveInt
+
+
+class SpeakToObjective(ContentModel):
+    type: Literal[ObjectiveType.SPEAK_TO]
+    npc_id: WorldId
+
+    @property
+    def count(self) -> int:
+        return 1
+
+
+class CollectObjective(ContentModel):
+    type: Literal[ObjectiveType.COLLECT]
+    item_id: WorldId
     count: PositiveInt
 
 
 class RewardItem(ContentModel):
     item_id: WorldId
     quantity: PositiveInt
+
+
+Objective = Annotated[QuestObjective | SpeakToObjective | CollectObjective, Field(discriminator="type")]
 
 
 class QuestRewards(ContentModel):
@@ -35,6 +55,6 @@ class QuestRequirements(ContentModel):
 
 class QuestDefinition(WorldDefinition):
     requirements: QuestRequirements = Field(default_factory=QuestRequirements)
-    objectives: Annotated[WorldSequence[QuestObjective], Field(min_length=1)]
+    objectives: Annotated[WorldSequence[Objective], Field(min_length=1)]
     turn_in_npc_id: WorldId
     rewards: QuestRewards

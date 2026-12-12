@@ -3,7 +3,11 @@ from psycopg.types.json import Jsonb
 
 
 def objective_key(obj):
-    return f"{obj.type.value}/{obj.monster_id}/{obj.zone_id}"
+    if obj.type == "speak_to":
+        return f"speak_to/{obj.npc_id}"
+    if obj.type == "collect":
+        return f"collect/{obj.item_id}"
+    return f"defeat/{obj.monster_id}/{obj.zone_id}"
 
 
 # Keep the original counter authoritative for existing saves and older realms.
@@ -22,10 +26,15 @@ def objective_totals(quest, counts):
 
 
 def credit_defeat(db, world, cid, monster_id, zone_id):
-    key = f"defeat/{monster_id}/{zone_id}"
+    credit_objective(db, world, cid, f"defeat/{monster_id}/{zone_id}")
+
+
+def credit_objective(db, world, cid, key, quantity=1, *, only_quest=None):
     rows = db.execute("""SELECT quest_id,objective_counts,defeats FROM character_quests
                          WHERE character_id=%s AND NOT completed FOR UPDATE""", (cid,))
     for quest_id, counts, defeats in rows:
+        if only_quest is not None and quest_id != only_quest:
+            continue
         definition = world.quests.get(quest_id)
         if definition is None:
             continue
@@ -33,9 +42,10 @@ def credit_defeat(db, world, cid, monster_id, zone_id):
         current = saved_counts(quest_id, counts, defeats).get(key, 0)
         if current >= target:
             continue
+        updated = min(current + quantity, target)
         if quest_id == "wolf_problem" and key == WOLF_OBJECTIVE:
-            defeats = current + 1
+            defeats = updated
         else:
-            counts[key] = current + 1
+            counts[key] = updated
         db.execute("""UPDATE character_quests SET objective_counts=%s,defeats=%s
                       WHERE character_id=%s AND quest_id=%s""", (Jsonb(counts), defeats, cid, quest_id))

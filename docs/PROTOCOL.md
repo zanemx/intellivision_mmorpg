@@ -292,7 +292,8 @@ uses the last two fields. The ROM polls the room while reading. Declining
 or closing the screen requires no quest write.
 
 Talking on page zero selects a conversation for the active character. The realm
-prioritizes a ready turn-in, then the highest-level eligible offer or unfinished
+prioritizes a ready turn-in, then an outstanding conversation objective at that
+NPC, then the highest-level eligible offer or unfinished
 quest. Unfinished quests break level ties, followed by the NPC's dialogue order.
 A completed conversation or a choice-free `A` greeting fills an otherwise empty
 list. A new offer requires the minimum level and every prerequisite turn-in
@@ -307,6 +308,33 @@ that creates the journal entry. A missing selection, abandoned acceptance, or
 newly ineligible offer returns `BLOCKED`. Starting another conversation on page
 zero replaces the selection for that character and NPC, including when two
 clients share a character. Single-conversation NPCs also support direct acceptance.
+
+Cartridges can open `talk` with `?menu=1` to browse eligible conversations.
+With zero or one choice, page zero returns the usual dialogue. With multiple
+choices, the server returns a 121-byte `C` packet. The path's page number
+selects up to three choices. Browsing a menu leaves conversation progress and
+selection untouched.
+
+| Byte offset | Length | Contents |
+| ---: | ---: | --- |
+| 0 | 1 | `C` |
+| 1 | 20 | NPC name |
+| 21 | 60 | Three padded quest labels, each 20 characters. `!` marks an offer and `?` marks a journal entry. |
+| 81 | 36 | Three opaque 12-character uppercase hexadecimal quest selectors. Empty slots are spaces. |
+| 117 | 1 | `1` for another page, otherwise `0` |
+| 118 | 3 | Spaces |
+
+Send the selected key as `?q=<key>` on talk page zero, subsequent dialogue
+pages, and acceptance. The realm checks eligibility when opening the selected
+quest and checks the pinned selection on continuation and acceptance. An
+invalidated selection returns `BLOCKED`. Older cartridges can continue to
+open the default conversation. A cartridge receiving ordinary dialogue from
+an older realm displays it directly.
+
+The final active page at a `speak_to` target credits the selected quest once.
+New item grants advance matching `collect` objectives up to their target
+quantity. Spent or discarded items retain their journal credit. Both kinds
+use the existing journal and turn-in packets.
 
 ### Quest journal
 

@@ -1,4 +1,5 @@
 """Select an NPC conversation and bind ROM follow-up requests to that quest."""
+from hashlib import sha256
 from typing import NamedTuple
 
 from quest_progress import objective_totals, saved_counts
@@ -34,30 +35,54 @@ def npc_dialogues(npc, world):
     return {dialogue.quest_id: dialogue for dialogue in conversations}
 
 
-def choose_quest(npc, world, level, dialogues, journal):
+def conversation_choices(npc, world, level, dialogues, journal):
     # Equal priorities retain the NPC's authored dialogue order.
     choices = []
     for quest_id in dialogues:
         quest = world.quests[quest_id]
         entry = journal.get(quest_id)
+        speech = any(obj.type == "speak_to" and obj.npc_id == npc.id for obj in quest.objectives)
+        needs_speech = speech and entry and not entry.completed and not entry.objective_counts.get(f"speak_to/{npc.id}")
+        if quest_id not in npc.quest_ids and quest.turn_in_npc_id != npc.id and not needs_speech:
+            continue
         if entry and entry.completed:
             priority = (0, 0, 0)
         elif entry and npc.id == quest.turn_in_npc_id and entry.ready(quest):
-            return quest_id
+            priority = (3, 0, 0)
+        elif needs_speech:
+            priority = (2, 0, 0)
         elif entry or can_offer(npc, quest, level, journal):
             priority = (1, quest.requirements.min_level, int(entry is not None))
         else:
             continue
         choices.append((priority, quest_id))
-    return max(choices, key=lambda choice: choice[0])[1] if choices else None
+    choices.sort(key=lambda choice: choice[0], reverse=True)
+    current = [quest_id for priority, quest_id in choices if priority[0]]
+    return current or [quest_id for _, quest_id in choices[:1]]
 
 
-def resolve_conversation(db, world, npc, cid, level, journal, page, accept):
+def choose_quest(npc, world, level, dialogues, journal):
+    return next(iter(conversation_choices(npc, world, level, dialogues, journal)), None)
+
+
+def choice_key(quest_id):
+    # Carry a fixed-width selector through the cartridge's 121-byte talk packet.
+    return sha256(quest_id.encode("ascii")).hexdigest()[:12].upper()
+
+
+def resolve_conversation(db, world, npc, cid, level, journal, page, accept, selected=None):
     dialogues = npc_dialogues(npc, world)
     multiple = bool(npc.additional_dialogue_ids)
     starting = page == 0 and not accept
     if starting:
-        quest_id = choose_quest(npc, world, level, dialogues, journal)
+        choices = conversation_choices(npc, world, level, dialogues, journal)
+        if selected is None:
+            quest_id = next(iter(choices), None)
+        else:
+            matches = [key for key in choices if choice_key(key) == selected]
+            if len(matches) != 1:
+                return None, None
+            quest_id = matches[0]
     elif multiple:
         pin = db.execute("SELECT quest_id,entry_id FROM npc_conversations WHERE character_id=%s AND npc_id=%s",
                          (cid, npc.id)).fetchone()
@@ -70,6 +95,8 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept):
     else:
         quest_id = world.dialogue[npc.dialogue_id].quest_id
 
+    if selected is not None and (quest_id is None or choice_key(quest_id) != selected):
+        return None, None
     if quest_id is None:
         if multiple:
             db.execute("DELETE FROM npc_conversations WHERE character_id=%s AND npc_id=%s", (cid, npc.id))

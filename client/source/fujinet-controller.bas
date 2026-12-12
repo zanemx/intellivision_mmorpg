@@ -22,6 +22,7 @@
     DIM #cell_band(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
+    DIM #quest_choice(12)
     DIM #quest_cards(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
@@ -1682,6 +1683,7 @@ list_error_wait:
 END
 
 npc_screen: PROCEDURE
+    #npc_query = 1
     #dialog_page = 0
     request_kind = TALK_NPC
 fetch_dialog:
@@ -1702,6 +1704,12 @@ fetch_dialog:
     END IF
     CLS
     #dialog_pick = 0
+    IF #dialog_kind = 67 THEN
+        GOSUB quest_picker
+        IF #npc_query = 0 OR reload_area THEN RETURN
+        request_kind = TALK_NPC : GOTO fetch_dialog
+    END IF
+    IF #npc_query = 1 THEN #npc_query = 0
     IF #dialog_kind = 79 OR #dialog_kind = 65 OR #dialog_kind = 77 THEN
         FOR cell = 0 TO 79
             text_pos = cell
@@ -2000,6 +2008,7 @@ api_post: PROCEDURE
         url_coord = target_x : GOSUB append_coord
         url_coord = target_y : GOSUB append_coord
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
+        IF request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN GOSUB append_npc_query
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
     ELSEIF request_kind = LOAD_SHEET THEN
         url_coord = #sheet_page : GOSUB append_choice
@@ -2984,6 +2993,57 @@ story_text:
     DATA PACKED "FINKEEP.            "
     DATA PACKED "                    "
 
+
+append_npc_query: PROCEDURE
+    IF #npc_query = 1 THEN
+        FOR fn_i = 0 TO 6
+            POKE FN_TX + fn_payload, npc_menu_query(fn_i) : fn_payload = fn_payload + 1
+        NEXT fn_i
+    ELSEIF #npc_query = 2 THEN
+        POKE FN_TX + fn_payload,63 : POKE FN_TX + fn_payload + 1,113
+        POKE FN_TX + fn_payload + 2,61 : fn_payload = fn_payload + 3
+        FOR fn_i = 0 TO 11
+            POKE FN_TX + fn_payload,#quest_choice(fn_i) : fn_payload = fn_payload + 1
+        NEXT fn_i
+    END IF
+    RETURN
+END
+npc_menu_query:
+    DATA 63,109,101,110,117,61,49    ' ?menu=1
+
+quest_picker: PROCEDURE
+    #npc_rows = 1
+    IF #dialog_text(40) <> 32 THEN #npc_rows = 2
+    IF #dialog_text(60) <> 32 THEN #npc_rows = 3
+    #menu_release = 1 : idle_frames = 0
+    PRINT AT 180 COLOR 2,"UP/DOWN: SELECT"
+    IF #dialog_page OR #dialog_text(116) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
+    PRINT AT 220 COLOR 2,"BUTTON: OPEN"
+quest_picker_draw:
+    FOR cell = 0 TO 79
+        text_pos = cell : text_color = 6
+        IF cell >= 20 THEN
+            text_pos = cell + 40 : text_color = 7
+            IF cell / 20 = #dialog_pick + 1 THEN text_color = 6
+        END IF
+        key_char = #dialog_text(cell) : GOSUB print_char
+    NEXT cell
+    IF #dialog_pick = #npc_rows THEN PRINT AT 140 COLOR 6,"BACK" ELSE PRINT AT 140 COLOR 7,"BACK"
+quest_picker_wait:
+    GOSUB modal_input
+    IF reload_area THEN RETURN
+    IF input_code = IN_UP AND #dialog_pick > 0 THEN #dialog_pick = #dialog_pick - 1 : GOTO quest_picker_draw
+    IF input_code = IN_DOWN AND #dialog_pick < #npc_rows THEN #dialog_pick = #dialog_pick + 1 : GOTO quest_picker_draw
+    IF input_code = IN_LEFT AND #dialog_page > 0 THEN #dialog_page = #dialog_page - 1 : RETURN
+    IF input_code = IN_RIGHT AND #dialog_text(116) = 49 THEN #dialog_page = #dialog_page + 1 : RETURN
+    IF input_code <> IN_BUTTON THEN GOTO quest_picker_wait
+    IF #dialog_pick = #npc_rows THEN #npc_query = 0 : RETURN
+    FOR fn_i = 0 TO 11
+        #quest_choice(fn_i) = #dialog_text(80 + #dialog_pick * 12 + fn_i)
+    NEXT fn_i
+    #npc_query = 2 : #dialog_page = 0
+    RETURN
+END
 
 ' ---- Day and night --------------------------------------------------------------
 ' Asks the realm clock for day (D) or night (N). Realms without /v1/clock stay day.

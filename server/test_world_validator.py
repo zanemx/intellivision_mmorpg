@@ -216,6 +216,22 @@ class WorldValidatorTest(unittest.TestCase):
         self.write_quest("home", requirements={"completed_quest_ids": ["road", "lake"]})
         self.validate()
 
+    def test_conversation_and_collection_objectives_validate_their_targets(self):
+        self.write_hunt()
+        self.write_quest(objectives=[{"type": "speak_to", "npc_id": "absent"},
+                                    {"type": "collect", "item_id": "missing", "count": 2}])
+        with self.assertRaises(WorldValidationError) as caught:
+            self.validate()
+        self.assertEqual([issue.field for issue in caught.exception.issues],
+                         ["objectives[0].npc_id", "objectives[1].item_id"])
+        self.write_npc("scout", dialogue_id="offer")
+        self.write_quest(objectives=[{"type": "speak_to", "npc_id": "scout"},
+                                    {"type": "collect", "item_id": "pelt", "count": 2}])
+        self.validate()
+        self.write_npc("scout", dialogue_id="missing")
+        with self.assertRaisesRegex(WorldValidationError, "needs dialogue for quest 'hunt'"):
+            self.validate()
+
     def test_quest_chains_report_missing_ids_self_references_and_cycles(self):
         self.write_hunt()
         self.write_quest("hunt", requirements={"completed_quest_ids": ["hunt", "missing"]})

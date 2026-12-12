@@ -156,7 +156,9 @@ can collect the reward there. When a level or turn-in unlocks a new quest, the s
 row briefly names its giver while you keep moving.
 
 To speak to the Village Elder, push the
-disc toward him from the next tile. Use Up or Down to highlight a reply
+disc toward him from the next tile. If several quests are available, use
+**Up/Down** to highlight one, **Left/Right** to change page and a side button
+to open it. Choose **Back** to leave. Use Up or Down to highlight a reply
 and the side button (Right Shift on a keyboard) to choose it. Accepting
 The Wolf Problem saves it for your hero. Speak to him again for his reminder. Use the south gates to return. Press **1** on the keypad or keyboard while on the map to open the quest journal.
 Use Up/Down to highlight a quest and the side button (Right Shift) to review

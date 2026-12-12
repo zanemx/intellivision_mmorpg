@@ -65,6 +65,7 @@
 - [x] ~~Quest prerequisites~~ (minimum level and completed quests)
 - [x] ~~Level requirements~~
 - [x] ~~Quest chains~~ (The Copper Mines → The Miners' Return)
+- [x] ~~Choose among multiple quests at one NPC~~
 - [ ] Branching quests
 - [ ] Multiple quest objectives
 - [ ] Repeatable quests
@@ -81,10 +82,10 @@
 ### Quest objective types
 
 - [ ] Kill enemies
-- [ ] Collect items
+- [x] ~~Collect items~~
 - [ ] Deliver items
 - [ ] Discover locations
-- [ ] Speak to NPCs
+- [x] ~~Speak to NPCs~~
 - [ ] Defeat bosses
 - [ ] Escort NPCs
 - [ ] Learn skills

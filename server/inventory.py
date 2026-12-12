@@ -2,21 +2,23 @@
 import random
 import re
 
+from quest_progress import credit_objective
 from world_data.schemas import ConsumableDefinition
 
 
-def grant_item(db, character_id, item_id, quantity):
+def grant_item(db, world, character_id, item_id, quantity):
     db.execute("""
         INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, %s, %s)
         ON CONFLICT (character_id, item_id) DO UPDATE
         SET quantity = character_inventory.quantity + excluded.quantity, handle = DEFAULT
     """, (character_id, item_id, quantity))
+    credit_objective(db, world, character_id, f"collect/{item_id}", quantity)
 
 
-def grant_loot(db, character_id, table):
+def grant_loot(db, world, character_id, table):
     for entry in table.entries:
         if random.random() * 100 < entry.chance_percent:
-            grant_item(db, character_id, entry.item_id, entry.quantity)
+            grant_item(db, world, character_id, entry.item_id, entry.quantity)
 
 
 def item_label(world, item_id, suffix="", *, rarity=False):

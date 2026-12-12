@@ -21,9 +21,9 @@ from fastapi.staticfiles import StaticFiles
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, grant_item, inventory_page, item_label
-from quest_dialogue import read_journal, resolve_conversation
+from quest_dialogue import choice_key, conversation_choices, npc_dialogues, read_journal, resolve_conversation
 from quest_discovery import discovery_packet, queue_unlocks
-from quest_progress import objective_totals, saved_counts
+from quest_progress import credit_objective, objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
 from world_data.registry import WorldRegistry
@@ -344,8 +344,22 @@ def turn_in_lines(npc, dialogue, quest, world):
     return lines + reward_lines(quest.rewards, world)
 
 
+def conversation_menu(npc, world, choices, journal, page):
+    start = page * 3
+    visible = choices[start:start + 3]
+    if not visible:
+        return "BLOCKED"
+    labels = []
+    for quest_id in visible:
+        mark = "?" if quest_id in journal else "!"
+        labels.append(menu_field(f"{mark} {world.quests[quest_id].name}"))
+    keys = "".join(choice_key(quest_id) for quest_id in visible)
+    return ("C" + menu_field(npc.name) + "".join(labels).ljust(60) + keys.ljust(36)
+            + str(int(start + 3 < len(choices))) + "   ")
+
+
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
-                 col: int, row: int, page: int, accept: bool) -> str:
+                 col: int, row: int, page: int, accept: bool, browse=False, selected=None) -> str:
     area = areas.get(area_id)
     npc = area.npcs.get((col, row)) if area else None
     if npc is None or page < 0:
@@ -362,9 +376,13 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
         journal = read_journal(connection, hero[0], for_update=True)
-        dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept)
+        if browse:
+            choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal)
+            if len(choices) > 1 or page:
+                return conversation_menu(npc, world, choices, journal, page)
+        dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept, selected)
         if dialogue is None:
-            if page == 0 and not accept:
+            if page == 0 and not accept and selected is None:
                 return "A" + menu_field(npc.name) + menu_field("No work for you yet.") + " " * 80
             return "BLOCKED"
         definition = world.quests[dialogue.quest_id]
@@ -394,10 +412,13 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                                            WHERE character_id=%s RETURNING level""",
                                         (rewards.gold, rewards.experience, hero[0])).fetchone()
             for item in rewards.items:
-                grant_item(connection, hero[0], item.item_id, item.quantity)
+                grant_item(connection, world, hero[0], item.item_id, item.quantity)
             journal[definition.id] = active._replace(completed=True)
             queue_unlocks(connection, areas, world, hero[0], level, journal,
                           lambda req: definition.id in req.completed_quest_ids)
+        elif (active and not active.completed and not accept and start + 3 >= len(dialogue_lines)
+              and any(obj.type == "speak_to" and obj.npc_id == npc.id for obj in definition.objectives)):
+            credit_objective(connection, world, hero[0], f"speak_to/{npc.id}", only_quest=definition.id)
     kind = "M" if start + 3 < len(dialogue_lines) else ("A" if active else "O")
     title = re.sub(r"[^ -~]", "?", npc.name)[:20]
     fields = [title, *lines]
@@ -407,16 +428,19 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
     return kind + "".join(field.ljust(20) for field in fields)
 
 
+QuestSelection = Annotated[str | None, Query(pattern=r"^[0-9A-F]{12}$")]
+
+
 @router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
 def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, page: int,
-         player: int = Depends(player_id)) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, page, False)
+         player: int = Depends(player_id), menu: bool = False, q: QuestSelection = None) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, page, False, menu, q)
 
 
 @router.post("/v1/accept/{area_id}/{col}/{row}", response_class=PlainTextResponse)
 def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int,
-                 player: int = Depends(player_id)) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, 0, True)
+                 player: int = Depends(player_id), q: QuestSelection = None) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, 0, True, selected=q)
 
 
 # The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
@@ -497,10 +521,17 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             lines.extend(textwrap.wrap(quest.description, 20))
         totals = objective_totals(quest, saved_counts(quest.id, row[2], row[1]))
         for objective, (done, need) in zip(quest.objectives, totals):
-            monster = world.monsters[objective.monster_id].name
-            zone = world.zones[objective.zone_id].name
-            lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
-            lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
+            if objective.type == "speak_to":
+                lines.extend(textwrap.wrap(f"Speak to {world.npcs[objective.npc_id].name}", 20))
+                lines.append(f"{done}/{need} spoken to")
+            elif objective.type == "collect":
+                lines.extend(textwrap.wrap(f"Collect {world.items[objective.item_id].name}", 20))
+                lines.append(f"{done}/{need} collected")
+            else:
+                monster = world.monsters[objective.monster_id].name
+                zone = world.zones[objective.zone_id].name
+                lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
+                lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
         ready = all(done == need for done, need in totals)
         lines.append("Ready to turn in" if ready else "Return to")
         lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))

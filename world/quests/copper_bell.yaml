@@ -1,0 +1,13 @@
+id: copper_bell
+name: The Copper Bell
+description: Ask Bash at the village road how the first copper bell turned out. Bring his answer to the Village Elder.
+requirements:
+  min_level: 3
+  completed_quest_ids: [miners_return]
+objectives:
+  - type: speak_to
+    npc_id: bash
+turn_in_npc_id: village_elder
+rewards:
+  gold: 20
+  experience: 60
