@@ -62,9 +62,9 @@
 - [x] ~~Data-driven quest definitions~~
 - [x] ~~Quest acceptance~~
 - [ ] Quest turn-in
-- [ ] Quest prerequisites
-- [ ] Level requirements
-- [ ] Quest chains
+- [x] ~~Quest prerequisites~~ (minimum level and completed quests)
+- [x] ~~Level requirements~~
+- [x] ~~Quest chains~~ (The Copper Mines → The Miners' Return)
 - [ ] Branching quests
 - [ ] Multiple quest objectives
 - [ ] Repeatable quests
@@ -101,7 +101,7 @@
 - [ ] Skills
 - [ ] Reputation
 - [ ] Access to new locations
-- [ ] Unlock additional quests
+- [x] ~~Unlock additional quests~~
 
 ## 4. Character System
 

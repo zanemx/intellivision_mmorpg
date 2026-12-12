@@ -79,6 +79,7 @@ class WorldValidator:
         check("npcs", self.world.npcs, self._npc)
         check("dialogue", self.world.dialogue, self._dialogue)
         check("quests", self.world.quests, self._quest)
+        issues.extend(self._quest_cycles())
         check("monsters", self.world.monsters, self._monster)
         check("classes", self.world.classes, self._character_class)
         check("loot_tables", self.world.loot_tables, self._loot_table)
@@ -145,6 +146,8 @@ class WorldValidator:
 
     def _quest(self, quest: QuestDefinition) -> Findings:
         yield from _reference("turn_in_npc_id", quest.turn_in_npc_id, self.world.npcs, "NPC")
+        for i, quest_id in enumerate(quest.requirements.completed_quest_ids):
+            yield from _reference(f"requirements.completed_quest_ids[{i}]", quest_id, self.world.quests, "Quest")
         for i, reward in enumerate(quest.rewards.items):
             yield from _reference(f"rewards.items[{i}].item_id", reward.item_id, self.world.items, "Item")
         for i, objective in enumerate(quest.objectives):
@@ -155,6 +158,32 @@ class WorldValidator:
                 yield f"{field}.zone_id", f"Zone {objective.zone_id!r} does not exist."
             elif not zone.rules.combat_allowed:
                 yield f"{field}.zone_id", f"A defeat objective requires combat, which zone {zone.id!r} disables."
+
+    def _quest_cycles(self) -> Iterator[ValidationIssue]:
+        quests = self.world.quests
+        visited = set()
+        for root in quests:
+            if root in visited:
+                continue
+            # Track the current chain separately so two branches can share a prerequisite.
+            chain = {root: 0}
+            stack = [(root, enumerate(quests[root].requirements.completed_quest_ids))]
+            while stack:
+                quest_id, parents = stack[-1]
+                for index, parent in parents:
+                    if parent in chain:
+                        cycle = [*list(chain)[chain[parent]:], parent]
+                        yield ValidationIssue("quests", quest_id, self.world.sources["quests"][quest_id],
+                                              f"requirements.completed_quest_ids[{index}]",
+                                              "Quest prerequisite cycle: " + " -> ".join(cycle))
+                    elif parent in quests and parent not in visited:
+                        chain[parent] = len(chain)
+                        stack.append((parent, enumerate(quests[parent].requirements.completed_quest_ids)))
+                        break
+                else:
+                    stack.pop()
+                    del chain[quest_id]
+                    visited.add(quest_id)
 
     def _monster(self, monster: MonsterDefinition) -> Findings:
         yield from _reference("loot_table_id", monster.loot_table_id, self.world.loot_tables, "Loot table")

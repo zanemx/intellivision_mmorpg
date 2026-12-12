@@ -1,7 +1,7 @@
-"""Per-hero map markers and level-up notices for the cartridge."""
+"""Per-hero map markers and quest unlock notices for the cartridge."""
 import re
 
-from quest_dialogue import JournalState, can_offer, choose_quest, npc_dialogues
+from quest_dialogue import can_offer, choose_quest, npc_dialogues, read_journal
 
 
 def marker_for(npc, world, level, journal):
@@ -19,25 +19,30 @@ def marker_for(npc, world, level, journal):
     return 2  # In progress
 
 
+def queue_unlocks(db, areas, world, cid, level, journal, requirement_changed):
+    for area in areas.values():
+        for npc in area.npcs.values():
+            for quest_id in npc.quest_ids:
+                quest = world.quests[quest_id]
+                if (quest_id not in journal and requirement_changed(quest.requirements)
+                        and can_offer(npc, quest, level, journal)):
+                    db.execute("""INSERT INTO quest_notices (character_id,quest_id,npc_id) VALUES (%s,%s,%s)
+                                  ON CONFLICT (character_id,quest_id) DO NOTHING""", (cid, quest_id, npc.id))
+
+
 def next_notice(db, areas, world, cid, previous_level, level, journal, ack):
     if ack:
         db.execute("UPDATE quest_notices SET acknowledged=true WHERE character_id=%s AND notice_id=%s "
                    "AND NOT acknowledged", (cid, ack))
     if level > previous_level:
-        for area in areas.values():
-            for npc in area.npcs.values():
-                for quest_id in npc.quest_ids:
-                    quest = world.quests[quest_id]
-                    if previous_level < quest.requirements.min_level <= level and quest_id not in journal:
-                        db.execute("""INSERT INTO quest_notices (character_id,quest_id,npc_id) VALUES (%s,%s,%s)
-                                      ON CONFLICT (character_id,quest_id) DO NOTHING""", (cid, quest_id, npc.id))
+        queue_unlocks(db, areas, world, cid, level, journal, lambda req: previous_level < req.min_level)
         db.execute("UPDATE characters SET quest_discovery_level=%s WHERE character_id=%s", (level, cid))
 
     pending = db.execute("""SELECT notice_id,quest_id,npc_id FROM quest_notices
                             WHERE character_id=%s AND NOT acknowledged ORDER BY notice_id""", (cid,))
     for notice_id, quest_id, npc_id in pending:
         npc, quest = world.npcs.get(npc_id), world.quests.get(quest_id)
-        if npc and quest and quest_id not in journal and can_offer(npc, quest, level):
+        if npc and quest and quest_id not in journal and can_offer(npc, quest, level, journal):
             name = re.sub(r"[^ -~]", "?", npc.name.upper())
             return notice_id, f"QUEST: {name}"[:20]
         db.execute("UPDATE quest_notices SET acknowledged=true WHERE notice_id=%s", (notice_id,))
@@ -54,9 +59,7 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack):
     cid, level, previous_level, saved_area = hero
     if saved_area != area_id:
         return "RELOAD"
-    rows = db.execute("""SELECT quest_id,entry_id,defeats,completed,objective_counts
-                         FROM character_quests WHERE character_id=%s""", (cid,))
-    journal = {row[0]: JournalState(*row) for row in rows}
+    journal = read_journal(db, cid)
     notice_id, message = next_notice(db, areas, world, cid, previous_level, level, journal, ack)
     # Three 2-bit states per printable byte; the final two unused cells stay zero.
     packed = [0] * 74

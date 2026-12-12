@@ -1,0 +1,27 @@
+id: miners_return
+name: The Miners' Return Dialogue
+quest_id: miners_return
+offer:
+  lines:
+    - "The copper is ready."
+    - "Two wolves followed"
+    - "the carts at dusk."
+    - "Clear the trail in"
+    - "Wolf Forest for us?"
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "Two wolves to find."
+    - "Meet me here when"
+    - "the trail is clear."
+turn_in:
+  lines:
+    - "The carts are home."
+    - "The smith saved you"
+    - "a share of the pay."
+completed:
+  lines:
+    - "That new bell?"
+    - "Mine copper. Listen!"

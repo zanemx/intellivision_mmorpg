@@ -209,8 +209,32 @@ class WorldValidatorTest(unittest.TestCase):
         with self.assertRaisesRegex(WorldLoadError, r"position\.x"):
             self.loader.load()
 
-    def test_quest_and_skill_prerequisite_graphs_and_ranks_are_outside_the_schemas(self):
-        # Even two mutually referencing declarations cannot enter a registry.
+    def test_quest_chains_can_share_prerequisites(self):
+        self.write_hunt()
+        self.write_quest("road", requirements={"completed_quest_ids": ["hunt"]})
+        self.write_quest("lake", requirements={"completed_quest_ids": ["hunt"]})
+        self.write_quest("home", requirements={"completed_quest_ids": ["road", "lake"]})
+        self.validate()
+
+    def test_quest_chains_report_missing_ids_self_references_and_cycles(self):
+        self.write_hunt()
+        self.write_quest("hunt", requirements={"completed_quest_ids": ["hunt", "missing"]})
+        self.write_quest("road", requirements={"completed_quest_ids": ["lake"]})
+        self.write_quest("lake", requirements={"completed_quest_ids": ["home"]})
+        self.write_quest("home", requirements={"completed_quest_ids": ["road"]})
+        with self.assertRaises(WorldValidationError) as caught:
+            self.validate()
+        issues = caught.exception.issues
+        self.assertEqual(len(issues), 3)
+        for issue in issues:
+            self.assertEqual(issue.source, self.root / "quests" / (issue.definition_id + ".yaml"))
+        self.assertIn(("requirements.completed_quest_ids[1]", "Quest 'missing' does not exist."),
+                      [(issue.field, issue.message) for issue in issues])
+        cycles = [issue.message for issue in issues if issue.field == "requirements.completed_quest_ids[0]"]
+        self.assertEqual(cycles, ["Quest prerequisite cycle: hunt -> hunt",
+                                  "Quest prerequisite cycle: home -> road -> lake -> home"])
+
+    def test_top_level_quest_prerequisites_and_skill_ranks_are_outside_the_schemas(self):
         for name, other in (("first", "second"), ("second", "first")):
             self.write_quest(name, prerequisite_quest_ids=[other])
         with self.assertRaisesRegex(WorldLoadError, "prerequisite_quest_ids"):

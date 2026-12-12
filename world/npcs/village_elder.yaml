@@ -7,7 +7,9 @@ dialogue_id: village_elder
 additional_dialogue_ids:
   - village_request
   - forgotten_ruins
+  - miners_return
 quest_ids:
   - wolf_problem
   - village_request
   - forgotten_ruins
+  - miners_return

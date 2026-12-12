@@ -16,8 +16,17 @@ class JournalState(NamedTuple):
         return all(done == need for done, need in objective_totals(quest, counts))
 
 
-def can_offer(npc, quest, level):
-    return quest.id in npc.quest_ids and level >= quest.requirements.min_level
+def read_journal(db, cid, *, for_update=False):
+    sql = """SELECT quest_id,entry_id,defeats,completed,objective_counts
+             FROM character_quests WHERE character_id=%s"""
+    rows = db.execute(sql + (" FOR UPDATE" if for_update else ""), (cid,))
+    return {row[0]: JournalState(*row) for row in rows}
+
+
+def can_offer(npc, quest, level, journal):
+    requirements = quest.requirements
+    return (quest.id in npc.quest_ids and level >= requirements.min_level
+            and all(key in journal and journal[key].completed for key in requirements.completed_quest_ids))
 
 
 def npc_dialogues(npc, world):
@@ -35,7 +44,7 @@ def choose_quest(npc, world, level, dialogues, journal):
             priority = (0, 0, 0)
         elif entry and npc.id == quest.turn_in_npc_id and entry.ready(quest):
             return quest_id
-        elif entry or can_offer(npc, quest, level):
+        elif entry or can_offer(npc, quest, level, journal):
             priority = (1, quest.requirements.min_level, int(entry is not None))
         else:
             continue
@@ -43,13 +52,8 @@ def choose_quest(npc, world, level, dialogues, journal):
     return max(choices, key=lambda choice: choice[0])[1] if choices else None
 
 
-def resolve_conversation(db, world, npc, cid, level, page, accept):
+def resolve_conversation(db, world, npc, cid, level, journal, page, accept):
     dialogues = npc_dialogues(npc, world)
-    rows = db.execute("""
-        SELECT quest_id,entry_id,defeats,completed,objective_counts FROM character_quests
-        WHERE character_id=%s AND quest_id=ANY(%s) FOR UPDATE
-    """, (cid, list(dialogues)))
-    journal = {row[0]: JournalState(*row) for row in rows}
     multiple = bool(npc.additional_dialogue_ids)
     starting = page == 0 and not accept
     if starting:
@@ -72,7 +76,7 @@ def resolve_conversation(db, world, npc, cid, level, page, accept):
         return None, None
 
     entry = journal.get(quest_id)
-    if entry is None and not can_offer(npc, world.quests[quest_id], level):
+    if entry is None and not can_offer(npc, world.quests[quest_id], level, journal):
         return None, None
     if accept:
         if quest_id not in npc.quest_ids:

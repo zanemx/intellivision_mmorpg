@@ -19,7 +19,8 @@ active:
 turn_in:
   lines:
     - "The carts got in."
-    - "Here's your share."
+    - "See the Elder about"
+    - "their return trip."
 completed:
   lines:
     - "Hear the hammers?"

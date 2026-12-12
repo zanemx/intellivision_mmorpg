@@ -740,6 +740,108 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 db.execute("UPDATE characters SET experience=1300 WHERE name='MINER'")
                 self.assertEqual(post(route, owner)[3:13], b"0000000000")
 
+    def test_copper_mines_turn_in_unlocks_the_elders_follow_up_for_one_hero(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token, other = post("players"), post("players")
+            for player, name in ((token, "MINER"), (other, "SMITH")):
+                post("characters/0/0/0/0/" + name, player)
+                db.execute("""UPDATE characters SET experience=1300 WHERE name=%s""", (name,))
+                db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
+                              SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+                for quest_id in ("wolf_problem", "village_request"):
+                    db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
+                                  SELECT character_id,%s,true FROM characters WHERE name=%s""", (quest_id, name))
+            cid, = db.execute("SELECT character_id FROM characters WHERE name='MINER'").fetchone()
+            elder, bash = "talk/3/8/5/", "talk/3/10/5/"
+            discover = "discovery/3/0?h=MINER"
+
+            def elder_marker(packet):
+                cell = 5 * 20 + 8
+                return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
+
+            initial = post(discover, token)
+            self.assertEqual((initial[13:33].strip(), elder_marker(initial)), (b"QUEST: BASH", 0))
+            ack = f"discovery/3/{int(initial[3:13])}?h=MINER"
+            self.assertEqual(int(post(ack, token)[3:13]), 0)
+            post(bash + "0", token)
+            post("accept/3/10/5", token)
+            entry = post("journal/0", token)[2:12].decode()
+            self.assertEqual(post("abandon/" + entry, token), b"OK")
+            self.assertEqual(elder_marker(post(discover, token)), 0)
+            post(bash + "0", token)
+            post("accept/3/10/5", token)
+
+            def finish_objectives(quest_id):
+                db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest":3}'
+                              WHERE character_id=%s AND quest_id=%s""", (cid, quest_id))
+
+            finish_objectives("copper_mines")
+            self.assertIn(b"The carts got in", post(bash + "0", token))
+            before_reward = post(discover, token)
+            self.assertEqual((int(before_reward[3:13]), elder_marker(before_reward)), (0, 0))
+            self.assertEqual(post(elder + "0", token)[:1], b"A")
+            replies = race([lambda: post(bash + "1", token)] * 2)
+            self.assertEqual(sum(b"50 gold / 100 XP" in reply for reply in replies), 1)
+            unlocked = post(discover, token)
+            self.assertEqual(post(discover, token), unlocked)
+            self.assertEqual((unlocked[13:33].strip(), elder_marker(unlocked)), (b"QUEST: VILLAGE ELDER", 1))
+            self.assertGreater(int(unlocked[3:13]), 0)
+            self.assertEqual(int(post(f"discovery/3/{int(unlocked[3:13])}?h=MINER", token)[3:13]), 0)
+            self.assertEqual(elder_marker(post("discovery/3/0?h=SMITH", other)), 0)
+            self.assertEqual(post(elder + "0", other)[:1], b"A")
+
+            self.assertIn(b"The copper is ready.", post(elder + "0", token))
+            self.assertIn(b"Wolf Forest for us?", post(elder + "1", token))
+            self.assertIn(b"Two wolves to find.", post("accept/3/8/5", token))
+            entry = post("journal/0", token)[2:12].decode()
+            self.assertIn(b"The Miners' Return", post(f"quest/{entry}/0", token))
+            self.assertEqual(elder_marker(post(discover, token)), 2)
+            finish_objectives("miners_return")
+            self.assertEqual(elder_marker(post(discover, token)), 3)
+            self.assertIn(b"The carts are home.", post(elder + "0", token))
+            self.assertIn(b"55 gold / 110 XP", post(elder + "1", token))
+            self.assertEqual(elder_marker(post(discover, token)), 0)
+            self.assertEqual(post("journal/0", token), b"L0")
+            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
+                                        (cid,)).fetchone(), (105, 1510))
+
+    def test_chain_checks_all_saved_completions_and_level_when_opening_and_accepting(self):
+        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+            path = custom / "quests/miners_return.yaml"
+            quest = yaml.safe_load(path.read_text())
+            parents = ["copper_mines", "bash_wolf_hunt"]
+            quest["requirements"] = {"min_level": 4, "completed_quest_ids": parents}
+            path.write_text(yaml.safe_dump(quest))
+            elder = "talk/3/8/5/"
+            with server(custom) as (post, _):
+                token = post("players")
+                post("characters/0/0/0/0/CHAIN", token)
+                cid, pid = db.execute("""UPDATE characters SET experience=2700 WHERE name='CHAIN'
+                                         RETURNING character_id,player_id""").fetchone()
+                db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,%s,true)",
+                           (cid, parents[0]))
+                self.assertNotIn(b"The copper is ready.", post(elder + "0", token))
+                db.execute("UPDATE characters SET experience=1300 WHERE character_id=%s", (cid,))
+                db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,%s,true)",
+                           (cid, parents[1]))
+                self.assertNotIn(b"The copper is ready.", post(elder + "0", token))
+                route = "discovery/3/0?h=CHAIN"
+                self.assertEqual(int(post(route, token)[3:13]), 0)
+                db.execute("UPDATE characters SET experience=2700 WHERE character_id=%s", (cid,))
+                self.assertEqual(post(route, token)[13:33].strip(), b"QUEST: VILLAGE ELDER")
+                self.assertIn(b"The copper is ready.", post(elder + "0", token))
+
+            # A new content snapshot must recheck the pinned offer against the same saved hero.
+            parents.append("mountain_expedition")
+            path.write_text(yaml.safe_dump(quest))
+            with server(custom) as (post, _):
+                self.assertEqual(post(elder + "1", token), b"BLOCKED")
+                self.assertEqual(post("accept/3/8/5", token), b"BLOCKED")
+                self.assertEqual(post("journal/0", token), b"L0")
+                self.assertEqual(int(post(route, token)[3:13]), 0)
+
     def test_level_offers_follow_the_hero_and_keep_the_displayed_quest(self):
         with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             with server() as (post, _):

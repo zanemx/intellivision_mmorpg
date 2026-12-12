@@ -174,13 +174,13 @@ lines across two pages. Write the `active`, `turn_in`, and `completed` lines
 in the same file. For an NPC with several conversations, rewards begin on a
 separate page. Reopening the conversation selects a quest before awarding any reward.
 
-#### Quest level requirements
+#### Quest requirements
 
 Set `requirements.min_level` to the minimum character level for a quest.
 Use an unquoted YAML integer of 1 or higher. Omitting `requirements` or
-writing `requirements: {}` gives the quest a minimum level of 1.
-The only supported requirement is `min_level`. Unknown keys, an explicit
-`null`, and values such as `"3"`, `3.0`, or `true` fail validation.
+writing `requirements: {}` gives the quest a minimum level of 1 and no
+prerequisites. Unknown keys, an explicit `null`, and levels such as
+`"3"`, `3.0`, or `true` fail validation.
 The load error identifies the source file and the invalid field.
 
 [The Copper Mines](quests/copper_mines.yaml) declares level 3 in its definition.
@@ -202,8 +202,24 @@ rewards:
   experience: 100
 ```
 
-The realm checks the active character's level when they speak to the NPC and
-again when they accept. In order of priority, the NPC discusses:
+To add a follow-up, list the permanent quest IDs under
+`requirements.completed_quest_ids`. The list defaults to empty. The hero must
+meet the minimum level and collect the turn-in reward for **every** listed
+quest. Prerequisites can come from different NPCs. Each ID must exist and
+appear only once in the list. A quest cannot require itself or form a cycle.
+
+For example, the Village Elder offers [The Miners' Return](quests/miners_return.yaml)
+once a level 3 hero turns in The Copper Mines to Bash. A hero who turned it in
+before the follow-up was added can take the quest as well.
+
+```yaml
+requirements:
+  min_level: 3
+  completed_quest_ids: [copper_mines]
+```
+
+The realm checks the active character's requirements at the start of a
+conversation and again on acceptance. The NPC discusses the following in order.
 
 1. A quest ready to turn in here.
 2. The highest-minimum-level quest among eligible offers and unfinished journal
@@ -211,7 +227,7 @@ again when they accept. In order of priority, the NPC discusses:
 3. A completed quest, or a short greeting if there is nothing to discuss.
 
 Ties use the NPC's dialogue order. Already accepted quests can still progress
-and turn in if their minimum level changes. For a hero with an empty journal,
+and turn in if their requirements change. For a hero with an empty journal,
 Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–9, and The
 Mountain Expedition at 10 and up. The Elder offers The Wolf Problem first
 at level 1, A Village Request after it, and The Forgotten Ruins from level 5.
@@ -221,7 +237,8 @@ map card above their head, clear of another NPC and the top-row gauges. A gold
 `!` means the selected conversation offers a quest. A gray `?` means work
 remains. A gold `?` marks the NPC who can pay the reward. After turn-in the
 marker reflects the next conversation. These markers follow each hero's own
-journal. Crossing a minimum level also shows a brief HUD notice naming the giver.
+journal. When a level gain or a turn-in satisfies the last requirement for a
+new quest, a brief HUD notice names the giver.
 
 ## Validating a definition
 
@@ -354,17 +371,14 @@ PY
 | Map | The owning zone, each destination map, the named arrival on that destination, and every monster named in a spawn group exist. |
 | NPC | Check the map, walkable placement, and all referenced quests and dialogues. Each offered quest has one dialogue. Each dialogue concerns a distinct quest the NPC offers or receives for turn-in. |
 | Dialogue | The conversation's bound quest exists. |
-| Quest | The turn-in NPC and any item rewards exist. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
+| Quest | All prerequisite quests exist and their chains are acyclic. The turn-in NPC and any item rewards exist. Each defeat objective names an existing monster and a zone that allows combat. The giver and turn-in NPC may differ. |
 | Monster | Its loot table exists. |
 | Character class | All starting items and available skills exist. |
 | Loot table | Each entry names an existing item. |
 
 Map ownership comes from `map.zone_id`. Coordinate bounds and local spawn
 placement are already enforced when the loader validates individual files.
-The current schemas express quest rewards as gold, experience and optional items. Prior
-quest completion, skill prerequisites, skill ranks, direct zone connections, and item
-restrictions have no fields in this format, so prerequisite cycles and rank
-limits cannot occur in a registered definition.
+The current schemas express quest rewards as gold, experience and optional items.
 
 On failure, `WorldValidationError.issues` is a tuple of issues, each with
 `category`, `definition_id`, `source`, `field`, and `message`. Printing the
@@ -387,7 +401,7 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 | `maps/` | Playable layouts with terrain, spawn points, and gates. See [Forest Entrance](maps/forest_entrance.yaml). |
 | `assets/sprites/` | Shared PNG artwork grouped under `npcs/`, `monsters/`, and `classes/`. |
 | `npcs/` | NPC placements, dialogues, and quests. See the [Village Elder](npcs/village_elder.yaml). |
-| `quests/` | Level requirements, objectives, turn-in NPCs, and rewards. See [The Copper Mines](quests/copper_mines.yaml). |
+| `quests/` | Level and completed-quest requirements, objectives, turn-in NPCs, and rewards. See [The Miners' Return](quests/miners_return.yaml). |
 | `dialogue/` | Conversation text and choices. See the [Elder's dialogue](dialogue/village_elder.yaml). |
 | `monsters/` | Enemy stats, sprites, and loot table references. See the [Forest Wolf](monsters/forest_wolf.yaml). |
 | `items/` | Item definitions grouped by the categories below. |

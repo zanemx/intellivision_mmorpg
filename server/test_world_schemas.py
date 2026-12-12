@@ -92,6 +92,17 @@ class WorldSchemaTest(unittest.TestCase):
             with self.subTest(authored=authored):
                 quest = QuestDefinition.model_validate({**fields, **authored})
                 self.assertEqual(quest.requirements.min_level, expected)
+                self.assertEqual(quest.requirements.completed_quest_ids, ())
+
+        for parents in ([], ["intro", "hunt"]):
+            with self.subTest(parents=parents):
+                quest = QuestDefinition(**fields, requirements={"completed_quest_ids": parents})
+                self.assertEqual(quest.requirements.completed_quest_ids, tuple(parents))
+                self.assertEqual(quest.requirements.min_level, 1)
+        for parents in ("hunt", ["hunt", "hunt"], ["Bad ID"], [1], None):
+            with self.subTest(parents=parents), self.assertRaises(ValidationError) as caught:
+                QuestDefinition(**fields, requirements={"completed_quest_ids": parents})
+            self.assertEqual(caught.exception.errors()[0]["loc"][:2], ("requirements", "completed_quest_ids"))
 
         for level in (0, -1, 1.5, 3.0, "3", True, None):
             with self.subTest(level=level):

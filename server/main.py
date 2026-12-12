@@ -21,8 +21,8 @@ from fastapi.staticfiles import StaticFiles
 from combat import Forest, recover_meter
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, grant_item, inventory_page, item_label
-from quest_dialogue import resolve_conversation
-from quest_discovery import discovery_packet
+from quest_dialogue import read_journal, resolve_conversation
+from quest_discovery import discovery_packet, queue_unlocks
 from quest_progress import objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
 from world_data.dependencies import get_world
@@ -361,7 +361,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
-        dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], page, accept)
+        journal = read_journal(connection, hero[0], for_update=True)
+        dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept)
         if dialogue is None:
             if page == 0 and not accept:
                 return "A" + menu_field(npc.name) + menu_field("No work for you yet.") + " " * 80
@@ -389,10 +390,14 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             rewards = definition.rewards
             connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
                                (hero[0], definition.id))
-            connection.execute("UPDATE characters SET gold=gold+%s, experience=experience+%s WHERE character_id=%s",
-                               (rewards.gold, rewards.experience, hero[0]))
+            level, = connection.execute("""UPDATE characters SET gold=gold+%s, experience=experience+%s
+                                           WHERE character_id=%s RETURNING level""",
+                                        (rewards.gold, rewards.experience, hero[0])).fetchone()
             for item in rewards.items:
                 grant_item(connection, hero[0], item.item_id, item.quantity)
+            journal[definition.id] = active._replace(completed=True)
+            queue_unlocks(connection, areas, world, hero[0], level, journal,
+                          lambda req: definition.id in req.completed_quest_ids)
     kind = "M" if start + 3 < len(dialogue_lines) else ("A" if active else "O")
     title = re.sub(r"[^ -~]", "?", npc.name)[:20]
     fields = [title, *lines]

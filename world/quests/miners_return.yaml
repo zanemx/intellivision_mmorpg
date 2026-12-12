@@ -1,0 +1,15 @@
+id: miners_return
+name: The Miners' Return
+description: Clear the trail through Wolf Forest so the miners can bring their first copper shipment home.
+requirements:
+  min_level: 3
+  completed_quest_ids: [copper_mines]
+objectives:
+  - type: defeat
+    monster_id: forest_wolf
+    zone_id: wolf_forest
+    count: 2
+turn_in_npc_id: village_elder
+rewards:
+  gold: 55
+  experience: 110

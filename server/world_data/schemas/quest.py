@@ -3,7 +3,7 @@ from typing import Annotated
 
 from pydantic import BeforeValidator, Field, NonNegativeInt, PositiveInt
 
-from .base import ContentModel, WorldDefinition, WorldId, WorldSequence
+from .base import ContentModel, IdList, WorldDefinition, WorldId, WorldSequence
 
 
 class ObjectiveType(str, Enum):
@@ -30,6 +30,7 @@ class QuestRewards(ContentModel):
 
 class QuestRequirements(ContentModel):
     min_level: PositiveInt = 1
+    completed_quest_ids: IdList = ()
 
 
 class QuestDefinition(WorldDefinition):

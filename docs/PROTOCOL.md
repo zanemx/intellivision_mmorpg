@@ -262,7 +262,8 @@ card draw in front. Area collision and the static objects packet remain independ
 Send zero for the first acknowledgement. After displaying a notice, send its
 ID in the next discovery request. Unacknowledged notices survive disconnects.
 A repeated acknowledgement is safe and applies only to the named active hero.
-Crossing a quest's minimum level queues one notice per hero and quest. Existing
+Crossing a quest's minimum level or turning in its last outstanding prerequisite
+queues one notice per hero and quest when all requirements are met. Existing
 heroes start at their level at migration. The 107-byte reply fits the current
 FujiNet read buffer. Earlier cartridges continue using the original world routes.
 
@@ -294,12 +295,14 @@ Talking on page zero selects a conversation for the active character. The realm
 prioritizes a ready turn-in, then the highest-level eligible offer or unfinished
 quest. Unfinished quests break level ties, followed by the NPC's dialogue order.
 A completed conversation or a choice-free `A` greeting fills an otherwise empty
-list. Only new offers require the hero to meet the quest's minimum level.
+list. A new offer requires the minimum level and every prerequisite turn-in
+on the active hero's journal. Accepted quests keep their progress if the
+authored requirements change.
 
 For an NPC with multiple conversations, the realm remembers the selected quest
 per character and NPC. Further pages and acceptance use that selection across
 requests and restarts. Switching characters closes that hero's conversations.
-Acceptance checks the current level in the transaction
+Acceptance checks the current level and saved completions in the transaction
 that creates the journal entry. A missing selection, abandoned acceptance, or
 newly ineligible offer returns `BLOCKED`. Starting another conversation on page
 zero replaces the selection for that character and NPC, including when two
