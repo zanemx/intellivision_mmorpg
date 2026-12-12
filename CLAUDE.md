@@ -86,9 +86,12 @@ up to date. If Caleb says he already pulled, do this before testing.
   `.cfg` so the cartridge keeps the mailbox inside JLP's window.
 - Code lives at $5000–$6FFF, $A000–$BFFF and $D000–$DFFF (static cartridge ROM),
   plus the character slots and keypad input after the data in the $F000
-  window (`ASM ORG $F000`, ending below $FFFF). Every segment, the $F000 window
-  included, is now within about 100 words of full; ask before adding a large
-  feature so space can be planned (for example a bank-switched page).
+  window (`ASM ORG $F000`, ending below $FFFF). Story text and the gray
+  letters live in the $C040–$CFFF window (`ASM ORG $C040`, part of the JLP
+  42K map, with about 3,500 words free). Never place anything at $C000–$C03F
+  (it mirrors the STIC) or $E000–$EFFF (ECS ROM). $5000, $A000 and $D000 are
+  within about 100 words of full; put new data in the $C040 window and new
+  procedures in whichever of $C040 or $F000 has room.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800

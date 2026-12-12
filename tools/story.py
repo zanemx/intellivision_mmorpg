@@ -39,7 +39,7 @@ def main() -> None:
     text = SOURCE.read_text()
     text = re.sub(r"CONST STORY_PAGES = \d+", f"CONST STORY_PAGES = {len(PAGES)}", text)
     start = text.index("story_text:\n")
-    end = text.index("\' ---- Character slots ----", start)
+    end = text.index("    ASM ORG DATA_RETURN", start)
     SOURCE.write_text(text[:start] + story_block() + text[end:])
     print(f"wrote {len(PAGES)} story pages to {SOURCE.name}")
 
