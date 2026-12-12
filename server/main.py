@@ -667,18 +667,18 @@ def create_character(
         ).fetchone()[0]
         if count >= MAX_CHARACTERS:
             return "LIMIT"
-        columns = ["player_id", "name", "gender", "race", "class", "specialization", *stats]
+        # A player's first hero is active at once; later heroes wait for /enter.
+        # Always set active explicitly: the column defaults to true (016) so
+        # the previous release still works on this schema during rollback.
+        active = not connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM characters WHERE player_id = %s AND active)", (player,)
+        ).fetchone()[0]
+        columns = ["player_id", "name", "gender", "race", "class", "specialization", "active", *stats]
         connection.execute(
             f"INSERT INTO characters ({', '.join(columns)}) "
             f"VALUES ({', '.join(['%s'] * len(columns))})",
-            (player, name, gender, race, hero_class, specialization, *stats.values()),
+            (player, name, gender, race, hero_class, specialization, active, *stats.values()),
         )
-        # A player's first hero is active at once, so cartridges that never
-        # send /enter keep playing it.
-        connection.execute("""
-            UPDATE characters SET active = true WHERE name = %s AND NOT EXISTS
-                (SELECT 1 FROM characters WHERE player_id = %s AND active)
-        """, (name, player))
         return character_list(connection, player)
 
 
