@@ -19,11 +19,20 @@
     CONST ROSTER_GRACE = 180
     DIM #realm_ids(8), #char_name(8)
     DIM #slot_name(24), #slot_g(3), #slot_r(3), #slot_c(3), #slot_s(3), #slot_lv(3)
-    DIM #cell_band(220)
+    ' Three foregrounds per cell, each with a copy that advances the color stack.
+    ' Two pages of 220 pointers let a walk prepare its light without changing
+    ' the displayed map. Queued writes point to live art, including moving actors.
+    CONST NEAR_DARK = 512
+    CONST FAR_DARK = 1024
+    CONST STACK_EDGE = $2000
+    CONST EDGE_PLANE = 256
+    CONST MAP_BACKTAB = $0214
+    DIM #cell_style(440), #room_art(1500)
+    DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12)
-    DIM #quest_cards(220), #notice_id(10), #notice_text(20)
+    DIM #quest_cards(220), #marker_npcs(200), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
@@ -150,8 +159,6 @@ CONST STORY_PAGES = 5
     DEFINE 39,4,moth_vine_bitmaps
     WAIT
     DEFINE 43,9,gray_font
-    WAIT
-    DEFINE 53,3,eyes_bitmap
     WAIT
     #facing = IN_DOWN
     GOSUB reset_world
@@ -481,7 +488,7 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
-    #has_fishing = 0
+    #has_fishing = 0 : #marker_count = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
     IF map_ok AND pending_area = area_id THEN
@@ -504,6 +511,13 @@ fetch_area_objects:
             END IF
             IF request_kind = LOAD_OBJECTS AND etile >= 4 AND etile <= 7 THEN
                 #area_tiles(ecell) = NPC_TILE
+                ' Earlier rows are already decoded. Cache NPCs with a free marker card.
+                IF ecell >= 20 THEN
+                    #above = ecell - 20
+                    IF #area_tiles(#above) <> NPC_TILE AND #above >= 4 AND (#above < 16 OR #above >= 20) THEN
+                        #marker_npcs(#marker_count) = ecell : #marker_count = #marker_count + 1
+                    END IF
+                END IF
                 etile = etile - 4
             END IF
             IF request_kind = LOAD_OBJECTS AND etile = 8 AND #area_tiles(ecell) = 4 THEN
@@ -681,6 +695,7 @@ reset_world: PROCEDURE
         SPRITE mob,0
         IF mob < 7 THEN #owner(mob) = ABSENT
     NEXT mob
+    #light_row = 12
     #roster_age = 0 : #peers_walking = 0
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0
@@ -696,8 +711,7 @@ reset_world: PROCEDURE
 END
 
 draw_map: PROCEDURE
-    ' The status row keeps black (stack color 0). The first map card advances the
-    ' color stack, so every map card after it shows this room's ground color.
+    ' The status row starts on black. Lit spans advance onto the room color.
     IF area_id < 6 THEN #ground = area_ground(area_id) ELSE #ground = 4
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
@@ -705,12 +719,19 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
-    ' reset_world cleared the roster; draw the cached terrain and figures directly.
+    DEFINE 53,3,eyes_bitmap  ' The character sheet borrows these GRAM cards.
+    WAIT
+    IF #field_ready = 0 THEN GOSUB build_light_field
+    #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
     FOR ecell = 0 TO 219
-        #cell_band(ecell) = #night * 2 : #keep_ink = 0
-        GOSUB base_card
-        GOSUB light_card
-        PRINT AT ecell + 20,#ecard
+        #style = FAR_DARK
+        IF #night = 0 THEN
+            #style = 0
+            IF ecell = 4 OR ecell = 16 OR ecell = 20 THEN #style = EDGE_PLANE
+        END IF
+        #cell_style(ecell) = VARPTR #room_art(#style + ecell)
+        GOSUB terrain_art
+        GOSUB show_card
     NEXT ecell
     RETURN
 END
@@ -754,34 +775,61 @@ END
 ' Redraws map card ecell: a standing hero if one is there, else the map tile.
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
-    GOSUB base_card
-    #keep_ink = 0
+    ' Gauges own their foreground even when the edge of the light crosses them.
+    IF #combat AND (ecell < 4 OR (ecell >= 16 AND ecell < 20)) THEN RETURN
+    GOSUB terrain_art
     IF #wolf_count THEN
         FOR #wi = 0 TO #wolf_count - 1
-            IF #wolves(#wi) = ecell THEN GOSUB wolf_card
+            IF #wolves(#wi) = ecell THEN
+                #room_art(ecell) = figure_words(2)
+                IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
+            END IF
         NEXT #wi
     END IF
+    #ecard = 0
     FOR ei = 0 TO 14
-        IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card : #keep_ink = 1
+        IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
     IF local_ready THEN
-        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card : #keep_ink = 1
+        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
     END IF
-    IF ecell = #fx_cell THEN #ecard = #fx_art : #keep_ink = 1
-    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8) : #keep_ink = 1
-    GOSUB light_card
-    PRINT AT ecell + 20,#ecard
+    IF ecell = #fx_cell THEN #ecard = #fx_art
+    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8)
+    IF #ecard THEN GOSUB overlay_art
+    GOSUB show_card
     RETURN
 END
 
-base_card: PROCEDURE
-    #ecard = #base_cards(ecell)
-    IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #area_tiles(ecell) <> NPC_TILE THEN #ecard = tile_words(#area_tiles(ecell))
-    IF #quest_cards(ecell) AND #cell_band(ecell) < 2 THEN #ecard = #quest_cards(ecell)
-    ' Terrain or a figure in the ground's own color is drawn in black instead.
+overlay_art: PROCEDURE
+    #room_art(ecell) = #ecard
+    #room_art(NEAR_DARK + ecell) = #ecard : #room_art(FAR_DARK + ecell) = #ecard
+    RETURN
+END
+
+show_card: PROCEDURE
+    #room_art(EDGE_PLANE + ecell) = #room_art(ecell) OR STACK_EDGE
+    #room_art(EDGE_PLANE + NEAR_DARK + ecell) = #room_art(NEAR_DARK + ecell) OR STACK_EDGE
+    #room_art(EDGE_PLANE + FAR_DARK + ecell) = #room_art(FAR_DARK + ecell) OR STACK_EDGE
+    PRINT AT ecell + 20,PEEK(PEEK(#active_styles + ecell))
+    RETURN
+END
+
+' Build the light and shadow versions when the contents of this cell change.
+terrain_art: PROCEDURE
+    #ecard = #base_cards(ecell) : #ltile = #area_tiles(ecell)
+    IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #ltile <> NPC_TILE THEN #ecard = tile_words(#ltile)
+    #shadow = #ecard
+    IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
+        #shadow = 0
+    ELSEIF #shadow AND $0800 THEN
+        #shadow = (#shadow AND $EFF8) OR 1
+    END IF
+    #room_art(NEAR_DARK + ecell) = #shadow : #room_art(FAR_DARK + ecell) = #shadow
+    IF #quest_cards(ecell) THEN #ecard = #quest_cards(ecell)
     IF (#ecard AND $0800) THEN
         IF (#ecard AND $1007) = #ground_fg THEN #ecard = #ecard AND $EFF8
     END IF
+    #room_art(ecell) = #ecard
     RETURN
 END
 
@@ -807,6 +855,7 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN RETURN
+    IF #light_row = 11 THEN GOSUB publish_light
     IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
@@ -821,6 +870,10 @@ room_frame: PROCEDURE
     GOSUB sound_frame
     GOSUB step_local
     GOSUB step_remotes
+    ' Starting a step also lifts the hero into a sprite. Stage one row on
+    ' that frame and up to two on each following frame.
+    IF #light_row > 0 AND #light_row < 11 THEN GOSUB stage_light_row
+    IF #light_row < 11 THEN GOSUB stage_light_row
     RETURN
 END
 
@@ -830,7 +883,7 @@ step_local: PROCEDURE
     IF local_ready = 0 OR local_slot > 14 THEN RETURN
     IF moving = 0 THEN
         GOSUB try_start_move
-        IF moving THEN GOSUB place_me_sprite : IF #night THEN GOSUB relight
+        IF moving THEN GOSUB place_me_sprite
         RETURN
     END IF
     walk_tick = walk_tick + 1
@@ -908,6 +961,7 @@ begin_move:
     ecell = me_row * 20 + me_col
     me_col = try_col : me_row = try_row
     GOSUB draw_cell
+    IF #night THEN GOSUB start_relight
     RETURN
 bump_npc:
     #npc_col = try_col : #npc_row = try_row : #npc_request = 1
@@ -1420,8 +1474,8 @@ draw_gauges: PROCEDURE
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
         #gauge_pos = 20 + #g
         IF #g >= 4 THEN #gauge_pos = #gauge_pos + 12
-        IF #gauge_pos = 36 THEN GOSUB gauge_advance
-        PRINT AT #gauge_pos,$0800 + (26 + #g) * 8 + #ink
+        ecell = #gauge_pos - 20 : #ecard = $0800 + (26 + #g) * 8 + #ink
+        GOSUB overlay_art : GOSUB show_card
     NEXT #g
     DEFINE 26,8,#gauge
     RETURN
@@ -3051,88 +3105,153 @@ END
 fetch_clock: PROCEDURE
     request_kind = LOAD_CLOCK
     GOSUB api_post
-    #clock_was = #night
+    #clock_night = #night
     IF fn_ok THEN
-        IF reply_len = 5 THEN #night = ((PEEK(FN_RX) AND 255) = 78)
+        IF reply_len = 5 THEN #clock_night = (PEEK(FN_RX) AND 255) = 78
         GOSUB api_close
     END IF
-    IF #night THEN #night = 1
-    IF in_world AND local_ready AND #night <> #clock_was THEN GOSUB relight
+    IF #clock_night THEN #clock_night = 1
+    IF #clock_night <> #night THEN
+        #night = #clock_night
+        IF in_world AND local_ready THEN GOSUB relight
+    END IF
     RETURN
 END
 
-' Recomputes each map cell's light band around the hero (0 lit, 1 dim, 2 dark,
-' all lit by day) and redraws the cells that changed, plus the cell after any
-' lit/dark edge so its color-stack advance bit is right.
+' A field row covers horizontal offsets -19..19 for one vertical distance.
+' Distances beyond seven use the final, uniformly dark row.
+build_light_field: PROCEDURE
+    FOR #fy = 0 TO 7
+        FOR #fx = 0 TO 19
+            #distance = #fx * #fx + #fy * #fy
+            #style = FAR_DARK
+            IF #distance <= NIGHT_SIGHT THEN #style = NEAR_DARK
+            IF #distance <= LIGHT_DIM THEN #style = 0
+            IF #distance <= LIGHT_LIT THEN #style = EDGE_PLANE
+            #light_field(#fy * 39 + 19 - #fx) = #style
+            #light_field(#fy * 39 + 19 + #fx) = #style
+        NEXT #fx
+    NEXT #fy
+    FOR #fx = 312 TO 331 : #light_field(#fx) = FAR_DARK : NEXT #fx
+    #field_ready = 1
+    RETURN
+END
+
+' Room entry and phase changes need the whole light immediately. Walking uses
+' the same rows over six animation frames and publishes before the step ends.
 relight: PROCEDURE
-    #force = 0 : #lc = 0
-    FOR #lrow = 0 TO 10
-        #ldy = #lrow - me_row : IF #ldy < 0 THEN #ldy = -#ldy
-        FOR #lcol = 0 TO 19
-            #lband = 0
-            IF #night THEN
-                #ldx = #lcol - me_col : IF #ldx < 0 THEN #ldx = -#ldx
-                #ld2 = 99
-                IF #ldx < 11 AND #ldy < 11 THEN #ld2 = light_squares(#ldx) + light_squares(#ldy)
-                IF #ld2 > LIGHT_LIT THEN #lband = 1
-                IF #ld2 > LIGHT_DIM THEN #lband = 2
-            END IF
-            #lnext = 0 : #lchg = #force
-            IF #lband <> #cell_band(#lc) THEN
-                IF (#lband = 0) <> (#cell_band(#lc) = 0) THEN #lnext = 1
-                #cell_band(#lc) = #lband : #lchg = 1
-            END IF
-            IF #lchg THEN ecell = #lc : GOSUB draw_cell
-            #force = #lnext : #lc = #lc + 1
-        NEXT #lcol
-    NEXT #lrow
+    GOSUB start_relight
+    WHILE #light_row < 11 : GOSUB stage_light_row : WEND
+    WAIT
+    GOSUB publish_light
     RETURN
 END
 
-' Applies ecell's light band to #ecard: darkness turns terrain into dark-blue
-' silhouettes (creatures and heroes set #keep_ink), and the card carries the
-' stack-advance bit wherever lit meets dark (the status row above is dark).
-light_card: PROCEDURE
-    #lband = #cell_band(ecell)
-    IF #lband = 2 AND #keep_ink = 0 THEN
-        ' Paths and water vanish in the dark; trees, walls and buildings stay
-        ' as dark-blue silhouettes so the room keeps its shape.
-        #ltile = #area_tiles(ecell)
-        IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
-            #ecard = 0
-        ELSEIF (#ecard AND $0800) THEN
-            #ecard = (#ecard AND $EFF8) OR 1
-        END IF
+start_relight: PROCEDURE
+    #light_row = 0 : #previous_lit = 0
+    #write_ptr = VARPTR #light_writes(0)
+    #read_styles = #active_styles
+    #page_delta = #next_styles - #active_styles
+    #art_delta = VARPTR #room_art(0) - #active_styles
+    #screen_delta = MAP_BACKTAB - #active_styles
+    RETURN
+END
+
+stage_light_row: PROCEDURE
+    #fy = ABS(#light_row - me_row)
+    IF #night = 0 THEN
+        #field_ptr = VARPTR day_field(0)
+    ELSEIF #fy > 7 THEN
+        #field_ptr = VARPTR #light_field(312)
+    ELSE
+        #field_ptr = VARPTR #light_field(#fy * 39 + 19 - me_col)
     END IF
-    ' The health and energy gauges (map row 0, columns 0-3 and 16-19) always
-    ' sit on black, like the status row above them.
-    #llit = (#lband = 0) AND (ecell > 3) AND (ecell < 16 OR ecell > 19)
-    #lprev = 0
-    IF ecell > 4 AND (ecell < 17 OR ecell > 20) THEN #lprev = (#cell_band(ecell - 1) = 0)
-    IF #llit <> #lprev THEN #ecard = #ecard OR $2000
-    RETURN
-END
-
-' A wolf shows in light; in darkness a dwarf sees only its eyes, nearby.
-wolf_card: PROCEDURE
-    IF #cell_band(ecell) < 2 THEN #ecard = figure_words(2) : #keep_ink = 1 : RETURN
-    IF race <> 1 THEN RETURN
-    #ldx = (ecell % 20) - me_col : IF #ldx < 0 THEN #ldx = -#ldx
-    #ldy = (ecell / 20) - me_row : IF #ldy < 0 THEN #ldy = -#ldy
-    IF #ldx < 11 AND #ldy < 11 THEN
-        IF light_squares(#ldx) + light_squares(#ldy) <= NIGHT_SIGHT THEN #ecard = EYES_CARD : #keep_ink = 1
+    IF #light_row = 0 THEN
+        ' The four gauge cards at each end sit on black. Clear their lit bit
+        ' before deriving the edges across this row.
+        ASM MVI var_&FIELD_PTR,R4
+        ASM MVII #array_&TOP_FIELD,R5
+        ASM REPEAT 4
+        ASM MVI@ R4,R0
+        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
+        ASM MVO@ R0,R5
+        ASM ENDR
+        ASM REPEAT 12
+        ASM MVI@ R4,R0
+        ASM MVO@ R0,R5
+        ASM ENDR
+        ASM REPEAT 4
+        ASM MVI@ R4,R0
+        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
+        ASM MVO@ R0,R5
+        ASM ENDR
+        #field_ptr = VARPTR #top_field(0)
     END IF
+    ' R4 reads the field, R2 reads active pointers, R5 fills the next page.
+    ' XOR the lit bit with its predecessor (R3) to select the stack advance.
+    ASM MVI var_&FIELD_PTR,R4
+    ASM MVI var_&READ_STYLES,R2
+    ASM MOVR R2,R5
+    ASM ADD var_&PAGE_DELTA,R5
+    ASM MOVR R2,R0
+    ASM ADDI #20,R0
+    ASM MVO R0,var_&READ_STYLES
+    ASM MVI var_&PREVIOUS_LIT,R3
+    ASM light_scan:
+    ASM MVI@ R4,R1
+    ASM MOVR R1,R0
+    ASM XORR R3,R1
+    ASM ANDI #const_EDGE_PLANE,R0
+    ASM MOVR R0,R3
+    ASM MOVR R2,R0
+    ASM ADD var_&ART_DELTA,R0
+    ASM ADDR R0,R1
+    ASM MVO@ R1,R5
+    ASM CMP@ R2,R1
+    ASM BEQ light_next
+    ' Queue this BACKTAB address and its new source.
+    ASM MOVR R2,R0
+    ASM ADD var_&SCREEN_DELTA,R0
+    ASM PSHR R4
+    ASM MVI var_&WRITE_PTR,R4
+    ASM MVO@ R0,R4
+    ASM MVO@ R1,R4
+    ASM MVO R4,var_&WRITE_PTR
+    ASM PULR R4
+    ASM light_next:
+    ASM INCR R2
+    ASM CMP var_&READ_STYLES,R2
+    ASM BNEQ light_scan
+    ASM MVO R3,var_&PREVIOUS_LIT
+    #light_row = #light_row + 1
     RETURN
 END
 
-' The energy gauge's first card ends a lit row segment when the cell before it is lit.
-gauge_advance: PROCEDURE
-    IF #cell_band(15) = 0 THEN #ink = #ink OR $2000
+' Called just after WAIT. Drawing a hero, gauge or quest marker during a walk
+' updates its cached art, so this fetch always sees the latest foreground.
+publish_light: PROCEDURE
+    #light_row = 12
+    #swap_page = #active_styles : #active_styles = #next_styles : #next_styles = #swap_page
+    IF #write_ptr = VARPTR #light_writes(0) THEN RETURN
+    ASM MVII #array_&LIGHT_WRITES,R4
+    ASM MVI var_&WRITE_PTR,R3
+    ASM light_publish:
+    ASM MVI@ R4,R1
+    ASM MVI@ R4,R2
+    ASM MVI@ R2,R0
+    ASM CMP@ R1,R0
+    ASM BEQ light_unchanged
+    ASM MVO@ R0,R1
+    ASM light_unchanged:
+    ASM CMPR R3,R4
+    ASM BNEQ light_publish
     RETURN
 END
 
-light_squares:
-    DATA 0,1,4,9,16,25,36,49,64,81,100
+day_field:
+    ASM REPEAT 20
+    ASM DECLE const_EDGE_PLANE
+    ASM ENDR
 
 eyes_bitmap:
     BITMAP "00000000"
@@ -3213,18 +3332,17 @@ fetch_discovery: PROCEDURE
         IF #qbyte < 33 OR #qbyte > 96 THEN GOTO discovery_done
     NEXT #qi
     ' Draw in the world card above the NPC, leaving the NPC and collision grid intact.
-    FOR #qcell = 20 TO 219
-        #qcard = 0
-        IF #area_tiles(#qcell) = NPC_TILE THEN
+    IF #marker_count THEN
+        FOR #qi = 0 TO #marker_count - 1
+            #qcell = #marker_npcs(#qi)
             #qbyte = (PEEK(FN_RX+33+#qcell/3) AND 255) - 33
             #qcard = quest_glyphs((#qbyte / quest_divisors(#qcell % 3)) AND 3)
-        END IF
-        ecell = #qcell - 20
-        IF #area_tiles(ecell) = NPC_TILE OR ecell < 4 OR (ecell >= 16 AND ecell < 20) THEN #qcard = 0
-        IF #quest_cards(ecell) <> #qcard THEN
-            #quest_cards(ecell) = #qcard : GOSUB draw_cell
-        END IF
-    NEXT #qcell
+            ecell = #qcell - 20
+            IF #quest_cards(ecell) <> #qcard THEN
+                #quest_cards(ecell) = #qcard : GOSUB draw_cell
+            END IF
+        NEXT #qi
+    END IF
     IF #new_notice AND #notice_frames = 0 AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
