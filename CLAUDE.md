@@ -100,10 +100,13 @@ Text color tells players what it is. Follow this on every screen:
   plus the character slots and keypad input after the data in the $F000
   window (`ASM ORG $F000`, ending below $FFFF). Story text and the gray
   letters live in the $C040–$CFFF window (`ASM ORG $C040`, part of the JLP
-  42K map, with about 3,500 words free). Never place anything at $C000–$C03F
-  (it mirrors the STIC) or $E000–$EFFF (ECS ROM). $5000, $A000 and $D000 are
-  within about 100 words of full; put new data in the $C040 window and new
-  procedures in whichever of $C040 or $F000 has room.
+  42K map). Never place anything at $C000–$C03F (it mirrors the STIC) or
+  $E000–$EFFF (ECS ROM). Every window is now within a few dozen words of full
+  (about 38 free at $5000, 11 at $A000, 11 at $C040, 14 at $D000, 4 at $F000),
+  so a new feature has to make room first: replace unrolled `PRINT` strings
+  with card tables and short `ASM` loops, or move code that is still too big.
+  Code placed after `ASM DATA_RETURN:` is overwritten by the data that
+  `ASM ORG DATA_RETURN` puts there.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
   game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
