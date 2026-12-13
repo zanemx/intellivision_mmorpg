@@ -205,9 +205,11 @@ title_ready:
     ASM STRING "  PRESS BUTTON "
     ASM DECLE 0
 title_wait:
+    ' Any disc direction, side button or keypad key goes on.
     GOSUB read_input
     GOSUB moth_frame
-    IF input_code <> IN_BUTTON THEN GOTO title_wait
+    GOSUB read_pad
+    IF input_code = 0 AND #pad_key = KEY_NONE THEN GOTO title_wait
     GOTO story
 
 ' ---- 2. Find a server: ask the master list ---------------------------------
@@ -2601,7 +2603,7 @@ show_splash: PROCEDURE
     ASM DECLE 0
     FOR #story_c = 0 TO 239
         GOSUB read_input
-        IF input_code = IN_BUTTON THEN EXIT FOR
+        IF input_code THEN EXIT FOR
     NEXT #story_c
     FOR fn_i = 0 TO 7
         SPRITE fn_i,0
@@ -2648,14 +2650,20 @@ story_draw:
     text_pos = 200 : GOSUB draw_vine
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON:NEXT CLR:SKIP"
+    ASM STRING "DISC:PAGE CLR:SKIP"
     ASM DECLE 0
 story_wait:
+    ' Disc left reads the previous page again; any other direction or a side
+    ' button turns to the next; CLEAR skips the story.
     GOSUB read_input
     GOSUB moth_frame
     GOSUB read_pad
     IF #pad_key = KEY_CLEAR THEN GOTO story_done
-    IF input_code <> IN_BUTTON THEN GOTO story_wait
+    IF input_code = 0 THEN GOTO story_wait
+    IF input_code = IN_LEFT THEN
+        IF #story_page = 0 THEN GOTO story_wait
+        #story_page = #story_page - 1 : GOTO story_draw
+    END IF
     #story_page = #story_page + 1
     IF #story_page < STORY_PAGES THEN GOTO story_draw
 story_done:
