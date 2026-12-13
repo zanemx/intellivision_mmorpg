@@ -8,6 +8,7 @@
 extern void handset_attach_cocoa(SDL_Window *, SDL_Window *);
 #endif
 #include <math.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 static SDL_Window *game, *handset;
@@ -20,6 +21,9 @@ enum { DISC = 16, FACE_WIDTH = 220, FACE_HEIGHT = 426, DISC_X = 104, DISC_Y = 34
 
 unsigned handset_buttons;
 unsigned handset_direction;
+// Contact bits each emulated controller currently reports, from any source
+// (USB controller, keyboard or this handset). Both controllers count equally.
+static unsigned seen[2], shown;
 
 // Keypad and action contact closures from the Intellivision controller matrix.
 // The two upper side buttons are electrically identical.
@@ -33,6 +37,40 @@ static SDL_Rect key_rect(int i)
     if (i < 12)
         return (SDL_Rect){39 + (i % 3) * 44, 67 + (i / 3) * 44, 42, 41};
     return (SDL_Rect){i < 14 ? 2 : 197, i % 2 ? 182 : 122, 21, 52};
+}
+
+static void mark(SDL_Rect box)
+{
+    SDL_SetRenderDrawColor(canvas, 70, 220, 100, 110);
+    SDL_RenderFillRect(canvas, &box);
+    SDL_SetRenderDrawColor(canvas, 150, 255, 160, 255);
+    SDL_RenderDrawRect(canvas, &box);
+    const SDL_Rect inner = {box.x + 1, box.y + 1, box.w - 2, box.h - 2};
+    SDL_RenderDrawRect(canvas, &inner);
+}
+
+// Show what the game reads: the keypad key, side buttons and disc edges.
+static void draw_detected(void)
+{
+    const unsigned v = shown & 0xFF;
+    if (!v) return;
+    const unsigned high = v & 0xE0;
+    const int columns = !!(high & 0x80) + !!(high & 0x40) + !!(high & 0x20);
+    if (columns == 1) {
+        // One keypad column plus its row: a keypad key.
+        for (int i = 0; i < 12; ++i)
+            if (contacts[i] == v) { mark(key_rect(i)); return; }
+    } else if (columns >= 2) {
+        if (high == 0xa0 || high == 0xe0) { mark(key_rect(12)); mark(key_rect(14)); }
+        if (high == 0x60 || high == 0xe0) mark(key_rect(13));
+        if (high == 0xc0 || high == 0xe0) mark(key_rect(15));
+    }
+    // Disc bits: 0 down, 1 right, 2 up, 3 left, 4 in-between direction.
+    if (v & 0x04) mark((SDL_Rect){DISC_X - 11, DISC_Y - 52, 22, 15});
+    if (v & 0x01) mark((SDL_Rect){DISC_X - 11, DISC_Y + 37, 22, 15});
+    if (v & 0x08) mark((SDL_Rect){DISC_X - 52, DISC_Y - 11, 15, 22});
+    if (v & 0x02) mark((SDL_Rect){DISC_X + 37, DISC_Y - 11, 15, 22});
+    if (v & 0x10) mark((SDL_Rect){DISC_X - 5, DISC_Y - 5, 10, 10});
 }
 
 static void draw_handset(void)
@@ -61,6 +99,7 @@ static void draw_handset(void)
         for (int y = button.y + 6; y < button.y + button.h - 4; y += 5)
             SDL_RenderDrawLine(canvas, button.x + 4, y, button.x + button.w - 5, y);
     }
+    draw_detected();
     if (pressed >= 0 && pressed != DISC) {
         SDL_Rect hit = key_rect(pressed);
         SDL_SetRenderDrawColor(canvas, 238, 179, 77, 120);
@@ -225,9 +264,37 @@ error:
     handset_close();
 }
 
+void handset_seen(int side, unsigned bits)
+{
+    if (side < 0 || side > 1 || seen[side] == bits) return;
+    seen[side] = bits;
+    const unsigned now = seen[0] | seen[1];
+    if (now == shown) return;
+    shown = now;
+    draw_handset();
+}
+
+// Name raw USB controller inputs in the terminal, to check a key map.
+static void log_joystick(const SDL_Event *ev)
+{
+    static signed char axis_side[8][8];
+    if (ev->type == SDL_JOYBUTTONDOWN)
+        fprintf(stderr, "USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
+    else if (ev->type == SDL_JOYHATMOTION && ev->jhat.value)
+        fprintf(stderr, "USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
+    else if (ev->type == SDL_JOYAXISMOTION && ev->jaxis.which >= 0 && ev->jaxis.which < 8 && ev->jaxis.axis < 8) {
+        const int side = ev->jaxis.value > 16000 ? 1 : ev->jaxis.value < -16000 ? -1 : 0;
+        signed char *last = &axis_side[ev->jaxis.which][ev->jaxis.axis];
+        if (side && side != *last)
+            fprintf(stderr, "USB controller %d: axis %d %s\n", (int)ev->jaxis.which, ev->jaxis.axis, side > 0 ? "+" : "-");
+        *last = (signed char)side;
+    }
+}
+
 // Return true when this event belongs only to the companion.
 int handset_event(SDL_Event *ev)
 {
+    log_joystick(ev);
     if (!handset) return 0;
     const Uint32 id = SDL_GetWindowID(handset);
     if (ev->type == SDL_WINDOWEVENT) {
