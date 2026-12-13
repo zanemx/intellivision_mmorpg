@@ -679,8 +679,116 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("cross/1/72/0/2?h=WALKER", token), b"BLOCKED")
             self.assertEqual(post("play/1", token)[1:7], b"072008")
 
+    def fishing_world(self, chance):
+        temp = self.enterContext(TemporaryDirectory())
+        custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+        lake = custom / "maps/grobers_lake.yaml"
+        data = yaml.safe_load(lake.read_text())
+        data["fishing_chance_percent"] = chance
+        lake.write_text(yaml.safe_dump(data))
+        return custom
+
+    def test_no_bite_consumes_valid_cast_and_preserves_last_catch(self):
+        with server(self.fishing_world(0)) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/EMPTY", token)
+            cid, pid = db.execute("""UPDATE characters SET last_fish_id='lake_trout',fish_caught=1,
+                                  last_fishing_gain=true,fishing_level=2 RETURNING character_id,player_id""").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,48,48,5)", (pid,))
+            db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
+            skill = post("professions", token)
+            cast = "play/5/48/48?fight=1&order=1&h=EMPTY&d=8&s=1"
+            replies = race([lambda: post(cast, token)] * 2)
+            for reply in replies:
+                self.assertEqual(reply[7:11], b"0020")
+            self.assertEqual(post("professions", token), skill)
+            self.assertEqual(post("inventory/0", token), b"L0")
+            self.assertIn(b"0/6", post("journal/0", token))
+            self.assertEqual(db.execute("SELECT fish_caught,fish_ready>0 FROM characters").fetchone(), (1, True))
+
+    def test_reed_shop_cooking_and_meal(self):
+        with server(self.fishing_world(100)) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/COOK", token)
+            cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
+            talk, accept = "talk/5/5/5/0?q=", "accept/5/5/5?q="
+
+            def pick(packet, label):
+                self.assertEqual((packet[:1], len(packet)), (b"C", 121))
+                index = next(i for i in range(3) if label in packet[21+20*i:41+20*i])
+                return packet[81+12*index:93+12*index].decode()
+
+            menu = post("talk/5/5/5/0?menu=1", token)
+            shop = pick(menu, b"Tackle shop")
+            cook = pick(menu, b"Cook fish")
+            bait = pick(post(talk + shop, token), b"Bait x5")
+            self.assertEqual(post(accept + bait, token), b"BLOCKED")
+            self.assertIn(b"Need more gold", post(talk + bait, token))
+            db.execute("UPDATE characters SET gold=30")
+            bait = pick(post(talk + shop, token), b"Bait x5")
+            self.assertIn(b"Buy for 2 gold", post(talk + bait, token))
+            post("play/5/48/48", token)
+            self.assertEqual(post(accept + bait, token), b"BLOCKED")
+            post("play/5/40/48", token)
+            replies = race([lambda: post(accept + bait, token)] * 2)
+            self.assertEqual(replies[0], replies[1])
+            self.assertIn(b"28 gold left", replies[0])
+            pole = pick(post(talk + shop, token), b"Fine Pole")
+            self.assertEqual(post(accept + bait, token), b"BLOCKED")
+            self.assertIn(b"Buy for 25 gold", post(talk + pole, token))
+            self.assertIn(b"Pole equipped", post(accept + pole, token))
+            owned = pick(post(talk + shop, token), b"Fine Pole")
+            self.assertIn(b"Already equipped", post(talk + owned, token))
+            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (3,))
+            post("play/5/48/48", token)
+            cast = "play/5/48/48?fight=1&order=1&h=COOK"
+            post(cast + "&d=7&s=1", token)  # Facing land.
+            for reply in race([lambda: post(cast + "&d=8&s=2", token)] * 2):
+                self.assertEqual(reply[7:11], b"0035")
+            db.execute("UPDATE characters SET fish_ready=extract(epoch FROM now())+60")
+            post(cast + "&d=8&s=3", token)
+            bag = post("inventory/0", token)
+            self.assertIn(b"Fishing Bait x4", bag)
+            self.assertIn(b"Fine Pole x1", bag)
+            post("play/5/40/48", token)
+            world = initialize_world()
+            grant_item(db, world, cid, "lake_fish", 1)
+            stew = pick(post(talk + cook, token), b"Lake Fish")
+            self.assertIn(b"Cook one", post(talk + stew, token))
+            raw, = db.execute("SELECT handle FROM character_inventory WHERE item_id='lake_fish'").fetchone()
+            self.assertIn(b"Discarded one", post(f"item/discard/{raw}", token))
+            self.assertEqual(post(accept + stew, token), b"BLOCKED")
+            self.assertIsNone(db.execute("SELECT 1 FROM character_inventory WHERE item_id='fish_stew'").fetchone())
+            last_page = post("talk/5/5/5/2?q=" + cook, token)
+            unavailable = pick(last_page, b"Lake Fish x0")
+            self.assertIn(b"Need Lake Fish", post(talk + unavailable, token))
+            grant_item(db, world, cid, "gilded_sturgeon", 1)
+            recipes = post(talk + cook, token)
+            self.assertEqual(recipes[117:118], b"1")
+            recipe = pick(recipes, b"Gilded Sturgeon")
+            self.assertIn(b"Cook one", post(talk + recipe, token))
+            replies = race([lambda: post(accept + recipe, token)] * 2)
+            self.assertEqual(replies[0], replies[1])
+            self.assertIn(b"Gilded Feast", replies[0])
+            db.execute("UPDATE characters SET health=5")
+            handle, count = db.execute("SELECT handle,quantity FROM character_inventory WHERE item_id='gilded_feast'").fetchone()
+            self.assertEqual(count, 1)
+            use = f"item/use/{handle}"
+            self.assertIn(b"+75 HP +25 Will", post(use, token))
+            self.assertIn(b"Stack changed", post(use, token))
+            self.assertEqual(db.execute("SELECT health,will FROM characters").fetchone(), (80, 10))
+            self.assertEqual(int(post("sheet/0", token)[72:84]), 35)
+            grant_item(db, world, cid, "minnow_crisps", 1)
+            crisps, = db.execute("SELECT handle FROM character_inventory WHERE item_id='minnow_crisps'").fetchone()
+            self.assertIn(b"Restored 6 HP", post(f"item/use/{crisps}", token))
+            self.assertEqual(int(post("sheet/0", token)[72:84]), 35)
+            db.execute("UPDATE characters SET meal_until_ms=0")
+            self.assertEqual(int(post("sheet/0", token)[72:84]), 10)
+
     def test_shoreline_casts_use_fishable_water_and_credit_once(self):
-        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+        custom = self.fishing_world(100)
+        with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             self.assertEqual(post("professions", token), b"NOCHR")
             post("characters/0/0/0/0/ANGLER", token)
@@ -713,7 +821,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(skill[2:22].rstrip(), f"Fishing Lv{level}".encode())
             self.assertEqual(skill[22:42].rstrip(), f"{fish.rarity_code}{fish.name}".encode())
             self.assertEqual(skill[42:].rstrip(), fish.rarity.encode())
-        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+        with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             self.assertEqual(post(east, token)[7:11], b"0035")  # Reconnect after a lost catch reply.
             self.assertEqual(post("professions", token), skill)
             self.assertEqual(post("inventory/0", token)[12:].rstrip(), f"{fish.name} x1".encode())
@@ -968,8 +1076,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("journal/0", token), b"L0")
 
     def test_fisherman_counts_six_new_perch_and_pays_once(self):
-        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
-            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+        with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = self.fishing_world(100)
             loot = custom / "loot_tables/grobers_lake.yaml"
             table = yaml.safe_load(loot.read_text())
 
@@ -993,7 +1101,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(post("accept/5/5/5", token), b"BLOCKED")
                 post("play/5/40/48", token)  # Four steps east from the lake gate.
                 self.assertEqual(marker(post, token), 1)
-                self.assertIn(b"Fisherman Reed", post(talk + "0?menu=1", token))
+                menu = post(talk + "0?menu=1", token)
+                self.assertTrue(menu.startswith(b"CFisherman Reed"))
+                self.assertIn(b"See those reeds?", post(talk + "0?q=" + menu[81:93].decode(), token))
                 self.assertIn(b"The fish are yours", post(talk + "1", token))
                 self.assertIn(b"Cast from the bank", post("accept/5/5/5", token))
                 grant_item(db, initialize_world(custom), cid, "yellow_perch", 2)
@@ -1207,8 +1317,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/6"))
 
     def test_collection_credits_new_catches_once_and_leaves_them_in_the_bag(self):
-        with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
-            custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp) / "world")
+        with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            custom = self.fishing_world(100)
             path = custom / "loot_tables/grobers_lake.yaml"
             table = yaml.safe_load(path.read_text())
             table["entries"] = [{"item_id": "mud_minnow", "quantity": 1, "chance_percent": 100}]

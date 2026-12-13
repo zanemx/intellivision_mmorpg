@@ -45,6 +45,7 @@ class MapDefinition(WorldDefinition):
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
     terrain: Annotated[WorldSequence[TerrainRow], Field(min_length=ROWS, max_length=ROWS)]
     fishing_loot_table_id: WorldId | None = None
+    fishing_chance_percent: Annotated[int, Field(ge=0, le=100)] = 75
     fishable_water: bool = False
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()

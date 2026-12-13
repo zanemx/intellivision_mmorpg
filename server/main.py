@@ -18,10 +18,13 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathPara
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from combat import Forest, recover_meter
+from combat import Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
-from quest_dialogue import choice_key, conversation_choices, has_offer, npc_dialogues, read_journal, resolve_conversation
+from lakeside import lakeside_dialogue, services
+from quest_dialogue import (
+    choice_key, choice_menu, conversation_choices, has_offer, menu_field, npc_dialogues, read_journal, resolve_conversation,
+)
 from quest_discovery import discovery_packet, queue_unlocks
 from quest_progress import credit_objective, objective_totals, saved_counts
 from world import Areas, CARD, START_AREA_ID, build_areas
@@ -141,14 +144,16 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             FROM expired e WHERE c.player_id=e.player_id AND c.active
         """, (now - 10,))
         hero = connection.execute("""
-            SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial, last_ordered_move, character_id, name
+            SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial,
+                   last_ordered_move, character_id, meal_will, meal_until_ms, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if ordered and (hero is None or hero[-1] != hero_name):
             return "RESELECT"
         if hero is None:
             return "NOCHR"
-        hero_class, health, will, offline_since, fraction, expected, last_command, cid, _ = hero
+        (hero_class, health, will, offline_since, fraction, expected, last_command, cid,
+         meal_will, meal_until, _) = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -214,7 +219,8 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
         """, (player, now, forest is not None))
         if offline_since is not None:
-            health, fraction = recover_meter(health, fraction, int(now * 1000) - offline_since, will)
+            health, fraction = recover_health(health, fraction, offline_since, int(now * 1000),
+                                              will, meal_will, meal_until)
             connection.execute("""UPDATE characters SET health=%s, offline_since_ms=NULL,
                                offline_health_fraction=0 WHERE player_id=%s AND active""", (health, player))
             connection.execute("UPDATE room_presence SET health_fraction=%s WHERE player_id=%s",
@@ -349,17 +355,11 @@ def turn_in_lines(npc, dialogue, quest, world):
 
 
 def conversation_menu(npc, world, level, choices, journal, page):
-    start = page * 3
-    visible = choices[start:start + 3]
-    if not visible:
-        return "BLOCKED"
-    labels = []
-    for quest_id in visible:
+    options = []
+    for quest_id in choices:
         mark = "!" if has_offer(npc, world.quests[quest_id], level, journal) else "?"
-        labels.append(menu_field(f"{mark} {world.quests[quest_id].name}"))
-    keys = "".join(choice_key(quest_id) for quest_id in visible)
-    return ("C" + menu_field(npc.name) + "".join(labels).ljust(60) + keys.ljust(36)
-            + str(int(start + 3 < len(choices))) + "   ")
+        options.append((f"{mark} {world.quests[quest_id].name}", choice_key(quest_id)))
+    return choice_menu(npc.name, options + services(npc), page)
 
 
 def complete_quest(connection, areas, world, cid, definition, journal):
@@ -390,16 +390,19 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id, c.level
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold
             FROM characters c JOIN player_positions p USING (player_id)
             WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
+        if selected and (npc.fishing_shop or npc.recipe_ids):
+            if selected not in {choice_key(key) for key in npc_dialogues(npc, world)}:
+                return lakeside_dialogue(connection, world, npc, hero[0], hero[5], selected, page, accept)
         journal = read_journal(connection, world, hero[0], for_update=True)
         if browse:
             choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal)
-            if len(choices) > 1 or page:
+            if len(choices) > 1 or page or services(npc):
                 return conversation_menu(npc, world, hero[4], choices, journal, page)
         dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept, selected)
         if dialogue is None:
@@ -457,10 +460,6 @@ def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row
 # The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
 MenuPage = Annotated[int, PathParam(ge=0, le=65535)]
 MenuEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
-
-
-def menu_field(text: str) -> str:
-    return re.sub(r"[^ -~]", "?", text)[:20].ljust(20)
 
 
 @router.post("/v1/professions", response_class=PlainTextResponse)
@@ -808,6 +807,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
     ).fetchone()
     if current:
         connection.execute("DELETE FROM npc_conversations WHERE character_id = %s", current)
+        connection.execute("DELETE FROM lakeside_orders WHERE character_id = %s", current)
         connection.execute("UPDATE forest_wolves SET target = NULL WHERE target = %s", current)
         connection.execute("""
             UPDATE characters SET active = false, saved_x = %s, saved_y = %s, saved_area = %s,
@@ -942,6 +942,8 @@ def armory(name: str, world: LiveWorld) -> dict:
 
 def character_sheet(row):
     sheet = {key: row[key] for key in ("name", "level", "experience", *STARTING_STATS)}
+    if row["meal_until_ms"] > int(time.time() * 1000):
+        sheet["will"] += row["meal_will"]
     sheet["experience_needed"] = row["required_xp"] or 0
     sheet["level_experience"] = row["experience"] - row["starting_xp"] if row["required_xp"] else 0
     sheet.update(gender=GENDERS[row["gender"]], race=RACES[row["race"]],
@@ -1035,7 +1037,7 @@ def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=21
     if collection == "characters":
         table = "characters"
         fields = ", ".join(("name", "level", "gender", "race", "class", "specialization",
-                            "experience", "starting_xp", "required_xp", *STARTING_STATS))
+                            "experience", "starting_xp", "required_xp", "meal_will", "meal_until_ms", *STARTING_STATS))
         query = f"SELECT {fields}" + SHEET_FROM + " ORDER BY name"
     else:
         table, query = QUERIES[collection]

@@ -1,0 +1,6 @@
+id: smoked_trout
+name: Smoked Trout
+rarity: common
+ingredient_id: lake_trout
+heal_amount: 18
+will_bonus: 6

@@ -154,19 +154,43 @@ Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
 To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
 press a side button (Right Shift on a keyboard). The float bobs for a moment,
-then the HUD shows the fish you landed beside a fish icon in its rarity color.
+then the HUD shows **NO BITE** or the fish you landed in its rarity color.
 A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 **Professions** and see your fishing level and last catch. Press **5** again
 or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. Inventory uses the same colored icons.
 
-| Rarity | Color | Grobers Lake fish | Chance per catch |
+Each cast has a 75% chance to land a fish. Reed's **Tackle shop** sells
+five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
+while in your bag and raises the chance to 80%. Bait adds another ten
+percentage points. Each cast uses one bait if available, even on a miss.
+Both upgrades also shift the odds toward rarer species.
+
+| Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |
 | Poor | Gray | Mud Minnow, Reed Darter | 32%, 23% |
 | Common | Green | Yellow Perch, Lake Trout | 18%, 14% |
 | Rare | Blue | Silver Pike | 9% |
 | Epic | Purple | Moonfin Char | 3.5% |
 | Legendary | Gold | Gilded Sturgeon | 0.5% |
+
+Choose **Cook fish** at Reed. Use **Left/Right** to browse pages.
+Fish in your bag come first. Select a fish to preview the meal, then
+choose **Cook one** to trade one fish for the dish. Save any perch you
+still need for the Elder. Press **9** and choose **Use One** on a meal
+to heal and increase Will for five minutes. Will speeds health recovery
+outside combat. Eating a weaker meal leaves the stronger bonus in place.
+
+| Fish | Meal | Health restored | Bonus Will |
+| --- | --- | ---: | ---: |
+| Mud Minnow | Minnow Crisps | 6 | 2 |
+| Reed Darter | Darter Skewer | 8 | 3 |
+| Lake Fish | Fish Stew | 8 | 3 |
+| Yellow Perch | Perch Chowder | 14 | 5 |
+| Lake Trout | Smoked Trout | 18 | 6 |
+| Silver Pike | Silver Pike Pie | 30 | 10 |
+| Moonfin Char | Moonfin Bisque | 48 | 15 |
+| Gilded Sturgeon | Gilded Feast | 75 | 25 |
 
 Quest givers show a gold **!** above their heads when they have a quest for
 your hero. A gray **?** means objectives remain. A gold **?** means you
@@ -193,7 +217,7 @@ a side button or **Right Shift** to return to the map. The [character sheet
 screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
 Press **9** from the map to open your inventory. Use **Up/Down** to highlight a
 stack and a **side button** or **Right Shift** to select it. Use **Left/Right**
-to change pages. **Use One** consumes a potion or fish to heal your hero.
+to change pages. **Use One** consumes a potion, fish or meal to heal your hero.
 **Discard One** asks you to choose **Keep Item** or confirm the discard.
 Press **9** again to return to the map.
 

@@ -2,7 +2,7 @@ from typing import Literal, get_args
 
 from pydantic import NonNegativeInt, PositiveInt
 
-from .base import WorldDefinition
+from .base import WorldDefinition, WorldId
 
 
 ItemRarity = Literal["poor", "common", "rare", "epic", "legendary"]
@@ -28,3 +28,5 @@ class ArmorDefinition(ItemDefinition):
 
 class ConsumableDefinition(ItemDefinition):
     heal_amount: PositiveInt
+    ingredient_id: WorldId | None = None
+    will_bonus: NonNegativeInt = 0

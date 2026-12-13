@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from combat import Forest, Hero, Wolf, kill_experience, paths, radius, recover_meter
+from combat import Forest, Hero, Wolf, fishing_weights, kill_experience, paths, radius, recover_health, recover_meter
 from world import build_areas
 from world_data.initialization import initialize_world
 
@@ -41,6 +41,35 @@ class ForestTest(unittest.TestCase):
                     self.assertEqual(stack.args[1], (9, entry.item_id, 1))
                     credit.assert_called_once_with(self.db, self.world, 9, f"collect/{entry.item_id}", 1)
                     catch_credit.assert_called_once_with(self.db, self.world, 9, f"catch/{entry.item_id}")
+
+    def test_tackle_improves_bite_and_rarity_and_uses_bait_on_a_miss(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
+        previous = 0
+        for upgrades in range(3):
+            weights = fishing_weights(self.world, entries, upgrades)
+            rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_code >= 3)
+            self.assertGreater(rare / sum(weights), previous)
+            previous = rare / sum(weights)
+        for bait, pole, threshold in ((0, 0, .75), (5, 0, .85), (0, 1, .80), (5, 1, .90)):
+            tackle = {"fishing_bait": bait, "fine_pole": pole}
+            self.db.execute.return_value = [(key, count) for key, count in tackle.items() if count]
+            with (patch("combat.random.random", side_effect=[threshold, threshold - .001]),
+                  patch.object(lake, "catch_fish") as caught, patch("combat.remove_from_stack") as consume):
+                self.assertEqual(lake.cast_line(9, 1), 0)
+                caught.assert_not_called()
+                self.assertEqual(consume.call_count, int(bool(bait)))
+                self.assertEqual(lake.cast_line(9, 2), 5)
+                caught.assert_called_once_with(9, 2, int(bool(bait)) + pole)
+                if bait:
+                    consume.assert_called_with(self.db, 9, "fishing_bait", bait, 1)
+                else:
+                    consume.assert_not_called()
+
+    def test_meal_recovery_only_counts_active_time(self):
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (30, 500))
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 306000), (30, 500))
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 0, 0), (20, 500))
 
     def test_wolf_experience_scales_with_level(self):
         self.assertEqual([kill_experience(level, 3) for level in range(1, 10)],

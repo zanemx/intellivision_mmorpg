@@ -1,5 +1,6 @@
 """Select an NPC conversation and bind ROM follow-up requests to that quest."""
 from hashlib import sha256
+import re
 from typing import NamedTuple
 
 from inventory import delivery_stacks
@@ -80,6 +81,21 @@ def conversation_choices(npc, world, level, dialogues, journal):
     choices.sort(key=lambda choice: choice[0], reverse=True)
     current = [quest_id for priority, quest_id in choices if priority[0]]
     return current or [quest_id for _, quest_id in choices[:1]]
+
+
+def menu_field(text: str) -> str:
+    return re.sub(r"[^ -~]", "?", text)[:20].ljust(20)
+
+
+def choice_menu(title, options, page):
+    start = page * 3
+    visible = options[start:start + 3]
+    if not visible:
+        return "BLOCKED"
+    labels = "".join(menu_field(label) for label, _ in visible)
+    keys = "".join(key for _, key in visible)
+    return ("C" + menu_field(title) + labels.ljust(60) + keys.ljust(36)
+            + str(int(start + 3 < len(options))) + "   ")
 
 
 def choice_key(quest_id):

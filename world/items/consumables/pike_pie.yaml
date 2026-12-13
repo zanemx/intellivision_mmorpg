@@ -1,0 +1,6 @@
+id: pike_pie
+name: Silver Pike Pie
+rarity: rare
+ingredient_id: silver_pike
+heal_amount: 30
+will_bonus: 10

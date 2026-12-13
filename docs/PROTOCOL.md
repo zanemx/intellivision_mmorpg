@@ -298,7 +298,7 @@ supplied an objects packet, the ROM retries a failed load before entering the ro
 | Authenticated POST | Reply |
 | --- | --- |
 | `/v1/talk/{area}/{col}/{row}/{page}` | Dialogue for the NPC on that map card. Pages start at zero. |
-| `/v1/accept/{area}/{col}/{row}` | Save the offered quest for the caller’s character and return the first active page. A retry returns the same state. |
+| `/v1/accept/{area}/{col}/{row}` | Accept a quest or confirm a purchase or recipe for the caller’s character. A retry returns the same state. |
 
 Both routes require the hero’s saved position to be one cardinal step from
 the NPC in the same area. Coordinates are **card indices** (0–19, 0–10).
@@ -328,17 +328,17 @@ zero replaces the selection for that character and NPC, including when two
 clients share a character. Single-conversation NPCs also support direct acceptance.
 
 Cartridges can open `talk` with `?menu=1` to browse eligible conversations.
-With zero or one choice, page zero returns the usual dialogue. With multiple
-choices, the server returns a 121-byte `C` packet. The path's page number
+With zero or one conversation and no services, page zero returns the usual
+dialogue. Otherwise the server returns a 121-byte `C` packet. The path's page number
 selects up to three choices. Browsing a menu leaves conversation progress and
 selection untouched.
 
 | Byte offset | Length | Contents |
 | ---: | ---: | --- |
 | 0 | 1 | `C` |
-| 1 | 20 | NPC name |
-| 21 | 60 | Three padded quest labels, each 20 characters. `!` marks an offer and `?` marks a journal entry. |
-| 81 | 36 | Three opaque 12-character uppercase hexadecimal quest selectors. Empty slots are spaces. |
+| 1 | 20 | NPC name or menu title |
+| 21 | 60 | Three padded labels, each 20 characters. `!` marks an offer and `?` marks a journal entry. Services have no marker. |
+| 81 | 36 | Three opaque 12-character uppercase hexadecimal selectors. Empty slots are spaces. |
 | 117 | 1 | `1` for another page, otherwise `0` |
 | 118 | 3 | Spaces |
 
@@ -348,6 +348,15 @@ quest and checks the pinned selection on continuation and acceptance. An
 invalidated selection returns `BLOCKED`. Older cartridges can continue to
 open the default conversation. A cartridge receiving ordinary dialogue from
 an older realm displays it directly.
+
+Reed's **Tackle shop** and **Cook fish** selectors open another `C` menu.
+Keep the service key while paging, then send the selected item's key to
+`talk` on page zero. An `O` preview allows confirmation through `accept`
+with that item key. An `A` page reports the result or an unavailable choice.
+Each new service page invalidates older orders. The realm checks the hero,
+NPC, price or ingredient stack revision, and available funds or ingredients.
+It saves the exchange and receipt together. Retrying the last confirmation
+returns the receipt without charging or cooking twice.
 
 The final active page at a `speak_to` target credits the selected quest once.
 New item grants advance matching `collect` objectives up to their target
@@ -390,7 +399,7 @@ affect a later run. Prior completions keep their prerequisite credit.
 
 ### Inventory
 
-Keypad **4** opens or closes the character's inventory. The ROM polls the room
+Keypad **9** opens or closes the character's inventory. The ROM polls the room
 while browsing. Both endpoints accept the standard player token.
 
 | Authenticated POST | ASCII reply |
@@ -398,8 +407,12 @@ while browsing. Both endpoints accept the standard player token.
 | `/v1/inventory/{page}` | Zero-based pages ordered by item ID. The journal list framing carries up to four stacks. Each has a ten-digit revision and a 20-character label containing the name and quantity. An empty page replies `L0`. Counts above 999999 display as `999999+`. |
 | `/v1/item/{action}/{entry}` | Use `use` or `discard` with the selected stack revision. The reply is `R` followed by one space-padded 20-character status line. Refresh the list after an action. |
 
-Each successful action removes one unit. Healing consumables restore up to
-their authored amount and stay in the bag at full health. Every change to
+Each successful action removes one unit. Healing caps at 100 HP. At full
+health only a meal that grants or refreshes a Will bonus can be consumed.
+Meal bonuses last five minutes. A stronger bonus replaces a weaker one,
+an equal bonus refreshes the timer and a weaker meal only heals. The sheet
+and armory include the active bonus in Will. Online and offline recovery
+apply it only during the part of the recovery interval it was active. Every change to
 a stack gives it a fresh revision. A stale or another player's revision
 returns `Stack changed` and leaves both health and inventory intact.
 
@@ -605,7 +618,14 @@ A shoreline cast uses the movement route and the same action serial as an
 attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
 checks for a water tile next to the hero's accepted position on a map with
 a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
-A cast onto land, ordinary water or before the fishing cooldown expires
-returns 0. Repeating a confirmed cast with the same serial returns its result
-without adding another fish. Fishing has its own cooldown and preserves
+At Grobers Lake a cast has a 75% chance to land a fish. Bait adds ten
+percentage points and the Fine Pole adds five. Each upgrade multiplies
+the relative weights for poor, common, rare, epic and legendary catches
+by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
+
+A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
+progress unchanged. A valid cast consumes one available bait and starts
+a 750 ms cooldown even on a miss. Casting onto land, ordinary water or
+during cooldown returns 0 without using bait. Replaying the same serial
+returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.

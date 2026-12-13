@@ -3,7 +3,7 @@ from collections import deque
 from dataclasses import dataclass
 import random
 
-from inventory import grant_item, grant_loot
+from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
 from world import CARD
 from world_data.schemas.map import WALKABLE
@@ -17,6 +17,15 @@ DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
+BAIT_BONUS = 10
+POLE_BONUS = 5
+
+
+def fishing_weights(world, entries, upgrades):
+    # Per upgrade, indexed by the same rarity code the ROM uses for colors.
+    multipliers = (1, 1, 1.1, 1.5, 1.75, 2)
+    return [entry.chance_percent * multipliers[world.items[entry.item_id].rarity_code] ** upgrades
+            for entry in entries]
 
 
 @dataclass
@@ -72,6 +81,14 @@ def recover_meter(value, fraction, elapsed_ms, points_per_ten_seconds):
     gained, remainder = divmod(total, 10000)
     value = min(100, value + gained)
     return value, remainder if value < 100 else 0
+
+
+def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_until):
+    # A delayed poll or logout can straddle the start or end of a meal.
+    bonus_ms = max(0, min(now_ms, meal_until) - max(start_ms, meal_until - MEAL_DURATION_MS))
+    if bonus_ms:
+        health, fraction = recover_meter(health, fraction, bonus_ms, meal_will)
+    return recover_meter(health, fraction, now_ms - start_ms, will)
 
 
 class Forest:
@@ -233,11 +250,29 @@ class Forest:
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
-    def catch_fish(self, cid, now):
+    def cast_line(self, cid, now):
+        tackle = dict(self.db.execute("""
+            SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
+            AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
+        bait = tackle.get("fishing_bait", 0)
+        pole = "fine_pole" in tackle
+        chance = self.room.fishing_chance_percent
+        if bait:
+            remove_from_stack(self.db, cid, "fishing_bait", bait, 1)
+            chance += BAIT_BONUS
+        if pole:
+            chance += POLE_BONUS
+        if random.random() * 100 >= chance:
+            self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + 0.75, cid))
+            return 0
+        self.catch_fish(cid, now, int(bool(bait)) + int(pole))
+        return FISH_CAUGHT
+
+    def catch_fish(self, cid, now, upgrades=0):
         item_id = "lake_fish"  # Older maps can mark fishable water without a table.
         if self.room.fishing_loot_table_id:
             entries = self.world.loot_tables[self.room.fishing_loot_table_id].entries
-            catch, = random.choices(entries, weights=[entry.chance_percent for entry in entries])
+            catch, = random.choices(entries, weights=fishing_weights(self.world, entries, upgrades))
             item_id = catch.item_id
         gained = random.random() < FISHING_LEVEL_CHANCE
         self.db.execute("""
@@ -250,15 +285,20 @@ class Forest:
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
-                   vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready
+                   vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms
             FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s AND active""",
             (player,)).fetchone()
-        cid, cls, health, energy, expected, ready, previous, will, level, last_ms, after_ms, hp_frac, en_frac, fish_ready = row
+        (cid, cls, health, energy, expected, ready, previous, will, level, last_ms,
+         after_ms, hp_frac, en_frac, fish_ready, meal_will, meal_until) = row
         now_ms = int(now * 1000)
         last_ms = now_ms if last_ms is None else last_ms
         healing = not any(w.target == cid for w in self.wolves)
-        hp_elapsed = now_ms - max(last_ms, after_ms, int(ready * 1000))
-        hp, hp_frac = recover_meter(health, hp_frac, hp_elapsed, will if healing else 0)
+        hp = health
+        if healing:
+            hp_start = max(last_ms, after_ms, int(ready * 1000))
+            hp, hp_frac = recover_health(health, hp_frac, hp_start, now_ms, will, meal_will, meal_until)
+        else:
+            hp_frac = 0
         en, en_frac = recover_meter(energy, en_frac, now_ms - last_ms, 50)
         if hp != health or en != energy:
             self.db.execute("UPDATE characters SET health=%s,energy=%s WHERE character_id=%s", (hp, en, cid))
@@ -271,8 +311,7 @@ class Forest:
             if direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 if now >= fish_ready and self.room.is_fishable(pos[0] + dx, pos[1] + dy):
-                    self.catch_fish(cid, now)
-                    result = FISH_CAUGHT
+                    result = self.cast_line(cid, now)
             elif direction and now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)
                 ready = now + STEP

@@ -1,0 +1,6 @@
+id: minnow_crisps
+name: Minnow Crisps
+rarity: poor
+ingredient_id: mud_minnow
+heal_amount: 6
+will_bonus: 2

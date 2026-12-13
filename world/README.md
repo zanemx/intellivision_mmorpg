@@ -89,7 +89,17 @@ Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
 one entry. Set the fish item's `rarity` to `poor`, `common`, `rare`, `epic` or
 `legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
-Maps using the older `fishable_water: true` flag alone continue to award Lake Fish.
+Maps using the older `fishable_water: true` flag alone award Lake Fish on a catch.
+Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
+default 75). The loot table describes species odds after a bite. Bait and
+the Fine Pole improve both the bite chance and the relative weight of rarer fish.
+
+Set `fishing_shop: true` on an NPC to sell packs of five Fishing Bait and
+single Fine Poles. The item definitions set the price per purchase. To add
+a cooking menu, list the resulting consumable IDs under `recipe_ids` on the
+NPC. Each recipe uses one `ingredient_id` and grants one dish. The dish
+defines its instant `heal_amount` and five-minute `will_bonus`. See
+[Fisherman Reed](npcs/lake_fisherman.yaml) and [Perch Chowder](items/consumables/perch_chowder.yaml).
 
 Start from [Forest Entrance](maps/forest_entrance.yaml). Set `zone_id` to an
 existing [zone](zones/) and pick an unused integer `area_id` from 1 to 99 to

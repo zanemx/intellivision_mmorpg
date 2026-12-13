@@ -1,9 +1,12 @@
 """Character-owned item stacks shared by combat, quests and the cartridge menu."""
 import random
 import re
+import time
 
 from quest_progress import credit_objective
 from world_data.schemas import ConsumableDefinition
+
+MEAL_DURATION_MS = 5 * 60 * 1000
 
 
 def delivery_stacks(db, world, cid, quest_ids, *, for_update=False):
@@ -64,23 +67,33 @@ def act_on_stack(db, world, player, handle, use):
     # Combat also writes health from the current room snapshot.
     db.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
     stack = db.execute("""
-        SELECT i.item_id, i.quantity, c.character_id, c.health
+        SELECT i.item_id, i.quantity, c.character_id, c.health, c.meal_will, c.meal_until_ms
         FROM character_inventory i JOIN characters c USING (character_id)
         WHERE c.player_id = %s AND c.active AND i.handle = %s FOR UPDATE OF i, c
     """, (player, handle)).fetchone()
     if stack is None:
         return "Stack changed"
-    item_id, quantity, character_id, health = stack
+    item_id, quantity, character_id, health, meal_will, meal_until = stack
     message = "Discarded one"
     if use:
         item = world.items.get(item_id)
+        if item_id == "fine_pole":
+            return "Pole auto-equipped"
+        if item_id == "fishing_bait":
+            return "Auto-used per cast"
         if not isinstance(item, ConsumableDefinition):
             return "Cannot use this item"
         gained = min(item.heal_amount, 100 - health)
-        if gained <= 0:
-            return "Health is full"
-        db.execute("UPDATE characters SET health = health + %s WHERE character_id = %s",
-                   (gained, character_id))
-        message = f"Restored {gained} HP"
+        now_ms = int(time.time() * 1000)
+        if item.will_bonus and (meal_until <= now_ms or item.will_bonus >= meal_will):
+            db.execute("""UPDATE characters SET health=health+%s,meal_will=%s,meal_until_ms=%s
+                          WHERE character_id=%s""", (gained, item.will_bonus, now_ms + MEAL_DURATION_MS, character_id))
+            message = f"+{gained} HP +{item.will_bonus} Will 5m"
+        else:
+            if gained <= 0:
+                return "Health is full"
+            db.execute("UPDATE characters SET health = health + %s WHERE character_id = %s",
+                       (gained, character_id))
+            message = f"Restored {gained} HP"
     remove_from_stack(db, character_id, item_id, quantity, 1)
     return message
