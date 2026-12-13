@@ -42,8 +42,10 @@ presents PARALLELIA". After the title screen, a short illustrated story
 introduces the realm: the lorefolk who fled to Parallelia as the age of reason
 spread doubt, the moth
 that still carries messages between the realms, and Crowvel's siege of the
-Kingdom of the Crimson Forest. Press a side button to turn each page, or
-**CLEAR** to skip to the server list. To change the story, edit the pages in
+Kingdom of the Crimson Forest. The disc or a side button turns each page,
+disc left goes back a page to read it again, and **CLEAR** skips to the server
+list. Any disc direction, side button or keypad key also gets past the title
+card and the title screen. To change the story, edit the pages in
 `tools/story.py`, run it, then rebuild the ROM with `tools/build_rom.py`.
 
 Each player has three character slots. On **Character Select**, move with the
