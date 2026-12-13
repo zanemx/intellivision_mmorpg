@@ -3,6 +3,8 @@ from psycopg.types.json import Jsonb
 
 
 def objective_key(obj):
+    if obj.type == "break_dummy":
+        return f"break_dummy/{obj.map_id}"
     if obj.type == "speak_to":
         return f"speak_to/{obj.npc_id}"
     if obj.type in ("collect", "catch", "deliver"):
@@ -35,10 +37,11 @@ def objective_totals(quest, counts, carried):
 
 
 def credit_defeat(db, world, cid, monster_id, zone_id):
-    credit_objective(db, world, cid, f"defeat/{monster_id}/{zone_id}")
+    return credit_objective(db, world, cid, f"defeat/{monster_id}/{zone_id}")
 
 
 def credit_objective(db, world, cid, key, quantity=1, *, only_quest=None):
+    finish = []
     rows = db.execute("""SELECT quest_id,objective_counts,defeats FROM character_quests
                          WHERE character_id=%s AND NOT completed FOR UPDATE""", (cid,))
     for quest_id, counts, defeats in rows:
@@ -58,3 +61,8 @@ def credit_objective(db, world, cid, key, quantity=1, *, only_quest=None):
             counts[key] = updated
         db.execute("""UPDATE character_quests SET objective_counts=%s,defeats=%s
                       WHERE character_id=%s AND quest_id=%s""", (Jsonb(counts), defeats, cid, quest_id))
+        if definition.complete_on_defeat:
+            totals = objective_totals(definition, saved_counts(quest_id, counts, defeats), {})
+            if all(done == needed for done, needed in totals):
+                finish.append(quest_id)
+    return finish

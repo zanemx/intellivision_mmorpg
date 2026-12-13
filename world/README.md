@@ -72,7 +72,8 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 ### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
+opens for each hero who accepts Drillmaster Vale’s trial and defeats a training dummy.
+It leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
 through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
 Each south gate takes the hero back to the preceding room. The forest's east
@@ -102,7 +103,10 @@ Each transition identifies one source tile (`at`), a destination map
 (`to_map_id`), and a named arrival on that map (`to_spawn_id`). The ROM
 previews a crossing when the hero bumps a linked door or gate. Link both
 tiles for a two-tile gate, and give every ROM destination an `area_id`.
-An unlinked door stays closed.
+An unlinked door stays closed. To lock a transition per hero, set its
+`required_quest_id` to the quest that opens it. Set it on both tiles of a double
+gate. The return transition can be left unrestricted so existing heroes can
+reach the trainer.
 
 For a reachable round trip, edit both maps. In [Village Exterior](maps/village_exterior.yaml),
 the north gate targets `forest_entrance` and its walkable `from_village` spawn.
@@ -166,11 +170,18 @@ When both quests are active, a forest wolf kill advances both until each reaches
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |
+| Break a training dummy | `{type: break_dummy, map_id: training_grounds, count: 1}` | The hero lands the final blow on a standing `X` tile on the named map. |
 | Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 3}` | The hero defeats the named monster in the named zone. |
 | Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
 | Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
 | Deliver | `{type: deliver, item_id: yellow_perch, count: 3}` | The journal uses the hero's current inventory, including items owned before acceptance. Spending or discarding items reduces readiness. |
+
+[The Gate Trial](quests/gate_trial.yaml) sets `complete_on_defeat: true`. For a
+quest with only defeat or break-dummy objectives, this pays the reward and saves
+completion on the final qualifying blow. Emulator views show the
+[barred gate](../docs/screenshots/training-gate-closed.png) and the
+[open gate and broken dummy](../docs/screenshots/training-gate-open.png).
 
 [The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
 offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)

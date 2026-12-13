@@ -1,0 +1,10 @@
+id: gate_trial
+name: The Gate Trial
+description: Break a training dummy to open the north gate.
+complete_on_defeat: true
+objectives:
+  - type: break_dummy
+    map_id: training_grounds
+    count: 1
+turn_in_npc_id: drillmaster
+rewards: {gold: 0, experience: 0}

@@ -98,6 +98,8 @@ class WorldValidator:
                 yield "fishing_loot_table_id", f"Fishing table {table.id!r} needs single fish with chances totaling 100%."
         for i, transition in enumerate(area.transitions):
             field = f"transitions[{i}]"
+            if transition.required_quest_id:
+                yield from _reference(f"{field}.required_quest_id", transition.required_quest_id, self.world.quests, "Quest")
             destination = self.world.maps.get(transition.to_map_id)
             if destination is None:
                 yield f"{field}.to_map_id", f"Map {transition.to_map_id!r} does not exist."
@@ -158,6 +160,11 @@ class WorldValidator:
             yield "turn_in_npc_id", f"NPC {recipient.id!r} needs dialogue to receive delivery quest {quest.id!r}."
         for i, objective in enumerate(quest.objectives):
             field = f"objectives[{i}]"
+            if objective.type == "break_dummy":
+                room = self.world.maps.get(objective.map_id)
+                if room is None or not any("X" in row for row in room.terrain):
+                    yield f"{field}.map_id", f"Map {objective.map_id!r} must contain a training dummy (X)."
+                continue
             if objective.type in ("collect", "catch", "deliver"):
                 yield from _reference(f"{field}.item_id", objective.item_id, self.world.items, "Item")
                 continue

@@ -1,0 +1,24 @@
+id: gate_trial
+name: The Drillmaster's Trial
+quest_id: gate_trial
+offer:
+  lines:
+    - "See the straw line?"
+    - "Break one dummy and"
+    - "I'll open the gate."
+  choices:
+    accept: "I'll take the trial."
+    decline: "Maybe later."
+active:
+  lines:
+    - "Face a straw dummy."
+    - "Strike with 2/4/6/8"
+    - "until it falls."
+turn_in:
+  lines:
+    - "You may enter."
+completed:
+  lines:
+    - "Fine work. The north"
+    - "gate is open to you."
+    - "Welcome to Finkeep."

@@ -1,0 +1,7 @@
+id: drillmaster
+name: Drillmaster Vale
+map_id: training_grounds
+position: {x: 8, y: 3}
+sprite: assets/sprites/classes/warrior.png
+dialogue_id: gate_trial
+quest_ids: [gate_trial]

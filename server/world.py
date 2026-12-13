@@ -67,6 +67,7 @@ class GameMap:
 class Exit:
     area: int
     arrival: tuple[int, int]
+    required_quest_id: str | None
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,7 @@ class Area:
     figure_packet: str
     objects_packet: str
     npcs: Mapping[tuple[int, int], NpcDefinition]
+    dummy_tiles: frozenset[tuple[int, int]]
 
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
@@ -161,11 +163,13 @@ def build_areas(world: WorldRegistry) -> Areas:
         for gate in room.transitions:
             target = world.maps[gate.to_map_id]
             arrival = target.spawn_points[gate.to_spawn_id]
-            exits[gate.at.x, gate.at.y] = Exit(target.area_id, (arrival.x * CARD, arrival.y * CARD))
+            exits[gate.at.x, gate.at.y] = Exit(
+                target.area_id, (arrival.x * CARD, arrival.y * CARD), gate.required_quest_id)
+        dummies = frozenset((x, y) for y, row in enumerate(layout.rows) for x, tile in enumerate(row) if tile == "X")
         areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _pack_cards(room.area_id, tiles),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
-                                   MappingProxyType(npcs))
+                                   MappingProxyType(npcs), dummies)
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
     return MappingProxyType(areas)

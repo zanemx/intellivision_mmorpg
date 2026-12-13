@@ -32,7 +32,7 @@
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12)
-    DIM #quest_cards(220), #marker_npcs(200), #notice_id(10), #notice_text(20)
+    DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 129
@@ -488,7 +488,7 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
-    #has_fishing = 0 : #marker_count = 0
+    #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
     IF map_ok AND pending_area = area_id THEN
@@ -515,10 +515,15 @@ fetch_area_objects:
                 IF ecell >= 20 THEN
                     #above = ecell - 20
                     IF #area_tiles(#above) <> NPC_TILE AND #above >= 4 AND (#above < 16 OR #above >= 20) THEN
-                        #marker_npcs(#marker_count) = ecell : #marker_count = #marker_count + 1
+                        #discovery_cells(#discovery_count) = ecell : #discovery_count = #discovery_count + 1
                     END IF
                 END IF
                 etile = etile - 4
+            END IF
+            ' Discovery also updates gate leaves and broken training dummies.
+            IF #area_tiles(ecell) >= 6 AND #area_tiles(ecell) <= 8 THEN
+                #discovery_cells(#discovery_count) = ecell : #discovery_count = #discovery_count + 1
+                IF #area_tiles(ecell) = 8 THEN #has_dummies = 1
             END IF
             IF request_kind = LOAD_OBJECTS AND etile = 8 AND #area_tiles(ecell) = 4 THEN
                 #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
@@ -575,6 +580,7 @@ sync_step:
     ' Freeze this batch and its action. Input can fill the next batch during I/O.
     target_x = me_col * 8 : target_y = me_row * 8
     #sent_shot = #shot : #queued_steps = 0
+    IF #has_dummies AND #shot <> 0 THEN #quest_tick = 8
 retry_step:
     request_kind = MOVE_IN_ROOM
     GOSUB exchange_room
@@ -719,7 +725,7 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
-    DEFINE 53,3,eyes_bitmap  ' The character sheet borrows these GRAM cards.
+    DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
@@ -3300,6 +3306,32 @@ eyes_bitmap:
     BITMAP "00011000"
     BITMAP "00000000"
 
+    ' GRAM 56-57: swung-back gate leaves. 58: broken straw and base.
+    BITMAP "11000000"
+    BITMAP "11100000"
+    BITMAP "10100000"
+    BITMAP "11100000"
+    BITMAP "10100000"
+    BITMAP "11100000"
+    BITMAP "11000000"
+    BITMAP "10000000"
+    BITMAP "00000011"
+    BITMAP "00000111"
+    BITMAP "00000101"
+    BITMAP "00000111"
+    BITMAP "00000101"
+    BITMAP "00000111"
+    BITMAP "00000011"
+    BITMAP "00000001"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000010"
+    BITMAP "01010100"
+    BITMAP "00111010"
+    BITMAP "01111100"
+
 quest_glyphs:
     DATA 0,$09B6,$19B8,$09BE
 
@@ -3352,15 +3384,33 @@ fetch_discovery: PROCEDURE
         IF #ready_seen <> ABSENT AND #ready_seen <> #qbyte THEN #chime_frames = 24
         #ready_seen = #qbyte
     END IF
-    ' Draw in the world card above the NPC, leaving the NPC and collision grid intact.
-    IF #marker_count THEN
-        FOR #qi = 0 TO #marker_count - 1
-            #qcell = #marker_npcs(#qi)
+    ' NPC states paint the card above them. Scenery states repaint the solid tile itself.
+    IF #discovery_count THEN
+        FOR #qi = 0 TO #discovery_count - 1
+            #qcell = #discovery_cells(#qi)
             #qbyte = (PEEK(FN_RX+33+#qcell/3) AND 255) - 33
-            #qcard = quest_glyphs((#qbyte / quest_divisors(#qcell % 3)) AND 3)
-            ecell = #qcell - 20
-            IF #quest_cards(ecell) <> #qcard THEN
-                #quest_cards(ecell) = #qcard : GOSUB draw_cell
+            #qstate = (#qbyte / quest_divisors(#qcell % 3)) AND 3
+            IF #area_tiles(#qcell) = NPC_TILE THEN
+                #qcard = quest_glyphs(#qstate)
+                ecell = #qcell - 20
+                IF #quest_cards(ecell) <> #qcard THEN
+                    #quest_cards(ecell) = #qcard : GOSUB draw_cell
+                END IF
+            ELSE
+                ecell = #qcell : #qcard = tile_words(#area_tiles(ecell))
+                IF #qstate = 1 THEN
+                    IF #area_tiles(ecell) = 8 THEN
+                        #qcard = $09D3
+                    ELSE
+                        #qcard = $09C3
+                        IF ecell % 20 THEN
+                            IF #area_tiles(ecell - 1) = #area_tiles(ecell) THEN #qcard = $09CB
+                        END IF
+                    END IF
+                END IF
+                IF #base_cards(ecell) <> #qcard THEN
+                    #base_cards(ecell) = #qcard : GOSUB draw_cell
+                END IF
             END IF
         NEXT #qi
     END IF

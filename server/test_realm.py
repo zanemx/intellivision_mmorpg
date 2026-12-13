@@ -169,6 +169,11 @@ class RealmTest(unittest.TestCase):
                     else:
                         y += 4 if y < goal else -4
                     self.assertEqual(post(f"play/1/{x}/{y}", token)[1:7], f"{x:03}{y:03}".encode())
+            # This legacy cartridge tests crossing with a veteran who finished the trial.
+            name = post("characters", token)[11:19].decode().strip()
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
+                              SELECT character_id,'gate_trial',true FROM characters WHERE name=%s""", (name,))
             training = post("map", token)
             courtyard = post("gate/1/76/4", token)
             self.assertEqual(len(courtyard), 112)
@@ -523,11 +528,77 @@ class QuestAndRecoveryTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
 
+    def test_training_dummy_and_personal_gate(self):
+        def states(post, token, name):
+            packet = post(f"discovery/1/0?h={name}", token)
+            # Two gate leaves, dummy at (7,2), and the trainer at (8,3).
+            return tuple(((packet[33 + i // 3] - 33) >> (2 * (i % 3))) & 3 for i in (9, 10, 47, 68))
+
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            hero, peer = post("players"), post("players")
+            for token, name in ((hero, "CADET"), (peer, "SQUIRE")):
+                post(f"characters/0/0/0/0/{name}", token)
+                post("play/1", token)
+                self.assertEqual(states(post, token, name), (0, 0, 0, 1))
+
+            def check_gate(token, allowed):
+                for x in (72, 80):
+                    self.assertEqual(post(f"play/1/{x}/8", token)[1:7], f"{x:03}008".encode())
+                    preview = post(f"gate/1/{x}/0", token)
+                    self.assertEqual(preview[:2] if allowed else preview, b"02" if allowed else b"BLOCKED")
+                    if not allowed:
+                        self.assertEqual(post(f"cross/1/{x}/0/2", token), b"BLOCKED")
+
+            check_gate(hero, False)
+            for token in (hero, peer):
+                post("play/1/72/24", token)
+                self.assertTrue(post("talk/1/8/3/0", token).startswith(b"ODrillmaster Vale"))
+                post("accept/1/8/3", token)
+                self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
+            check_gate(hero, False)
+
+            post("play/1/64/16", hero)  # Immediately east of the dummy.
+            def strike(serial, direction):
+                return post(f"play/1/64/16?fight=1&order=1&h=CADET&s={serial}&d={direction}", hero)
+            self.assertEqual(strike(1, 1)[10:11], b"1")  # Swing north into empty ground.
+            for serial in (2, 3, 4):
+                db.execute("UPDATE characters SET attack_ready=0 WHERE name='CADET'")
+                reply = strike(serial, 3)
+                self.assertEqual(reply[10:11], b"6")
+                self.assertEqual(strike(serial, 3), reply)  # Lost reply replays only the effect.
+                if serial < 4:
+                    self.assertEqual(states(post, hero, "CADET"), (0, 0, 0, 2))
+            self.assertEqual(post("journal/0", hero), b"L0")
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 0))
+            self.assertEqual(states(post, peer, "SQUIRE"), (0, 0, 1, 2))
+            check_gate(peer, False)
+            post("characters/0/0/0/0/ROOKIE", hero)
+            post("characters/ROOKIE/enter", hero)
+            post("play/1", hero)
+            self.assertEqual(states(post, hero, "ROOKIE"), (0, 0, 1, 1))
+            check_gate(hero, False)
+            post("characters/CADET/enter", hero)
+            db.execute("UPDATE training_dummies SET respawn_at=0")
+
+        with server() as (post, _):
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 0))
+            check_gate(hero, True)
+            self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
+            self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
+            self.assertEqual(post("play/2", hero)[1:7], b"072072")
+            courtyard = post("discovery/2/0?h=CADET", hero)
+            for i in (209, 210):  # South gate seen from inside the courtyard.
+                self.assertEqual(((courtyard[33 + i // 3] - 33) >> (2 * (i % 3))) & 3, 1)
+            self.assertEqual(post("cross/2/72/80/1", hero), b"OK")
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 0))
+
     def test_ordered_walks_and_retries(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/0/0/WALKER", token)
             db.execute("UPDATE characters SET attack_serial=999 WHERE name='WALKER'")
+            db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
+                          SELECT character_id,'gate_trial',true FROM characters WHERE name='WALKER'""")
 
             def play(path="", serial=None, direction=0):
                 query = "?fight=1&order=1&h=WALKER"

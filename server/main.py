@@ -141,14 +141,14 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             FROM expired e WHERE c.player_id=e.player_id AND c.active
         """, (now - 10,))
         hero = connection.execute("""
-            SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial, last_ordered_move, name
+            SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial, last_ordered_move, character_id, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if ordered and (hero is None or hero[-1] != hero_name):
             return "RESELECT"
         if hero is None:
             return "NOCHR"
-        hero_class, health, will, offline_since, fraction, expected, last_command, _ = hero
+        hero_class, health, will, offline_since, fraction, expected, last_command, cid, _ = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -227,6 +227,10 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if forest is not None:
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
                                    direction, serial, now, audio, ordered, command)
+            if forest.quests_to_complete:
+                journal = read_journal(connection, combat_world, cid, for_update=True)
+                for quest_id in forest.quests_to_complete:
+                    complete_quest(connection, areas, combat_world, cid, combat_world.quests[quest_id], journal)
             return prefix + "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
                                     for slot, x, y, pid in roster)
     return "".join(
@@ -358,6 +362,23 @@ def conversation_menu(npc, world, level, choices, journal, page):
             + str(int(start + 3 < len(choices))) + "   ")
 
 
+def complete_quest(connection, areas, world, cid, definition, journal):
+    """Pay a ready acceptance while its journal row and the room are locked."""
+    for item_id, quantity in definition.delivery_items.items():
+        remove_from_stack(connection, cid, item_id, journal[definition.id].carried[item_id], quantity)
+    rewards = definition.rewards
+    connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
+                       (cid, definition.id))
+    level, = connection.execute("""UPDATE characters SET gold=gold+%s, experience=experience+%s
+                                   WHERE character_id=%s RETURNING level""",
+                                (rewards.gold, rewards.experience, cid)).fetchone()
+    for item in rewards.items:
+        grant_item(connection, world, cid, item.item_id, item.quantity)
+    journal[definition.id] = journal[definition.id]._replace(completed=True)
+    queue_unlocks(connection, areas, world, cid, level, journal,
+                  lambda req: definition.id in req.completed_quest_ids)
+
+
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                  col: int, row: int, page: int, accept: bool, browse=False, selected=None) -> str:
     area = areas.get(area_id)
@@ -405,19 +426,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if not lines:
             return "BLOCKED"
         if turn_in and start + 3 >= len(dialogue_lines):
-            for item_id, quantity in definition.delivery_items.items():
-                remove_from_stack(connection, hero[0], item_id, active.carried[item_id], quantity)
-            rewards = definition.rewards
-            connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
-                               (hero[0], definition.id))
-            level, = connection.execute("""UPDATE characters SET gold=gold+%s, experience=experience+%s
-                                           WHERE character_id=%s RETURNING level""",
-                                        (rewards.gold, rewards.experience, hero[0])).fetchone()
-            for item in rewards.items:
-                grant_item(connection, world, hero[0], item.item_id, item.quantity)
-            journal[definition.id] = active._replace(completed=True)
-            queue_unlocks(connection, areas, world, hero[0], level, journal,
-                          lambda req: definition.id in req.completed_quest_ids)
+            complete_quest(connection, areas, world, hero[0], definition, journal)
         elif (active and not active.completed and not accept and start + 3 >= len(dialogue_lines)
               and any(obj.type == "speak_to" and obj.npc_id == npc.id for obj in definition.objectives)):
             credit_objective(connection, world, hero[0], f"speak_to/{npc.id}", only_quest=definition.id)
@@ -526,7 +535,9 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             lines.extend(textwrap.wrap(quest.description, 20))
         totals = objective_totals(quest, saved_counts(quest.id, row[2], row[1]), carried)
         for objective, (done, need) in zip(quest.objectives, totals):
-            if objective.type == "speak_to":
+            if objective.type == "break_dummy":
+                lines.extend(["Break a straw dummy", f"{done}/{need} defeated"])
+            elif objective.type == "speak_to":
                 lines.extend(textwrap.wrap(f"Speak to {world.npcs[objective.npc_id].name}", 20))
                 lines.append(f"{done}/{need} spoken to")
             elif objective.type == "collect":
@@ -545,9 +556,11 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                 lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
                 lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
         ready = all(done == need for done, need in totals)
-        lines.append("Ready to turn in" if ready else "Return to")
-        lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
-        lines.extend(reward_lines(quest.rewards, world))
+        if not quest.complete_on_defeat:
+            lines.append("Ready to turn in" if ready else "Return to")
+            lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
+        if not quest.complete_on_defeat or any((quest.rewards.gold, quest.rewards.experience, quest.rewards.items)):
+            lines.extend(reward_lines(quest.rewards, world))
     start = page * 5
     if start >= len(lines):
         return "GONE"
@@ -591,6 +604,14 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
             return "BLOCKED"
         saved = connection.execute("SELECT x, y, area_id FROM player_positions WHERE player_id = %s",
                                    (player,)).fetchone()
+        if link.required_quest_id and not connection.execute("""
+            SELECT 1 FROM characters c WHERE c.player_id=%s AND c.active AND (
+                EXISTS (SELECT FROM character_quests q WHERE q.character_id=c.character_id
+                        AND q.quest_id=%s AND q.completed)
+                OR EXISTS (SELECT FROM quest_first_completions f WHERE f.character_id=c.character_id
+                           AND f.quest_id=%s))
+        """, (player, link.required_quest_id, link.required_quest_id)).fetchone():
+            return "BLOCKED"
         # A confirmation can be retried after the first acknowledgement was lost.
         arrived = saved and destination == saved[2] and saved[:2] == link.arrival
         if not arrived and (not saved or source != saved[2] or not (

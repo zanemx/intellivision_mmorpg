@@ -18,8 +18,10 @@ spawn_points:
   from_courtyard: {x: 9, y: 1}
 transitions:
   - at: {x: 9, y: 0}
+    required_quest_id: gate_trial
     to_map_id: finkeep_courtyard
     to_spawn_id: from_training_grounds
   - at: {x: 10, y: 0}
+    required_quest_id: gate_trial
     to_map_id: finkeep_courtyard
     to_spawn_id: from_training_grounds

@@ -22,6 +22,7 @@ class TilePosition(ContentModel):
 
 class Transition(ContentModel):
     at: TilePosition
+    required_quest_id: WorldId | None = None
     to_map_id: WorldId
     to_spawn_id: WorldId
 

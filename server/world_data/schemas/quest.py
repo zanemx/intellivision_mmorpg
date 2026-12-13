@@ -1,13 +1,14 @@
 from enum import Enum
 from typing import Annotated, Literal
 
-from pydantic import Field, NonNegativeInt, PositiveInt
+from pydantic import Field, NonNegativeInt, PositiveInt, model_validator
 
 from .base import ContentModel, IdList, WorldDefinition, WorldId, WorldSequence
 
 
 class ObjectiveType(str, Enum):
     DEFEAT = "defeat"
+    BREAK_DUMMY = "break_dummy"
     SPEAK_TO = "speak_to"
     COLLECT = "collect"
     CATCH = "catch"
@@ -18,6 +19,12 @@ class QuestObjective(ContentModel):
     type: Literal[ObjectiveType.DEFEAT]
     monster_id: WorldId
     zone_id: WorldId
+    count: PositiveInt
+
+
+class BreakDummyObjective(ContentModel):
+    type: Literal[ObjectiveType.BREAK_DUMMY]
+    map_id: WorldId
     count: PositiveInt
 
 
@@ -53,7 +60,7 @@ class RewardItem(ContentModel):
 
 
 Objective = Annotated[
-    QuestObjective | SpeakToObjective | CollectObjective | CatchObjective | DeliverObjective,
+    QuestObjective | BreakDummyObjective | SpeakToObjective | CollectObjective | CatchObjective | DeliverObjective,
     Field(discriminator="type"),
 ]
 
@@ -71,10 +78,17 @@ class QuestRequirements(ContentModel):
 
 class QuestDefinition(WorldDefinition):
     repeatable: bool = False
+    complete_on_defeat: bool = False
     requirements: QuestRequirements = Field(default_factory=QuestRequirements)
     objectives: Annotated[WorldSequence[Objective], Field(min_length=1)]
     turn_in_npc_id: WorldId
     rewards: QuestRewards
+
+    @model_validator(mode="after")
+    def validate_defeat_completion(self):
+        if self.complete_on_defeat and any(obj.type not in ("defeat", "break_dummy") for obj in self.objectives):
+            raise ValueError("complete_on_defeat requires defeat or break_dummy objectives")
+        return self
 
     @property
     def delivery_items(self) -> dict[str, int]:

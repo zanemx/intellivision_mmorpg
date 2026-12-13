@@ -227,6 +227,10 @@ the first tile index and take the remainder for the second. Valid bytes are
 | `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
 
+The training grounds' two north gate tiles require the active hero's saved
+completion of The Gate Trial. Both preview and confirmation check it, including
+on retries. Heroes saved in the courtyard can always return to the grounds.
+
 On area entry the new ROM requests the figure layer once. Each cell selects
 the terrain (0), Village Elder (1), Forest Wolf (2), or Warrior (3). A standing
 player draws over a figure. Earlier cartridges use terrain for local movement and gate detection.
@@ -257,7 +261,12 @@ significant first. The two spare positions in the final byte are zero.
 State 0 clears the marker, 1 is an available offer (gold `!`), 2 is an
 unfinished objective (gray `?`), and 3 is a ready turn-in (gold `?`).
 The ROM draws the glyph one map card above the NPC. Heroes crossing that
-card draw in front. Area collision and the static objects packet remain independent.
+card draw in front. The same two-bit fields on scenery tiles carry the display
+state. On a linked double gate or quest gate, state 1 shows the open leaves.
+On a training dummy (`X`), state 1 shows the broken base for everyone in the
+room. State 0 selects the authored terrain. The ROM redraws these tiles after
+discovery, including after an attack in a room with dummies. Gate tiles still
+use preview and confirmation for crossing. Older ROMs read only NPC positions.
 
 Send zero for the first acknowledgement. After displaying a notice, send its
 ID in the next discovery request. Unacknowledged notices survive disconnects.
@@ -422,6 +431,15 @@ has a 20% chance to raise fishing by one. The realm saves the level, catch,
 inventory grant and action serial in the same transaction. On a confirmed catch
 the ROM reads the professions packet to show the species and any skill gain.
 Earlier realms still give the generic catch confirmation.
+
+### Training dummy attacks
+
+Each standing `X` tile takes three normal hits to break. Melee and ranged
+attacks use their usual reach, cooldown, serial and confirmed-hit result.
+A broken dummy stays solid and stands back up after 15 seconds. Its health and
+respawn time are shared across heroes and persist through a realm restart.
+Only the hero who lands the final blow earns credit for an accepted trial.
+The realm records quest completion and the attack in the same transaction.
 
 ### Card-grid movement
 

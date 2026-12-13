@@ -12,6 +12,8 @@ DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 WOLF_MOVE_SECONDS = 2.0
 RESPAWN_SECONDS = 180
+DUMMY_HEALTH = 6
+DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
@@ -79,6 +81,8 @@ class Forest:
         self.room = world.maps[area.map_id]
         self.area_id = area_id
         self.wolves = []
+        self.dummy_tiles = area.dummy_tiles
+        self.quests_to_complete = []
         self.heroes = {}
         self.bystanders = set()
         self.defeated_players = set()
@@ -178,11 +182,29 @@ class Forest:
             self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s AND active",
                             (hero.health, hero.player))
 
+    def strike_dummy(self, pos, cid, now):
+        # The caller holds the room lock. A retry never applies the same strike twice.
+        row = self.db.execute("""SELECT health,respawn_at FROM training_dummies
+                                 WHERE area_id=%s AND x=%s AND y=%s""", (self.area_id, *pos)).fetchone()
+        if row and row[0] == 0 and row[1] > now:
+            return False
+        health = row[0] if row and row[0] > 0 else DUMMY_HEALTH
+        remaining = max(0, health - 2)
+        self.db.execute("""INSERT INTO training_dummies (area_id,x,y,health,respawn_at)
+                           VALUES (%s,%s,%s,%s,%s) ON CONFLICT (area_id,x,y) DO UPDATE
+                           SET health=excluded.health,respawn_at=excluded.respawn_at""",
+                        (self.area_id, *pos, remaining, 0 if remaining else now + DUMMY_RESPAWN_SECONDS))
+        if remaining == 0:
+            self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
+        return True
+
     def attack(self, pos, cid, hero_class, hero_level, direction, now):
         dx, dy = DIRECTIONS[direction - 1]
         distance = 0
         for _ in range(1 if hero_class == 0 else 4):
             pos = pos[0] + dx, pos[1] + dy
+            if pos in self.dummy_tiles:
+                return distance + 6 if self.strike_dummy(pos, cid, now) else distance
             if pos not in self.floor:
                 break
             distance += 1
@@ -206,7 +228,8 @@ class Forest:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
                                     (reward, cid))
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[self.spec.loot_table_id])
-                credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id)
+                self.quests_to_complete.extend(
+                    credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
