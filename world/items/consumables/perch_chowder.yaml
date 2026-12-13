@@ -1,0 +1,6 @@
+id: perch_chowder
+name: Perch Chowder
+rarity: common
+ingredient_id: yellow_perch
+heal_amount: 14
+will_bonus: 5

@@ -1,0 +1,6 @@
+id: moonfin_bisque
+name: Moonfin Bisque
+rarity: epic
+ingredient_id: moonfin_char
+heal_amount: 48
+will_bonus: 15

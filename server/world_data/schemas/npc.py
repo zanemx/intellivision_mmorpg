@@ -9,6 +9,8 @@ class NpcDefinition(WorldDefinition):
     dialogue_id: WorldId
     additional_dialogue_ids: IdList = ()
     quest_ids: IdList = ()
+    fishing_shop: bool = False
+    recipe_ids: IdList = ()
 
     @property
     def dialogue_ids(self) -> tuple[str, ...]:

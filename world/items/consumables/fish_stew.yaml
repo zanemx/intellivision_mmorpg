@@ -1,0 +1,6 @@
+id: fish_stew
+name: Fish Stew
+rarity: poor
+ingredient_id: lake_fish
+heal_amount: 8
+will_bonus: 3

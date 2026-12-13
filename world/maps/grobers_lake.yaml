@@ -3,6 +3,7 @@ name: Grobers Lake
 zone_id: grobers_lake
 area_id: 5
 fishing_loot_table_id: grobers_lake
+fishing_chance_percent: 75
 
 terrain:
   - "TTTTTTTTTTTTTTTTTTTT"

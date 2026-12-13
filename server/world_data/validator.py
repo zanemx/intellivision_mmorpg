@@ -10,7 +10,7 @@ from typing import TypeVar
 
 from .registry import WorldRegistry
 from .schemas import (
-    CharacterClassDefinition, DialogueDefinition, LootTableDefinition, MapDefinition,
+    CharacterClassDefinition, ConsumableDefinition, DialogueDefinition, LootTableDefinition, MapDefinition,
     MonsterDefinition, NpcDefinition, QuestDefinition, WorldDefinition,
 )
 
@@ -120,6 +120,18 @@ class WorldValidator:
             yield "map_id", f"Map {npc.map_id!r} does not exist."
         elif not area.is_walkable(npc.position):
             yield "position", f"Tile ({npc.position.x}, {npc.position.y}) on map {area.id!r} is blocked."
+
+        if npc.fishing_shop:
+            for item_id in ("fishing_bait", "fine_pole"):
+                item = self.world.items.get(item_id)
+                if not item or not item.price:
+                    yield "fishing_shop", f"Fishing shop requires a positive price on {item_id!r}."
+        for i, recipe_id in enumerate(npc.recipe_ids):
+            dish = self.world.items.get(recipe_id)
+            if not isinstance(dish, ConsumableDefinition) or not dish.ingredient_id:
+                yield f"recipe_ids[{i}]", f"Recipe {recipe_id!r} requires a consumable with an ingredient."
+            elif dish.ingredient_id == dish.id or dish.ingredient_id not in self.world.items:
+                yield f"recipe_ids[{i}]", f"Invalid ingredient {dish.ingredient_id!r} for {recipe_id!r}."
 
         for i, quest_id in enumerate(npc.quest_ids):
             yield from _reference(f"quest_ids[{i}]", quest_id, self.world.quests, "Quest")

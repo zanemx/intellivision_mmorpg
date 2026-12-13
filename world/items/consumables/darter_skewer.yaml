@@ -1,0 +1,6 @@
+id: darter_skewer
+name: Darter Skewer
+rarity: poor
+ingredient_id: reed_darter
+heal_amount: 8
+will_bonus: 3
