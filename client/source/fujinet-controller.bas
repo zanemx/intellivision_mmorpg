@@ -29,6 +29,7 @@
     CONST MAP_BACKTAB = $0214
     DIM #cell_style(440), #room_art(1500)
     DIM #light_field(332), #top_field(20), #light_writes(440)
+    DIM #door_save(80)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12)
@@ -634,6 +635,18 @@ return_to_map:
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
     IF #queued_steps OR #shot THEN GOTO sync_step
+    ' Ask before leaving: ENTER goes through; CLEAR, a side button or the disc stays.
+    in_world = 0 : GOSUB door_box : #menu_release = 1
+door_wait:
+    GOSUB modal_input
+    IF reload_area THEN GOTO load_current_area
+    IF #menu_release THEN GOTO door_wait
+    IF CONT.KEY = KEY_ENTER THEN GOSUB start_door : GOTO preview_gate
+    IF CONT.KEY <> KEY_CLEAR AND input_code = 0 THEN GOTO door_wait
+    GOSUB door_restore
+    gate_request = 0 : #release_disc = 1 : in_world = 1
+    GOTO play
+preview_gate:
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
@@ -661,11 +674,10 @@ confirm_gate:
     GOSUB retry_delay
     GOTO confirm_gate
 gate_failed:
-    PRINT AT HUD_ROW COLOR 7,"GATE CLOSED - RETRY "
+    GOSUB reset_world
+    PRINT AT 84 COLOR 7,"GATE CLOSED"
     GOSUB retry_delay
-    GOSUB draw_hud
-    gate_request = 0
-    GOTO play
+    GOTO return_to_map
 
 fetch_map: PROCEDURE
     map_ok = 0
@@ -704,7 +716,7 @@ reset_world: PROCEDURE
     #light_row = 12
     #roster_age = 0 : #peers_walking = 0
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
-    #npc_request = 0 : #map_menu = 0 : #release_disc = 0
+    #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
@@ -860,7 +872,10 @@ END
 
 room_frame: PROCEDURE
     WAIT
-    IF in_world = 0 THEN RETURN
+    IF in_world = 0 THEN
+        IF #moth_loading THEN GOSUB loading_moth
+        RETURN
+    END IF
     IF #light_row = 11 THEN GOSUB publish_light
     IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
@@ -2236,6 +2251,29 @@ END
 ' ---- Data ------------------------------------------------------------------
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
+door_restore: PROCEDURE
+    ASM MVII #array_&DOOR_SAVE,R4
+    ASM MVII #$264,R5
+    ASM MVII #80,R2
+    ASM @@copy: MVI@ R4,R0
+    ASM MVO@ R0,R5
+    ASM DECR R2
+    ASM BNEQ @@copy
+    RETURN
+END
+
+' A short rising blip, then a black screen for the loading moth.
+start_door: PROCEDURE
+    FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 0,#di * 16 + 60,#di : NEXT #di
+    SOUND 0,1,0
+    GOSUB reset_world
+    CLS
+    #moth_loading = 1
+    RETURN
+END
+
+' The moth, twice its size, sways and bobs mid-screen while a room loads.
+
     ASM DATA_RETURN:
     ASM ORG $F000
 
@@ -2803,14 +2841,38 @@ stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
     ' yellow-green, tan, blue, dark green, gray, brown.
     DATA $0006,$1001,$0002,$0005,$0007,$1002,$1004,$1005,$1007,$1006,$0003,$0001,$0004,$1000,$1003
-tile_offsets:
-    DATA 0,1,20,21
-tile_cards:
-    ' Four quadrants per (x mod 8, y mod 8) phase; 255 is a transparent tile.
-    DATA 0,255,255,255
-    DATA 2,3,255,255
-    DATA 4,255,5,255
-    DATA 6,7,8,9
+
+' Sprite 0: x = 72 + 3 * sway (double width), y = 48 + bob (4x tall), and the
+' wing frame flips every 4 frames.
+loading_moth: PROCEDURE
+    ASM MVI var_&MOTH_T,R0
+    ASM INCR R0
+    ASM MVO R0,var_&MOTH_T
+    ASM MOVR R0,R1
+    ASM ANDI #4,R1
+    ASM SLL R1,1
+    ASM ADDI #const_MOTH_CARD,R1
+    ASM MVO R1,_mobs+16
+    ASM MOVR R0,R1
+    ASM SLR R1,2
+    ASM ANDI #15,R1
+    ASM ADDI #label_MOTH_BOB,R1
+    ASM MVI@ R1,R1
+    ASM ADDI #$0230,R1
+    ASM MVO R1,_mobs+8
+    ASM SLR R0,2
+    ASM SLR R0,1
+    ASM ANDI #15,R0
+    ASM ADDI #label_MOTH_BOB,R0
+    ASM MOVR R0,R1
+    ASM MVI@ R1,R0
+    ASM MOVR R0,R1
+    ASM ADDR R0,R0
+    ASM ADDR R1,R0
+    ASM ADDI #$0648,R0
+    ASM MVO R0,_mobs
+    RETURN
+END
 
 ' Day ground color per area id: dark green grass (training grounds, village,
 ' lake shore), gray courtyard stone, olive forest floor. Others use grass.
@@ -3639,5 +3701,70 @@ peer_advance:
     END IF
     RETURN
 END
+
+' The "ENTER?" box over map rows 5-8, columns 1-18, saving those rows first.
+' Each $2000 card advances the color stack (black, ground, black, ground), so
+' column 1 switches to black and column 19 keeps its old color. R1 tracks the
+' original stack parity as $2000 or 0.
+door_box: PROCEDURE
+    ASM MVII #$200,R3
+    ASM CLRR R1
+    ASM MVII #100,R2
+    ASM @@parity: MVI@ R3,R0
+    ASM ANDI #$2000,R0
+    ASM XORR R0,R1
+    ASM INCR R3
+    ASM DECR R2
+    ASM BNEQ @@parity
+    ASM MVII #array_&DOOR_SAVE,R5
+    ASM @@row: MVI@ R3,R0
+    ASM MVO@ R0,R5
+    ASM ANDI #$2000,R0
+    ASM XORR R0,R1
+    ASM INCR R3
+    ASM MVII #18,R2
+    ASM @@box: MVI@ R3,R0
+    ASM MVO@ R0,R5
+    ASM CLRR R4
+    ASM CMPI #18,R2
+    ASM BNEQ @@blank
+    ASM MOVR R1,R4
+    ASM @@blank: MVO@ R4,R3
+    ASM ANDI #$2000,R0
+    ASM XORR R0,R1
+    ASM INCR R3
+    ASM DECR R2
+    ASM BNEQ @@box
+    ASM MVI@ R3,R0
+    ASM MVO@ R0,R5
+    ASM MOVR R0,R4
+    ASM ANDI #$2000,R4
+    ASM XORR R4,R1
+    ASM ANDI #$DFFF,R0
+    ASM XORR R1,R0
+    ASM MVO@ R0,R3
+    ASM INCR R3
+    ASM CMPI #$2B4,R3
+    ASM BNEQ @@row
+    ASM MVII #label_DOOR_TEXT,R4
+    ASM MVII #$27F,R5
+    ASM MVII #6,R2
+    ASM @@ask: MVI@ R4,R0
+    ASM MVO@ R0,R5
+    ASM DECR R2
+    ASM BNEQ @@ask
+    ASM MVII #$28E,R5
+    ASM MVII #16,R2
+    ASM @@keys: MVI@ R4,R0
+    ASM MVO@ R0,R5
+    ASM DECR R2
+    ASM BNEQ @@keys
+    RETURN
+END
+
+' Cards for "ENTER?" (white, row 6) and "ENTER:YES CLR:NO" (red, row 7).
+door_text:
+    DATA 303,375,423,303,407,255
+    DATA 298,370,418,298,402,210,458,298,410,2,282,354,402,210,370,378
 
     ASM ORG DATA_RETURN
