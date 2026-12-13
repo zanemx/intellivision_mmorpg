@@ -98,7 +98,10 @@ def main() -> None:
         try:
             wait_for_listener(port, backend, log)
             subprocess.run([sys.executable, str(CLIENT / "desktop_emulator.py"), args.profile,
-                            str(args.jzintv), "-z3", f"--fujinet=127.0.0.1:{port}", *args.jzintv_args,
+                            str(args.jzintv), "-z3", f"--fujinet=127.0.0.1:{port}",
+                            # Keypad for real controllers on a USB adapter; harmless without one.
+                            f"--kbdhackfile={CLIENT / 'controller' / 'usb-controller.kbd'}",
+                            *args.jzintv_args,
                             "-e", str(CLIENT / "bios" / "miniexec.bin"),
                             "-g", str(CLIENT / "bios" / "minigrom.bin"),
                             str(CLIENT / "intv-fujinet-controller.bin")])
