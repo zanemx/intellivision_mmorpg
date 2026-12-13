@@ -16,8 +16,9 @@ active:
     - "it falls."
 turn_in:
   lines:
-    - "Well struck! The"
-    - "north gate is open."
+    - "Well struck! Take"
+    - "your reward to open"
+    - "the north gate."
 completed:
   lines:
     - "Fine work. The north"

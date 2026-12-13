@@ -24,7 +24,7 @@ class RomAreasTest(unittest.TestCase):
                 self.assertEqual(area.packet[:2], f"{area_id:02d}")
                 tiles = [i for pair in area.packet[2:] for i in divmod(ord(pair) - 33, 9)]
                 terrain = "".join(".:#T~FdgX"[i] for i in tiles)
-                self.assertEqual(terrain, "".join(world.maps[map_id].terrain).replace("S", ":"))
+                self.assertEqual(terrain, "".join(world.maps[map_id].terrain).replace("S", ":").replace("B", ":"))
         for source, gate_y, gate_xs, destination, arrival in (
             (1, 0, (72, 76, 80), 2, (72, 72)),
             (2, 80, (72, 76, 80), 1, (72, 8)),

@@ -91,6 +91,11 @@ class QuestDefinition(WorldDefinition):
         return self
 
     @property
+    def completes_by_talking(self) -> bool:
+        return (len(self.objectives) == 1 and isinstance(self.objectives[0], SpeakToObjective)
+                and self.objectives[0].npc_id == self.turn_in_npc_id)
+
+    @property
     def delivery_items(self) -> dict[str, int]:
         items = {}
         for obj in self.objectives:

@@ -460,14 +460,14 @@ hero_options_input:
 ' Map rows sit on screen rows 1-11; row 0 is the status bar.
 enter_world:
     GOSUB reset_notice
-    CLS
-    PRINT AT 84 COLOR 7,"LOADING MAP"
 load_current_area:
     in_world = 0
     IF reload_area = 2 THEN
         reload_area = 0 : GOSUB reset_world
         GOTO characters
     END IF
+    CLS
+    GOSUB loading_room
     request_kind = LOAD_MAP
     GOSUB fetch_map
     IF map_ok = 0 THEN
@@ -489,7 +489,7 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
-    #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0
+    #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0 : #bridge_phase = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
     IF map_ok AND pending_area = area_id THEN
@@ -526,17 +526,21 @@ fetch_area_objects:
                 #discovery_cells(#discovery_count) = ecell : #discovery_count = #discovery_count + 1
                 IF #area_tiles(ecell) = 8 THEN #has_dummies = 1
             END IF
-            IF request_kind = LOAD_OBJECTS AND etile = 8 AND #area_tiles(ecell) = 4 THEN
-                #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
+            IF request_kind = LOAD_OBJECTS AND etile = 8 THEN
+                IF #area_tiles(ecell) = 4 THEN
+                    #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
+                ELSEIF #area_tiles(ecell) <= 2 THEN
+                    ' Code 8 over path or wall marks the lowered or raised bridge.
+                    #bridge_phase = #area_tiles(ecell)
+                    #base_cards(ecell) = bridge_words(#bridge_phase * 2 + (ecell AND 1))
+                END IF
             END IF
             IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
         NEXT ecell
     END IF
     GOSUB reset_world
     #entering_area = 1 : #queued_steps = 0 : #ordered = 0
-    CLS
-    GOSUB draw_hud
-    GOSUB draw_map
+    GOTO paint_room
 restore_avatar:
     request_kind = POLL_ROOM
     GOSUB exchange_room
@@ -552,6 +556,7 @@ restore_avatar:
         IF me_x <> reply_x OR me_y <> reply_y THEN #queued_steps = 1
         #entering_area = 0
     END IF
+    #loading = 0 : GOSUB draw_hud
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     IF #night THEN GOSUB relight
@@ -573,8 +578,10 @@ play:
     IF reload_area THEN GOTO load_current_area
     GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
+check_clock:
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
+    IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
     GOTO play
 
 sync_step:
@@ -601,7 +608,7 @@ retry_step:
     END IF
     GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
-    GOTO play
+    GOTO check_clock
 
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
@@ -627,8 +634,9 @@ return_to_map:
     menu_key = 0
     IF reload_area THEN GOTO load_current_area
     #release_disc = 1
+paint_room:
     CLS
-    GOSUB draw_hud
+    GOSUB loading_room
     GOSUB draw_map
     GOTO restore_avatar
 
@@ -647,6 +655,7 @@ door_wait:
     gate_request = 0 : #release_disc = 1 : in_world = 1
     GOTO play
 preview_gate:
+    GOSUB loading_room
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
@@ -675,6 +684,7 @@ confirm_gate:
     GOTO confirm_gate
 gate_failed:
     GOSUB reset_world
+    CLS
     PRINT AT 84 COLOR 7,"GATE CLOSED"
     GOSUB retry_delay
     GOTO return_to_map
@@ -716,7 +726,7 @@ reset_world: PROCEDURE
     #light_row = 12
     #roster_age = 0 : #peers_walking = 0
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
-    #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0
+    #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
@@ -738,6 +748,8 @@ draw_map: PROCEDURE
     DEFINE 34,5,bolt_bitmap
     WAIT
     DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
+    WAIT
+    DEFINE 59,4,bridge_bitmaps
     WAIT
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
@@ -851,13 +863,6 @@ terrain_art: PROCEDURE
     RETURN
 END
 
-refresh_wolf_spawns: PROCEDURE
-    FOR ecell = 0 TO 219
-        IF #base_cards(ecell) = figure_words(2) THEN GOSUB draw_cell
-    NEXT ecell
-    RETURN
-END
-
 read_map_keys: PROCEDURE
     ' Read the full keypad codes before interpreting their shared disc and side-button bits.
     #held_menu = 0 : #shoot_dir = 0
@@ -874,6 +879,7 @@ room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN
         IF #moth_loading THEN GOSUB loading_moth
+        IF #loading THEN GOSUB loading_frame
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
@@ -1031,6 +1037,7 @@ update_remotes: PROCEDURE
         END IF
     NEXT rh
     IF #peers_walking THEN GOSUB choose_peer_sprites
+    IF #notice_frames OR #loading THEN RETURN
     PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
     PRINT AT HUD_ROW + 19 COLOR 5,"P"
     RETURN
@@ -1348,7 +1355,7 @@ attack_input: PROCEDURE
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
     IF #shoot_dir = 0 THEN
         IF #shore_cell = ABSENT THEN RETURN
-        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
+        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
         #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
         ecell = #fish_cell : GOSUB draw_cell
         RETURN
@@ -1600,6 +1607,33 @@ END
 
     INCLUDE "stat_labels.bas"
 
+back_prompt: PROCEDURE
+    PRINT AT 220 COLOR 2,"BUTTON: BACK"
+    RETURN
+END
+
+loading_room: PROCEDURE
+    ' Called on a cleared display before the first request for this room.
+    in_world = 0 : #loading = 1
+    PRINT AT HUD_ROW + 3 COLOR 7,"LOADING ROOM"
+    RETURN
+END
+
+' Keep the dots moving during FujiNet waits and retransmission delays.
+loading_frame: PROCEDURE
+    #loading = #loading + 1
+    PRINT AT 15 COLOR 7,"..."
+    PRINT AT 15 + (#loading / 8 % 3) COLOR 6,"."
+    RETURN
+END
+
+refresh_wolf_spawns: PROCEDURE
+    FOR ecell = 0 TO 219
+        IF #base_cards(ecell) = figure_words(2) THEN GOSUB draw_cell
+    NEXT ecell
+    RETURN
+END
+
 print_menu_line: PROCEDURE
     #line_start = text_pos : #line_last = 19
     IF in_world THEN #line_last = 16  ' The last three HUD cards hold the player count.
@@ -1766,7 +1800,7 @@ list_error:
     CLS
     IF menu_key = MENU_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
     PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
-    PRINT AT 220 COLOR 2,"BUTTON: BACK"
+    GOSUB back_prompt
 list_error_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1816,12 +1850,12 @@ fetch_dialog:
         ELSEIF #dialog_kind = 77 THEN
             PRINT AT 220 COLOR 2,"BUTTON: MORE"
         ELSE
-            PRINT AT 220 COLOR 2,"BUTTON: BACK"
+            GOSUB back_prompt
         END IF
     ELSE
         PRINT AT 60 COLOR 2,"DIALOGUE UNAVAILABLE"
         PRINT AT 100 COLOR 7,"SPEAK AGAIN TO RETRY"
-        PRINT AT 220 COLOR 2,"BUTTON: BACK"
+        GOSUB back_prompt
     END IF
     #menu_release = 1 : idle_frames = 0
 dialog_wait:
@@ -1923,8 +1957,7 @@ END
 
 ' Two lines of help for the highlighted row of the creation screen.
 option_describe: PROCEDURE
-    PRINT AT 180 COLOR 7,"                    "
-    PRINT AT 200 COLOR 7,"                    "
+    FOR #blank = 180 TO 219 : PRINT AT #blank,0 : NEXT #blank
     GOSUB option_get
     IF option_row = 0 THEN
         PRINT AT 180 COLOR 2,"BUTTON: CHANGE NAME"
@@ -2250,7 +2283,6 @@ END
 
 ' ---- Data ------------------------------------------------------------------
 
-    ' Keep graphics and URL data in the standard static $F000 cartridge window.
 door_restore: PROCEDURE
     ASM MVII #array_&DOOR_SAVE,R4
     ASM MVII #$264,R5
@@ -2272,8 +2304,7 @@ start_door: PROCEDURE
     RETURN
 END
 
-' The moth, twice its size, sways and bobs mid-screen while a room loads.
-
+    ' Keep graphics and URL data in the standard static $F000 cartridge window.
     ASM DATA_RETURN:
     ASM ORG $F000
 
@@ -2503,8 +2534,7 @@ delete_slot:
 ' Draws slot #slot_i on screen rows 2-3, 5-6 or 8-9.
 draw_slot: PROCEDURE
     #slot_pos = 40 + #slot_i * 60
-    PRINT AT #slot_pos,"                    "
-    PRINT AT #slot_pos + 20,"                    "
+    FOR #blank = #slot_pos TO #slot_pos + 39 : PRINT AT #blank,0 : NEXT #blank
     text_color = 7
     IF #slot_i = #slot_pick THEN text_color = 6 : PRINT AT #slot_pos COLOR 6,">"
     IF #slot_i < char_count THEN
@@ -2890,6 +2920,44 @@ figure_words:
 figure_bitmaps:
     INCLUDE "village_elder.bas"
     INCLUDE "forest_wolf.bas"
+
+bridge_bitmaps:
+    ' GRAM 59-60: planks and side rails. 61-62: upright braced panels.
+    BITMAP "11011111"
+    BITMAP "10011111"
+    BITMAP "11011111"
+    BITMAP "11000000"
+    BITMAP "11011111"
+    BITMAP "10011111"
+    BITMAP "11011111"
+    BITMAP "11000000"
+    BITMAP "11111011"
+    BITMAP "11111001"
+    BITMAP "11111011"
+    BITMAP "00000011"
+    BITMAP "11111011"
+    BITMAP "11111001"
+    BITMAP "11111011"
+    BITMAP "00000011"
+    BITMAP "11111111"
+    BITMAP "11001001"
+    BITMAP "10101001"
+    BITMAP "10011001"
+    BITMAP "10001101"
+    BITMAP "10001011"
+    BITMAP "10001001"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "10010011"
+    BITMAP "10010101"
+    BITMAP "10011001"
+    BITMAP "10110001"
+    BITMAP "11010001"
+    BITMAP "10010001"
+    BITMAP "11111111"
+
+bridge_words:
+    DATA 0,0,$09E3,$09DB,$09F3,$09EB
 
 avatar_bitmap:
     BITMAP "01110000"

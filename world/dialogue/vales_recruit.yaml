@@ -1,0 +1,14 @@
+id: vales_recruit
+name: Welcome to the Village
+quest_id: meet_the_elder
+offer:
+  lines: ["Speak to Vale first."]
+  choices: {accept: "All right.", decline: "Later."}
+active:
+  lines: ["Vale sent you?"]
+turn_in:
+  lines:
+    - "Vale sent you?"
+    - "Welcome, recruit!"
+completed:
+  lines: ["Welcome, recruit!"]

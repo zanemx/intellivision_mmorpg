@@ -84,6 +84,11 @@ status bar. Tile coordinates start at zero in the top left. Ground (`.`),
 flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
 Walls (`#`), trees (`T`), water (`~`), fountains (`F`), doors (`d`),
 gates (`g`), and training dummies (`X`) block movement.
+Run drawbridge tiles (`B`) south from a walkable bank. The Training Grounds
+use two columns starting at an odd x coordinate so the rails face outward.
+In daylight the deck is walkable. At night the south end rises and the
+remaining tiles become water. Keep spawn points and NPCs off the deck.
+
 Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
 Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
@@ -194,6 +199,10 @@ the quest pays 10 gold and 20 XP and satisfies both north gate tiles'
 [barred gate after the kill](../docs/screenshots/training-gate-closed.png),
 [Vale’s reward](../docs/screenshots/training-gate-reward.png), and the
 [open gate after turn-in](../docs/screenshots/training-gate-open.png).
+
+Turning in the trial unlocks [Meet the Elder](quests/meet_the_elder.yaml)
+at Vale. A quest with just one `speak_to` objective aimed at its turn-in NPC
+completes on the final page of that conversation and pays its reward once.
 
 For quests with only defeat or break-dummy objectives, `complete_on_defeat: true`
 pays the reward and saves completion on the final qualifying blow.

@@ -139,10 +139,18 @@ then walking resumes when the realm confirms it. Other
 heroes stand as background cards too and slide over with a sprite when the
 roster shows they moved, so all 15 can be on screen without flicker. While
 idle, the ROM polls the room roughly twice per second. The status bar on the
-top row shows your name and level, with the player count at the right. Walk
-north through the Training Grounds gate to enter Finkeep Courtyard. Go around
-the fountain and through the north doors to Village Exterior. The village's
-north gate leads to Forest Entrance, where the east trail leads to Grobers Lake.
+top row shows your name and level. During a room change, a yellow dot moves
+across **LOADING ROOM...** while the cartridge waits for the realm.
+
+New heroes start in the Training Grounds. Walk into Vale at the center to
+start **The Gate Trial**. Break a dummy, then return to Vale for the reward
+and access to the north gate. Talk to Vale again for **Meet the Elder**.
+The south drawbridge opens by day and closes at night. Walk north through
+the gate to enter Finkeep Courtyard. Go around
+the fountain and through the north doors to Village Exterior.
+Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
+The village's north gate leads to Forest Entrance, where the east trail
+leads to Grobers Lake.
 The lake has a walkable shore and no enemies. Use its west gate to return.
 Walking into any gate or door asks **ENTER?**: press ENTER to go through (a
 chime plays and the moth flutters while the next room loads), or CLEAR, a side
@@ -156,8 +164,9 @@ and pays the same reward. When you finish your first round, Reed also offers
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
 To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
-press a side button (Right Shift on a keyboard). The float bobs for a moment,
-then the HUD shows **NO BITE** or the fish you landed in its rarity color.
+press a side button (Right Shift on a keyboard). The float bobs for 240 frames
+(about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
+you landed in its rarity color.
 A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 **Professions** and see your fishing level and last catch. Press **5** again
 or a side button to close it. Each successful catch has a 20% chance to raise

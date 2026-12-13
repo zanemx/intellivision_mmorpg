@@ -12,7 +12,7 @@ ROWS = 11
 # The order is the tile index in a FujiNet map packet. S is drawn as a path.
 PALETTE = ".:#T~FdgX"
 WALKABLE = frozenset(".:S")
-TerrainRow = Annotated[str, Field(min_length=COLUMNS, max_length=COLUMNS, pattern=rf"^[{PALETTE}S]+$")]
+TerrainRow = Annotated[str, Field(min_length=COLUMNS, max_length=COLUMNS, pattern=rf"^[{PALETTE}SB]+$")]
 
 
 class TilePosition(ContentModel):

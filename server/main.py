@@ -162,10 +162,23 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             return "RELOAD"
         # Earlier cartridges can display only the training grounds.
         area_id = area_id or START_AREA_ID
-        area = areas[area_id]
+        area = areas[area_id].for_phase(daylight(now)[0])
         forest = None
         layout = area.layout
         previous = saved[:2] if saved and saved_area == area_id else None
+        if previous and not layout.walkable(*previous):
+            # A drawbridge can rise under a hero. Walk the span back to its
+            # north bank, including half-card saves, before taking another step.
+            x, y = previous
+            while y >= CARD and not layout.walkable(x, y) and areas[area_id].layout.walkable(x, y):
+                y -= CARD
+            if not layout.walkable(x, y):
+                x, y = area.spawns[0]
+            write_position(connection, player, x, y, area_id)
+            if ordered:
+                return "RELOAD"
+            previous = (x, y)
+            move = None
         command = [area_id, *move, direction] if ordered and move is not None else None
         if command is not None and serial != expected:
             # A lost reply can be retried, even after a realm restart. An older
@@ -301,7 +314,7 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         saved = connection.execute("SELECT area_id FROM player_positions WHERE player_id = %s",
                                    (player,)).fetchone()
-    return areas[saved[0] if saved else START_AREA_ID].packet
+    return areas[saved[0] if saved else START_AREA_ID].for_phase(daylight(time.time())[0]).packet
 
 
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
@@ -325,7 +338,7 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
     area = areas.get(area_id)
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
-    return area.objects_packet
+    return area.for_phase(daylight(time.time())[0]).objects_packet
 
 
 @router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
@@ -348,7 +361,7 @@ def reward_lines(rewards, world):
 
 def turn_in_lines(npc, dialogue, quest, world):
     lines = list(dialogue.turn_in.lines)
-    if npc.additional_dialogue_ids or quest.repeatable or quest.delivery_items:
+    if (npc.additional_dialogue_ids and not quest.completes_by_talking) or quest.repeatable or quest.delivery_items:
         # Bind the turn-in before paying. A retry of the reward page stays on this run.
         lines.extend([""] * (-len(lines) % 3))
     return lines + reward_lines(quest.rewards, world)
@@ -414,7 +427,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         turn_in = False
         if active:
             turn_in = (not active.completed and not accept and npc.id == definition.turn_in_npc_id
-                       and active.ready(definition))
+                       and (definition.completes_by_talking or active.ready(definition)))
             section = dialogue.active
             if active.completed:
                 section = dialogue.completed
@@ -429,6 +442,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if not lines:
             return "BLOCKED"
         if turn_in and start + 3 >= len(dialogue_lines):
+            if definition.completes_by_talking:
+                credit_objective(connection, world, hero[0], f"speak_to/{npc.id}", only_quest=definition.id)
             complete_quest(connection, areas, world, hero[0], definition, journal)
         elif (active and not active.completed and not accept and start + 3 >= len(dialogue_lines)
               and any(obj.type == "speak_to" and obj.npc_id == npc.id for obj in definition.objectives)):
@@ -555,7 +570,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                 lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
                 lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
         ready = all(done == need for done, need in totals)
-        if not quest.complete_on_defeat:
+        if not quest.complete_on_defeat and not quest.completes_by_talking:
             lines.append("Ready to turn in" if ready else "Return to")
             lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
         if not quest.complete_on_defeat or any((quest.rewards.gold, quest.rewards.experience, quest.rewards.items)):
@@ -621,7 +636,7 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
             UPDATE room_presence SET last_seen = %s WHERE player_id = %s AND last_seen > %s
         """, (now, player, now - 10))
         if destination is None:
-            return areas[link.area].packet
+            return areas[link.area].for_phase(daylight(now)[0]).packet
         if not arrived:
             released = connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
                                           "(SELECT character_id FROM characters WHERE player_id=%s AND active)", (player,))
@@ -769,6 +784,9 @@ def create_character(
         active = not connection.execute(
             "SELECT EXISTS (SELECT 1 FROM characters WHERE player_id = %s AND active)", (player,)
         ).fetchone()[0]
+        if active:
+            # A legacy profile without a hero can still have a saved position.
+            connection.execute("DELETE FROM player_positions WHERE player_id=%s", (player,))
         columns = ["player_id", "name", "gender", "race", "class", "specialization", "active", *stats]
         connection.execute(
             f"INSERT INTO characters ({', '.join(columns)}) "
@@ -1006,6 +1024,7 @@ def dashboard_state(request: Request, areas: LiveAreas):
                         SELECT event_id, kind, character_name FROM dashboard_events
                         ORDER BY event_id DESC LIMIT 128
                     """).fetchall()
+                phase = daylight(now)[0]
                 state.dashboard_snapshot = {
                     "server_instance": _server_instance,
                     "events": [{"id": str(event_id), "kind": kind, "name": name}
@@ -1014,8 +1033,8 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     "profiles": profiles, "heroes": heroes,
                     "last_git_restart": last_git_restart(),
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
-                    "map": areas[START_AREA_ID].layout.rows,
-                    "areas": [{"id": area_id, "name": area.name, "map": area.layout.rows,
+                    "map": areas[START_AREA_ID].for_phase(phase).layout.rows,
+                    "areas": [{"id": area_id, "name": area.name, "map": area.for_phase(phase).layout.rows,
                                "connections": sorted({link.area for link in area.exits.values()}),
                                "exits": [{"x": x, "y": y, "to": link.area}
                                          for (x, y), link in area.exits.items()]}

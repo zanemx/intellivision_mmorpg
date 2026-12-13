@@ -66,6 +66,7 @@ def race(jobs):
 
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
+    @patch.dict(os.environ, INTV_NIGHT_SECONDS="0")
     def test_rom_and_concurrency(self):
         with server() as (post, dashboard):
             self.assertEqual(post("realms"), b"10100FINKEEP     ")
@@ -205,8 +206,9 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(at("play/1/72/16"), b"072016")  # one card
             self.assertEqual(at("play/1/72/40"), b"072040")  # three cards along the path
             self.assertEqual(at("play/1/8/40"), b"072040")  # eight cards is too far
-            self.assertEqual(at("play/1/48/48"), b"072040")  # water is never walkable
-            self.assertEqual(at("play/1/76/40"), b"076040")  # older half steps still work
+            self.assertEqual(at("play/1/64/64"), b"072040")  # water is never walkable
+            self.assertEqual(at("play/1/76/40"), b"072040")  # overlaps Vale
+            self.assertEqual(at("play/1/68/40"), b"068040")  # older half steps still work
             self.assertEqual(at("play/1/72/40"), b"072040")
             self.assertEqual(at("play/1/72/8"), b"072008")  # four cards back to the gate
             self.assertEqual(post("gate/1/72/0", token)[:2], b"02")  # one card onto the gate
@@ -528,11 +530,58 @@ class QuestAndRecoveryTest(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
 
+    def test_all_slots_start_in_training_grounds(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            pid, = db.execute("SELECT player_id FROM players").fetchone()
+            # Even a legacy profile's orphaned position must not be inherited.
+            db.execute("INSERT INTO player_positions VALUES (%s,48,48,5)", (pid,))
+            for index, name in enumerate(("FIRST", "SECOND", "THIRD")):
+                post(f"characters/0/{index}/{index}/0/{name}", token)
+                self.assertEqual(post(f"characters/{name}/enter", token), b"OK")
+                self.assertEqual(post("map", token)[:2], b"01")
+                self.assertEqual(post("play/5", token), b"RELOAD")
+                self.assertEqual(post("play/1", token)[1:7], b"072032")
+                db.execute("UPDATE player_positions SET x=48,y=48,area_id=5")
+            post("characters/FIRST/enter", token)
+            self.assertEqual(post("map", token)[:2], b"05")
+            self.assertEqual(post("play/5", token)[1:7], b"048048")
+
+    def test_drawbridge_uses_realm_clock_and_returns_stranded_heroes(self):
+        def cards(packet):
+            return [code for pair in packet[2:] for code in divmod(pair - 33, 9)]
+
+        with patch.dict(os.environ, INTV_NIGHT_SECONDS="0"), server() as (post, dashboard):
+            hero = post("players")
+            post("characters/0/0/0/0/BRIDGE", hero)
+            self.assertEqual(cards(post("map", hero))[168:172], [4, 1, 1, 4])
+            self.assertEqual(cards(post("objects/1", hero))[168:172], [0, 8, 8, 0])
+            self.assertEqual(dashboard()["map"][8][8:12], "~::~")
+            post("play/1", hero)
+            self.assertEqual(post("play/1/72/56", hero)[1:7], b"072056")
+            self.assertEqual(post("play/1/64/64", hero)[1:7], b"072056")
+            self.assertEqual(post("play/1/72/80", hero)[1:7], b"072080")
+            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080080")
+        with patch.dict(os.environ, INTV_DAY_SECONDS="0"), server() as (post, dashboard):
+            self.assertEqual(cards(post("map", hero))[169:171], [4, 4])
+            self.assertEqual(cards(post("map", hero))[209:211], [2, 2])
+            self.assertEqual(cards(post("objects/1", hero))[169:171], [0, 0])
+            self.assertEqual(cards(post("objects/1", hero))[209:211], [8, 8])
+            self.assertEqual(dashboard()["map"][8][8:12], "~~~~")
+            query = "?fight=1&order=1&h=BRIDGE"
+            self.assertEqual(post("play/1" + query, hero), b"RELOAD")
+            self.assertEqual(post("play/1", hero)[1:7], b"080056")
+            self.assertEqual(post("play/1/80/64" + query + "&s=1&d=0", hero), b"RELOAD")
+            self.assertEqual(post("room/80/60", hero)[1:7], b"080056")
+            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080056")
+        with patch.dict(os.environ, INTV_NIGHT_SECONDS="0"), server() as (post, _):
+            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080080")
+
     def test_training_dummy_and_personal_gate(self):
         def states(post, token, name):
             packet = post(f"discovery/1/0?h={name}", token)
-            # Two gate leaves, dummy at (7,2), and the trainer at (8,3).
-            return tuple(((packet[33 + i // 3] - 33) >> (2 * (i % 3))) & 3 for i in (9, 10, 47, 68))
+            # Two gate leaves, dummy at (7,2), and the trainer at (10,5).
+            return tuple(((packet[33 + i // 3] - 33) >> (2 * (i % 3))) & 3 for i in (9, 10, 47, 110))
 
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             hero, peer = post("players"), post("players")
@@ -550,10 +599,15 @@ class QuestAndRecoveryTest(unittest.TestCase):
                         self.assertEqual(post(f"cross/1/{x}/0/2", token), b"BLOCKED")
 
             check_gate(hero, False)
+            post("play/1/72/32", hero)
+            post("play/1/72/40", hero)
+            key = choice_key("meet_the_elder")
+            self.assertEqual(post("talk/1/10/5/0?q=" + key, hero), b"BLOCKED")
             for token in (hero, peer):
-                post("play/1/72/24", token)
-                self.assertTrue(post("talk/1/8/3/0", token).startswith(b"ODrillmaster Vale"))
-                post("accept/1/8/3", token)
+                post("play/1/72/32", token)
+                post("play/1/72/40", token)
+                self.assertTrue(post("talk/1/10/5/0", token).startswith(b"ODrillmaster Vale"))
+                post("accept/1/10/5", token)
                 self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
             check_gate(hero, False)
 
@@ -577,16 +631,22 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"10 gold / 20 XP", detail)
             self.assertEqual(states(post, hero, "CADET"), (0, 0, 1, 3))
             check_gate(hero, False)
-            self.assertEqual(post("talk/1/8/3/0", hero), b"BLOCKED")  # Too far from Vale.
+            self.assertEqual(post("talk/1/10/5/0", hero), b"BLOCKED")  # Too far from Vale.
             balance = "SELECT gold,experience FROM characters WHERE name='CADET'"
             self.assertEqual(db.execute(balance).fetchone(), (0, 0))
-            post("play/1/72/24", hero)
-            replies = race([lambda: post("talk/1/8/3/0?menu=1", hero)] * 2)
+            post("play/1/72/32", hero)
+            post("play/1/72/40", hero)
+            self.assertIn(b"Well struck", post("talk/1/10/5/0?menu=1", hero))
+            replies = race([lambda: post("talk/1/10/5/1", hero)] * 2)
             self.assertEqual(sum(b"10 gold / 20 XP" in reply for reply in replies), 1)
             self.assertEqual(db.execute(balance).fetchone(), (10, 20))
             self.assertEqual(post("journal/0", hero), b"L0")
-            self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 0))
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 1))
+            self.assertEqual(post("discovery/1/0?h=CADET", hero)[13:33].strip(), b"QUEST: VALE")
             self.assertEqual(states(post, peer, "SQUIRE"), (0, 0, 1, 2))
+            self.assertIn(b"meet the Elder?", post("talk/1/10/5/0?menu=1", hero))
+            self.assertIn(b"Go north", post("accept/1/10/5", hero))
+            self.assertIn(b"Meet the Elder", post("journal/0", hero))
             check_gate(peer, False)
             post("characters/0/0/0/0/ROOKIE", hero)
             post("characters/ROOKIE/enter", hero)
@@ -597,7 +657,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE training_dummies SET respawn_at=0")
 
         with server() as (post, _):
-            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 0))
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 2))
             check_gate(hero, True)
             self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
             self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
@@ -606,14 +666,28 @@ class QuestAndRecoveryTest(unittest.TestCase):
             for i in (209, 210):  # South gate seen from inside the courtyard.
                 self.assertEqual(((courtyard[33 + i // 3] - 33) >> (2 * (i % 3))) & 3, 1)
             self.assertEqual(post("cross/2/72/80/1", hero), b"OK")
-            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 0))
+            self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 2))
+
+        # The Elder's selected conversation should credit and pay exactly once.
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            db.execute("""UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id =
+                          (SELECT player_id FROM characters WHERE name='CADET')""")
+            self.assertIn(b"Meet the Elder", post("talk/3/8/5/0?menu=1", hero))
+            replies = race([lambda: post("talk/3/8/5/0?q=" + key, hero)] * 2)
+            self.assertEqual(sum(b"5 gold / 10 XP" in reply for reply in replies), 1)
+            self.assertEqual(post("journal/0", hero), b"L0")
+            self.assertEqual(db.execute(balance).fetchone(), (15, 30))
+            self.assertEqual(db.execute("""SELECT completed,objective_counts FROM character_quests
+                                           WHERE quest_id='meet_the_elder'""").fetchone(),
+                             (True, {"speak_to/village_elder": 1}))
+            self.assertIn(b"Wolves stalk", post("talk/3/8/5/0", hero))
 
     def test_previous_gate_trial_kill_is_ready_for_vales_reward(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/0/0/VETERAN", token)
             post("play/1", token)
-            post("play/1/72/24", token)
+            post("play/1/72/40", token)
             db.execute("""INSERT INTO character_quests(character_id,quest_id,completed,objective_counts)
                           SELECT character_id,'gate_trial',true,'{"break_dummy/training_grounds":1}'
                           FROM characters WHERE name='VETERAN'""")
@@ -622,11 +696,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"The Gate Trial 1/1", post("journal/0", token))
             post("play/1/72/8", token)
             self.assertEqual(post("cross/1/72/0/2", token), b"BLOCKED")
-            post("play/1/72/24", token)
-            self.assertIn(b"10 gold / 20 XP", post("talk/1/8/3/0", token))
+            post("play/1/72/40", token)
+            self.assertIn(b"Well struck", post("talk/1/10/5/0", token))
+            self.assertIn(b"10 gold / 20 XP", post("talk/1/10/5/1", token))
             migrate()
             self.assertEqual(post("journal/0", token), b"L0")
-            self.assertNotIn(b"10 gold / 20 XP", post("talk/1/8/3/0", token))
+            self.assertNotIn(b"10 gold / 20 XP", post("talk/1/10/5/0", token))
             self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE name='VETERAN'").fetchone(),
                              (10, 20))
 
@@ -660,7 +735,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(walk(), b"RELOAD")  # Late write after returning to the starting card.
             self.assertEqual(play("/40/32", 2), b"RELOAD")  # Future serial.
             self.assertEqual(play("/32/32", 1, 4), b"RELOAD")  # Five cards, including an action.
-            self.assertEqual(play("/48/48", 1), b"RELOAD")  # Water.
+            self.assertEqual(play("/64/64", 1), b"RELOAD")  # Water.
             self.assertEqual(play()[7:11], b"0010")
             self.assertEqual(post("play/1", token)[1:7], b"072032")
 
@@ -1511,9 +1586,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
         custom = copytree(Path(__file__).resolve().parent.parent / "world", Path(temp.name) / "world")
         for relative in ("quests/copper_bell.yaml", "dialogue/copper_bell.yaml", "dialogue/copper_bell_foundry.yaml",
                          "quests/perch_for_the_village.yaml", "dialogue/perch_for_the_village.yaml",
-                         "dialogue/perch_delivery_elder.yaml"):
+                         "dialogue/perch_delivery_elder.yaml", "quests/meet_the_elder.yaml",
+                         "dialogue/meet_the_elder.yaml", "dialogue/vales_recruit.yaml"):
             (custom / relative).unlink()
-        for name in ("village_elder", "bash", "lake_fisherman"):
+        for name in ("village_elder", "bash", "lake_fisherman", "drillmaster"):
             path = custom / "npcs" / f"{name}.yaml"
             npc = yaml.safe_load(path.read_text())
             npc.pop("additional_dialogue_ids")

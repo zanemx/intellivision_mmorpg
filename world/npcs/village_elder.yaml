@@ -5,6 +5,7 @@ position: {x: 8, y: 5}
 sprite: assets/sprites/npcs/village_elder.png
 dialogue_id: village_elder
 additional_dialogue_ids:
+  - vales_recruit
   - village_request
   - forgotten_ruins
   - miners_return
