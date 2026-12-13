@@ -101,10 +101,12 @@ Text color tells players what it is. Follow this on every screen:
   window (`ASM ORG $F000`, ending below $FFFF). Story text and the gray
   letters live in the $C040–$CFFF window (`ASM ORG $C040`, part of the JLP
   42K map). Never place anything at $C000–$C03F (it mirrors the STIC) or
-  $E000–$EFFF (ECS ROM). Every window is now within a few dozen words of full
-  (about 38 free at $5000, 11 at $A000, 11 at $C040, 14 at $D000, 4 at $F000),
-  so a new feature has to make room first: replace unrolled `PRINT` strings
-  with card tables and short `ASM` loops, or move code that is still too big.
+  $E000–$EFFF (ECS ROM). Print fixed text of eight or more characters with
+  `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
+  `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
+  `PRINT AT` costs about four words per character, this about one. Free space
+  after that change: about 1,100 words at $5000, 380 at $A000, 80 at $C040,
+  300 at $D000 and 640 at $F000.
   Code placed after `ASM DATA_RETURN:` is overwritten by the data that
   `ASM ORG DATA_RETURN` puts there.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the

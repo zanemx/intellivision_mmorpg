@@ -173,19 +173,37 @@ title:
     CLS
     text_pos = 20 : GOSUB draw_vine
     text_pos = 180 : GOSUB draw_vine
-    PRINT AT 45 COLOR 6,"PARALLELIA"
-    PRINT AT 83 COLOR 2,"KINGDOM OF THE"
-    PRINT AT 103 COLOR 2,"CRIMSON FOREST"
-    PRINT AT 221 COLOR 5,"ONLINE VIA FUJINET"
+    ASM CALL say_text
+    ASM DECLE $200 + 45, 6
+    ASM STRING "PARALLELIA"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 83, 2
+    ASM STRING "KINGDOM OF THE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 103, 2
+    ASM STRING "CRIMSON FOREST"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 221, 5
+    ASM STRING "ONLINE VIA FUJINET"
+    ASM DECLE 0
 title_link:
     IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
         IF (PEEK(FN_LINK) AND 255) = 1 THEN GOTO title_ready
     END IF
-    PRINT AT 141 COLOR 2,"FUJINET OFFLINE"
+    ASM CALL say_text
+    ASM DECLE $200 + 141, 2
+    ASM STRING "FUJINET OFFLINE"
+    ASM DECLE 0
     GOSUB retry_delay
     GOTO title_link
 title_ready:
-    PRINT AT 141 COLOR 2,"  PRESS BUTTON "
+    ASM CALL say_text
+    ASM DECLE $200 + 141, 2
+    ASM STRING "  PRESS BUTTON "
+    ASM DECLE 0
 title_wait:
     GOSUB read_input
     GOSUB moth_frame
@@ -195,8 +213,14 @@ title_wait:
 ' ---- 2. Find a server: ask the master list ---------------------------------
 find_server:
     CLS
-    PRINT AT 2 COLOR 6,"CHOOSE A SERVER"
-    PRINT AT 82 COLOR 7,"SEARCHING..."
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "CHOOSE A SERVER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "SEARCHING..."
+    ASM DECLE 0
     GOSUB load_master
     IF fn_ok = 0 THEN GOTO master_failed
     request_kind = LIST_REALMS
@@ -206,7 +230,10 @@ find_server:
     realm_count = (PEEK(FN_RX) AND 255) - 48
     IF realm_count = 0 OR realm_count > 8 THEN GOTO master_bad_reply
     IF reply_len <> 1 + realm_count * 16 THEN GOTO master_bad_reply
-    PRINT AT 82 COLOR 7,"            "
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "            "
+    ASM DECLE 0
     PRINT AT 42 COLOR 5,"SERVER"
     PRINT AT 54 COLOR 5,"ONLINE"
     FOR menu_row = 0 TO realm_count - 1
@@ -225,7 +252,10 @@ find_server:
         NEXT fn_i
     NEXT menu_row
     GOSUB api_close
-    PRINT AT 222 COLOR 2,"BUTTON: CONNECT"
+    ASM CALL say_text
+    ASM DECLE $200 + 222, 2
+    ASM STRING "BUTTON: CONNECT"
+    ASM DECLE 0
     menu_pick = 0
 pick_server:
     FOR menu_row = 0 TO realm_count - 1
@@ -245,8 +275,14 @@ pick_server_input:
 master_bad_reply:
     GOSUB api_close
 master_failed:
-    PRINT AT 82 COLOR 2,"NO SERVER LIST"
-    PRINT AT 102 COLOR 7,"RETRYING..."
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 2
+    ASM STRING "NO SERVER LIST"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 102, 7
+    ASM STRING "RETRYING..."
+    ASM DECLE 0
     GOSUB retry_delay
     GOSUB retry_delay
     GOTO find_server
@@ -255,7 +291,10 @@ master_failed:
 connect_realm:
     #realm_has_objects = 0
     CLS
-    PRINT AT 82 COLOR 7,"CONNECTING..."
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "CONNECTING..."
+    ASM DECLE 0
     request_kind = REALM_ORIGIN
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO connect_failed
@@ -275,7 +314,10 @@ connect_realm:
     IF profile_ready = 0 THEN GOTO connect_failed
     GOTO characters
 connect_failed:
-    PRINT AT 102 COLOR 2,"SERVER NOT FOUND"
+    ASM CALL say_text
+    ASM DECLE $200 + 102, 2
+    ASM STRING "SERVER NOT FOUND"
+    ASM DECLE 0
     GOSUB retry_delay
     GOSUB retry_delay
     GOTO find_server
@@ -302,10 +344,22 @@ create_hero:
     gender = 0 : race = 0 : hero_cls = 0 : spec = 0
 edit_name:
     CLS
-    PRINT AT 2 COLOR 6,"NAME YOUR HERO"
-    PRINT AT 162 COLOR 2,"UP/DOWN: LETTER"
-    PRINT AT 182 COLOR 2,"LEFT/RIGHT: MOVE"
-    PRINT AT 202 COLOR 2,"BUTTON: DONE"
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "NAME YOUR HERO"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 162, 2
+    ASM STRING "UP/DOWN: LETTER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 182, 2
+    ASM STRING "LEFT/RIGHT: MOVE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 202, 2
+    ASM STRING "BUTTON: DONE"
+    ASM DECLE 0
     IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
     name_pos = 0
 edit_name_draw:
@@ -364,14 +418,20 @@ edit_name_done:
         #char_name(fn_i) = 32
     NEXT fn_i
     IF name_len = 0 OR #char_name(0) < 65 THEN
-        PRINT AT 121 COLOR 2,"START WITH A LETTER"
+        ASM CALL say_text
+        ASM DECLE $200 + 121, 2
+        ASM STRING "START WITH A LETTER"
+        ASM DECLE 0
         GOSUB retry_delay
         GOTO edit_name
     END IF
 
 hero_options:
     CLS
-    PRINT AT 2 COLOR 6,"CREATE YOUR HERO"
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "CREATE YOUR HERO"
+    ASM DECLE 0
     PRINT AT 41 COLOR 7,"NAME"
     PRINT AT 61 COLOR 7,"GENDER"
     PRINT AT 81 COLOR 7,"RACE"
@@ -426,16 +486,25 @@ hero_options_input:
     IF option_row = 0 THEN GOTO edit_name
     IF option_row <> 5 THEN GOTO hero_options_input
 
-    PRINT AT 201 COLOR 7,"CREATING...        "
+    ASM CALL say_text
+    ASM DECLE $200 + 201, 7
+    ASM STRING "CREATING...        "
+    ASM DECLE 0
     request_kind = CREATE_CHARACTER
     GOSUB api_post
     IF fn_ok = 0 THEN
-        PRINT AT 201 COLOR 2,"NO REPLY. RETRY?   "
+        ASM CALL say_text
+        ASM DECLE $200 + 201, 2
+        ASM STRING "NO REPLY. RETRY?   "
+        ASM DECLE 0
         GOTO hero_options_input
     END IF
     IF reply_len = 5 THEN
         ' TAKEN, LIMIT or BADNM: show the server's word.
-        PRINT AT 201 COLOR 2,"SERVER SAYS:       "
+        ASM CALL say_text
+        ASM DECLE $200 + 201, 2
+        ASM STRING "SERVER SAYS:       "
+        ASM DECLE 0
         FOR fn_i = 0 TO 4
             key_char = PEEK(FN_RX + fn_i) AND 255
             text_pos = 214 + fn_i : text_color = 2 : GOSUB print_char
@@ -472,7 +541,10 @@ load_current_area:
     request_kind = LOAD_MAP
     GOSUB fetch_map
     IF map_ok = 0 THEN
-        PRINT AT 82 COLOR 7,"MAP UNAVAILABLE"
+        ASM CALL say_text
+        ASM DECLE $200 + 82, 7
+        ASM STRING "MAP UNAVAILABLE"
+        ASM DECLE 0
         GOSUB retry_delay
         GOTO load_current_area
     END IF
@@ -497,7 +569,10 @@ fetch_area_objects:
         #realm_has_objects = 1
     ELSE
         IF #realm_has_objects THEN
-            PRINT AT 80 COLOR 7,"LOADING CHARACTERS"
+            ASM CALL say_text
+            ASM DECLE $200 + 80, 7
+            ASM STRING "LOADING CHARACTERS"
+            ASM DECLE 0
             GOSUB retry_delay
             GOTO fetch_area_objects
         END IF
@@ -686,7 +761,10 @@ confirm_gate:
 gate_failed:
     GOSUB reset_world
     CLS
-    PRINT AT 84 COLOR 7,"GATE CLOSED"
+    ASM CALL say_text
+    ASM DECLE $200 + 84, 7
+    ASM STRING "GATE CLOSED"
+    ASM DECLE 0
     GOSUB retry_delay
     GOTO return_to_map
 
@@ -774,7 +852,10 @@ draw_hud: PROCEDURE
         PRINT AT cell,0
     NEXT cell
     IF #level_up_frames THEN
-        PRINT AT HUD_ROW COLOR 6,"LEVEL UP"
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 6
+        ASM STRING "LEVEL UP"
+        ASM DECLE 0
     ELSE
         text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
     END IF
@@ -891,6 +972,7 @@ room_frame: PROCEDURE
     END IF
     GOSUB read_map_keys
     IF #combat AND local_ready THEN
+        GOSUB warrior_auto
         IF #has_fishing THEN GOSUB fishing_frame
         GOSUB attack_input
     END IF
@@ -1074,7 +1156,10 @@ three_digits: PROCEDURE
 END
 
 list_controls: PROCEDURE
-    PRINT AT 220 COLOR 2,"UP/DOWN  BTN:SELECT"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "UP/DOWN  BTN:SELECT"
+    ASM DECLE 0
     RETURN
 END
 
@@ -1101,7 +1186,10 @@ item_wait:
     IF #item_action = 2 THEN RETURN
     IF #item_action = 0 THEN request_kind = USE_ITEM : GOTO submit_item
     CLS
-    PRINT AT 0 COLOR 2,"DISCARD ONE?"
+    ASM CALL say_text
+    ASM DECLE $200 + 0, 2
+    ASM STRING "DISCARD ONE?"
+    ASM DECLE 0
     text_pos = 40 : text_color = 7 : GOSUB print_menu_line
     GOSUB list_controls
     #confirm_drop = 0
@@ -1121,14 +1209,26 @@ item_confirm_wait:
 submit_item:
     GOSUB fetch_menu_text
     CLS
-    PRINT AT 0 COLOR 6,"INVENTORY"
+    ASM CALL say_text
+    ASM DECLE $200 + 0, 6
+    ASM STRING "INVENTORY"
+    ASM DECLE 0
     IF #menu_len = 21 AND #menu_text(0) = 82 THEN
         #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB print_menu_line
     ELSE
-        PRINT AT 60 COLOR 2,"NO REPLY FROM REALM"
-        PRINT AT 80 COLOR 7,"CHECK YOUR INVENTORY"
+        ASM CALL say_text
+        ASM DECLE $200 + 60, 2
+        ASM STRING "NO REPLY FROM REALM"
+        ASM DECLE 0
+        ASM CALL say_text
+        ASM DECLE $200 + 80, 7
+        ASM STRING "CHECK YOUR INVENTORY"
+        ASM DECLE 0
     END IF
-    PRINT AT 220 COLOR 2,"BUTTON: BACK TO BAG"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON: BACK TO BAG"
+    ASM DECLE 0
 item_result_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1164,8 +1264,14 @@ exchange_room: PROCEDURE
             IF (PEEK(FN_RX + 2) AND 255) = 76 AND (PEEK(FN_RX + 3) AND 255) = 76 THEN
                 IF was_full = 0 THEN
                     was_full = 1
-                    PRINT AT 85 COLOR 7,"ROOM FULL"
-                    PRINT AT 105 COLOR 7,"RETRYING"
+                    ASM CALL say_text
+                    ASM DECLE $200 + 85, 7
+                    ASM STRING "ROOM FULL"
+                    ASM DECLE 0
+                    ASM CALL say_text
+                    ASM DECLE $200 + 105, 7
+                    ASM STRING "RETRYING"
+                    ASM DECLE 0
                 END IF
             END IF
         END IF
@@ -1561,9 +1667,15 @@ fetch_sheet:
         text_pos = 21 + cell : key_char = #menu_text(4 + cell) : GOSUB print_char
     NEXT cell
     IF #sheet_page = 0 THEN
-        PRINT AT 41 COLOR 6,"ATTRIBUTES     1/2"
+        ASM CALL say_text
+        ASM DECLE $200 + 41, 6
+        ASM STRING "ATTRIBUTES     1/2"
+        ASM DECLE 0
     ELSE
-        PRINT AT 41 COLOR 6,"COMBAT         2/2"
+        ASM CALL say_text
+        ASM DECLE $200 + 41, 6
+        ASM STRING "COMBAT         2/2"
+        ASM DECLE 0
     END IF
     FOR menu_row = 0 TO 6
         #text_offset = 24 + menu_row * 12
@@ -1585,7 +1697,10 @@ fetch_sheet:
     IF #menu_len = 128 THEN
         text_pos = 200 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
     END IF
-    PRINT AT 221 COLOR 2,"L/R:PAGE  BTN:BACK"
+    ASM CALL say_text
+    ASM DECLE $200 + 221, 2
+    ASM STRING "L/R:PAGE  BTN:BACK"
+    ASM DECLE 0
 sheet_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1594,9 +1709,18 @@ sheet_wait:
     IF input_code = IN_LEFT AND #sheet_page = 1 THEN #sheet_page = 0 : GOTO fetch_sheet
     GOTO sheet_wait
 sheet_failed:
-    PRINT AT 40 COLOR 2,"STATS UNAVAILABLE"
-    PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
-    PRINT AT 220 COLOR 2,"BUTTON: BACK"
+    ASM CALL say_text
+    ASM DECLE $200 + 40, 2
+    ASM STRING "STATS UNAVAILABLE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 80, 7
+    ASM STRING "OPEN AGAIN TO RETRY"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON: BACK"
+    ASM DECLE 0
 sheet_error_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1609,14 +1733,20 @@ END
     INCLUDE "stat_labels.bas"
 
 back_prompt: PROCEDURE
-    PRINT AT 220 COLOR 2,"BUTTON: BACK"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON: BACK"
+    ASM DECLE 0
     RETURN
 END
 
 loading_room: PROCEDURE
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
-    PRINT AT HUD_ROW + 3 COLOR 7,"LOADING ROOM"
+    ASM CALL say_text
+    ASM DECLE $200 + const_HUD_ROW + 3, 7
+    ASM STRING "LOADING ROOM"
+    ASM DECLE 0
     RETURN
 END
 
@@ -1660,18 +1790,30 @@ END
 professions_menu: PROCEDURE
     GOSUB read_professions
     CLS
-    PRINT AT 0 COLOR 6,"PROFESSIONS"
+    ASM CALL say_text
+    ASM DECLE $200 + 0, 6
+    ASM STRING "PROFESSIONS"
+    ASM DECLE 0
     IF #menu_len THEN
         text_pos = 40 : #text_offset = 2 : text_color = 7 : GOSUB print_menu_line
         IF #menu_text(23) <> 32 THEN
-            PRINT AT 100 COLOR 6,"LAST CATCH"
+            ASM CALL say_text
+            ASM DECLE $200 + 100, 6
+            ASM STRING "LAST CATCH"
+            ASM DECLE 0
             text_pos = 120 : #text_offset = 22 : GOSUB print_menu_line
             text_pos = 140 : #text_offset = 42 : text_color = 7 : GOSUB print_menu_line
         END IF
     ELSE
-        PRINT AT 40 COLOR 2,"SKILLS UNAVAILABLE"
+        ASM CALL say_text
+        ASM DECLE $200 + 40, 2
+        ASM STRING "SKILLS UNAVAILABLE"
+        ASM DECLE 0
     END IF
-    PRINT AT 220 COLOR 2,"5 OR BUTTON: BACK"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "5 OR BUTTON: BACK"
+    ASM DECLE 0
 professions_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1705,11 +1847,20 @@ fetch_list:
     END IF
     CLS
     IF menu_key = MENU_BAG THEN
-        PRINT AT 0 COLOR 6,"INVENTORY"
-        PRINT AT 180 COLOR 2,"9: CLOSE"
+        ASM CALL say_text
+        ASM DECLE $200 + 0, 6
+        ASM STRING "INVENTORY"
+        ASM DECLE 0
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 2
+        ASM STRING "9: CLOSE"
+        ASM DECLE 0
         IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"YOUR BAG IS EMPTY"
     ELSE
-        PRINT AT 0 COLOR 6,"QUEST JOURNAL"
+        ASM CALL say_text
+        ASM DECLE $200 + 0, 6
+        ASM STRING "QUEST JOURNAL"
+        ASM DECLE 0
         IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
     END IF
     IF #list_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
@@ -1763,7 +1914,10 @@ journal_details:
     GOTO journal_actions
 journal_confirm:
     CLS
-    PRINT AT 0 COLOR 2,"ABANDON THIS QUEST?"
+    ASM CALL say_text
+    ASM DECLE $200 + 0, 2
+    ASM STRING "ABANDON THIS QUEST?"
+    ASM DECLE 0
     #text_offset = 1 : text_pos = 60 : text_color = 7 : GOSUB print_menu_line
     #list_pick = 0 : #confirm_drop = 1
 journal_actions:
@@ -1777,7 +1931,10 @@ journal_actions:
     text_color = 7
     IF #list_pick THEN text_color = 6
     PRINT AT 180 COLOR text_color,"ABANDON QUEST"
-    PRINT AT 220 COLOR 2,"BUTTON: SELECT"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON: SELECT"
+    ASM DECLE 0
 journal_action_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -1800,7 +1957,10 @@ journal_action_wait:
 list_error:
     CLS
     IF menu_key = MENU_BAG THEN PRINT AT 40 COLOR 2,"BAG UNAVAILABLE" ELSE PRINT AT 40 COLOR 2,"JOURNAL UNAVAILABLE"
-    PRINT AT 80 COLOR 7,"OPEN AGAIN TO RETRY"
+    ASM CALL say_text
+    ASM DECLE $200 + 80, 7
+    ASM STRING "OPEN AGAIN TO RETRY"
+    ASM DECLE 0
     GOSUB back_prompt
 list_error_wait:
     GOSUB modal_input
@@ -1847,15 +2007,27 @@ fetch_dialog:
         NEXT cell
         IF #dialog_kind = 79 THEN
             GOSUB draw_choices
-            PRINT AT 220 COLOR 2,"BUTTON: SELECT"
+            ASM CALL say_text
+            ASM DECLE $200 + 220, 2
+            ASM STRING "BUTTON: SELECT"
+            ASM DECLE 0
         ELSEIF #dialog_kind = 77 THEN
-            PRINT AT 220 COLOR 2,"BUTTON: MORE"
+            ASM CALL say_text
+            ASM DECLE $200 + 220, 2
+            ASM STRING "BUTTON: MORE"
+            ASM DECLE 0
         ELSE
             GOSUB back_prompt
         END IF
     ELSE
-        PRINT AT 60 COLOR 2,"DIALOGUE UNAVAILABLE"
-        PRINT AT 100 COLOR 7,"SPEAK AGAIN TO RETRY"
+        ASM CALL say_text
+        ASM DECLE $200 + 60, 2
+        ASM STRING "DIALOGUE UNAVAILABLE"
+        ASM DECLE 0
+        ASM CALL say_text
+        ASM DECLE $200 + 100, 7
+        ASM STRING "SPEAK AGAIN TO RETRY"
+        ASM DECLE 0
         GOSUB back_prompt
     END IF
     #menu_release = 1 : idle_frames = 0
@@ -1961,14 +2133,23 @@ option_describe: PROCEDURE
     FOR #blank = 180 TO 219 : PRINT AT #blank,0 : NEXT #blank
     GOSUB option_get
     IF option_row = 0 THEN
-        PRINT AT 180 COLOR 2,"BUTTON: CHANGE NAME"
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 2
+        ASM STRING "BUTTON: CHANGE NAME"
+        ASM DECLE 0
     ELSEIF option_row = 1 THEN
-        PRINT AT 180 COLOR 7,"NO EFFECT ON STATS"
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 7
+        ASM STRING "NO EFFECT ON STATS"
+        ASM DECLE 0
     ELSEIF option_row = 2 THEN
         IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FAVORED BY FATE"
         IF option_value = 1 THEN PRINT AT 180 COLOR 7,"STURDY MOUNTAIN FOLK"
         IF option_value = 2 THEN PRINT AT 180 COLOR 7,"GRACEFUL FOREST FOLK"
-        PRINT AT 200 COLOR 7,"NO STAT EFFECT YET"
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 7
+        ASM STRING "NO STAT EFFECT YET"
+        ASM DECLE 0
     ELSEIF option_row = 3 THEN
         IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 7,"PROTECTS THE PARTY"
         IF option_value = 1 THEN PRINT AT 180 COLOR 7,"HEALER" : PRINT AT 200 COLOR 7,"KEEPS THE PARTY UP"
@@ -1978,7 +2159,10 @@ option_describe: PROCEDURE
         IF option_value = 1 THEN PRINT AT 180 COLOR 7,"FAST AND NIMBLE" : PRINT AT 200 COLOR 7,"+2 AGILITY"
         IF option_value = 2 THEN PRINT AT 180 COLOR 7,"KEEN MIND" : PRINT AT 200 COLOR 7,"+2 INTELLIGENCE"
     ELSE
-        PRINT AT 180 COLOR 2,"BUTTON: CREATE HERO"
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 2
+        ASM STRING "BUTTON: CREATE HERO"
+        ASM DECLE 0
     END IF
     RETURN
 END
@@ -2306,6 +2490,70 @@ start_door: PROCEDURE
 END
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
+' Warrior auto-attack. Keypad 8 engages the dummy or wolf beside the hero,
+' trying the way it last faced first, then clockwise. Standing still, the
+' warrior swings at it every 40 frames (the realm allows one per half second).
+' The disc or a step cancels it; coming back needs 8 again. When the target
+' dies, or a dummy misses twice (broken), the next one clockwise takes over.
+warrior_auto: PROCEDURE
+    IF hero_cls THEN RETURN
+    IF #pad_key = 8 THEN
+        #shoot_dir = 0
+        IF #auto_dir = 0 THEN
+            #auto_turn = #facing : #auto_n = 4 : #auto_miss = 0
+            IF #auto_turn = 0 OR #auto_turn > 4 THEN #auto_turn = IN_UP
+            GOSUB find_target
+        END IF
+    END IF
+    IF moving OR (#pad_now AND $1F) THEN #auto_dir = 0
+    IF #auto_dir = 0 OR #shot THEN RETURN
+    IF #auto_sent THEN
+        #auto_sent = 0
+        IF #result >= 6 THEN #auto_miss = 0 ELSE #auto_miss = #auto_miss + 1
+    END IF
+    #auto_turn = #auto_dir : GOSUB target_at
+    IF #auto_hit = 0 OR #auto_miss >= 2 THEN
+        #auto_turn = auto_clockwise(#auto_dir) : #auto_n = 3 : #auto_dir = 0 : #auto_miss = 0
+        GOSUB find_target
+        IF #auto_dir = 0 THEN RETURN
+    END IF
+    IF #auto_wait THEN #auto_wait = #auto_wait - 1 : RETURN
+    #shoot_dir = #auto_dir : #button_held = 0 : #auto_wait = 40 : #auto_sent = 1
+    RETURN
+END
+
+' Sets #auto_dir to the first of #auto_n directions, clockwise from
+' #auto_turn, with a target beside the hero.
+find_target: PROCEDURE
+    FOR #auto_k = 1 TO #auto_n
+        GOSUB target_at
+        IF #auto_hit THEN #auto_dir = #auto_turn : RETURN
+        #auto_turn = auto_clockwise(#auto_turn)
+    NEXT #auto_k
+    RETURN
+END
+
+' #auto_hit = 1 when the card beside the hero toward #auto_turn holds a
+' training dummy or a living wolf.
+target_at: PROCEDURE
+    #auto_hit = 0 : #acell = me_row * 20 + me_col
+    IF #auto_turn = IN_UP THEN #acell = #acell - 20
+    IF #auto_turn = IN_DOWN THEN #acell = #acell + 20
+    IF #auto_turn = IN_LEFT THEN #acell = #acell - 1
+    IF #auto_turn = IN_RIGHT THEN #acell = #acell + 1
+    IF #acell >= 220 THEN RETURN
+    IF #area_tiles(#acell) = 8 THEN #auto_hit = 1 : RETURN
+    FOR #auto_k2 = 0 TO #wolf_count
+        IF #wolves(#auto_k2) = #acell AND #auto_k2 < #wolf_count THEN #auto_hit = 1
+    NEXT #auto_k2
+    RETURN
+END
+
+' Clockwise from each direction (by IN_ code): up to right, right to down,
+' down to left, left to up.
+auto_clockwise:
+    DATA 0,4,3,1,2
+
     ASM DATA_RETURN:
     ASM ORG $F000
 
@@ -2335,10 +2583,22 @@ show_splash: PROCEDURE
     FOR fn_i = 0 TO 7
         SPRITE fn_i,$0208 + 16 + fn_i * 16 + (fn_i / 4) * 12,$0110,$0800 + 52 * 8 + 7 - fn_i
     NEXT fn_i
-    PRINT AT 63 COLOR 7,"Part12 Studios"
-    PRINT AT 86 COLOR 7,"presents"
-    PRINT AT 145 COLOR 7,"PARALLELIA"
-    PRINT AT 201 COLOR 7,"Copyright @ 2026"
+    ASM CALL say_text
+    ASM DECLE $200 + 63, 7
+    ASM STRING "Part12 Studios"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 86, 7
+    ASM STRING "presents"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 145, 7
+    ASM STRING "PARALLELIA"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 201, 7
+    ASM STRING "Copyright @ 2026"
+    ASM DECLE 0
     FOR #story_c = 0 TO 239
         GOSUB read_input
         IF input_code = IN_BUTTON THEN EXIT FOR
@@ -2386,7 +2646,10 @@ story_draw:
     NEXT fn_i
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
-    PRINT AT 220 COLOR 2,"BUTTON:NEXT CLR:SKIP"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON:NEXT CLR:SKIP"
+    ASM DECLE 0
 story_wait:
     GOSUB read_input
     GOSUB moth_frame
@@ -2463,7 +2726,10 @@ moth_vine_bitmaps:
 ' This code lives in the $F000 window because the other code segments are full.
 slot_screen:
     CLS
-    PRINT AT 2 COLOR 6,"CHARACTER SELECT"
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "CHARACTER SELECT"
+    ASM DECLE 0
     text_pos = 20 : GOSUB draw_vine
     text_pos = 80 : GOSUB draw_vine
     text_pos = 140 : GOSUB draw_vine
@@ -2498,17 +2764,26 @@ slot_wait:
 
 enter_slot:
     #slot_i = #slot_pick : GOSUB load_slot
-    PRINT AT 200 COLOR 7,"ENTERING...         "
+    ASM CALL say_text
+    ASM DECLE $200 + 200, 7
+    ASM STRING "ENTERING...         "
+    ASM DECLE 0
     request_kind = ENTER_CHARACTER
     GOSUB api_post
     IF fn_ok = 0 THEN
-        PRINT AT 200 COLOR 2,"NO REPLY. TRY AGAIN "
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "NO REPLY. TRY AGAIN "
+        ASM DECLE 0
         GOTO slot_wait
     END IF
     IF reply_len <> 2 OR (PEEK(FN_RX) AND 255) <> 79 THEN
         ' GONE or BADNM: the list changed elsewhere, so fetch it again.
         GOSUB api_close
-        PRINT AT 200 COLOR 2,"HERO UNAVAILABLE    "
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "HERO UNAVAILABLE    "
+        ASM DECLE 0
         GOSUB retry_delay
         GOTO characters
     END IF
@@ -2519,11 +2794,17 @@ enter_slot:
 delete_slot:
     #slot_i = #slot_pick : GOSUB load_slot
     #slot_confirm = 0
-    PRINT AT 220 COLOR 7,"DELETING...         "
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 7
+    ASM STRING "DELETING...         "
+    ASM DECLE 0
     request_kind = DELETE_CHARACTER
     GOSUB api_post
     IF fn_ok = 0 THEN
-        PRINT AT 220 COLOR 2,"NO REPLY. TRY AGAIN "
+        ASM CALL say_text
+        ASM DECLE $200 + 220, 2
+        ASM STRING "NO REPLY. TRY AGAIN "
+        ASM DECLE 0
         GOSUB retry_delay
         GOTO slot_draw
     END IF
@@ -2566,15 +2847,27 @@ draw_slot_help: PROCEDURE
             IF #char_name(fn_i) = 32 THEN EXIT FOR
         NEXT fn_i
         PRINT AT 207 + fn_i COLOR 7,"?"
-        PRINT AT 220 COLOR 2,"ENTER:YES  CLEAR:NO "
+        ASM CALL say_text
+        ASM DECLE $200 + 220, 2
+        ASM STRING "ENTER:YES  CLEAR:NO "
+        ASM DECLE 0
         RETURN
     END IF
     IF #slot_pick < char_count THEN
-        PRINT AT 200 COLOR 2,"BUTTON:PLAY CLR:DEL"
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "BUTTON:PLAY CLR:DEL"
+        ASM DECLE 0
     ELSE
-        PRINT AT 200 COLOR 2,"BUTTON:NEW CHARACTER"
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "BUTTON:NEW CHARACTER"
+        ASM DECLE 0
     END IF
-    PRINT AT 220 COLOR 2,"DISC:MOVE 1-3:SLOT  "
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "DISC:MOVE 1-3:SLOT  "
+    ASM DECLE 0
     RETURN
 END
 
@@ -2679,6 +2972,23 @@ read_pad: PROCEDURE
     ASM MVO R2,var_&PAD_NOW
     RETURN
 END
+
+' Prints the text that follows its CALL: a BACKTAB address, a color (0-7),
+' then one word per character ending in 0. Returns past the text. A long
+' PRINT AT costs about four words per character; this costs about one.
+    ASM say_text: MVI@ R5,R4
+    ASM MVI@ R5,R1
+    ASM @@char: MVI@ R5,R0
+    ASM TSTR R0
+    ASM BEQ @@done
+    ASM SUBI #32,R0
+    ASM SLL R0,2
+    ASM SLL R0,1
+    ASM ADDR R1,R0
+    ASM MVO@ R0,R4
+    ASM B @@char
+    ASM @@done: JR R5
+
 
 ' Reads "<count><18-byte records>" from FN_RX into the slots (up to three).
 ' char_count is 255 when the reply is malformed.
@@ -3253,9 +3563,15 @@ quest_picker: PROCEDURE
     IF #dialog_text(40) <> 32 THEN #npc_rows = 2
     IF #dialog_text(60) <> 32 THEN #npc_rows = 3
     #menu_release = 1 : idle_frames = 0
-    PRINT AT 180 COLOR 2,"UP/DOWN: SELECT"
+    ASM CALL say_text
+    ASM DECLE $200 + 180, 2
+    ASM STRING "UP/DOWN: SELECT"
+    ASM DECLE 0
     IF #dialog_page OR #dialog_text(116) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
-    PRINT AT 220 COLOR 2,"BUTTON: OPEN"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON: OPEN"
+    ASM DECLE 0
 quest_picker_draw:
     FOR cell = 0 TO 79
         text_pos = cell : text_color = 6

@@ -350,7 +350,11 @@ cc source/gromfix.c -o gromfix
 From Village Exterior, take the north gate to Forest Entrance. Face a wolf
 with the disc or arrow keys and attack with keypad **2** (up), **4** (left),
 **6** (right) or **8** (down); your hero turns to face the attack. The side
-button only fishes, when you face water from shore. Warriors swing into the next tile. Priests and Mages shoot up to
+button only fishes, when you face water from shore. Warriors swing into the next tile. A warrior's **8**
+engages instead: it picks the dummy or wolf beside the hero (the way it last faced
+first, then clockwise) and swings every 40 frames while the hero stands still.
+Touching the disc cancels it; when the target falls, the next one clockwise takes
+over, and with none left it stops. Priests and Mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 
