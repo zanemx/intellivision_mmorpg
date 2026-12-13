@@ -228,7 +228,7 @@ the first tile index and take the remainder for the second. Valid bytes are
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
 
 The training grounds' two north gate tiles require the active hero's saved
-completion of The Gate Trial. Both preview and confirmation check it, including
+turn-in of The Gate Trial. Both preview and confirmation check it, including
 on retries. Heroes saved in the courtyard can always return to the grounds.
 
 On area entry the new ROM requests the figure layer once. Each cell selects
@@ -439,7 +439,10 @@ attacks use their usual reach, cooldown, serial and confirmed-hit result.
 A broken dummy stays solid and stands back up after 15 seconds. Its health and
 respawn time are shared across heroes and persist through a realm restart.
 Only the hero who lands the final blow earns credit for an accepted trial.
-The realm records quest completion and the attack in the same transaction.
+The attack saves 1/1 progress and makes the trial ready to turn in. Discovery
+shows marker 3 over Drillmaster Vale and state 0 on both gate tiles. Vale's
+reward page pays 10 gold and 20 XP and saves completion in one transaction.
+The next discovery shows state 1 on both gate tiles for that hero.
 
 ### Card-grid movement
 

@@ -568,6 +568,22 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(strike(serial, 3), reply)  # Lost reply replays only the effect.
                 if serial < 4:
                     self.assertEqual(states(post, hero, "CADET"), (0, 0, 0, 2))
+            journal = post("journal/0", hero)
+            self.assertIn(b"The Gate Trial 1/1", journal)
+            entry = journal[2:12].decode()
+            detail = post(f"quest/{entry}/0", hero)
+            self.assertIn(b"Ready to turn in", detail)
+            self.assertIn(b"Drillmaster Vale", detail)
+            self.assertIn(b"10 gold / 20 XP", detail)
+            self.assertEqual(states(post, hero, "CADET"), (0, 0, 1, 3))
+            check_gate(hero, False)
+            self.assertEqual(post("talk/1/8/3/0", hero), b"BLOCKED")  # Too far from Vale.
+            balance = "SELECT gold,experience FROM characters WHERE name='CADET'"
+            self.assertEqual(db.execute(balance).fetchone(), (0, 0))
+            post("play/1/72/24", hero)
+            replies = race([lambda: post("talk/1/8/3/0?menu=1", hero)] * 2)
+            self.assertEqual(sum(b"10 gold / 20 XP" in reply for reply in replies), 1)
+            self.assertEqual(db.execute(balance).fetchone(), (10, 20))
             self.assertEqual(post("journal/0", hero), b"L0")
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 0))
             self.assertEqual(states(post, peer, "SQUIRE"), (0, 0, 1, 2))
@@ -591,6 +607,28 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(((courtyard[33 + i // 3] - 33) >> (2 * (i % 3))) & 3, 1)
             self.assertEqual(post("cross/2/72/80/1", hero), b"OK")
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 0))
+
+    def test_previous_gate_trial_kill_is_ready_for_vales_reward(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/VETERAN", token)
+            post("play/1", token)
+            post("play/1/72/24", token)
+            db.execute("""INSERT INTO character_quests(character_id,quest_id,completed,objective_counts)
+                          SELECT character_id,'gate_trial',true,'{"break_dummy/training_grounds":1}'
+                          FROM characters WHERE name='VETERAN'""")
+            db.execute("DELETE FROM schema_migrations WHERE version='023_gate_trial_turn_in.sql'")
+            migrate()
+            self.assertIn(b"The Gate Trial 1/1", post("journal/0", token))
+            post("play/1/72/8", token)
+            self.assertEqual(post("cross/1/72/0/2", token), b"BLOCKED")
+            post("play/1/72/24", token)
+            self.assertIn(b"10 gold / 20 XP", post("talk/1/8/3/0", token))
+            migrate()
+            self.assertEqual(post("journal/0", token), b"L0")
+            self.assertNotIn(b"10 gold / 20 XP", post("talk/1/8/3/0", token))
+            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE name='VETERAN'").fetchone(),
+                             (10, 20))
 
     def test_ordered_walks_and_retries(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

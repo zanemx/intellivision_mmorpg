@@ -3,20 +3,21 @@ name: The Drillmaster's Trial
 quest_id: gate_trial
 offer:
   lines:
-    - "See the straw line?"
-    - "Break one dummy and"
-    - "I'll open the gate."
+    - "Break a straw dummy."
+    - "Report back to me"
+    - "to open the gate."
   choices:
     accept: "I'll take the trial."
     decline: "Maybe later."
 active:
   lines:
-    - "Face a straw dummy."
-    - "Strike with 2/4/6/8"
-    - "until it falls."
+    - "Use 2/4/6/8 to hit"
+    - "a dummy. Return when"
+    - "it falls."
 turn_in:
   lines:
-    - "You may enter."
+    - "Well struck! The"
+    - "north gate is open."
 completed:
   lines:
     - "Fine work. The north"

@@ -72,7 +72,7 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 ### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-opens for each hero who accepts Drillmaster Vale’s trial and defeats a training dummy.
+opens for each hero who turns in The Gate Trial to Drillmaster Vale.
 It leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
 through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
@@ -177,11 +177,16 @@ When both quests are active, a forest wolf kill advances both until each reaches
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
 | Deliver | `{type: deliver, item_id: yellow_perch, count: 3}` | The journal uses the hero's current inventory, including items owned before acceptance. Spending or discarding items reduces readiness. |
 
-[The Gate Trial](quests/gate_trial.yaml) sets `complete_on_defeat: true`. For a
-quest with only defeat or break-dummy objectives, this pays the reward and saves
-completion on the final qualifying blow. Emulator views show the
-[barred gate](../docs/screenshots/training-gate-closed.png) and the
-[open gate and broken dummy](../docs/screenshots/training-gate-open.png).
+[The Gate Trial](quests/gate_trial.yaml) uses a `break_dummy` objective and
+the standard NPC turn-in. At 1/1, Vale shows a gold question mark. Turning in
+the quest pays 10 gold and 20 XP and satisfies both north gate tiles'
+`required_quest_id`. Emulator views show the
+[barred gate after the kill](../docs/screenshots/training-gate-closed.png),
+[Vale’s reward](../docs/screenshots/training-gate-reward.png), and the
+[open gate after turn-in](../docs/screenshots/training-gate-open.png).
+
+For quests with only defeat or break-dummy objectives, `complete_on_defeat: true`
+pays the reward and saves completion on the final qualifying blow.
 
 [The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
 offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)
