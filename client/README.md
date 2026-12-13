@@ -108,6 +108,12 @@ player one) before starting the game. When jzIntv starts it prints a
 `joy: Joystick JS0 "..."` line for each controller it found. If buttons land
 on the wrong keypad keys, edit the button numbers in that file.
 
+**Dual action (optional).** The game reads both controllers equally, so one
+controller is enough. Players with two can steer with the disc on one and use
+the other's keypad: a keypad press only pauses the disc of the controller it
+was pressed on, so the hero keeps walking while the other controller picks
+menus or attacks.
+
 ## What the ROM calls
 
 The launchers connect to the public realm at `https://paralellia.73-114-44-177.sslip.io`. To select a different player or server, put launcher options
