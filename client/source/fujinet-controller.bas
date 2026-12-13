@@ -30,6 +30,7 @@
     DIM #cell_style(440), #room_art(1500)
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(80)
+    DIM #pad_q(2)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12)
@@ -945,7 +946,7 @@ try_start_move: PROCEDURE
     END IF
     IF #fish_cell <> ABSENT THEN RETURN
     IF #held_menu THEN #map_menu = #held_menu : RETURN
-    IF #shot OR #pad_quiet THEN RETURN
+    IF #shot THEN RETURN
     IF #combat AND (#pad_now AND $E0) THEN RETURN
     try_col = me_col : try_row = me_row
     IF #pad_now AND 8 THEN
@@ -1349,7 +1350,7 @@ END
 ' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
     IF #held_menu THEN RETURN
-    IF #shoot_dir = 0 AND ((#pad_now AND $E0) = 0 OR #pad_quiet <> 0) THEN #button_held = 0 : RETURN
+    IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
@@ -2640,15 +2641,42 @@ read_input: PROCEDURE
     RETURN
 END
 
-' Reads the debounced keypad key into #pad_key and keeps #pad_quiet counting
-' down from the last frame any keypad contact (or partial code) was seen.
+' Reads the debounced keypad key into #pad_key, and into #pad_now the disc and
+' side buttons of each controller that has shown no keypad contact (one column
+' bit, as partial codes can look like the disc) for PAD_QUIET frames. So in
+' dual action the keypad on one controller never stops the disc on the other.
 read_pad: PROCEDURE
-    ' One controller read per frame: keys, disc and buttons all use #pad_now.
     #pad_key = CONT.KEY
-    #pad_now = (CONT1 OR CONT2) AND $FF
-    #pad_raw = #pad_now AND $E0
-    IF #pad_quiet THEN #pad_quiet = #pad_quiet - 1
-    IF #pad_key <> KEY_NONE OR #pad_raw = $80 OR #pad_raw = $40 OR #pad_raw = $20 THEN #pad_quiet = PAD_QUIET
+    ASM CLRR R2
+    ASM MVII #$1FE,R4
+    ASM MVII #array_&PAD_Q,R3
+    ASM MVII #2,R5
+    ASM @@side: MVI@ R4,R0
+    ASM XORI #$FF,R0
+    ASM MOVR R0,R1
+    ASM ANDI #$E0,R1
+    ASM CMPI #$80,R1
+    ASM BEQ @@key
+    ASM CMPI #$40,R1
+    ASM BEQ @@key
+    ASM CMPI #$20,R1
+    ASM BNEQ @@quiet
+    ASM @@key: MVII #const_PAD_QUIET,R1
+    ASM MVO@ R1,R3
+    ASM @@quiet: MVI@ R3,R1
+    ASM TSTR R1
+    ASM BEQ @@use
+    ASM DECR R1
+    ASM MVO@ R1,R3
+    ASM B @@next
+    ASM @@use: MOVR R0,R1
+    ASM COMR R1
+    ASM ANDR R1,R2
+    ASM XORR R0,R2
+    ASM @@next: INCR R3
+    ASM DECR R5
+    ASM BNEQ @@side
+    ASM MVO R2,var_&PAD_NOW
     RETURN
 END
 
