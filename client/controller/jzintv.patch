@@ -86,12 +86,17 @@
 +        if (desktop_left) merged_inputs |= handset_buttons;
 
          /* ---------------------------------------------------------------- */
-@@ -82,3 +85,4 @@
+@@ -82,3 +85,8 @@
          /* ---------------------------------------------------------------- */
-         uint32_t dir_flags = (0xFF & (event_inputs[15] | event_inputs[16]));
+-        uint32_t dir_flags = (0xFF & (event_inputs[15] | event_inputs[16]));
++        /* USB adapters for real controllers report the keypad's shared disc
++           wires as stick movement too; ignore it while a keypad key is held. */
++        uint32_t keypad_held = 0;
++        for (int i = 0; i < 12; i++) keypad_held |= event_inputs[i];
++        uint32_t dir_flags = keypad_held ? 0 : (0xFF & (event_inputs[15] | event_inputs[16]));
 +        if (desktop_left) dir_flags |= handset_direction;
          dir_flags = (dir_flags << 4) | (dir_flags >> 4);
-@@ -111,3 +114,4 @@
+@@ -111,3 +118,4 @@
          pad->side[side_idx] = 0xFF & ~merged_inputs;
 +        if (pad->io_cap == PAD_INPUT_ONLY) handset_seen(side_idx, merged_inputs & 0xFF);
      }
