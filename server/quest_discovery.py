@@ -12,6 +12,8 @@ def marker_for(npc, world, level, journal):
             return 1  # Available
         entry = journal[quest_id]
         if not entry.completed:
+            if quest.completes_by_talking and quest.turn_in_npc_id == npc.id:
+                return 3
             if not entry.ready(quest):
                 return 2  # In progress
             if quest.turn_in_npc_id == npc.id:
@@ -45,6 +47,9 @@ def next_notice(db, areas, world, cid, previous_level, level, journal, ack):
         npc, quest = world.npcs.get(npc_id), world.quests.get(quest_id)
         if npc and quest and quest_id not in journal and can_offer(npc, quest, level, journal):
             name = re.sub(r"[^ -~]", "?", npc.name.upper())
+            if len(name) > 13:
+                # Leave room for the name itself when the title won't fit.
+                name = name.split()[-1]
             return notice_id, f"QUEST: {name}"[:20]
         db.execute("UPDATE quest_notices SET acknowledged=true WHERE notice_id=%s", (notice_id,))
     return 0, ""

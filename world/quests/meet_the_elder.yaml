@@ -1,0 +1,9 @@
+id: meet_the_elder
+name: Meet the Elder
+requirements:
+  completed_quest_ids: [gate_trial]
+objectives:
+  - type: speak_to
+    npc_id: village_elder
+turn_in_npc_id: village_elder
+rewards: {gold: 5, experience: 10}

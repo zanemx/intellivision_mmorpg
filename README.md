@@ -8,14 +8,22 @@ The ROM boots to a title screen, asks the server for its list of realms
 ("find a server"), connects, and has you create a hero (name, gender,
 race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
-Drillmaster Vale stands just northwest of the starting path. Walk into Vale
+Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
 to accept **The Gate Trial**. Stand beside any straw dummy and attack toward
 it with **2**, **4**, **6**, or **8**. Three hits break a fresh dummy. When
 Vale's marker turns into a gold **?**, walk into Vale again to collect
 **10 gold and 20 XP** and open both leaves of the north gate for your hero.
-The courtyard's north doors lead to Village Exterior. Follow the village
-road north to Forest Entrance. Its east trail leads to Grobers Lake.
-FujiNet fetches each area when you enter. Up to 15 players share the realm,
+Speak to Vale again for **Meet the Elder**. Go north through the courtyard
+to Village Exterior and speak to the Village Elder to finish it. Follow the
+village road north to Forest Entrance. Its east trail leads to Grobers Lake.
+
+In the Training Grounds, the southern drawbridge crosses the moat
+[during the day](docs/screenshots/training-bridge-day.png) and
+[rises at night](docs/screenshots/training-bridge-night.png).
+If you're on the bridge at nightfall, you'll return to the bank.
+
+The **LOADING ROOM** dots animate while FujiNet fetches each area.
+Up to 15 players share the realm,
 each in a distinct color with a class sprite (warrior,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,
 and restores your area and position on the next launch.

@@ -15,6 +15,7 @@ RESPAWN_SECONDS = 180
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
+FISHING_COOLDOWN = 3.0
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
 BAIT_BONUS = 10
@@ -263,7 +264,7 @@ class Forest:
         if pole:
             chance += POLE_BONUS
         if random.random() * 100 >= chance:
-            self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + 0.75, cid))
+            self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + FISHING_COOLDOWN, cid))
             return 0
         self.catch_fish(cid, now, int(bool(bait)) + int(pole))
         return FISH_CAUGHT
@@ -278,7 +279,7 @@ class Forest:
         self.db.execute("""
             UPDATE characters SET fish_caught = fish_caught + 1, fish_ready = %s,
                 fishing_level = fishing_level + %s, last_fish_id = %s, last_fishing_gain = %s
-            WHERE character_id = %s""", (now + 0.75, int(gained), item_id, gained, cid))
+            WHERE character_id = %s""", (now + FISHING_COOLDOWN, int(gained), item_id, gained, cid))
         grant_item(self.db, self.world, cid, item_id, 1)
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 

@@ -459,14 +459,14 @@ hero_options_input:
 ' Map rows sit on screen rows 1-11; row 0 is the status bar.
 enter_world:
     GOSUB reset_notice
-    CLS
-    PRINT AT 84 COLOR 7,"LOADING MAP"
 load_current_area:
     in_world = 0
     IF reload_area = 2 THEN
-        reload_area = 0 : GOSUB reset_world
+        reload_area = 0 : #loading = 0 : GOSUB reset_world
         GOTO characters
     END IF
+    CLS
+    GOSUB loading_room
     request_kind = LOAD_MAP
     GOSUB fetch_map
     IF map_ok = 0 THEN
@@ -488,7 +488,7 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
-    #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0
+    #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0 : #bridge_phase = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
     IF map_ok AND pending_area = area_id THEN
@@ -525,17 +525,21 @@ fetch_area_objects:
                 #discovery_cells(#discovery_count) = ecell : #discovery_count = #discovery_count + 1
                 IF #area_tiles(ecell) = 8 THEN #has_dummies = 1
             END IF
-            IF request_kind = LOAD_OBJECTS AND etile = 8 AND #area_tiles(ecell) = 4 THEN
-                #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
+            IF request_kind = LOAD_OBJECTS AND etile = 8 THEN
+                IF #area_tiles(ecell) = 4 THEN
+                    #area_tiles(ecell) = FISHING_TILE : #has_fishing = 1
+                ELSEIF #area_tiles(ecell) <= 2 THEN
+                    ' Code 8 over path or wall marks the lowered or raised bridge.
+                    #bridge_phase = #area_tiles(ecell)
+                    #base_cards(ecell) = bridge_words(#bridge_phase * 2 + (ecell AND 1))
+                END IF
             END IF
             IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
         NEXT ecell
     END IF
     GOSUB reset_world
     #entering_area = 1 : #queued_steps = 0 : #ordered = 0
-    CLS
-    GOSUB draw_hud
-    GOSUB draw_map
+    GOTO paint_room
 restore_avatar:
     request_kind = POLL_ROOM
     GOSUB exchange_room
@@ -551,6 +555,7 @@ restore_avatar:
         IF me_x <> reply_x OR me_y <> reply_y THEN #queued_steps = 1
         #entering_area = 0
     END IF
+    #loading = 0 : GOSUB draw_hud
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     IF #night THEN GOSUB relight
@@ -572,8 +577,10 @@ play:
     IF reload_area THEN GOTO load_current_area
     GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
+check_clock:
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
+    IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
     GOTO play
 
 sync_step:
@@ -600,7 +607,7 @@ retry_step:
     END IF
     GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
-    GOTO play
+    GOTO check_clock
 
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
@@ -626,14 +633,16 @@ return_to_map:
     menu_key = 0
     IF reload_area THEN GOTO load_current_area
     #release_disc = 1
+paint_room:
     CLS
-    GOSUB draw_hud
+    GOSUB loading_room
     GOSUB draw_map
     GOTO restore_avatar
 
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
     IF #queued_steps OR #shot THEN GOTO sync_step
+    GOSUB loading_room
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
@@ -661,6 +670,7 @@ confirm_gate:
     GOSUB retry_delay
     GOTO confirm_gate
 gate_failed:
+    #loading = 0 : in_world = 1
     PRINT AT HUD_ROW COLOR 7,"GATE CLOSED - RETRY "
     GOSUB retry_delay
     GOSUB draw_hud
@@ -725,7 +735,7 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
-    DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
+    DEFINE 53,10,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
@@ -839,13 +849,6 @@ terrain_art: PROCEDURE
     RETURN
 END
 
-refresh_wolf_spawns: PROCEDURE
-    FOR ecell = 0 TO 219
-        IF #base_cards(ecell) = figure_words(2) THEN GOSUB draw_cell
-    NEXT ecell
-    RETURN
-END
-
 read_map_keys: PROCEDURE
     ' Read the full keypad codes before interpreting their shared disc and side-button bits.
     #held_menu = 0 : #shoot_dir = 0
@@ -858,8 +861,15 @@ read_map_keys: PROCEDURE
     RETURN
 END
 
+loading_room: PROCEDURE
+    in_world = 0 : #loading = 1
+    PRINT AT HUD_ROW COLOR 7,"   LOADING ROOM...  "
+    RETURN
+END
+
 room_frame: PROCEDURE
     WAIT
+    IF #loading THEN GOSUB loading_frame : RETURN
     IF in_world = 0 THEN RETURN
     IF #light_row = 11 THEN GOSUB publish_light
     IF #notice_frames THEN GOSUB notice_frame
@@ -1016,6 +1026,7 @@ update_remotes: PROCEDURE
         END IF
     NEXT rh
     IF #peers_walking THEN GOSUB choose_peer_sprites
+    IF #notice_frames OR #loading THEN RETURN
     PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
     PRINT AT HUD_ROW + 19 COLOR 5,"P"
     RETURN
@@ -1333,7 +1344,7 @@ attack_input: PROCEDURE
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
     IF #shoot_dir = 0 THEN
         IF #shore_cell = ABSENT THEN RETURN
-        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 60
+        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
         #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
         ecell = #fish_cell : GOSUB draw_cell
         RETURN
@@ -1584,6 +1595,13 @@ END
     ASM ORG $A000
 
     INCLUDE "stat_labels.bas"
+
+refresh_wolf_spawns: PROCEDURE
+    FOR ecell = 0 TO 219
+        IF #base_cards(ecell) = figure_words(2) THEN GOSUB draw_cell
+    NEXT ecell
+    RETURN
+END
 
 print_menu_line: PROCEDURE
     #line_start = text_pos : #line_last = 19
@@ -2803,14 +2821,6 @@ stic_colors:
     ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
     ' yellow-green, tan, blue, dark green, gray, brown.
     DATA $0006,$1001,$0002,$0005,$0007,$1002,$1004,$1005,$1007,$1006,$0003,$0001,$0004,$1000,$1003
-tile_offsets:
-    DATA 0,1,20,21
-tile_cards:
-    ' Four quadrants per (x mod 8, y mod 8) phase; 255 is a transparent tile.
-    DATA 0,255,255,255
-    DATA 2,3,255,255
-    DATA 4,255,5,255
-    DATA 6,7,8,9
 
 ' Day ground color per area id: dark green grass (training grounds, village,
 ' lake shore), gray courtyard stone, olive forest floor. Others use grass.
@@ -2941,6 +2951,14 @@ tile_bitmaps:
     ' Text and letter data in the $C040-$CFFF window (part of the JLP 42K map;
     ' $C000-$C03F mirrors the STIC, so never start below $C040).
     ASM ORG $C040
+
+' Keep the dots moving during FujiNet waits and retransmission delays.
+loading_frame: PROCEDURE
+    #loading = #loading + 1
+    PRINT AT 15 COLOR 7,"..."
+    PRINT AT 15 + (#loading / 8 % 3) COLOR 6,"."
+    RETURN
+END
 
 gray_font:
     ' +
@@ -3331,6 +3349,43 @@ eyes_bitmap:
     BITMAP "01010100"
     BITMAP "00111010"
     BITMAP "01111100"
+
+    ' GRAM 59-60: planks and side rails. 61-62: upright braced panels.
+    BITMAP "11011111"
+    BITMAP "10011111"
+    BITMAP "11011111"
+    BITMAP "11000000"
+    BITMAP "11011111"
+    BITMAP "10011111"
+    BITMAP "11011111"
+    BITMAP "11000000"
+    BITMAP "11111011"
+    BITMAP "11111001"
+    BITMAP "11111011"
+    BITMAP "00000011"
+    BITMAP "11111011"
+    BITMAP "11111001"
+    BITMAP "11111011"
+    BITMAP "00000011"
+    BITMAP "11111111"
+    BITMAP "11001001"
+    BITMAP "10101001"
+    BITMAP "10011001"
+    BITMAP "10001101"
+    BITMAP "10001011"
+    BITMAP "10001001"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "10010011"
+    BITMAP "10010101"
+    BITMAP "10011001"
+    BITMAP "10110001"
+    BITMAP "11010001"
+    BITMAP "10010001"
+    BITMAP "11111111"
+
+bridge_words:
+    DATA 0,0,$09E3,$09DB,$09F3,$09EB
 
 quest_glyphs:
     DATA 0,$09B6,$19B8,$09BE

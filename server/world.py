@@ -1,7 +1,7 @@
 """Build the live ROM areas from a validated world registry."""
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 
 from world_data.registry import WorldRegistry
@@ -83,6 +83,11 @@ class Area:
     npcs: Mapping[tuple[int, int], NpcDefinition]
     dummy_tiles: frozenset[tuple[int, int]]
 
+    night: "Area | None" = None
+
+    def for_phase(self, phase: str) -> "Area":
+        return self.night if phase == "N" and self.night else self
+
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
             return None
@@ -129,6 +134,31 @@ def _pack_cards(area_id: int, cards: list[int]) -> str:
         chr(33 + first * 9 + second) for first, second in zip(cards[::2], cards[1::2]))
 
 
+def _terrain_packet(area_id, rows):
+    return _pack_cards(area_id, [PALETTE.index(tile) for tile in "".join(rows).replace("S", ":")])
+
+
+def _drawbridge(area_id, area, terrain, objects):
+    # The south end of each span hinges up between the stone piers.
+    night = [list(row) for row in terrain]
+    raised = objects.copy()
+    for y, row in enumerate(terrain):
+        for x, tile in enumerate(row):
+            if tile != "B":
+                continue
+            cell = y * COLUMNS + x
+            objects[cell] = 8
+            if y + 1 < ROWS and terrain[y + 1][x] == "B":
+                night[y][x] = "~"
+            else:
+                night[y][x] = "#"
+                raised[cell] = 8
+    layout = GameMap(tuple("".join(row) for row in night), area.layout.npc_tiles)
+    closed = replace(area, layout=layout, packet=_terrain_packet(area_id, layout.rows),
+                     objects_packet=_pack_cards(area_id, raised))
+    return replace(area, objects_packet=_pack_cards(area_id, objects), night=closed)
+
+
 def build_areas(world: WorldRegistry) -> Areas:
     """Compile only maps assigned a permanent ROM area ID."""
     areas = {}
@@ -157,8 +187,7 @@ def build_areas(world: WorldRegistry) -> Areas:
             if art:
                 figures[cell] = art
             objects[cell] = 4 + art
-        layout = GameMap(room.terrain, frozenset(npcs))
-        tiles = [PALETTE.index(tile) for tile in "".join(layout.rows).replace("S", ":")]
+        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs))
         exits = {}
         for gate in room.transitions:
             target = world.maps[gate.to_map_id]
@@ -167,9 +196,13 @@ def build_areas(world: WorldRegistry) -> Areas:
                 target.area_id, (arrival.x * CARD, arrival.y * CARD), gate.required_quest_id)
         dummies = frozenset((x, y) for y, row in enumerate(layout.rows) for x, tile in enumerate(row) if tile == "X")
         areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
-                                   MappingProxyType(exits), _pack_cards(room.area_id, tiles),
+                                   MappingProxyType(exits), _terrain_packet(room.area_id, layout.rows),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
                                    MappingProxyType(npcs), dummies)
+        if any("B" in row for row in room.terrain):
+            areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain, objects)
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
+    if "training_grounds" in world.maps and areas[START_AREA_ID].map_id != "training_grounds":
+        raise ValueError(f"Training Grounds must be starting area_id {START_AREA_ID} for the ROM")
     return MappingProxyType(areas)

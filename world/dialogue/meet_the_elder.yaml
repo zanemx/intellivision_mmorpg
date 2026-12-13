@@ -1,0 +1,18 @@
+id: meet_the_elder
+name: Vale's Introduction
+quest_id: meet_the_elder
+offer:
+  lines:
+    - "The village needs"
+    - "a steady hand. Will"
+    - "you meet the Elder?"
+  choices: {accept: "I'll go.", decline: "Maybe later."}
+active:
+  lines:
+    - "Go north through"
+    - "the courtyard. Tell"
+    - "the Elder I sent you"
+turn_in:
+  lines: ["Seek the Elder."]
+completed:
+  lines: ["You've done well."]

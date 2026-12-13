@@ -37,7 +37,7 @@ class ForestTest(unittest.TestCase):
                     lake.catch_fish(9, 1.0)
                     choose.assert_called_once_with(entries, weights=weights)
                     update, stack = self.db.execute.call_args_list[-2:]
-                    self.assertEqual(update.args[1], (1.75, int(gain), entry.item_id, gain, 9))
+                    self.assertEqual(update.args[1], (4.0, int(gain), entry.item_id, gain, 9))
                     self.assertEqual(stack.args[1], (9, entry.item_id, 1))
                     credit.assert_called_once_with(self.db, self.world, 9, f"collect/{entry.item_id}", 1)
                     catch_credit.assert_called_once_with(self.db, self.world, 9, f"catch/{entry.item_id}")
@@ -57,6 +57,7 @@ class ForestTest(unittest.TestCase):
             with (patch("combat.random.random", side_effect=[threshold, threshold - .001]),
                   patch.object(lake, "catch_fish") as caught, patch("combat.remove_from_stack") as consume):
                 self.assertEqual(lake.cast_line(9, 1), 0)
+                self.assertEqual(self.db.execute.call_args.args[1], (4.0, 9))
                 caught.assert_not_called()
                 self.assertEqual(consume.call_count, int(bool(bait)))
                 self.assertEqual(lake.cast_line(9, 2), 5)

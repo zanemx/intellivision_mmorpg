@@ -219,6 +219,13 @@ the first tile index and take the remainder for the second. Valid bytes are
 33–113. Tile indices 0 through 8 correspond to `.:#T~FdgX`. The server sends
 `S` spawn markers as path tiles.
 
+Drawbridge tiles (`B`) use path terrain in daylight. At night the southern
+hinge becomes a wall and the rest becomes water. Map loads, gate previews,
+movement and the dashboard use the realm clock. A hero on the span at
+nightfall returns to the north bank on the next sync. Ordered clients receive
+`RELOAD` to pick up the safe position. Cartridges also refresh the area when
+the bridge state disagrees with the clock.
+
 | Route | Reply and behavior |
 | --- | --- |
 | `/v1/map` | Saved area's map packet. A new character starts in area 01. |
@@ -290,7 +297,9 @@ as its baseline and plays a chime on changes. Older realms return the usual
 The current ROM requests `POST /v1/objects/{area}` on area entry. It uses the
 112-byte figure packet layout. Codes 0–3 select the same artwork as the figure
 layer. Codes 4–7 mark a solid NPC and select artwork 0–3 respectively.
-Code 8 marks fishable water and uses the underlying water artwork and collision.
+Code 8 over water marks a fishing spot. Over path or wall it selects the
+lowered or raised drawbridge artwork respectively. The terrain determines
+collision, including for older cartridges that ignore the bridge artwork.
 Placement determines collision even when the NPC uses the terrain artwork.
 The ROM tries the existing figure layer for older realms. Once a realm has
 supplied an objects packet, the ROM retries a failed load before entering the room. The realm enforces solid NPC positions on every movement route.
@@ -359,6 +368,8 @@ It saves the exchange and receipt together. Retrying the last confirmation
 returns the receipt without charging or cooking twice.
 
 The final active page at a `speak_to` target credits the selected quest once.
+If this is the only objective and its target is also the recipient, the
+NPC shows the turn-in dialogue and awards the reward on its final page.
 New item grants advance matching `collect` objectives up to their target
 quantity. A successful fishing cast also advances each active `catch` objective
 for the landed species by one. Replaying a cast serial preserves its original
@@ -625,7 +636,8 @@ by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts
-a 750 ms cooldown even on a miss. Casting onto land, ordinary water or
+a three-second cooldown even on a miss. The ROM animates the float for
+240 frames before showing the result. Casting onto land, ordinary water or
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.
