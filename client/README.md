@@ -98,6 +98,16 @@ python3 client/play.py --profile roger
 `play.py` also works on Linux and takes the same `--profile` and
 `--server` options as `run.sh`; put jzIntv options after `--`.
 
+### Real controllers over USB
+
+`play.py` loads `client/controller/usb-controller.kbd`, so original
+Intellivision controllers on a USB adapter such as the Ultimate PC Interface
+work alongside the on-screen handset: the disc moves, the side buttons act
+and the whole keypad works. Plug the adapter in (controller mode, port A for
+player one) before starting the game. When jzIntv starts it prints a
+`joy: Joystick JS0 "..."` line for each controller it found. If buttons land
+on the wrong keypad keys, edit the button numbers in that file.
+
 ## What the ROM calls
 
 The launchers connect to the public realm at `https://paralellia.73-114-44-177.sslip.io`. To select a different player or server, put launcher options
