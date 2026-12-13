@@ -267,6 +267,15 @@ queues one notice per hero and quest when all requirements are met. Existing
 heroes start at their level at migration. The 107-byte reply fits the current
 FujiNet read buffer. Earlier cartridges continue using the original world routes.
 
+With `&audio=1`, discovery appends one byte at offset 107. Subtract 33 to get
+the hero's quest-ready serial (0–63). It advances once when discovery finds
+one or more newly ready quest acceptances anywhere in the hero's journal.
+Turning in or abandoning a quest leaves the serial alone. A delivery that
+loses its required items can become ready again. Repeat runs have their own
+acceptance IDs. The cartridge takes the first valid serial after hero selection
+as its baseline and plays a chime on changes. Older realms return the usual
+107-byte marker packet.
+
 #### Talking to an NPC
 
 The current ROM requests `POST /v1/objects/{area}` on area entry. It uses the

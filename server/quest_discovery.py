@@ -49,14 +49,28 @@ def next_notice(db, areas, world, cid, previous_level, level, journal, ack):
     return 0, ""
 
 
-def discovery_packet(db, areas, world, player, hero_name, area_id, ack):
-    hero = db.execute("""SELECT c.character_id,c.level,c.quest_discovery_level,COALESCE(p.area_id,1)
+def ready_sound_serial(db, world, cid, journal, previous, serial):
+    # Acceptance IDs distinguish repeat runs. Compare the whole journal, even
+    # when the turn-in NPC is in another area or shares a marker with a quest.
+    ready = sorted(entry.entry_id for key, entry in journal.items()
+                   if not entry.completed and key in world.quests and entry.ready(world.quests[key]))
+    if ready != previous:
+        if set(ready).difference(previous):
+            serial = (serial + 1) % 64
+        db.execute("UPDATE characters SET ready_quest_entries=%s, quest_ready_serial=%s WHERE character_id=%s",
+                   (ready, serial, cid))
+    return serial
+
+
+def discovery_packet(db, areas, world, player, hero_name, area_id, ack, audio=False):
+    hero = db.execute("""SELECT c.character_id,c.level,c.quest_discovery_level,COALESCE(p.area_id,1),
+                                c.ready_quest_entries,c.quest_ready_serial
                          FROM characters c LEFT JOIN player_positions p USING (player_id)
                          WHERE c.player_id=%s AND c.active AND c.name=%s FOR UPDATE OF c""",
                       (player, hero_name)).fetchone()
     if hero is None:
         return "RESELECT"
-    cid, level, previous_level, saved_area = hero
+    cid, level, previous_level, saved_area, previous_ready, serial = hero
     if saved_area != area_id:
         return "RELOAD"
     journal = read_journal(db, world, cid)
@@ -66,4 +80,7 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack):
     for (col, row), npc in areas[area_id].npcs.items():
         cell = row * 20 + col
         packed[cell // 3] |= marker_for(npc, world, level, journal) << (2 * (cell % 3))
-    return f"Q{area_id:02d}{notice_id:010d}{message:<20}" + "".join(chr(33 + b) for b in packed)
+    packet = f"Q{area_id:02d}{notice_id:010d}{message:<20}" + "".join(chr(33 + b) for b in packed)
+    if audio:
+        packet += chr(33 + ready_sound_serial(db, world, cid, journal, previous_ready, serial))
+    return packet

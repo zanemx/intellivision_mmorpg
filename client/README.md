@@ -160,7 +160,9 @@ fishing by one level. Inventory uses the same colored icons.
 
 Quest givers show a gold **!** above their heads when they have a quest for
 your hero. A gray **?** means objectives remain. A gold **?** means you
-can collect the reward there. When a level or turn-in unlocks a new quest, the status
+can collect the reward there. A rising three-note chime plays when your hero
+meets the last objective, even if the quest giver is in another room.
+When a level or turn-in unlocks a new quest, the status
 row briefly names its giver while you keep moving.
 
 To speak to the Village Elder, push the

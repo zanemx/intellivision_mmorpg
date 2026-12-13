@@ -1107,6 +1107,20 @@ item_result_wait:
     RETURN
 END
 
+append_discovery: PROCEDURE
+    url_coord = area_id : GOSUB append_coord
+    POKE FN_TX + fn_payload,47 : fn_payload = fn_payload + 1
+    FOR fn_i = 0 TO 9
+        POKE FN_TX + fn_payload,#notice_id(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
+    GOSUB append_hero_query
+    FOR fn_i = 0 TO 7
+        POKE FN_TX + fn_payload,audio_query(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    RETURN
+END
+
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
     ASM ORG $D000
 
@@ -1289,7 +1303,7 @@ combat_roster:
     IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
         IF #sent_shot > 4 THEN
             #fish_result = #result
-            IF #result = 5 THEN #catch_pending = 1
+            IF #result = 5 THEN #catch_pending = 1 : #quest_tick = 8
         ELSE
             IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
             IF #result THEN GOSUB start_effect
@@ -1427,8 +1441,11 @@ effect_frame: PROCEDURE
     RETURN
 END
 sound_frame: PROCEDURE
-    ' PSG A: a rising cast. PSG B: a brief noisy impact. PSG C: a falling howl.
-    IF #cast_frames THEN
+    ' The chime takes the cast channel, leaving impacts and wolf howls audible.
+    IF #chime_frames THEN
+        #cast_frames = 0 : #chime_frames = #chime_frames - 1
+        SOUND 0,quest_notes(#chime_frames / 8),quest_volume(#chime_frames AND 7)
+    ELSEIF #cast_frames THEN
         #cast_frames = #cast_frames - 1
         SOUND 0,70 + #cast_frames * 18,#cast_frames
     END IF
@@ -2737,7 +2754,9 @@ gauge_chars:
 xp_query:
     DATA 63,120,112,61,49  ' ?xp=1
 fight_query:
-    DATA 63,102,105,103,104,116,61,49,38,97,117,100,105,111,61,49
+    DATA 63,102,105,103,104,116,61,49
+audio_query:
+    DATA 38,97,117,100,105,111,61,49  ' &audio=1
     DATA 38,111,114,100,101,114,61,49,38  ' &order=1&
 
 rarity_query:
@@ -3284,20 +3303,16 @@ eyes_bitmap:
 quest_glyphs:
     DATA 0,$09B6,$19B8,$09BE
 
+' PSG tone periods for G5, E5, C5; the frame countdown plays them in reverse.
+quest_notes:
+    DATA 143,170,214
+quest_volume:
+    DATA 0,5,7,8,9,10,11,12
+
 reset_notice: PROCEDURE
     #notice_frames = 0
+    #ready_seen = ABSENT : #chime_frames = 0
     FOR #qi = 0 TO 9 : #notice_id(#qi) = 48 : NEXT #qi
-    RETURN
-END
-
-append_discovery: PROCEDURE
-    url_coord = area_id : GOSUB append_coord
-    POKE FN_TX + fn_payload,47 : fn_payload = fn_payload + 1
-    FOR fn_i = 0 TO 9
-        POKE FN_TX + fn_payload,#notice_id(fn_i) : fn_payload = fn_payload + 1
-    NEXT fn_i
-    POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
-    GOSUB append_hero_query
     RETURN
 END
 
@@ -3313,7 +3328,7 @@ fetch_discovery: PROCEDURE
     GOSUB api_post
     IF fn_ok = 0 THEN RETURN
     GOSUB check_reload
-    IF reply_len <> 107 THEN GOTO discovery_done
+    IF reply_len <> 107 AND reply_len <> 108 THEN GOTO discovery_done
     IF (PEEK(FN_RX) AND 255) <> 81 THEN GOTO discovery_done
     IF (PEEK(FN_RX+1) AND 255) <> 48 + area_id / 10 THEN GOTO discovery_done
     IF (PEEK(FN_RX+2) AND 255) <> 48 + area_id % 10 THEN GOTO discovery_done
@@ -3331,6 +3346,12 @@ fetch_discovery: PROCEDURE
         #qbyte = PEEK(FN_RX+#qi) AND 255
         IF #qbyte < 33 OR #qbyte > 96 THEN GOTO discovery_done
     NEXT #qi
+    IF reply_len = 108 THEN
+        #qbyte = PEEK(FN_RX+107) AND 255
+        IF #qbyte < 33 OR #qbyte > 96 THEN GOTO discovery_done
+        IF #ready_seen <> ABSENT AND #ready_seen <> #qbyte THEN #chime_frames = 24
+        #ready_seen = #qbyte
+    END IF
     ' Draw in the world card above the NPC, leaving the NPC and collision grid intact.
     IF #marker_count THEN
         FOR #qi = 0 TO #marker_count - 1
