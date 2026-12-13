@@ -1,0 +1,105 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    outputs:
+      version: ${{ steps.version.outputs.code }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Reserve the production version range for main
+        id: version
+        run: echo "code=$((1000000 + $(git rev-list --first-parent --count HEAD)))" >> "$GITHUB_OUTPUT"
+        if: github.event_name == 'push'
+      - run: client/android/build.sh
+        env:
+          GAME_VERSION_CODE: ${{ steps.version.outputs.code }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-apk
+          path: client/android/build/Paralellia-unsigned.apk
+          if-no-files-found: error
+          retention-days: 3
+
+  release:
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned-apk
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'build-tools;36.0.0'
+      - name: Sign and verify APK
+        env:
+          KEYSTORE: ${{ secrets.PARALELLIA_ANDROID_KEYSTORE }}
+          KEY_PASS: ${{ secrets.PARALELLIA_ANDROID_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "${KEYSTORE:?Missing Paralellia release keystore}" | base64 --decode > "$key"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-key-alias paralellia --ks-pass env:KEY_PASS --out Paralellia.apk Paralellia-unsigned.apk
+          "$signer" verify --verbose --print-certs Paralellia.apk
+          sha256sum Paralellia.apk > SHA256SUMS
+      - name: Publish versioned APK
+        env:
+          version: ${{ needs.build.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="android-$version-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --json isDraft --jq '.isDraft' > "$RUNNER_TEMP/draft"; then
+            if [[ $(cat "$RUNNER_TEMP/draft") == false ]]; then exit 0; fi
+            gh release upload "$tag" Paralellia.apk SHA256SUMS --clobber
+            gh release edit "$tag" --draft=false --latest=false
+          else
+            gh release create "$tag" Paralellia.apk SHA256SUMS --target "$GITHUB_SHA" --latest=false \
+              --title "Paralellia for Android · build $version" \
+              --notes "Built from $GITHUB_SHA. Download Paralellia.apk on Android 8 or later."
+          fi
+
+  promote:
+    needs: release
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: android-latest-download
+    steps:
+      - name: Point the download at the highest published Android version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # Recompute under the lock. Queued promotions can run out of order.
+          tag=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -sr '[.[][] | select(.draft == false) | .tag_name |
+              select(test("^android-[0-9]+-[0-9a-f]+$"))] | max_by(split("-")[1] | tonumber) // error("No Android release")')
+          gh release edit "$tag" --latest

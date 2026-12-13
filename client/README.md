@@ -319,3 +319,11 @@ to see each objective. A cast makes a rising tone as you fire, a confirmed hit
 makes a short impact sound, and a dying wolf gives a falling howl that nearby
 players in the room can hear. At **3/3**, speak to the Village Elder for **50 gold and
 100 XP**. He remembers the turn-in on later visits.
+
+## Android APK builds
+
+The Android app opens the bundled cartridge using FujiNet Go Intv's touch controller. The build pins the emulator source and the upstream APK by SHA-256. It compiles the Android UI from source and takes the matching jzIntv and FujiNet native libraries and runtime data from that APK. The bundled Mini EXEC and Mini GROM firmware, cartridge and configuration come from this checkout.
+
+On Linux with JDK 21, Android SDK platform 36 and build-tools 36.0.0, run `client/android/build.sh` from the repository root. The unsigned output is `client/android/build/Paralellia-unsigned.apk`. The app version identifies the game commit. Published Android version codes start at 1,000,000 plus the first-parent commit count on main. This lets an official APK update a signed local test build, including after a squash merge.
+
+Pull requests build the unsigned APK. Every push to main builds it again, signs it, and publishes it to GitHub Releases. The shared download points to the highest successfully released version. For release signing, the repository's Actions secrets are `PARALELLIA_ANDROID_KEYSTORE` (base64 of the persistent PKCS12 keystore, alias `paralellia`) and `PARALELLIA_ANDROID_PASSWORD` (the keystore password). Keep a private backup of both for future updates.
