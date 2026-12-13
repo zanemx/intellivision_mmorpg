@@ -1,16 +1,17 @@
 ; jzIntv key map for real Intellivision controllers on USB adapters,
 ; laid out for the Ultimate PC Interface (intellivision.us).
 ;
-; jzIntv already maps the disc (16 directions) and the three side buttons
-; (buttons 0-2) of USB joystick 0 to the left controller and joystick 1 to
-; the right. This file adds the keypad, which Paralellia needs for its
-; menus (1 3 5 7 9) and for shooting (2 4 6 8).
+; jzIntv already maps the disc (16 directions) of USB joystick 0 to the left
+; controller and joystick 1 to the right. This file adds the keypad, which
+; Paralellia needs for its menus (1 3 5 7 9) and for shooting (2 4 6 8).
+; The game reads both controllers the same way, so either port works.
 ;
-; Interface buttons: 0 top, 1 lower left, 2 lower right, then keypad
-; 1 2 3 4 5 6 7 8 9 CLEAR 0 ENTER on buttons 3-14.
+; Measured on Caleb's interface: the keypad arrives as USB buttons 8-19 in
+; the order 1 2 3 4 5 6 7 8 9 CLEAR 0 ENTER. The side buttons are assumed
+; to be buttons 0-2. The desktop handset lights up what the game detects and
+; the terminal names each USB button, to check or correct this file.
 ;
-; play.py loads this with --kbdhackfile. Other gamepads work too: their
-; fourth and later buttons become keypad keys.
+; play.py loads this with --kbdhackfile.
 
 MAP 0
 
@@ -18,32 +19,32 @@ MAP 0
 JS0_BTN_00 PD0L_A_T
 JS0_BTN_01 PD0L_A_L
 JS0_BTN_02 PD0L_A_R
-JS0_BTN_03 PD0L_KP1
-JS0_BTN_04 PD0L_KP2
-JS0_BTN_05 PD0L_KP3
-JS0_BTN_06 PD0L_KP4
-JS0_BTN_07 PD0L_KP5
-JS0_BTN_08 PD0L_KP6
-JS0_BTN_09 PD0L_KP7
-JS0_BTN_10 PD0L_KP8
-JS0_BTN_11 PD0L_KP9
-JS0_BTN_12 PD0L_KPC
-JS0_BTN_13 PD0L_KP0
-JS0_BTN_14 PD0L_KPE
+JS0_BTN_08 PD0L_KP1   ; keypad 1
+JS0_BTN_09 PD0L_KP2   ; keypad 2
+JS0_BTN_10 PD0L_KP3   ; keypad 3
+JS0_BTN_11 PD0L_KP4   ; keypad 4
+JS0_BTN_12 PD0L_KP5   ; keypad 5
+JS0_BTN_13 PD0L_KP6   ; keypad 6
+JS0_BTN_14 PD0L_KP7   ; keypad 7
+JS0_BTN_15 PD0L_KP8   ; keypad 8
+JS0_BTN_16 PD0L_KP9   ; keypad 9
+JS0_BTN_17 PD0L_KPC   ; keypad CLEAR
+JS0_BTN_18 PD0L_KP0   ; keypad 0
+JS0_BTN_19 PD0L_KPE   ; keypad ENTER
 
 ; Right controller (interface port B, USB joystick 1)
 JS1_BTN_00 PD0R_A_T
 JS1_BTN_01 PD0R_A_L
 JS1_BTN_02 PD0R_A_R
-JS1_BTN_03 PD0R_KP1
-JS1_BTN_04 PD0R_KP2
-JS1_BTN_05 PD0R_KP3
-JS1_BTN_06 PD0R_KP4
-JS1_BTN_07 PD0R_KP5
-JS1_BTN_08 PD0R_KP6
-JS1_BTN_09 PD0R_KP7
-JS1_BTN_10 PD0R_KP8
-JS1_BTN_11 PD0R_KP9
-JS1_BTN_12 PD0R_KPC
-JS1_BTN_13 PD0R_KP0
-JS1_BTN_14 PD0R_KPE
+JS1_BTN_08 PD0R_KP1   ; keypad 1
+JS1_BTN_09 PD0R_KP2   ; keypad 2
+JS1_BTN_10 PD0R_KP3   ; keypad 3
+JS1_BTN_11 PD0R_KP4   ; keypad 4
+JS1_BTN_12 PD0R_KP5   ; keypad 5
+JS1_BTN_13 PD0R_KP6   ; keypad 6
+JS1_BTN_14 PD0R_KP7   ; keypad 7
+JS1_BTN_15 PD0R_KP8   ; keypad 8
+JS1_BTN_16 PD0R_KP9   ; keypad 9
+JS1_BTN_17 PD0R_KPC   ; keypad CLEAR
+JS1_BTN_18 PD0R_KP0   ; keypad 0
+JS1_BTN_19 PD0R_KPE   ; keypad ENTER
