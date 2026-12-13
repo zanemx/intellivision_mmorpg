@@ -951,6 +951,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
                 world = initialize_world("world")
                 grant_item(db, world, cid, "yellow_perch", 3)
+                audio = "discovery/5/0?h=COURIER&audio=1"
+                self.assertEqual(post(audio, token), post("discovery/5/0?h=COURIER", token) + b"!")
                 self.assertNotIn(key.encode(), post(reed + "0?menu=1", token))
                 self.assertEqual(post("accept/5/5/5" + select, token), b"BLOCKED")
                 # A paid catch from an older realm also unlocks the delivery.
@@ -959,6 +961,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(key.encode(), post(reed + "0?menu=1", token))
                 self.assertIn(b"3 Yellow Perch?", post(reed + "0" + select, token))
                 post("accept/5/5/5" + select, token)
+                # Already carrying the delivery. Concurrent polls away from the
+                # recipient see the same transition, even if a reply is lost.
+                packets = race([lambda: post(audio, token)] * 2)
+                self.assertEqual(packets[0], packets[1])
+                self.assertEqual(packets[0][107:], b'"')
                 entry = post("journal/0", token)[2:12].decode()
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"3/3"))
                 post("abandon/" + entry, token)
@@ -968,6 +975,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 entry = post("journal/0", token)[2:12].decode()
                 self.assertIn(b"to the Village Elder", post(reed + "0" + select, token))
                 packet = post("discovery/5/0?h=COURIER", token)
+                # A new acceptance replaces the old one between audio polls.
+                self.assertEqual(post(audio, token), packet + b"#")
                 cell = 5 * 20 + 5
                 self.assertEqual(((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, 1)  # Reed offers a repeat.
                 self.assertEqual(post(elder + "0" + select, token), b"BLOCKED")
@@ -980,11 +989,14 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
 
                 self.assertEqual(elder_marker(), 3)
+                audio = "discovery/3/0?h=COURIER&audio=1"
+                self.assertEqual(post(audio, token)[107:], b"#")
                 self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
                 handle = post("inventory/0", token)[2:12].decode()
                 post("item/discard/" + handle, token)
                 self.assertEqual(post(elder + "1" + select, token), b"BLOCKED")
                 self.assertEqual(elder_marker(), 2)
+                self.assertEqual(post(audio, token)[107:], b"#")
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/3"))
                 self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
                 grant_item(db, world, cid, "yellow_perch", 3)
@@ -992,6 +1004,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 for line in (b"Deliver 3 Yellow", b"5 in bag", b"Village Elder", b"Ready to turn in"):
                     self.assertIn(line, detail)
                 self.assertEqual(elder_marker(), 3)
+                self.assertEqual(post(audio, token)[107:], b"$")
                 self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
                 handle = post("inventory/0", token)[2:12].decode()
                 rewards = race([lambda: post(elder + "1" + select, token)] * 2)
@@ -1000,6 +1013,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(b"Stack changed", post("item/discard/" + handle, token))
                 self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
                 self.assertEqual(post("journal/0", token), b"L0")
+                self.assertEqual(post(audio, token)[107:], b"$")
                 self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                             (cid,)).fetchone(), (30, 50))
                 db.execute("UPDATE player_positions SET area_id=5,x=40,y=48 WHERE player_id=%s", (pid,))
@@ -1025,10 +1039,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 grant_item(db, world, cid, "mud_minnow", 1)
                 select = "?q=" + choice_key("perch_for_the_village")
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"4/5"))
+                audio = "discovery/3/0?h=SUPPER&audio=1"
+                self.assertEqual(post(audio, token)[107:], b"!")
                 self.assertIn(b"Bring 3 Yellow Perch", post("talk/3/8/5/0" + select, token))
                 self.assertEqual(post("talk/3/8/5/1" + select, token), b"BLOCKED")
                 grant_item(db, world, cid, "yellow_perch", 1)
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"5/5"))
+                self.assertEqual(post(audio, token)[107:], b'"')
                 self.assertIn(b"Hand over 3 perch", post("talk/3/8/5/0" + select, token))
                 self.assertIn(b"30 gold / 50 XP", post("talk/3/8/5/1" + select, token))
                 self.assertEqual(post("inventory/0", token), b"L0")

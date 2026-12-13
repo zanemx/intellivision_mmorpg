@@ -321,11 +321,11 @@ def area_objects(areas: LiveAreas, area_id: int) -> str:
 @router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
 def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
                     ack: Annotated[int, PathParam(ge=0, le=2147483647)], h: str,
-                    player: int = Depends(player_id)) -> str:
+                    player: int = Depends(player_id), audio: bool = False) -> str:
     if area_id not in areas:
         raise HTTPException(status_code=404, detail="Unknown area")
     with open_db() as db:
-        return discovery_packet(db, areas, world, player, h, area_id, ack)
+        return discovery_packet(db, areas, world, player, h, area_id, ack, audio)
 
 
 def reward_lines(rewards, world):
