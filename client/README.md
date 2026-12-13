@@ -158,9 +158,13 @@ Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 The lake has a walkable shore and no enemies. Use its west gate to return.
-Walking into any gate or door asks **ENTER?**: press ENTER to go through (a
-chime plays and the moth flutters while the next room loads), or CLEAR, a side
-button or the disc to stay.
+Walking into any gate or door asks **ENTER?**: press ENTER to go through, or
+CLEAR, a side button or the disc to stay. Going through plays a chime and keeps
+the room on screen while the next one loads; if that takes more than about a
+second, the screen goes black and the moth flutters. The new room then slides
+in from the gate's side (from the top when heading north), pushing the old one
+out, and heroes and wolves appear once it is in place. The screen has one
+ground color, so the outgoing room takes the new room's ground while it slides.
 Fisherman Reed stands just north of the west trail. Push the disc toward him
 and accept **Six Yellow Perch**. Press **1** to check your tally, then return
 to Reed after the sixth perch for 60 gold and 120 XP. You keep the fish.

@@ -31,6 +31,7 @@
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(80)
     DIM #pad_q(2)
+    DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12)
@@ -713,6 +714,13 @@ return_to_map:
     IF reload_area THEN GOTO load_current_area
     #release_disc = 1
 paint_room:
+    IF #door_pending THEN
+        ' Arriving through a gate: draw the room off-screen, then push it in.
+        #to_buffer = 1 : GOSUB draw_map : #to_buffer = 0
+        GOSUB push_rooms
+        #door_pending = 0
+        GOTO restore_avatar
+    END IF
     CLS
     GOSUB loading_room
     GOSUB draw_map
@@ -762,6 +770,7 @@ confirm_gate:
     GOTO confirm_gate
 gate_failed:
     GOSUB reset_world
+    #door_pending = 0
     CLS
     ASM CALL say_text
     ASM DECLE $200 + 84, 7
@@ -924,6 +933,7 @@ show_card: PROCEDURE
     #room_art(EDGE_PLANE + ecell) = #room_art(ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + NEAR_DARK + ecell) = #room_art(NEAR_DARK + ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + FAR_DARK + ecell) = #room_art(FAR_DARK + ecell) OR STACK_EDGE
+    IF #to_buffer THEN #new_map(ecell) = PEEK(PEEK(#active_styles + ecell)) : RETURN
     PRINT AT ecell + 20,PEEK(PEEK(#active_styles + ecell))
     RETURN
 END
@@ -962,6 +972,7 @@ END
 room_frame: PROCEDURE
     WAIT
     IF in_world = 0 THEN
+        IF #door_pending THEN GOSUB door_slow
         IF #moth_loading THEN GOSUB loading_moth
         IF #loading THEN GOSUB loading_frame
         RETURN
@@ -2481,13 +2492,20 @@ door_restore: PROCEDURE
     RETURN
 END
 
-' A short rising blip, then a black screen for the loading moth.
+' A short rising blip. The old room stays on screen and is saved for the push
+' into the next one; the moth only shows if loading is slow (door_slow).
 start_door: PROCEDURE
+    GOSUB door_restore
     FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 0,#di * 16 + 60,#di : NEXT #di
     SOUND 0,1,0
     GOSUB reset_world
-    CLS
-    #moth_loading = 1
+    #psrc = $214 : #pdst = VARPTR #old_map(0) : GOSUB save_parity
+    ' The next room comes in from the gate's side: north from the top.
+    #push_dir = IN_UP
+    IF gate_row = 10 THEN #push_dir = IN_DOWN
+    IF gate_col = 0 THEN #push_dir = IN_LEFT
+    IF gate_col = 19 THEN #push_dir = IN_RIGHT
+    #door_pending = 1 : #push_wait = 0
     RETURN
 END
 
@@ -3416,6 +3434,100 @@ tile_bitmaps:
 
     ' Text and letter data in the $C040-$CFFF window (part of the JLP 42K map;
     ' $C000-$C03F mirrors the STIC, so never start below $C040).
+' After about a second of loading, black out the old room and show the moth;
+' the push then slides the new room in over black.
+door_slow: PROCEDURE
+    IF #moth_loading THEN RETURN
+    #push_wait = #push_wait + 1
+    IF #push_wait < 60 THEN RETURN
+    CLS
+    FOR #pk = 0 TO 219 : #old_map(#pk) = 0 : NEXT #pk
+    #moth_loading = 1 : #moth_t = 0
+    RETURN
+END
+
+' Slide the new room (#new_map) in from #push_dir, pushing the old one
+' (#old_map) out: a card row per step up or down, two columns sideways.
+push_rooms: PROCEDURE
+    #psrc = VARPTR #new_map(0) : #pdst = #psrc : GOSUB save_parity
+    IF #push_dir <= IN_DOWN THEN #pn = 11 ELSE #pn = 10
+    FOR #pk = 1 TO #pn
+        ' Compose off-screen, then copy it in one go ahead of the beam.
+        #pdst = VARPTR #mix_map(0) : #pprev = 0
+        FOR #pr = 0 TO 10
+            #prow = #pr * 20
+            IF #push_dir = IN_UP THEN
+                IF #pr < #pk THEN #psrc = VARPTR #new_map(#prow + (11 - #pk) * 20) ELSE #psrc = VARPTR #old_map(#prow - #pk * 20)
+                #plen = 20 : GOSUB push_copy
+            ELSEIF #push_dir = IN_DOWN THEN
+                IF #pr < 11 - #pk THEN #psrc = VARPTR #old_map(#prow + #pk * 20) ELSE #psrc = VARPTR #new_map(#prow - (11 - #pk) * 20)
+                #plen = 20 : GOSUB push_copy
+            ELSEIF #push_dir = IN_LEFT THEN
+                #psrc = VARPTR #new_map(#prow + 20 - #pk * 2) : #plen = #pk * 2 : GOSUB push_copy
+                #psrc = VARPTR #old_map(#prow) : #plen = 20 - #pk * 2 : GOSUB push_copy
+            ELSE
+                #psrc = VARPTR #old_map(#prow + #pk * 2) : #plen = 20 - #pk * 2 : GOSUB push_copy
+                #psrc = VARPTR #new_map(#prow) : #plen = #pk * 2 : GOSUB push_copy
+            END IF
+        NEXT #pr
+        WAIT
+        ASM MVII #array_&MIX_MAP,R4
+        ASM MVII #$214,R5
+        ASM MVII #220,R2
+        ASM @@blit: MVI@ R4,R0
+        ASM MVO@ R0,R5
+        ASM DECR R2
+        ASM BNEQ @@blit
+        WAIT : WAIT
+    NEXT #pk
+    RETURN
+END
+
+' Copies 220 map cards from #psrc to #pdst, turning each card's stack-advance
+' bit ($2000) into the room's absolute color there: $2000 for ground, 0 for
+' black. Then rows from two rooms can be joined without losing their colors.
+save_parity: PROCEDURE
+    ASM MVI var_&PSRC,R4
+    ASM MVI var_&PDST,R5
+    ASM CLRR R1
+    ASM MVII #220,R2
+    ASM @@card: MVI@ R4,R0
+    ASM MOVR R0,R3
+    ASM ANDI #$2000,R3
+    ASM XORR R3,R1
+    ASM ANDI #$DFFF,R0
+    ASM XORR R1,R0
+    ASM MVO@ R0,R5
+    ASM DECR R2
+    ASM BNEQ @@card
+    RETURN
+END
+
+' Copies #plen cards from #psrc to the screen at #pdst, turning absolute
+' colors back into stack advances against the card before (#pprev).
+push_copy: PROCEDURE
+    ASM MVI var_&PSRC,R4
+    ASM MVI var_&PDST,R5
+    ASM MVI var_&PPREV,R1
+    ASM MVI var_&PLEN,R2
+    ASM TSTR R2
+    ASM BEQ @@done
+    ASM @@card: MVI@ R4,R0
+    ASM MOVR R0,R3
+    ASM ANDI #$2000,R3
+    ASM XORR R3,R1
+    ASM ANDI #$DFFF,R0
+    ASM XORR R1,R0
+    ASM MVO@ R0,R5
+    ASM MOVR R3,R1
+    ASM DECR R2
+    ASM BNEQ @@card
+    ASM MVO R1,var_&PPREV
+    ASM MVO R5,var_&PDST
+    ASM @@done: NOP
+    RETURN
+END
+
     ASM ORG $C040
 
 gray_font:
