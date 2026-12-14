@@ -131,7 +131,7 @@ CONST MAX_CARD_STEPS = 4  ' Realm limit for a single movement report.
 CONST CLASS_CARD = $0850
 ' GRAM 39-40: the moth's two wing frames; 41-42: vine tiles (leaf, tendril).
 ' The world redefines 26-38 (gauges, bolt, float, catch), so menu art starts at 39.
-CONST MOTH_CARD = $1800 + 39 * 8 + 6   ' yellow-green MOB card
+CONST MOTH_CARD = $1800 + 39 * 8 + 2   ' orange MOB card (the loading moth too)
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
 CONST EYES_CARD = $0800 + 53 * 8 + 6
@@ -2687,17 +2687,27 @@ story_wait:
     #story_page = #story_page + 1
     IF #story_page < STORY_PAGES THEN GOTO story_draw
 story_done:
-    SPRITE 0,0
+    SPRITE 0,0 : SPRITE 1,0 : SPRITE 2,0
     GOTO find_server
 
 ' One frame of the moth: it drifts left to right along the top vine, bobbing
 ' and beating its wings, then wraps around.
+' Three moths (orange, yellow, red) fly a third of the screen apart, each
+' bobbing on its own beat; never green, so they show against the vine. (The
+' console's "brown" and tan both look greenish, so yellow takes that place.)
 moth_frame: PROCEDURE
     #moth_t = #moth_t + 1
     IF #moth_t >= 352 THEN #moth_t = 0
-    SPRITE 0,$0200 + #moth_t / 2,$0100 + 10 + moth_bob((#moth_t / 4) AND 15),MOTH_CARD + ((#moth_t / 6) AND 1) * 8
+    FOR #moth_i = 0 TO 2
+        #moth_x = #moth_t + #moth_i * 117
+        IF #moth_x >= 352 THEN #moth_x = #moth_x - 352
+        SPRITE #moth_i,$0200 + #moth_x / 2,$0100 + 10 + moth_bob((#moth_x / 4 + #moth_i * 5) AND 15),moth_cards(#moth_i) + ((#moth_x / 6) AND 1) * 8
+    NEXT #moth_i
     RETURN
 END
+
+moth_cards:
+    DATA MOTH_CARD, $0800 + 39 * 8 + 6, $0800 + 39 * 8 + 2
 
 ' A row of alternating vine tiles starting at text_pos (column 0 of a row).
 draw_vine: PROCEDURE
