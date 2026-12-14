@@ -376,7 +376,9 @@ leaves the room. A defeated hero leaves its body where it fell and rises as a
 white spirit in the graveyard west of the village, with **SPIRIT** in the status
 row. Wolves ignore spirits, which cannot fight or fish and walk through other
 creatures. Walk back to the room where you fell and step onto your body (a white
-figure lying on its side) to revive with half health. Each defeated wolf
+figure lying on its side) to revive with half health. While you are a spirit the world
+is gray: gray ground, everything else black or white. It returns to color when
+you revive. Each defeated wolf
 returns to its original spawn three minutes after its own defeat, once that tile is free.
 
 
