@@ -49,9 +49,10 @@ card and the title screen. To change the story, edit the pages in
 `tools/story.py`, run it, then rebuild the ROM with `tools/build_rom.py`.
 
 Each player has three character slots. On **Character Select**, move with the
-disc or press **1**–**3**, press a side button to play a hero or to start a
-**+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. In the
-world, the disc moves you and the keypad does the rest:
+disc or press **1**–**3**, press **ENTER** to play a hero or to start a
+**+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. On every
+menu, **ENTER** does what a side button does, and the screens ask for ENTER.
+In the world, the disc moves you and the keypad does the rest:
 
 | Key | In the world |
 | --- | --- |
@@ -63,12 +64,12 @@ world, the disc moves you and the keypad does the rest:
 | **5** | Professions |
 | **7** | Character sheet |
 | **9** | Inventory |
-| Side button | Fish when facing water from shore |
+| **ENTER** (or a side button) | Fish when facing water from shore |
 
-In the inventory, browse stacks with **Up/Down**, then press a side button or
-**Right Shift** to use or discard one item. Press **9** again to close it.
+In the inventory, browse stacks with **Up/Down**, then press **ENTER** (or a
+side button) to use or discard one item. Press **9** again to close it.
 
-At Grobers Lake, face the water from shore and press a side button to fish.
+At Grobers Lake, face the water from shore and press **ENTER** to fish.
 You have a 75% chance to land a fish. Press **5** for **Professions** to see
 your fishing level and the species and rarity of your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.

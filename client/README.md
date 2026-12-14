@@ -173,8 +173,9 @@ and pays the same reward. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
-To fish, stand at the water's edge and face the lake. At **BUTTON TO FISH**,
-press a side button (Right Shift on a keyboard). The float bobs for 240 frames
+To fish, stand at the water's edge and face the lake. At **ENTER TO FISH**,
+press ENTER (or a side button). The red float, a sprite over the water card,
+bobs for 240 frames
 (about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
 you landed in its rarity color.
 A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
@@ -249,7 +250,7 @@ Each player has three slots, listed in the order the heroes were created.
 On Character Select:
 
 - **Disc Up/Down** or keypad **1**–**3** chooses a slot.
-- A **side button** plays the chosen hero, or opens the creation screen on a
+- **ENTER** (or a side button) plays the chosen hero, or opens the creation screen on a
   **+ NEW CHARACTER** slot. **CLEAR** backs out of creation when you already
   have a hero.
 - **CLEAR** on a hero asks **DELETE NAME?**; **ENTER** deletes it with its
