@@ -14,6 +14,11 @@ active:
     - "Use 2/4/6/8 to hit"
     - "a dummy. Return when"
     - "it falls."
+  class_lines:
+    warrior:
+      - "Stand by a dummy and"
+      - "press 8 to attack."
+      - "Return when it falls"
 turn_in:
   lines:
     - "Well struck! Take"

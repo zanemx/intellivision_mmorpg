@@ -359,8 +359,18 @@ def reward_lines(rewards, world):
     return lines
 
 
-def turn_in_lines(npc, dialogue, quest, world):
-    lines = list(dialogue.turn_in.lines)
+# Hero class numbers as stored and sent (0 warrior, 1 priest, 2 mage).
+HERO_CLASSES = ("warrior", "priest", "mage")
+
+
+def section_lines(section, hero_class):
+    """The section's lines for this hero's class, or its general lines."""
+    name = HERO_CLASSES[hero_class] if 0 <= hero_class < len(HERO_CLASSES) else None
+    return section.class_lines.get(name, section.lines)
+
+
+def turn_in_lines(npc, dialogue, quest, world, hero_class=0):
+    lines = list(section_lines(dialogue.turn_in, hero_class))
     if (npc.additional_dialogue_ids and not quest.completes_by_talking) or quest.repeatable or quest.delivery_items:
         # Bind the turn-in before paying. A retry of the reward page stays on this run.
         lines.extend([""] * (-len(lines) % 3))
@@ -403,7 +413,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold, c.class
             FROM characters c JOIN player_positions p USING (player_id)
             WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
         """, (player,)).fetchone()
@@ -432,11 +442,12 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if active.completed:
                 section = dialogue.completed
                 # A lost final turn-in reply can be retried after completion.
-                if page * 3 >= len(section.lines):
-                    turn_in_rows = len(turn_in_lines(npc, dialogue, definition, world))
+                if page * 3 >= len(section_lines(section, hero[6])):
+                    turn_in_rows = len(turn_in_lines(npc, dialogue, definition, world, hero[6]))
                     if page == (turn_in_rows - 1) // 3:
-                        page = (len(section.lines) - 1) // 3
-        dialogue_lines = turn_in_lines(npc, dialogue, definition, world) if turn_in else section.lines
+                        page = (len(section_lines(section, hero[6])) - 1) // 3
+        dialogue_lines = (turn_in_lines(npc, dialogue, definition, world, hero[6]) if turn_in
+                          else section_lines(section, hero[6]))
         start = page * 3
         lines = dialogue_lines[start:start + 3]
         if not lines:
