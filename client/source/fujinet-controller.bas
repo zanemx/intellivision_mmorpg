@@ -1079,7 +1079,29 @@ try_start_move: PROCEDURE
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
+    ' No two creatures stand on one card. A wolf or hero in the way can be
+    ' passed only by walking straight on to the free card beyond it.
+    #tcell = try_row * 20 + try_col : GOSUB cell_taken
+    IF #taken THEN
+        #pcol = try_col * 2 - me_col : #prow = try_row * 2 - me_row
+        IF #pcol >= 20 OR #prow >= 11 THEN RETURN
+        #tcell = #prow * 20 + #pcol
+        IF #area_tiles(#tcell) >= 2 THEN RETURN
+        GOSUB cell_taken
+        IF #taken OR #queued_steps + 2 > MAX_CARD_STEPS THEN RETURN
+        GOSUB step_one
+        try_col = #pcol : try_row = #prow
+    END IF
     IF #queued_steps >= MAX_CARD_STEPS THEN RETURN
+    GOSUB step_one
+    RETURN
+bump_npc:
+    #npc_col = try_col : #npc_row = try_row : #npc_request = 1
+    RETURN
+END
+
+' Queue one card step to try_col, try_row.
+step_one: PROCEDURE
     #queued_steps = #queued_steps + 1
     ' Leave the old card first, so whatever else stands there shows again.
     moving = 1 : walk_tick = 0
@@ -1088,8 +1110,20 @@ begin_move:
     GOSUB draw_cell
     IF #night THEN GOSUB start_relight
     RETURN
-bump_npc:
-    #npc_col = try_col : #npc_row = try_row : #npc_request = 1
+END
+
+' #taken = 1 when a living wolf or another hero stands on (or is walking
+' to) card #tcell.
+cell_taken: PROCEDURE
+    #taken = 0
+    IF #wolf_count THEN
+        FOR #tk = 0 TO #wolf_count - 1
+            IF #wolves(#tk) = #tcell THEN #taken = 1
+        NEXT #tk
+    END IF
+    FOR #tk = 0 TO 14
+        IF #tk <> local_slot AND #feet(#tk) <> ABSENT AND #tail_cell(#tk) = #tcell THEN #taken = 1
+    NEXT #tk
     RETURN
 END
 
