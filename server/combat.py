@@ -121,7 +121,8 @@ class Forest:
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
-            JOIN room_presence r USING (player_id) WHERE p.area_id=%s AND c.active
+            JOIN room_presence r USING (player_id)
+            WHERE p.area_id=%s AND c.active AND c.corpse_area IS NULL
         """, (area_id,)):
             tile = x // CARD, y // CARD
             if active:
@@ -184,18 +185,21 @@ class Forest:
     def bite(self, wolf, hero):
         hero.health = max(0, hero.health - self.spec.attack)
         if hero.health == 0:
+            # The body stays where the hero fell; the spirit rises in the
+            # graveyard and must walk back to touch it.
             self.defeated_players.add(hero.player)
-            village = self.world.maps["village_exterior"]
-            spawn = village.spawn_points["player_start"]
+            graveyard = self.world.maps["graveyard"]
+            spawn = graveyard.spawn_points["spirit_rise"]
             self.db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=%s WHERE player_id=%s",
-                            (spawn.x * CARD, spawn.y * CARD, village.area_id, hero.player))
+                            (spawn.x * CARD, spawn.y * CARD, graveyard.area_id, hero.player))
             defeated = wolf.target
             del self.heroes[defeated]
             for other in self.wolves:
                 if other.target == defeated:
                     other.target = None
-            self.db.execute("UPDATE characters SET health=%s, energy=100 WHERE player_id=%s AND active",
-                            (FULL_HEALTH, hero.player))
+            self.db.execute("""UPDATE characters SET health=0, energy=100, corpse_area=%s,
+                corpse_x=%s, corpse_y=%s WHERE player_id=%s AND active""",
+                            (self.area_id, hero.pos[0] * CARD, hero.pos[1] * CARD, hero.player))
         else:
             self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s AND active",
                             (hero.health, hero.player))
@@ -286,14 +290,16 @@ class Forest:
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
-                   vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms
+                   vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
+                   corpse_area
             FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s AND active""",
             (player,)).fetchone()
         (cid, cls, health, energy, expected, ready, previous, will, level, last_ms,
-         after_ms, hp_frac, en_frac, fish_ready, meal_will, meal_until) = row
+         after_ms, hp_frac, en_frac, fish_ready, meal_will, meal_until, corpse_area) = row
+        spirit = corpse_area is not None
         now_ms = int(now * 1000)
         last_ms = now_ms if last_ms is None else last_ms
-        healing = not any(w.target == cid for w in self.wolves)
+        healing = not spirit and not any(w.target == cid for w in self.wolves)
         hp = health
         if healing:
             hp_start = max(last_ms, after_ms, int(ready * 1000))
@@ -309,7 +315,9 @@ class Forest:
         # An ordered walk consumes the same serial as a combined walk and attack.
         # Polls (direction None) only advertise the next serial.
         if (command is not None or direction) and serial == expected:
-            if direction > 4:
+            if spirit:
+                pass  # A spirit can neither fight nor fish; the serial still advances.
+            elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 if now >= fish_ready and self.room.is_fishable(pos[0] + dx, pos[1] + dy):
                     result = self.cast_line(cid, now)

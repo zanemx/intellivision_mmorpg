@@ -3,14 +3,15 @@ name: Village Exterior
 zone_id: starting_village
 area_id: 3
 
-# The road joins Finkeep Courtyard to the south and Wolf Forest to the north.
+# The road joins Finkeep Courtyard to the south and Wolf Forest to the north;
+# the west gate leads to the graveyard.
 terrain:
   - "#########g##########"
   - "#........:.........#"
   - "#..###...:...###...#"
   - "#..###...:...###...#"
   - "#........:.........#"
-  - "#....::::::::::....#"
+  - "g....::::::::::....#"
   - "#........:.........#"
   - "#........S.........#"
   - "#..T.....:.....T...#"
@@ -21,10 +22,14 @@ spawn_points:
   player_start: {x: 9, y: 7}
   from_forest: {x: 9, y: 1}
   from_courtyard: {x: 9, y: 9}
+  from_graveyard: {x: 1, y: 5}
 transitions:
   - at: {x: 9, y: 0}
     to_map_id: forest_entrance
     to_spawn_id: from_village
   - at: {x: 9, y: 10}
     to_map_id: finkeep_courtyard
+    to_spawn_id: from_village
+  - at: {x: 0, y: 5}
+    to_map_id: graveyard
     to_spawn_id: from_village

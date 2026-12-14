@@ -372,7 +372,11 @@ second while online, including during combat. Both cap at 100. Basic attacks are
 Forest Wolves are level 3. A level-1 hero attracts them from five walkable
 tiles away, a level-3 hero from three tiles, and a level-6 hero can pass
 until they hit a wolf. An engaged wolf follows until it dies or its hero
-leaves the room. A defeated hero recovers in the village. Each defeated wolf
+leaves the room. A defeated hero leaves its body where it fell and rises as a
+white spirit in the graveyard west of the village, with **SPIRIT** in the status
+row. Wolves ignore spirits, which cannot fight or fish and walk through other
+creatures. Walk back to the room where you fell and step onto your body (a white
+figure lying on its side) to revive with half health. Each defeated wolf
 returns to its original spawn three minutes after its own defeat, once that tile is free.
 
 

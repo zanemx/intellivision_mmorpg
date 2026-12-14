@@ -1,0 +1,27 @@
+id: graveyard
+name: Graveyard
+zone_id: starting_village
+area_id: 6
+
+# West of the village. Defeated heroes rise here as spirits and walk back to
+# their bodies. The headstones are walls.
+terrain:
+  - "####################"
+  - "#T................T#"
+  - "#..#..#..#..#..#...#"
+  - "#..................#"
+  - "#..#..#..#..#..#...#"
+  - "#..........S:::::::g"
+  - "#..#..#..#..#..#...#"
+  - "#..................#"
+  - "#..#..#..#..#..#...#"
+  - "#T................T#"
+  - "####################"
+
+spawn_points:
+  spirit_rise: {x: 11, y: 5}
+  from_village: {x: 18, y: 5}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: village_exterior
+    to_spawn_id: from_graveyard
