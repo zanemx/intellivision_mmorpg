@@ -329,6 +329,7 @@ connect_failed:
 
 ' ---- 4. Characters ---------------------------------------------------------
 characters:
+    #spirit = 0
     request_kind = LIST_CHARACTERS
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO connect_failed
@@ -639,6 +640,7 @@ restore_avatar:
         #entering_area = 0
     END IF
     #loading = 0 : GOSUB draw_hud
+    IF #combat THEN GOSUB draw_gauges  ' A repainted room needs its gauges back.
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     IF #night THEN GOSUB relight
@@ -663,6 +665,7 @@ play:
 check_clock:
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
+    IF #spirit_paint THEN #spirit_paint = 0 : GOTO return_to_map  ' Gray or color again.
     IF #corpse_due THEN #corpse_due = 0 : GOSUB fetch_corpse : GOSUB draw_hud
     IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
     GOTO play
@@ -835,6 +838,7 @@ END
 draw_map: PROCEDURE
     ' The status row starts on black. Lit spans advance onto the room color.
     IF area_id < 7 THEN #ground = area_ground(area_id) ELSE #ground = 4
+    IF #spirit THEN #ground = 8  ' Spirits see the world in grays.
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
     MODE 0,0,#ground,0,#ground
@@ -899,8 +903,21 @@ hero_card: PROCEDURE
     ELSE
         #ecard = $0800 + #hero_ink
     END IF
+    IF #spirit THEN #gcard = #ecard : GOSUB spirit_gray : #ecard = #gcard
     RETURN
 END
+
+' A spirit sees in grays: the ground is gray, and each card's color becomes
+' black or white by how dark it is (gray itself turns black, so it shows on
+' the gray ground). The stack-advance bit is kept.
+spirit_gray: PROCEDURE
+    #gcard = (#gcard AND $EFF8) + gray_tone((#gcard AND 7) + (#gcard AND $1000) / $0200)
+    RETURN
+END
+
+gray_tone:
+    ' black blue red tan dkgrn green yellow white gray cyan orange brown pink ltblue yelgrn purple
+    DATA 0,0,7,7,0,0,7,7,0,7,7,0,7,7,7,0
 
 ' Show the stride pose through the middle four pixels of each eight-pixel step.
 walking_hero_card: PROCEDURE
@@ -947,6 +964,11 @@ overlay_art: PROCEDURE
 END
 
 show_card: PROCEDURE
+    IF #spirit THEN
+        #gcard = #room_art(ecell) : GOSUB spirit_gray : #room_art(ecell) = #gcard
+        #gcard = #room_art(NEAR_DARK + ecell) : GOSUB spirit_gray : #room_art(NEAR_DARK + ecell) = #gcard
+        #gcard = #room_art(FAR_DARK + ecell) : GOSUB spirit_gray : #room_art(FAR_DARK + ecell) = #gcard
+    END IF
     #room_art(EDGE_PLANE + ecell) = #room_art(ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + NEAR_DARK + ecell) = #room_art(NEAR_DARK + ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + FAR_DARK + ecell) = #room_art(FAR_DARK + ecell) OR STACK_EDGE
@@ -1424,7 +1446,7 @@ publish_roster:
     ' Our record's class digit says whether we walk as a spirit (3-5).
     IF local_slot < 15 THEN
         #spirit_now = (#hero_class(local_slot) >= 3) AND (#hero_class(local_slot) <= 5)
-        IF #spirit_now <> #spirit THEN #spirit = #spirit_now : #corpse_due = 1
+        IF #spirit_now <> #spirit THEN #spirit = #spirit_now : #corpse_due = 1 : #spirit_paint = 1
     END IF
     IF was_full THEN
         was_full = 0
