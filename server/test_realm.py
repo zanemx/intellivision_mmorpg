@@ -122,7 +122,8 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
                 (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4]), (4, "Forest Entrance", [3, 5]), (5, "Grobers Lake", [4]),
+                (3, "Village Exterior", [2, 4, 6]), (4, "Forest Entrance", [3, 5]), (5, "Grobers Lake", [4]),
+                (6, "Graveyard", [3]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -463,15 +464,30 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("cross/3/72/0/4", token), b"OK")
             poll()
             self.assertEqual(wolf(), (6, None))
-            # A lethal adjacent bite atomically releases the target and sends the hero home.
+            # A lethal adjacent bite releases the target. The body stays where the
+            # hero fell and the spirit rises in the graveyard with no health.
             db.execute("UPDATE player_positions SET x=40,y=16 WHERE player_id=%s", (pid,))
             db.execute("UPDATE characters SET health=2 WHERE character_id=%s", (cid,))
             db.execute("UPDATE forest_wolves SET x=5,y=3,target=%s,next_step=0 WHERE home_x=5", (cid,))
             self.assertEqual(poll(), b"RELOAD")
-            self.assertTrue(post("play/3?fight=1", token).startswith(b"!1001000040"))
             self.assertEqual(db.execute("SELECT x,y,area_id FROM player_positions WHERE player_id=%s",
-                                        (pid,)).fetchone(), (72, 56, 3))
+                                        (pid,)).fetchone(), (88, 40, 6))
+            spirit = "SELECT health,corpse_area,corpse_x,corpse_y FROM characters WHERE character_id=%s"
+            self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
+            self.assertEqual(post("corpse", token), b"04040016")
+            self.assertEqual(post("play/6", token)[7:8], b"5")  # A mage's spirit: class 2 + 3.
             self.assertEqual(wolf(), (6, None))
+            # Back in the forest, a wolf beside the spirit ignores it and it does not heal.
+            db.execute("UPDATE player_positions SET x=48,y=16,area_id=4 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE forest_wolves SET x=6,y=3,target=NULL,next_step=0,next_bite=0 WHERE home_x=5")
+            for _ in range(3):
+                self.assertTrue(poll().startswith(b"!000"))
+            self.assertEqual(wolf(), (6, None))
+            self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
+            # Touching the body revives the hero at half health.
+            self.assertTrue(post("play/4/40/16?fight=1", token).startswith(b"!050"))
+            self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (50, None, None, None))
+            self.assertEqual(post("corpse", token), b"NONE")
 
     def test_wolf_overlap_and_recovery(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

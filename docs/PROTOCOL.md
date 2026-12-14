@@ -151,6 +151,12 @@ night. `INTV_DAY_SECONDS` and `INTV_NIGHT_SECONDS` override the lengths, for
 example to test night quickly. Cartridges poll it every few seconds while in
 the world; older cartridges never ask and always show day.
 
+### `POST /v1/corpse` (token)
+
+Where the caller's body lies while it is a spirit: area (2 digits), then x and
+y in pixels (3 digits each), for example `04040016`; otherwise `NONE`. The
+ROM asks after entering a room as a spirit and draws the body there.
+
 ### `GET /v1/armory` (public, JSON)
 
 Lists up to ten saved characters in name order, including offline heroes.
@@ -534,7 +540,7 @@ Reply: one 8-byte record per active hero, the caller first:
 | 1 | color slot `A`–`O` (unique among active heroes) |
 | 3 | x |
 | 3 | y |
-| 1 | class digit; `9` = a hero from an older ROM with no character |
+| 1 | class digit: `0`–`2` warrior, priest, mage; `3`–`5` a spirit of that class (defeated, walking back to its body); `9` = a hero from an older ROM with no character |
 
 Other replies: `FULL` (15 heroes already present; the ROM retries) and
 `NOCHR` (the player has no character yet).
@@ -589,8 +595,11 @@ their travel distance in rooms without wolves. Hero movement may cross a wolf
 tile. Wolf pathfinding treats heroes as solid. Combat snapshots include online
 recovery up to 100 points. Health recovers at Will divided by 10 per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
-15 heroes fit in one reply. `RELOAD` sends a defeated hero to its saved
-village position. The ROM waits for a validated room response before drawing
+15 heroes fit in one reply. A lethal bite leaves the hero's body where it
+fell and sends it as a spirit (0 health, class digit + 3) to the graveyard
+(area 6); `RELOAD` then shows it there. Wolves ignore spirits, spirits do not
+regenerate, and their attacks and casts only advance the serial. Moving onto
+the body's card in its area revives the hero at half health (50). The ROM waits for a validated room response before drawing
 wolves. Combat rooms use the living wolves in the response. A legacy roster
 enables the static figures from the objects layer.
 

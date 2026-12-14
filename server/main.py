@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathPara
 from fastapi.responses import FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
-from combat import Forest, recover_health
+from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue, services
@@ -145,7 +145,8 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         """, (now - 10,))
         hero = connection.execute("""
             SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial,
-                   last_ordered_move, character_id, meal_will, meal_until_ms, name
+                   last_ordered_move, character_id, meal_will, meal_until_ms, corpse_area, corpse_x,
+                   corpse_y, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if ordered and (hero is None or hero[-1] != hero_name):
@@ -153,7 +154,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if hero is None:
             return "NOCHR"
         (hero_class, health, will, offline_since, fraction, expected, last_command, cid,
-         meal_will, meal_until, _) = hero
+         meal_will, meal_until, corpse_area, corpse_x, corpse_y, _) = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -231,17 +232,22 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             INSERT INTO room_presence (player_id, last_seen, combat) VALUES (%s, %s, %s)
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
         """, (player, now, forest is not None))
-        if offline_since is not None:
+        if corpse_area == area_id and position == (corpse_x, corpse_y):
+            # The spirit touched its body: revive at half health.
+            corpse_area = None
+            connection.execute("""UPDATE characters SET health=%s, corpse_area=NULL, corpse_x=NULL,
+                corpse_y=NULL WHERE player_id=%s AND active""", (FULL_HEALTH // 2, player))
+        if offline_since is not None and corpse_area is None:
             health, fraction = recover_health(health, fraction, offline_since, int(now * 1000),
                                               will, meal_will, meal_until)
             connection.execute("""UPDATE characters SET health=%s, offline_since_ms=NULL,
                                offline_health_fraction=0 WHERE player_id=%s AND active""", (health, player))
             connection.execute("UPDATE room_presence SET health_fraction=%s WHERE player_id=%s",
                                (fraction, player))
-        classes = {player: hero_class}
+        # Spirits report their class plus 3, so every cartridge draws a ghost.
+        classes = {player: hero_class + (3 if corpse_area is not None else 0)}
         for _, _, _, peer_id in peers:
-            peer_class = active_character_class(connection, peer_id)
-            classes[peer_id] = 9 if peer_class is None else peer_class
+            classes[peer_id] = roster_class(connection, peer_id)
         roster = [(color, *position, player), *peers]
         if forest is not None:
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
@@ -275,6 +281,15 @@ def active_character_class(connection: psycopg.Connection, player: int) -> int |
         (player,),
     ).fetchone()
     return None if row is None else row[0]
+
+
+def roster_class(connection: psycopg.Connection, player: int) -> int:
+    """A roster record's class digit: 0-2, 3-5 for a spirit of that class, 9 unknown."""
+    row = connection.execute(
+        "SELECT class, corpse_area IS NOT NULL FROM characters WHERE player_id = %s AND active",
+        (player,),
+    ).fetchone()
+    return 9 if row is None else row[0] + (3 if row[1] else 0)
 
 
 def assign_color(connection: psycopg.Connection, player: int, used: set[int]) -> int:
@@ -707,6 +722,15 @@ def daylight(now: float) -> tuple[str, int]:
 def realm_clock() -> str:
     phase, left = daylight(time.time())
     return f"{phase}{min(left, 9999):04d}"
+
+
+@router.post("/v1/corpse", response_class=PlainTextResponse)
+def corpse(player: int = Depends(player_id)) -> str:
+    """Where a spirit's body lies: area (2 digits), x and y (3 digits each), or NONE."""
+    with open_db() as connection:
+        row = connection.execute("""SELECT corpse_area, corpse_x, corpse_y FROM characters
+            WHERE player_id=%s AND active AND corpse_area IS NOT NULL""", (player,)).fetchone()
+    return "NONE" if row is None else f"{row[0]:02d}{row[1]:03d}{row[2]:03d}"
 
 
 @router.post("/v1/realms", response_class=PlainTextResponse)

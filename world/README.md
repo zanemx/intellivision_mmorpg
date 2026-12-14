@@ -78,6 +78,8 @@ through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
 Each south gate takes the hero back to the preceding room. The forest's east
 gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
+The village's west gate leads to the **Graveyard** (area 6), where defeated
+heroes rise as spirits.
 
 Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
 status bar. Tile coordinates start at zero in the top left. Ground (`.`),

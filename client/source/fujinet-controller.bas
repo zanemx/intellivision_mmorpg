@@ -30,7 +30,7 @@
     DIM #cell_style(440), #room_art(1500)
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(80)
-    DIM #pad_q(2)
+    DIM #pad_q(2), #corpse_d(8)
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
@@ -92,6 +92,7 @@ CONST ENTER_CHARACTER = 22
 CONST DELETE_CHARACTER = 23
 CONST LOAD_CLOCK = 24
 CONST LOAD_DISCOVERY = 25
+CONST LOAD_CORPSE = 26
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -135,6 +136,7 @@ CONST MOTH_CARD = $1800 + 39 * 8 + 2   ' orange MOB card (the loading moth too)
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
 CONST EYES_CARD = $0800 + 53 * 8 + 6
+CONST CORPSE_CARD = $0800 + 63 * 8 + 7   ' a spirit's body, white
 ' Light radius in tiles (3 for everyone until light items exist): squared
 ' distance up to LIGHT_LIT is lit, up to LIGHT_DIM dim, beyond that dark.
 CONST LIGHT_LIT = 12
@@ -554,6 +556,7 @@ load_current_area:
 show_area:
     in_world = 0
     GOSUB fetch_clock
+    #corpse_cell = ABSENT : IF #spirit THEN #corpse_due = 1
     area_id = pending_area
     FOR cell = 0 TO 109
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
@@ -660,6 +663,7 @@ play:
 check_clock:
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
+    IF #corpse_due THEN #corpse_due = 0 : GOSUB fetch_corpse : GOSUB draw_hud
     IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
     GOTO play
 
@@ -830,7 +834,7 @@ END
 
 draw_map: PROCEDURE
     ' The status row starts on black. Lit spans advance onto the room color.
-    IF area_id < 6 THEN #ground = area_ground(area_id) ELSE #ground = 4
+    IF area_id < 7 THEN #ground = area_ground(area_id) ELSE #ground = 4
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
     MODE 0,0,#ground,0,#ground
@@ -840,6 +844,8 @@ draw_map: PROCEDURE
     DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
     DEFINE 59,4,bridge_bitmaps
+    WAIT
+    DEFINE 63,1,corpse_bitmap
     WAIT
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
@@ -868,7 +874,12 @@ draw_hud: PROCEDURE
         ASM STRING "LEVEL UP"
         ASM DECLE 0
     ELSE
-        text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
+        IF #spirit THEN
+            ' The spirit's goal until it touches its body.
+            PRINT AT HUD_ROW COLOR 7,"SPIRIT"
+        ELSE
+            text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
+        END IF
     END IF
     PRINT AT HUD_ROW + 9 COLOR 7,"LV"
     PRINT AT HUD_ROW + 11 COLOR 7,<>char_level
@@ -880,8 +891,11 @@ hero_card: PROCEDURE
     ' A hero whose color matches the room's ground is drawn in black instead.
     #hero_ink = stic_colors(eh)
     IF #hero_ink = #ground_fg THEN #hero_ink = 0
-    IF #hero_class(eh) < 3 THEN
-        #ecard = CLASS_CARD + #hero_class(eh) * 16 + #hero_ink
+    ' Class 3-5 is a spirit of class 0-2: the same figure, drawn white.
+    #hc = #hero_class(eh)
+    IF #hc >= 3 AND #hc <= 5 THEN #hc = #hc - 3 : #hero_ink = 7
+    IF #hc < 3 THEN
+        #ecard = CLASS_CARD + #hc * 16 + #hero_ink
     ELSE
         #ecard = $0800 + #hero_ink
     END IF
@@ -891,7 +905,7 @@ END
 ' Show the stride pose through the middle four pixels of each eight-pixel step.
 walking_hero_card: PROCEDURE
     GOSUB hero_card
-    IF #hero_class(eh) < 3 THEN #ecard = #ecard + ((#walk_phase AND 4) * 2)
+    IF #hero_class(eh) < 6 THEN #ecard = #ecard + ((#walk_phase AND 4) * 2)
     RETURN
 END
 
@@ -916,6 +930,7 @@ draw_cell: PROCEDURE
     IF local_ready THEN
         IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
     END IF
+    IF ecell = #corpse_cell AND #ecard = 0 THEN #ecard = CORPSE_CARD
     IF ecell = #fx_cell THEN #ecard = #fx_art
     ' The float is sprite 7 over the water card (the bolt's sprite: no bolt
     ' flies while the line is out), bobbing between its two frames.
@@ -1116,6 +1131,7 @@ END
 ' to) card #tcell.
 cell_taken: PROCEDURE
     #taken = 0
+    IF #spirit THEN RETURN  ' A spirit walks through the living.
     IF #wolf_count THEN
         FOR #tk = 0 TO #wolf_count - 1
             IF #wolves(#tk) = #tcell THEN #taken = 1
@@ -1126,6 +1142,39 @@ cell_taken: PROCEDURE
     NEXT #tk
     RETURN
 END
+
+' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
+' NONE. The body is drawn only in its own room.
+fetch_corpse: PROCEDURE
+    #old_corpse = #corpse_cell : #corpse_cell = ABSENT
+    request_kind = LOAD_CORPSE
+    GOSUB api_post
+    IF fn_ok THEN
+        IF reply_len = 8 THEN
+            FOR #ck = 0 TO 7 : #corpse_d(#ck) = (PEEK(FN_RX + #ck) AND 255) - 48 : NEXT #ck
+            IF #corpse_d(0) * 10 + #corpse_d(1) = area_id THEN
+                #cx = #corpse_d(2) * 100 + #corpse_d(3) * 10 + #corpse_d(4)
+                #cy = #corpse_d(5) * 100 + #corpse_d(6) * 10 + #corpse_d(7)
+                #corpse_cell = (#cy / 8) * 20 + #cx / 8
+            END IF
+        END IF
+        GOSUB api_close
+    END IF
+    IF #old_corpse <> ABSENT AND #old_corpse <> #corpse_cell THEN ecell = #old_corpse : GOSUB draw_cell
+    IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
+    RETURN
+END
+
+corpse_bitmap:
+    ' A fallen hero: a body lying on its side.
+    BITMAP "........"
+    BITMAP "........"
+    BITMAP "........"
+    BITMAP ".XX....."
+    BITMAP "XXXXXXX."
+    BITMAP ".XXXXXXX"
+    BITMAP "..X..X.."
+    BITMAP "........"
 
 place_me_sprite: PROCEDURE
     eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
@@ -1372,6 +1421,11 @@ publish_roster:
     NEXT hero
     local_slot = next_local
     position_ok = 1
+    ' Our record's class digit says whether we walk as a spirit (3-5).
+    IF local_slot < 15 THEN
+        #spirit_now = (#hero_class(local_slot) >= 3) AND (#hero_class(local_slot) <= 5)
+        IF #spirit_now <> #spirit THEN #spirit = #spirit_now : #corpse_due = 1
+    END IF
     IF was_full THEN
         was_full = 0
         FOR ecell = 0 TO 219
@@ -1504,7 +1558,7 @@ END
 ' Keypad 2/4/6/8 attack up/left/right/down, turning the hero to face the shot.
 ' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
-    IF #held_menu THEN RETURN
+    IF #held_menu OR #spirit THEN RETURN  ' A spirit can neither fight nor fish.
     IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
@@ -3276,10 +3330,11 @@ path_text:
     DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
     DATA 47,118,49,47,99,108,111,99,107   ' /v1/clock
     DATA 47,118,49,47,100,105,115,99,111,118,101,114,121   ' /v1/discovery
+    DATA 47,118,49,47,99,111,114,112,115,101   ' /v1/corpse
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -3323,7 +3378,8 @@ END
 ' Day ground color per area id: dark green grass (training grounds, village,
 ' lake shore), gray courtyard stone, olive forest floor. Others use grass.
 area_ground:
-    DATA 4,4,8,4,11,4
+    ' Areas 0-6; the graveyard (6) is gray, so its headstones show black.
+    DATA 4,4,8,4,11,4,8
 
 ' Ground, path, wall, tree, water, fountain, door, gate and training dummy.
 tile_words:

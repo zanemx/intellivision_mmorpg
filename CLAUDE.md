@@ -105,8 +105,8 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  after that change: about 1,100 words at $5000, 380 at $A000, 80 at $C040,
-  300 at $D000 and 640 at $F000.
+  now: about 570 words at $5000, 340 at $A000, 80 at $C040, 240 at $D000 and
+  110 at $F000.
   Code placed after `ASM DATA_RETURN:` is overwritten by the data that
   `ASM ORG DATA_RETURN` puts there.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
@@ -125,7 +125,7 @@ Text color tells players what it is. Follow this on every screen:
   Terrain or heroes in the ground's own color are drawn in black.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (0–52 in use: 26–38 are redefined while
-  in the world, so menu art lives at 39 and up; see the comment by the
-  `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+- 8 hardware sprites, 64 GRAM cards (all in use: 26–38 are redefined while
+  in the world, so menu art lives at 39 and up; in the world 53–58 are the
+  eyes, 59–62 the drawbridge and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.
