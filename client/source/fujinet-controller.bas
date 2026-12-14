@@ -203,7 +203,7 @@ title_link:
 title_ready:
     ASM CALL say_text
     ASM DECLE $200 + 141, 2
-    ASM STRING "  PRESS BUTTON "
+    ASM STRING "  PRESS ENTER  "
     ASM DECLE 0
 title_wait:
     ' Any disc direction, side button or keypad key goes on.
@@ -257,7 +257,7 @@ find_server:
     GOSUB api_close
     ASM CALL say_text
     ASM DECLE $200 + 222, 2
-    ASM STRING "BUTTON: CONNECT"
+    ASM STRING "ENTER: CONNECT "
     ASM DECLE 0
     menu_pick = 0
 pick_server:
@@ -361,7 +361,7 @@ edit_name:
     ASM DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 202, 2
-    ASM STRING "BUTTON: DONE"
+    ASM STRING "ENTER: DONE "
     ASM DECLE 0
     IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
     name_pos = 0
@@ -917,7 +917,9 @@ draw_cell: PROCEDURE
         IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
     END IF
     IF ecell = #fx_cell THEN #ecard = #fx_art
-    IF ecell = #fish_cell THEN #ecard = $0922 + (#fish_frames AND 8)
+    ' The float is sprite 7 over the water card (the bolt's sprite: no bolt
+    ' flies while the line is out), bobbing between its two frames.
+    IF ecell = #fish_cell THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,$0922 + (#fish_frames AND 8)
     IF #ecard THEN GOSUB overlay_art
     GOSUB show_card
     RETURN
@@ -1240,7 +1242,7 @@ submit_item:
     END IF
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON: BACK TO BAG"
+    ASM STRING "ENTER: BACK TO BAG "
     ASM DECLE 0
 item_result_wait:
     GOSUB modal_input
@@ -1469,7 +1471,7 @@ END
 ' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
     IF #held_menu THEN RETURN
-    IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 THEN #button_held = 0 : RETURN
+    IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
@@ -1504,7 +1506,7 @@ fishing_frame: PROCEDURE
         IF #fish_frames THEN #fish_frames = #fish_frames - 1
         ecell = #fish_cell
         IF #fish_frames = 0 AND #shot = 0 THEN
-            #fish_cell = ABSENT : #fish_feedback = 120
+            #fish_cell = ABSENT : #fish_feedback = 120 : SPRITE 7,0
             GOSUB draw_cell
         ELSEIF (#fish_frames AND 7) = 0 THEN
             GOSUB draw_cell
@@ -1525,7 +1527,7 @@ fishing_frame: PROCEDURE
     IF #fish_label = #fish_message THEN RETURN
     #fish_message = #fish_label
     IF #fish_label = 0 THEN GOSUB draw_hud
-    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 2,"BUTTON TO FISH   "
+    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 2,"ENTER TO FISH    "
     IF #fish_label = 2 THEN PRINT AT HUD_ROW COLOR 7,"LINE CAST...     "
     IF #fish_label = 3 THEN PRINT AT HUD_ROW COLOR 6,"CAUGHT A FISH!   "
     IF #fish_label = 4 THEN PRINT AT HUD_ROW COLOR 7,"NO BITE          "
@@ -1732,7 +1734,7 @@ sheet_failed:
     ASM DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON: BACK"
+    ASM STRING "ENTER: BACK "
     ASM DECLE 0
 sheet_error_wait:
     GOSUB modal_input
@@ -1748,7 +1750,7 @@ END
 back_prompt: PROCEDURE
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON: BACK"
+    ASM STRING "ENTER: BACK "
     ASM DECLE 0
     RETURN
 END
@@ -1825,7 +1827,7 @@ professions_menu: PROCEDURE
     END IF
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "5 OR BUTTON: BACK"
+    ASM STRING "5 OR ENTER: BACK "
     ASM DECLE 0
 professions_wait:
     GOSUB modal_input
@@ -1946,7 +1948,7 @@ journal_actions:
     PRINT AT 180 COLOR text_color,"ABANDON QUEST"
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON: SELECT"
+    ASM STRING "ENTER: SELECT "
     ASM DECLE 0
 journal_action_wait:
     GOSUB modal_input
@@ -2022,12 +2024,12 @@ fetch_dialog:
             GOSUB draw_choices
             ASM CALL say_text
             ASM DECLE $200 + 220, 2
-            ASM STRING "BUTTON: SELECT"
+            ASM STRING "ENTER: SELECT "
             ASM DECLE 0
         ELSEIF #dialog_kind = 77 THEN
             ASM CALL say_text
             ASM DECLE $200 + 220, 2
-            ASM STRING "BUTTON: MORE"
+            ASM STRING "ENTER: MORE "
             ASM DECLE 0
         ELSE
             GOSUB back_prompt
@@ -2148,7 +2150,7 @@ option_describe: PROCEDURE
     IF option_row = 0 THEN
         ASM CALL say_text
         ASM DECLE $200 + 180, 2
-        ASM STRING "BUTTON: CHANGE NAME"
+        ASM STRING "ENTER: CHANGE NAME "
         ASM DECLE 0
     ELSEIF option_row = 1 THEN
         ASM CALL say_text
@@ -2174,7 +2176,7 @@ option_describe: PROCEDURE
     ELSE
         ASM CALL say_text
         ASM DECLE $200 + 180, 2
-        ASM STRING "BUTTON: CREATE HERO"
+        ASM STRING "ENTER: CREATE HERO "
         ASM DECLE 0
     END IF
     RETURN
@@ -2779,7 +2781,7 @@ slot_wait:
     IF #slot_cmd <= 3 THEN #slot_pick = #slot_cmd - 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_UP AND #slot_pick > 0 THEN #slot_pick = #slot_pick - 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_DOWN AND #slot_pick < 2 THEN #slot_pick = #slot_pick + 1 : GOTO slot_draw
-    IF #slot_cmd = SLOT_BUTTON THEN
+    IF #slot_cmd = SLOT_BUTTON OR #slot_cmd = SLOT_ENTER THEN
         IF #slot_pick >= char_count THEN GOTO create_hero
         GOTO enter_slot
     END IF
@@ -2882,12 +2884,12 @@ draw_slot_help: PROCEDURE
     IF #slot_pick < char_count THEN
         ASM CALL say_text
         ASM DECLE $200 + 200, 2
-        ASM STRING "BUTTON:PLAY CLR:DEL"
+        ASM STRING "ENTER:PLAY CLR:DEL "
         ASM DECLE 0
     ELSE
         ASM CALL say_text
         ASM DECLE $200 + 200, 2
-        ASM STRING "BUTTON:NEW CHARACTER"
+        ASM STRING "ENTER:NEW CHARACTER "
         ASM DECLE 0
     END IF
     ASM CALL say_text
@@ -2922,7 +2924,7 @@ slot_keys: PROCEDURE
     GOSUB read_input
     IF input_code = IN_UP THEN #slot_cmd = SLOT_UP
     IF input_code = IN_DOWN THEN #slot_cmd = SLOT_DOWN
-    IF input_code = IN_BUTTON THEN #slot_cmd = SLOT_BUTTON
+    IF input_code = IN_BUTTON AND #slot_cmd = 0 THEN #slot_cmd = SLOT_BUTTON
     RETURN
 END
 
@@ -2930,6 +2932,12 @@ END
 read_input: PROCEDURE
     WAIT
     input_code = 0
+    ' ENTER works like a side button everywhere (one press, no repeat).
+    IF CONT.KEY = KEY_ENTER THEN
+        IF #enter_down = 0 THEN #enter_down = 1 : input_code = IN_BUTTON : last_input = IN_BUTTON : held_frames = 0 : RETURN
+    ELSE
+        #enter_down = 0
+    END IF
     ' A keypad contact (one column bit) is never the disc or a side button.
     #pad_now = (CONT1 OR CONT2) AND $FF
     #pad_raw = #pad_now AND $E0
@@ -3690,7 +3698,7 @@ quest_picker: PROCEDURE
     IF #dialog_page OR #dialog_text(116) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
-    ASM STRING "BUTTON: OPEN"
+    ASM STRING "ENTER: OPEN "
     ASM DECLE 0
 quest_picker_draw:
     FOR cell = 0 TO 79
