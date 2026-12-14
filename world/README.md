@@ -173,6 +173,11 @@ printable ASCII characters. Each line occupies one display row. The ROM shows
 three lines per page and places the choices on the final offer page. Accepting
 a quest saves it for that character and switches the NPC to the active text.
 
+When one class needs different words, give the section `class_lines` keyed by
+`warrior`, `priest` or `mage`. Heroes of that class see those lines instead of
+`lines`; everyone else sees `lines`. [The Drillmaster's Trial](dialogue/gate_trial.yaml)
+tells warriors to press **8** while priests and mages still aim with 2/4/6/8.
+
 [The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
 `defeat` objective names the monster, a combat-enabled zone, and the
 required count. The quest names its turn-in NPC and sets the reward to

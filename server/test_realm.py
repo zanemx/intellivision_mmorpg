@@ -585,8 +585,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
 
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             hero, peer = post("players"), post("players")
-            for token, name in ((hero, "CADET"), (peer, "SQUIRE")):
-                post(f"characters/0/0/0/0/{name}", token)
+            for token, name, hero_class in ((hero, "CADET", 0), (peer, "SQUIRE", 2)):
+                post(f"characters/0/0/{hero_class}/0/{name}", token)
                 post("play/1", token)
                 self.assertEqual(states(post, token, name), (0, 0, 0, 1))
 
@@ -609,6 +609,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("talk/1/10/5/0", token).startswith(b"ODrillmaster Vale"))
                 post("accept/1/10/5", token)
                 self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
+                # The warrior is told to press 8; the mage still aims with 2/4/6/8.
+                active = post("talk/1/10/5/0", token)
+                self.assertIn(b"press 8 to attack" if token == hero else b"Use 2/4/6/8 to hit", active)
             check_gate(hero, False)
 
             post("play/1/64/16", hero)  # Immediately east of the dummy.
