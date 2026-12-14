@@ -101,6 +101,10 @@ def main() -> None:
                             str(args.jzintv), "-z3", f"--fujinet=127.0.0.1:{port}",
                             # Keypad for real controllers on a USB adapter; harmless without one.
                             f"--kbdhackfile={CLIENT / 'controller' / 'usb-controller.kbd'}",
+                            # The adapter's disc is digital. jzIntv autocenters sticks on macOS and
+                            # Windows, and keypad presses that leak onto the axes can drag that
+                            # center until disc pushes stop registering. Linux already uses noac.
+                            "--js0=noac", "--js1=noac",
                             *args.jzintv_args,
                             "-e", str(CLIENT / "bios" / "miniexec.bin"),
                             "-g", str(CLIENT / "bios" / "minigrom.bin"),
