@@ -54,6 +54,9 @@ disc or press **1**–**3**, press **ENTER** to play a hero or to start a
 menu, **ENTER** does what a side button does, and the screens ask for ENTER.
 In the world, the disc moves you and the keypad does the rest:
 
+Your hero is always red on your own screen and other heroes are gray. Party
+members will be orange and purple once parties exist.
+
 No two creatures stand on the same card. Walking into a wolf or another hero
 takes you straight through to the card beyond it, if that card is free;
 otherwise you stop where you are.
