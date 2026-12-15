@@ -179,7 +179,7 @@ case-insensitive. An unknown character returns HTTP 404.
 
 ### `POST /v1/sheet/{page}` (authenticated, ASCII)
 
-Keypad **2** opens the current character’s sheet. Each page reads the same
+Keypad **7** opens the current character’s sheet. Each page reads the same
 saved stats used by the armory. A player without a character receives `NOCHR`.
 The 108-byte reply starts with `S`, the page digit, the two-digit level,
 and a 20-byte space-padded race, class, and specialization line. Seven
@@ -445,7 +445,7 @@ successful catch. Grants share the same transaction as the kill, reward or catch
 
 ### Professions
 
-Keypad **5** opens the Professions menu. `POST /v1/professions` takes the
+The character screen's third page (keypad **7**, then **Right** twice) shows professions. `POST /v1/professions` takes the
 character owner's token and replies `NOCHR` if the player has no character.
 Its 62-byte reply contains `P`, a digit indicating whether the last catch
 raised fishing (0 or 1), then three 20-byte display fields.
@@ -493,7 +493,7 @@ retries the same target and action after a lost or mismatched reply. An
 acknowledgment releases the next batch. Ordinary rosters, including the poll
 on return from a menu, never reposition the local hero. Room admission uses
 the saved card after login, a gate crossing or an explicit `RELOAD`.
-If a move keeps failing, keypad **3** leaves for Character Select. Re-entering
+If a move keeps failing, keypad **3** leaves for Character Select without a menu. Re-entering
 restores the last saved card.
 
 For other heroes, each roster supplies a destination. The ROM queues the

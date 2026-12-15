@@ -233,10 +233,10 @@ its objective, turn-in NPC, and reward. Use Left/Right when more pages are
 available. To abandon it, select **Abandon Quest** twice. **Keep Quest**
 cancels the confirmation. An abandoned quest can be accepted from its NPC again.
 Press **7** on the keyboard or controller keypad from the map to see your
-character sheet. Both sheet pages show your level and XP toward the next
+character screen. Its attributes and combat pages show your level and XP toward the next
 level, and Character Select shows each hero's level. A new hero starts at **0 / 400**. Earn XP by
-defeating wolves and turning in quests. Use **Right** for combat stats, **Left** for attributes, and
-a side button or **Right Shift** to return to the map. The [character sheet
+defeating wolves and turning in quests. Use **Right** for combat stats and then professions, **Left** to go back, and
+**ENTER**, a side button or **Right Shift** to return to the map. The [character sheet
 screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
 Press **9** from the map to open your inventory. Use **Up/Down** to highlight a
 stack and a **side button** or **Right Shift** to select it. Use **Left/Right**
@@ -256,7 +256,7 @@ On Character Select:
 - **CLEAR** on a hero asks **DELETE NAME?**; **ENTER** deletes it with its
   quests and items, and **CLEAR** cancels.
 
-In the world, keypad **3** leaves for Character Select. Each hero returns to
+In the world, keypad **3** opens the menu; pick **CHARACTER SELECT** to leave. Each hero returns to
 the spot where you last played it, and a new hero starts in the training
 grounds.
 
