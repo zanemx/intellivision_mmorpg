@@ -330,11 +330,7 @@ connect_failed:
 ' ---- 4. Characters ---------------------------------------------------------
 characters:
     #spirit = 0
-    ' The character sheet borrows these cards for its labels; the slots need them back.
-    DEFINE 39,4,moth_vine_bitmaps
-    WAIT
-    DEFINE 43,9,gray_font
-    WAIT
+    GOSUB restore_menu_art
     request_kind = LIST_CHARACTERS
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO connect_failed
@@ -561,9 +557,11 @@ load_current_area:
     END IF
 show_area:
     in_world = 0
-    GOSUB fetch_clock
-    #corpse_cell = ABSENT : IF #spirit THEN #corpse_due = 1
     area_id = pending_area
+    ' A spirit sees the room in grays and daylight from the first frame.
+    GOSUB fetch_corpse
+    IF #corpse_ok THEN #spirit = #corpse_found
+    GOSUB fetch_clock
     FOR cell = 0 TO 109
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
         #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
@@ -703,6 +701,7 @@ retry_step:
 
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
+    IF #spirit THEN #npc_request = 0 : #qi = 60 : GOSUB table_notice : GOTO play  ' The living can't hear a spirit.
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
@@ -718,6 +717,7 @@ open_map_menu:
         IF #menu_pick THEN menu_key = 0 : GOTO characters
     ELSEIF menu_key = MENU_STATS THEN
         GOSUB character_stats
+        GOSUB restore_menu_art
     ELSE
         GOSUB browse_list
     END IF
@@ -904,15 +904,18 @@ hero_card: PROCEDURE
     ' color matches the room's ground is drawn in black instead.
     IF eh = local_slot THEN #hero_ink = 2 ELSE #hero_ink = $1000
     IF #hero_ink = #ground_fg THEN #hero_ink = 0
-    ' Class 3-5 is a spirit of class 0-2: the same figure, drawn white.
+    ' Class 3-5 is a spirit of class 0-2: the same figure, flickering white
+    ' and gray (ghost_flicker) so it shows on white or gray ground.
     #hc = #hero_class(eh)
-    IF #hc >= 3 AND #hc <= 5 THEN #hc = #hc - 3 : #hero_ink = 7
+    #ghost = (#hc >= 3 AND #hc <= 5)
+    IF #ghost THEN #hc = #hc - 3
     IF #hc < 3 THEN
         #ecard = CLASS_CARD + #hc * 16 + #hero_ink
     ELSE
         #ecard = $0800 + #hero_ink
     END IF
     IF #spirit THEN #gcard = #ecard : GOSUB spirit_gray : #ecard = #gcard
+    IF #ghost THEN #ecard = (#ecard AND $EFF8) + 7 + #ghost_phase * $0FF9
     RETURN
 END
 
@@ -1034,6 +1037,8 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
+    #ghost_t = #ghost_t + 1
+    IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker
     IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
@@ -1188,12 +1193,15 @@ END
 
 ' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
 ' NONE. The body is drawn only in its own room.
+' A body on the server means this hero is a spirit, which show_area needs
+' before painting so the room appears in grays from the first frame.
 fetch_corpse: PROCEDURE
-    #old_corpse = #corpse_cell : #corpse_cell = ABSENT
+    #old_corpse = #corpse_cell : #corpse_cell = ABSENT : #corpse_found = 0
     request_kind = LOAD_CORPSE
     GOSUB api_post
     IF fn_ok THEN
         IF reply_len = 8 THEN
+            #corpse_found = $FFFF  ' True as the roster check computes it.
             FOR #ck = 0 TO 7 : #corpse_d(#ck) = (PEEK(FN_RX + #ck) AND 255) - 48 : NEXT #ck
             IF #corpse_d(0) * 10 + #corpse_d(1) = area_id THEN
                 #cx = #corpse_d(2) * 100 + #corpse_d(3) * 10 + #corpse_d(4)
@@ -1203,6 +1211,9 @@ fetch_corpse: PROCEDURE
         END IF
         GOSUB api_close
     END IF
+    #corpse_ok = fn_ok
+    ' Before the room is painted (show_area), painting will draw the body.
+    IF in_world = 0 THEN RETURN
     IF #old_corpse <> ABSENT AND #old_corpse <> #corpse_cell THEN ecell = #old_corpse : GOSUB draw_cell
     IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
     RETURN
@@ -1400,6 +1411,12 @@ toggle_stance: PROCEDURE
     ELSE
         #qi = 40
     END IF
+    GOSUB table_notice
+    RETURN
+END
+
+' Shows the 20-character line at stance_text(#qi) on the HUD row for 2 seconds.
+table_notice: PROCEDURE
     FOR #pk = 0 TO 19 : #notice_text(#pk) = stance_text(#qi + #pk) : NEXT #pk
     #notice_frames = 120 : GOSUB draw_notice
     RETURN
@@ -1409,6 +1426,7 @@ stance_text:
     DATA 83,84,65,78,67,69,58,32,79,70,70,69,78,83,73,86,69,32,32,32
     DATA 83,84,65,78,67,69,58,32,68,69,70,69,78,83,73,86,69,32,32,32
     DATA 79,78,76,89,32,79,78,69,32,83,80,69,76,76,32,89,69,84,32,32
+    DATA 84,72,69,89,32,67,65,78,39,84,32,72,69,65,82,32,89,79,85,32
 
 ' A hero standing on the road (path tile 1) is shown as a sprite when one is
 ' free, so the road stays under it instead of a card with grass behind it.
@@ -1429,6 +1447,29 @@ END
 
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
     ASM ORG $D000
+
+' Every 15 frames (4 times a second) ghosts swap between white and gray, and
+' each standing ghost card or sprite is redrawn in the new color.
+ghost_flicker: PROCEDURE
+    #ghost_phase = 1 - #ghost_phase
+    IF local_ready = 0 THEN RETURN
+    IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
+    FOR rh = 0 TO 14
+        IF rh <> local_slot AND #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
+        END IF
+    NEXT rh
+    FOR ra = 1 TO 6
+        rh = #owner(ra)
+        IF rh <> ABSENT THEN
+            IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+                eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
+                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+            END IF
+        END IF
+    NEXT ra
+    RETURN
+END
 
 exchange_room: PROCEDURE
     position_ok = 0 : idle_frames = 0 : reload_area = 0
@@ -2796,6 +2837,18 @@ auto_clockwise:
     ASM DATA_RETURN:
     ASM ORG $F000
 
+' The character sheet borrows GRAM 26 and up for its labels, including the
+' moth, vine and gray letters at 39-51; menus and the loading moth need them back.
+restore_menu_art: PROCEDURE
+    DEFINE 39,4,moth_vine_bitmaps
+    WAIT
+    DEFINE 43,9,gray_font
+    WAIT
+    RETURN
+END
+
+
+
 ' ---- Gray prompts ---------------------------------------------------------------
 ' Prints gray line #gray_line (20 columns) at text_pos using GRAM letters 30-50.
 print_gray: PROCEDURE
@@ -3960,6 +4013,7 @@ fetch_clock: PROCEDURE
         GOSUB api_close
     END IF
     IF #clock_night THEN #clock_night = 1
+    IF #spirit THEN #clock_night = 0  ' Spirits see as if by day.
     IF #clock_night <> #night THEN
         #night = #clock_night
         IF in_world AND local_ready THEN GOSUB relight
