@@ -38,7 +38,7 @@
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     CONST ABSENT = $FFFF
-    CONST MAX_REPLY = 129
+    CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
     CONST ROOM_RECORD = 8
     CONST ROOM_BYTES = 120
 ' Leave the FujiNet emulator mailbox at $9C00-$9FFF unclaimed.
@@ -93,6 +93,7 @@ CONST DELETE_CHARACTER = 23
 CONST LOAD_CLOCK = 24
 CONST LOAD_DISCOVERY = 25
 CONST LOAD_CORPSE = 26
+CONST LOAD_SCREEN = 27     ' /v1/screen/{screen}/{page}/{selection}
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -755,8 +756,7 @@ open_map_menu:
         GOSUB game_menu
         IF #menu_pick THEN menu_key = 0 : GOTO characters
     ELSEIF menu_key = MENU_STATS THEN
-        GOSUB character_stats
-        GOSUB restore_menu_art
+        #scr_id = 0 : GOSUB screen_view
     ELSE
         GOSUB browse_list
     END IF
@@ -1939,93 +1939,9 @@ invalid_sheet:
     RETURN
 END
 
-character_stats: PROCEDURE
-    #sheet_page = 0
-fetch_sheet:
-    GOSUB read_sheet
-    CLS
-    IF #menu_len = 0 THEN GOTO sheet_failed
-    GOSUB load_sheet_labels
-    text_color = 6 : text_pos = 1 : GOSUB print_name
-    PRINT AT 10,CLASS_CARD + hero_cls * 16 + 6
-    PRINT AT 14 COLOR 7,"LV"
-    FOR cell = 2 TO 3
-        text_pos = 15 + cell : key_char = #menu_text(cell) : GOSUB print_char
-    NEXT cell
-    text_color = 7
-    FOR cell = 0 TO 18
-        text_pos = 21 + cell : key_char = #menu_text(4 + cell) : GOSUB print_char
-    NEXT cell
-    IF #sheet_page = 0 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 41, 6
-        ASM STRING "ATTRIBUTES     1/3"
-        ASM DECLE 0
-    ELSE
-        ASM CALL say_text
-        ASM DECLE $200 + 41, 6
-        ASM STRING "COMBAT         2/3"
-        ASM DECLE 0
-    END IF
-    FOR menu_row = 0 TO 6
-        #text_offset = 24 + menu_row * 12
-        ' Inset normal rows one card. A full-width signed value uses the whole row.
-        inset = 0
-        IF #menu_text(#text_offset + 1) = 32 THEN inset = 1
-        text_pos = 60 + 20 * menu_row + inset
-        FOR digit = 0 TO 7
-            PRINT AT text_pos,sheet_labels(#sheet_page * 56 + menu_row * 8 + digit)
-            text_pos = text_pos + 1
-        NEXT digit
-        text_pos = 68 + 20 * menu_row - inset
-        FOR digit = 0 TO 11
-            key_char = #menu_text(#text_offset + digit)
-            IF key_char <> 32 THEN GOSUB print_char
-            text_pos = text_pos + 1
-        NEXT digit
-    NEXT menu_row
-    IF #menu_len = 128 THEN
-        text_pos = 200 : #text_offset = 108 : text_color = 6 : GOSUB print_menu_line
-    END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 221, 2
-    ASM STRING "L/R:PAGE ENTER:BACK"
-    ASM DECLE 0
-sheet_wait:
-    GOSUB modal_input
-    IF reload_area THEN RETURN
-    IF input_code = IN_BUTTON THEN RETURN
-    IF input_code = IN_RIGHT AND #sheet_page = 0 THEN #sheet_page = 1 : GOTO fetch_sheet
-    IF input_code = IN_LEFT AND #sheet_page = 1 THEN #sheet_page = 0 : GOTO fetch_sheet
-    IF input_code = IN_RIGHT AND #sheet_page = 1 THEN
-        GOSUB professions_menu
-        IF reload_area OR #prof_back = 0 THEN RETURN
-        GOTO fetch_sheet
-    END IF
-    GOTO sheet_wait
-sheet_failed:
-    ASM CALL say_text
-    ASM DECLE $200 + 40, 2
-    ASM STRING "STATS UNAVAILABLE"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 80, 7
-    ASM STRING "OPEN AGAIN TO RETRY"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "ENTER: BACK "
-    ASM DECLE 0
-sheet_error_wait:
-    GOSUB modal_input
-    IF reload_area THEN RETURN
-    IF input_code <> IN_BUTTON THEN GOTO sheet_error_wait
-    RETURN
-END
 
     ASM ORG $A000
 
-    INCLUDE "stat_labels.bas"
 
 back_prompt: PROCEDURE
     ASM CALL say_text
@@ -2115,6 +2031,54 @@ death_line:
     DATA MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6
     DATA $0200 + 10,$0200 + 31,$0200 + 48,$0200 + 70,$0200 + 89,$0200 + 108,$0200 + 131,$0200 + 150
 
+' A screen the realm composes (see server/screens.py): page count, selectable
+' rows, then rows split by "|", "~" + digit for color and "^" + digit for an
+' icon (0-2 class figure, 3-8 rarity gem). Left/Right page, Up/Down select,
+' ENTER or the side button closes it.
+screen_view: PROCEDURE
+    #scr_page = 0 : #scr_sel = 0
+screen_fetch:
+    request_kind = LOAD_SCREEN : GOSUB api_post
+    CLS
+    #scr_pages = 1 : #scr_items = 0
+    IF fn_ok AND reply_len >= 3 AND reply_len <= 512 AND (PEEK(FN_RX) AND 255) = 87 THEN
+        #scr_pages = (PEEK(FN_RX + 1) AND 255) - 48
+        #scr_items = (PEEK(FN_RX + 2) AND 255) - 48
+        text_pos = 0 : text_color = 7 : #pk = 3
+        WHILE #pk < reply_len AND text_pos < 240
+            key_char = PEEK(FN_RX + #pk) AND 255
+            IF key_char = 124 THEN
+                text_pos = (text_pos / 20 + 1) * 20
+            ELSEIF key_char = 126 THEN
+                #pk = #pk + 1 : text_color = (PEEK(FN_RX + #pk) AND 7)
+            ELSEIF key_char = 94 THEN
+                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 15) - 3
+                IF #qi < 0 THEN #card = CLASS_CARD + (#qi + 3) * 16 + text_color ELSE #card = rarity_cards(#qi)
+                PRINT AT text_pos,#card : text_pos = text_pos + 1
+            ELSE
+                IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
+                GOSUB print_char : text_pos = text_pos + 1
+            END IF
+            #pk = #pk + 1
+        WEND
+    ELSE
+        ASM CALL say_text
+        ASM DECLE $200 + 40, 7
+        ASM STRING "SCREEN UNAVAILABLE"
+        ASM DECLE 0
+    END IF
+    GOSUB api_close
+    IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
+screen_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
+    IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+    IF input_code = IN_LEFT THEN #scr_page = (#scr_page + #scr_pages - 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+    IF input_code = IN_DOWN AND #scr_sel + 1 < #scr_items THEN #scr_sel = #scr_sel + 1 : GOTO screen_fetch
+    IF input_code = IN_UP AND #scr_sel > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
+    GOTO screen_wait
+END
+
 loading_room: PROCEDURE
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
@@ -2162,43 +2126,6 @@ read_professions: PROCEDURE
     RETURN
 END
 
-professions_menu: PROCEDURE
-    GOSUB read_professions
-    CLS
-    DEFINE 34,5,bolt_bitmap  ' The sheet's labels borrowed the rarity gem card.
-    WAIT
-    text_color = 6 : text_pos = 1 : GOSUB print_name
-    ASM CALL say_text
-    ASM DECLE $200 + 41, 6
-    ASM STRING "PROFESSIONS    3/3"
-    ASM DECLE 0
-    IF #menu_len THEN
-        text_pos = 80 : #text_offset = 2 : text_color = 7 : GOSUB print_menu_line
-        IF #menu_text(23) <> 32 THEN
-            ASM CALL say_text
-            ASM DECLE $200 + 120, 6
-            ASM STRING "LAST CATCH"
-            ASM DECLE 0
-            text_pos = 140 : #text_offset = 22 : GOSUB print_menu_line
-            text_pos = 160 : #text_offset = 42 : text_color = 7 : GOSUB print_menu_line
-        END IF
-    ELSE
-        ASM CALL say_text
-        ASM DECLE $200 + 80, 2
-        ASM STRING "SKILLS UNAVAILABLE"
-        ASM DECLE 0
-    END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 221, 2
-    ASM STRING "L/R:PAGE ENTER:BACK"
-    ASM DECLE 0
-professions_wait:
-    GOSUB modal_input
-    #prof_back = 0
-    IF reload_area OR input_code = IN_BUTTON THEN RETURN
-    IF input_code = IN_LEFT THEN #prof_back = 1 : RETURN
-    GOTO professions_wait
-END
 
 ' ---- Menus and text ---------------------------------------------------------
 
@@ -2452,7 +2379,7 @@ modal_input: PROCEDURE
         ' The debounced key lags release by a few frames; wait for it too.
         IF CONT1 = 0 AND CONT2 = 0 AND CONT.KEY = KEY_NONE THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT THEN
+    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS THEN
         GOSUB read_map_keys
         IF (#held_menu OR #shoot_dir OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
@@ -2735,6 +2662,10 @@ api_post: PROCEDURE
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN GOSUB append_npc_query
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
+    ELSEIF request_kind = LOAD_SCREEN THEN
+        url_coord = #scr_id : GOSUB append_choice
+        url_coord = #scr_page : GOSUB append_choice
+        url_coord = #scr_sel : GOSUB append_choice
     ELSEIF request_kind = LOAD_SHEET THEN
         url_coord = #sheet_page : GOSUB append_choice
         FOR fn_i = 0 TO 4
@@ -3659,10 +3590,11 @@ path_text:
     DATA 47,118,49,47,99,108,111,99,107   ' /v1/clock
     DATA 47,118,49,47,100,105,115,99,111,118,101,114,121   ' /v1/discovery
     DATA 47,118,49,47,99,111,114,112,115,101   ' /v1/corpse
+    DATA 47,118,49,47,115,99,114,101,101,110   ' /v1/screen
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10
 page_divisor:
     DATA 10000,1000,100,10,1
 

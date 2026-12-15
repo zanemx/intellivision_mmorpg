@@ -177,9 +177,27 @@ formulas are designed. The sheet also includes the last assigned `color_slot`
 name, quantity, and optional rarity of each carried stack. Name lookup is
 case-insensitive. An unknown character returns HTTP 404.
 
+### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated, ASCII)
+
+The realm composes some cartridge screens so they can grow without ROM space.
+Screen `0` is the character screen that keypad **7** opens: SUMMARY,
+ATTRIBUTES, COMBAT, TALENTS, MOVES (special moves and professions), GEAR and
+INVENTORY. `page` is 0-9 and `selection` (0-9) is the highlighted row on
+pages that have one. A player without a character receives `NOCHR`.
+
+A reply is at most 255 bytes: `W`, the page count digit, the count of
+selectable rows, then up to twelve screen rows joined by `|`. Inside a row,
+`~` and a digit 0-7 switch the text color until changed again (colors carry
+across rows), and `^` and a digit draw one card: 0-2 are the warrior, priest
+and mage figures in the current color, 3-8 the rarity gem for tiers 0-5. A row
+shows at most twenty cards. Left and Right change pages, wrapping; Up and Down
+move the selection and request the page again; ENTER, a side button or 7
+returns to the map. Room polling continues while the screen is open.
+
 ### `POST /v1/sheet/{page}` (authenticated, ASCII)
 
-Keypad **7** opens the current character’s sheet. Each page reads the same
+The ROM reads the sheet for the level and XP row on Character Select and after
+level-ups. Each page reads the same
 saved stats used by the armory. A player without a character receives `NOCHR`.
 The 108-byte reply starts with `S`, the page digit, the two-digit level,
 and a 20-byte space-padded race, class, and specialization line. Seven

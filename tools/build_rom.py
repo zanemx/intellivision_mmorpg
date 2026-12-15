@@ -26,8 +26,6 @@ import tempfile
 
 from PIL import Image
 
-from stat_labels import compile_labels
-
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "client" / "source"
 OUTPUT = ROOT / "client" / "intv-fujinet-controller"
@@ -74,7 +72,6 @@ def main() -> None:
                       "npcs/village_elder", "monsters/forest_wolf"):
             sprite = SPRITES / (asset + ".png")
             (build / (sprite.stem + ".bas")).write_text(bitmap_rows(sprite), encoding="ascii")
-        (build / "stat_labels.bas").write_text(compile_labels(), encoding="ascii")
         asm = build / "game.asm"
         subprocess.run([str(compiler), "--jlp", "fujinet-controller.bas", str(asm),
                         str(intybasic_dir)], cwd=build, check=True)
