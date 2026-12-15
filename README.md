@@ -23,7 +23,6 @@ In the Training Grounds, the southern drawbridge crosses the moat
 [rises at night](docs/screenshots/training-bridge-night.png).
 If you're on the bridge at nightfall, you'll return to the bank.
 
-The **LOADING ROOM** dots animate while FujiNet fetches each area.
 Up to 15 players share the realm,
 each in a distinct color with a class sprite (warrior,
 priest or mage). The server saves every step in PostgreSQL, blocks walls,

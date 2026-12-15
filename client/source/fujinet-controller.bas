@@ -687,6 +687,8 @@ restore_avatar:
     IF #combat THEN GOSUB draw_gauges  ' A repainted room needs its gauges back.
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
+    ' draw_map paints terrain only; the body is an overlay, so draw it now.
+    IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
     IF #night THEN GOSUB relight
     GOSUB fetch_discovery
     IF reload_area THEN GOTO load_current_area
@@ -742,7 +744,7 @@ retry_step:
 
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
-    IF #spirit THEN #npc_request = 0 : #qi = 60 : GOSUB table_notice : GOTO play  ' The living can't hear a spirit.
+    IF #spirit THEN #npc_request = 0 : GOTO play  ' The living can't hear a spirit.
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
@@ -795,8 +797,6 @@ door_wait:
     gate_request = 0 : #release_disc = 1 : in_world = 1
     GOTO play
 preview_gate:
-    ' The old room stays up while loading, so give the HUD row to the message.
-    FOR cell = HUD_ROW TO HUD_ROW + 19 : PRINT AT cell,0 : NEXT cell
     GOSUB loading_room
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
@@ -1474,7 +1474,6 @@ stance_text:
     DATA 83,84,65,78,67,69,58,32,79,70,70,69,78,83,73,86,69,32,32,32
     DATA 83,84,65,78,67,69,58,32,68,69,70,69,78,83,73,86,69,32,32,32
     DATA 79,78,76,89,32,79,78,69,32,83,80,69,76,76,32,89,69,84,32,32
-    DATA 84,72,69,89,32,67,65,78,39,84,32,72,69,65,82,32,89,79,85,32
 
 ' A hero standing on the road (path tile 1) is shown as a sprite when one is
 ' free, so the road stays under it instead of a card with grass behind it.
@@ -2112,18 +2111,12 @@ END
 loading_room: PROCEDURE
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
-    ASM CALL say_text
-    ASM DECLE $200 + const_HUD_ROW + 3, 7
-    ASM STRING "LOADING ROOM"
-    ASM DECLE 0
     RETURN
 END
 
-' Keep the dots moving during FujiNet waits and retransmission delays.
+' Counts frames spent waiting on FujiNet while a room loads (no text shown).
 loading_frame: PROCEDURE
     #loading = #loading + 1
-    PRINT AT 15 COLOR 7,"..."
-    PRINT AT 15 + (#loading / 8 % 3) COLOR 6,"."
     RETURN
 END
 
