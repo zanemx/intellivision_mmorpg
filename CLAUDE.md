@@ -105,8 +105,9 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now: about 570 words at $5000, 340 at $A000, 80 at $C040, 240 at $D000 and
-  110 at $F000.
+  now: about 290 words at $5000, 340 at $A000, 50 at $C040, 240 at $D000 and
+  110 at $F000. A window that overflows runs into the next one without an
+  error, so check each window's last address in an as1600 listing (`-l`).
   Code placed after `ASM DATA_RETURN:` is overwritten by the data that
   `ASM ORG DATA_RETURN` puts there.
   Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
