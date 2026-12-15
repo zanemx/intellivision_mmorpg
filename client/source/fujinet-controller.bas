@@ -1011,7 +1011,9 @@ draw_cell: PROCEDURE
             END IF
         END IF
     END IF
-    IF ecell = #corpse_cell AND #ecard = 0 THEN #ecard = CORPSE_CARD
+    ' The body is sprite 7 (a spirit never shoots or fishes), so the tile under
+    ' it keeps its own colors: black on a white road, black on gray ground.
+    IF ecell = #corpse_cell THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,CORPSE_CARD
     IF ecell = #fx_cell THEN #ecard = #fx_art
     ' The float is sprite 7 over the water card (the bolt's sprite: no bolt
     ' flies while the line is out), bobbing between its two frames.
@@ -1259,6 +1261,7 @@ fetch_corpse: PROCEDURE
     #corpse_ok = fn_ok
     ' Before the room is painted (show_area), painting will draw the body.
     IF in_world = 0 THEN RETURN
+    IF #corpse_cell = ABSENT THEN SPRITE 7,0
     IF #old_corpse <> ABSENT AND #old_corpse <> #corpse_cell THEN ecell = #old_corpse : GOSUB draw_cell
     IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
     RETURN
@@ -2838,13 +2841,7 @@ END
 ' ---- Data ------------------------------------------------------------------
 
 door_restore: PROCEDURE
-    ASM MVII #array_&DOOR_SAVE,R4
-    ASM MVII #$264,R5
-    ASM MVII #80,R2
-    ASM @@copy: MVI@ R4,R0
-    ASM MVO@ R0,R5
-    ASM DECR R2
-    ASM BNEQ @@copy
+    FOR #di = 0 TO 12 : POKE $02DC + #di,#door_save(#di) : NEXT #di
     RETURN
 END
 
@@ -4627,69 +4624,27 @@ peer_advance:
     RETURN
 END
 
-' The "ENTER?" box over map rows 5-8, columns 1-18, saving those rows first.
-' Each $2000 card advances the color stack (black, ground, black, ground), so
-' column 1 switches to black and column 19 keeps its old color. R1 tracks the
-' original stack parity as $2000 or 0.
+' "ENTER? Y / N" in the bottom-left corner (screen row 11, columns 0-11) on
+' black, saving those cards and the one after. Each $2000 card advances the
+' color stack (black, ground, black, ground): the first text card switches to
+' black if needed, and card 12 is adjusted so the rest of the row keeps its
+' original colors. #dp is the stack parity ($2000 = on ground).
 door_box: PROCEDURE
-    ASM MVII #$200,R3
-    ASM CLRR R1
-    ASM MVII #100,R2
-    ASM @@parity: MVI@ R3,R0
-    ASM ANDI #$2000,R0
-    ASM XORR R0,R1
-    ASM INCR R3
-    ASM DECR R2
-    ASM BNEQ @@parity
-    ASM MVII #array_&DOOR_SAVE,R5
-    ASM @@row: MVI@ R3,R0
-    ASM MVO@ R0,R5
-    ASM ANDI #$2000,R0
-    ASM XORR R0,R1
-    ASM INCR R3
-    ASM MVII #18,R2
-    ASM @@box: MVI@ R3,R0
-    ASM MVO@ R0,R5
-    ASM CLRR R4
-    ASM CMPI #18,R2
-    ASM BNEQ @@blank
-    ASM MOVR R1,R4
-    ASM @@blank: MVO@ R4,R3
-    ASM ANDI #$2000,R0
-    ASM XORR R0,R1
-    ASM INCR R3
-    ASM DECR R2
-    ASM BNEQ @@box
-    ASM MVI@ R3,R0
-    ASM MVO@ R0,R5
-    ASM MOVR R0,R4
-    ASM ANDI #$2000,R4
-    ASM XORR R4,R1
-    ASM ANDI #$DFFF,R0
-    ASM XORR R1,R0
-    ASM MVO@ R0,R3
-    ASM INCR R3
-    ASM CMPI #$2B4,R3
-    ASM BNEQ @@row
-    ASM MVII #label_DOOR_TEXT,R4
-    ASM MVII #$27F,R5
-    ASM MVII #6,R2
-    ASM @@ask: MVI@ R4,R0
-    ASM MVO@ R0,R5
-    ASM DECR R2
-    ASM BNEQ @@ask
-    ASM MVII #$28E,R5
-    ASM MVII #16,R2
-    ASM @@keys: MVI@ R4,R0
-    ASM MVO@ R0,R5
-    ASM DECR R2
-    ASM BNEQ @@keys
+    #dp = 0
+    FOR #di = 0 TO 219 : #dp = #dp XOR (PEEK($0200 + #di) AND $2000) : NEXT #di
+    #dw = #dp  ' black is parity 0, so the first card advances only from ground
+    FOR #di = 0 TO 12
+        #door_save(#di) = PEEK($02DC + #di)
+        #dp = #dp XOR (#door_save(#di) AND $2000)
+        IF #di < 12 THEN POKE $02DC + #di,door_text(#di) + #dw : #dw = 0
+    NEXT #di
+    ' Card 12 returns from black to the parity the row had after it.
+    POKE $02E8,(#door_save(12) AND $DFFF) + #dp
     RETURN
 END
 
-' Cards for "ENTER?" (white, row 6) and "ENTER:YES CLR:NO" (red, row 7).
+' Cards for "ENTER?" (white) and "Y / N" (red).
 door_text:
-    DATA 303,375,423,303,407,255
-    DATA 298,370,418,298,402,210,458,298,410,2,282,354,402,210,370,378
+    DATA 303,375,423,303,407,255,0,458,2,122,2,370
 
     ASM ORG DATA_RETURN
