@@ -145,8 +145,8 @@ then walking resumes when the realm confirms it. Other
 heroes stand as background cards too and slide over with a sprite when the
 roster shows they moved, so all 15 can be on screen without flicker. While
 idle, the ROM polls the room roughly twice per second. The status bar on the
-top row shows your name and level. During a room change, a yellow dot moves
-across **LOADING ROOM...** while the cartridge waits for the realm.
+top row shows your name and level. During a room change the old room stays up
+(with a moth if loading is slow) until the new one slides in.
 
 New heroes start in the Training Grounds. Walk into Vale at the center to
 start **The Gate Trial**. Break a dummy, then return to Vale for the reward
