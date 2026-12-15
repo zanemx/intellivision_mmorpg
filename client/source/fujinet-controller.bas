@@ -899,8 +899,10 @@ END
 
 ' BACKTAB word for hero slot eh, in its class bitmap and palette color.
 hero_card: PROCEDURE
-    ' A hero whose color matches the room's ground is drawn in black instead.
-    #hero_ink = stic_colors(eh)
+    ' Color says who's who: you are red on your own screen. Party members
+    ' will be orange and purple; everyone else is gray for now. A hero whose
+    ' color matches the room's ground is drawn in black instead.
+    IF eh = local_slot THEN #hero_ink = 2 ELSE #hero_ink = $1000
     IF #hero_ink = #ground_fg THEN #hero_ink = 0
     ' Class 3-5 is a spirit of class 0-2: the same figure, drawn white.
     #hc = #hero_class(eh)
@@ -3464,11 +3466,6 @@ path_len:
     DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10
 page_divisor:
     DATA 10000,1000,100,10,1
-
-stic_colors:
-    ' Yellow, cyan, red, green, white, orange, pink, light blue, purple,
-    ' yellow-green, tan, blue, dark green, gray, brown.
-    DATA $0006,$1001,$0002,$0005,$0007,$1002,$1004,$1005,$1007,$1006,$0003,$0001,$0004,$1000,$1003
 
 ' Sprite 0: x = 72 + 3 * sway (double width), y = 48 + bob (4x tall), and the
 ' wing frame flips every 4 frames.
