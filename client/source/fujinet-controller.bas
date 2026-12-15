@@ -99,8 +99,8 @@ CONST LOAD_CORPSE = 26
 ' side buttons are ignored for PAD_QUIET frames after any keypad contact.
 ' Menus are named by their key. 2/4/6/8 shoot up/left/right/down.
 CONST MENU_JOURNAL = 1
-CONST MENU_EXIT = 3        ' leave the world for the character slots
-CONST MENU_PROF = 5
+CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
+CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
 CONST MENU_STATS = 7
 CONST MENU_BAG = 9
 CONST KEY_CLEAR = 10
@@ -330,6 +330,11 @@ connect_failed:
 ' ---- 4. Characters ---------------------------------------------------------
 characters:
     #spirit = 0
+    ' The character sheet borrows these cards for its labels; the slots need them back.
+    DEFINE 39,4,moth_vine_bitmaps
+    WAIT
+    DEFINE 43,9,gray_font
+    WAIT
     request_kind = LIST_CHARACTERS
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO connect_failed
@@ -708,11 +713,11 @@ open_map_menu:
     in_world = 0
     menu_key = #map_menu
     GOSUB reset_world
-    IF menu_key = MENU_EXIT THEN menu_key = 0 : GOTO characters
-    IF menu_key = MENU_STATS THEN
+    IF menu_key = MENU_EXIT THEN
+        GOSUB game_menu
+        IF #menu_pick THEN menu_key = 0 : GOTO characters
+    ELSEIF menu_key = MENU_STATS THEN
         GOSUB character_stats
-    ELSEIF menu_key = MENU_PROF THEN
-        GOSUB professions_menu
     ELSE
         GOSUB browse_list
     END IF
@@ -1008,6 +1013,7 @@ read_map_keys: PROCEDURE
     #held_menu = 0 : #shoot_dir = 0
     GOSUB read_pad
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
+    IF #held_menu <> MENU_TOGGLE THEN #toggle_held = 0
     IF #pad_key = 2 THEN #shoot_dir = IN_UP
     IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
     IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
@@ -1086,6 +1092,10 @@ try_start_move: PROCEDURE
         #release_disc = 0
     END IF
     IF #fish_cell <> ABSENT THEN RETURN
+    IF #held_menu = MENU_TOGGLE THEN
+        IF #toggle_held = 0 THEN #toggle_held = 1 : GOSUB toggle_stance
+        RETURN
+    END IF
     IF #held_menu THEN #map_menu = #held_menu : RETURN
     IF #shot THEN RETURN
     IF #combat AND (#pad_now AND $E0) THEN RETURN
@@ -1376,6 +1386,25 @@ append_discovery: PROCEDURE
     NEXT fn_i
     RETURN
 END
+
+' Keypad 5: a warrior switches between offensive and defensive stance. Casters
+' will switch spells here once they have more than one. Shown on the HUD row.
+toggle_stance: PROCEDURE
+    IF hero_cls = 0 THEN
+        #stance = 1 - #stance
+        #qi = #stance * 20
+    ELSE
+        #qi = 40
+    END IF
+    FOR #pk = 0 TO 19 : #notice_text(#pk) = stance_text(#qi + #pk) : NEXT #pk
+    #notice_frames = 120 : GOSUB draw_notice
+    RETURN
+END
+
+stance_text:
+    DATA 83,84,65,78,67,69,58,32,79,70,70,69,78,83,73,86,69,32,32,32
+    DATA 83,84,65,78,67,69,58,32,68,69,70,69,78,83,73,86,69,32,32,32
+    DATA 79,78,76,89,32,79,78,69,32,83,80,69,76,76,32,89,69,84,32,32
 
 ' A hero standing on the road (path tile 1) is shown as a sprite when one is
 ' free, so the road stays under it instead of a card with grass behind it.
@@ -1818,12 +1847,12 @@ fetch_sheet:
     IF #sheet_page = 0 THEN
         ASM CALL say_text
         ASM DECLE $200 + 41, 6
-        ASM STRING "ATTRIBUTES     1/2"
+        ASM STRING "ATTRIBUTES     1/3"
         ASM DECLE 0
     ELSE
         ASM CALL say_text
         ASM DECLE $200 + 41, 6
-        ASM STRING "COMBAT         2/2"
+        ASM STRING "COMBAT         2/3"
         ASM DECLE 0
     END IF
     FOR menu_row = 0 TO 6
@@ -1848,7 +1877,7 @@ fetch_sheet:
     END IF
     ASM CALL say_text
     ASM DECLE $200 + 221, 2
-    ASM STRING "L/R:PAGE  BTN:BACK"
+    ASM STRING "L/R:PAGE ENTER:BACK"
     ASM DECLE 0
 sheet_wait:
     GOSUB modal_input
@@ -1856,6 +1885,11 @@ sheet_wait:
     IF input_code = IN_BUTTON THEN RETURN
     IF input_code = IN_RIGHT AND #sheet_page = 0 THEN #sheet_page = 1 : GOTO fetch_sheet
     IF input_code = IN_LEFT AND #sheet_page = 1 THEN #sheet_page = 0 : GOTO fetch_sheet
+    IF input_code = IN_RIGHT AND #sheet_page = 1 THEN
+        GOSUB professions_menu
+        IF reload_area OR #prof_back = 0 THEN RETURN
+        GOTO fetch_sheet
+    END IF
     GOTO sheet_wait
 sheet_failed:
     ASM CALL say_text
@@ -1887,6 +1921,45 @@ back_prompt: PROCEDURE
     ASM STRING "ENTER: BACK "
     ASM DECLE 0
     RETURN
+END
+
+' Keypad 3: a small menu over the paused world. #menu_pick 1 leaves for the
+' character slots; 0 (or CLEAR, or 3 again) goes back to the map.
+game_menu: PROCEDURE
+    #menu_pick = 0
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 1, 6
+    ASM STRING "MENU"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "DISC:MOVE ENTER:PICK"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 41, 7
+    ASM STRING "RESUME"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 61, 7
+    ASM STRING "CHARACTER SELECT"
+    ASM DECLE 0
+game_menu_draw:
+    ' The picked row is yellow with the marker, the other white.
+    FOR #pk = 40 TO 76
+        #pr = PEEK($200 + #pk) AND $FFF8
+        IF #pk / 20 = #menu_pick + 2 THEN #pr = #pr + 6 ELSE #pr = #pr + 7
+        IF #pk % 20 = 0 THEN #pr = 0
+        POKE $200 + #pk,#pr
+    NEXT #pk
+    PRINT AT 40 + #menu_pick * 20 COLOR 6,">"
+game_menu_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #menu_pick = 0 : RETURN
+    IF input_code = IN_BUTTON THEN RETURN
+    IF input_code = IN_UP AND #menu_pick = 1 THEN #menu_pick = 0 : GOTO game_menu_draw
+    IF input_code = IN_DOWN AND #menu_pick = 0 THEN #menu_pick = 1 : GOTO game_menu_draw
+    GOTO game_menu_wait
 END
 
 loading_room: PROCEDURE
@@ -1939,33 +2012,38 @@ END
 professions_menu: PROCEDURE
     GOSUB read_professions
     CLS
+    DEFINE 34,5,bolt_bitmap  ' The sheet's labels borrowed the rarity gem card.
+    WAIT
+    text_color = 6 : text_pos = 1 : GOSUB print_name
     ASM CALL say_text
-    ASM DECLE $200 + 0, 6
-    ASM STRING "PROFESSIONS"
+    ASM DECLE $200 + 41, 6
+    ASM STRING "PROFESSIONS    3/3"
     ASM DECLE 0
     IF #menu_len THEN
-        text_pos = 40 : #text_offset = 2 : text_color = 7 : GOSUB print_menu_line
+        text_pos = 80 : #text_offset = 2 : text_color = 7 : GOSUB print_menu_line
         IF #menu_text(23) <> 32 THEN
             ASM CALL say_text
-            ASM DECLE $200 + 100, 6
+            ASM DECLE $200 + 120, 6
             ASM STRING "LAST CATCH"
             ASM DECLE 0
-            text_pos = 120 : #text_offset = 22 : GOSUB print_menu_line
-            text_pos = 140 : #text_offset = 42 : text_color = 7 : GOSUB print_menu_line
+            text_pos = 140 : #text_offset = 22 : GOSUB print_menu_line
+            text_pos = 160 : #text_offset = 42 : text_color = 7 : GOSUB print_menu_line
         END IF
     ELSE
         ASM CALL say_text
-        ASM DECLE $200 + 40, 2
+        ASM DECLE $200 + 80, 2
         ASM STRING "SKILLS UNAVAILABLE"
         ASM DECLE 0
     END IF
     ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "5 OR ENTER: BACK "
+    ASM DECLE $200 + 221, 2
+    ASM STRING "L/R:PAGE ENTER:BACK"
     ASM DECLE 0
 professions_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
+    #prof_back = 0
+    IF reload_area OR input_code = IN_BUTTON THEN RETURN
+    IF input_code = IN_LEFT THEN #prof_back = 1 : RETURN
     GOTO professions_wait
 END
 
@@ -2201,9 +2279,9 @@ modal_input: PROCEDURE
         ' The debounced key lags release by a few frames; wait for it too.
         IF CONT1 = 0 AND CONT2 = 0 AND CONT.KEY = KEY_NONE THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_PROF THEN
+    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT THEN
         GOSUB read_map_keys
-        IF #held_menu OR #shoot_dir OR #pad_quiet THEN input_code = 0
+        IF (#held_menu OR #shoot_dir OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
     END IF
     idle_frames = idle_frames + 1

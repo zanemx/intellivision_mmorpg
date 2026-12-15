@@ -64,9 +64,10 @@ otherwise you stop where you are.
 | **8** (warrior) | Engage the dummy or wolf beside you and keep attacking while standing still; moving stops it |
 | **2** / **4** / **6** (warrior) | Attack up / left / right (to become special moves) |
 | **1** | Quest journal |
-| **3** | Leave the world for Character Select |
-| **5** | Professions |
-| **7** | Character sheet |
+| **3** | Menu: **RESUME** or **CHARACTER SELECT** (**CLEAR** or **3** closes it) |
+| **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |
+| **7** | Character screen: attributes, combat and professions pages |
+| **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Inventory |
 | **ENTER** (or a side button) | Fish when facing water from shore |
 
