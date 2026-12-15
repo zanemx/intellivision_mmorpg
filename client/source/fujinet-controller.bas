@@ -11,6 +11,7 @@
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     ' Each remote has a ring of confirmed or inferred walkable card destinations.
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
+    DIM #dm_col(20)  ' death sweep: rows painted black in each column
     DIM #stride(15), #lead(15), #warm(15), #px(15), #py(15), #direction(15), #arrival_dir(15)
     DIM #peer_mob(15), #owner(7), #wanted(15), #priority(15)
     DIM #trail(8), #frontier(80), #parent(220)
@@ -137,7 +138,7 @@ CONST MOTH_CARD = $1800 + 39 * 8 + 2   ' orange MOB card (the loading moth too)
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
 CONST EYES_CARD = $0800 + 53 * 8 + 6
-CONST CORPSE_CARD = $0800 + 63 * 8 + 7   ' a spirit's body, white
+CONST CORPSE_CARD = $0800 + 63 * 8   ' a spirit's body, black: nothing a spirit walks on is black
 ' Light radius in tiles (3 for everyone until light items exist): squared
 ' distance up to LIGHT_LIT is lit, up to LIGHT_DIM dim, beyond that dark.
 CONST LIGHT_LIT = 12
@@ -782,6 +783,8 @@ try_gate:
     IF #queued_steps OR #shot THEN GOTO sync_step
     ' Ask before leaving: ENTER goes through; CLEAR, a side button or the disc stays.
     in_world = 0 : GOSUB door_box : #menu_release = 1
+    ' A spirit has nothing to do but get back to its body: no question.
+    IF #spirit THEN GOSUB start_door : GOTO preview_gate
 door_wait:
     GOSUB modal_input
     IF reload_area THEN GOTO load_current_area
@@ -957,7 +960,7 @@ hero_card: PROCEDURE
         #ecard = $0800 + #hero_ink
     END IF
     IF #spirit THEN #gcard = #ecard : GOSUB spirit_gray : #ecard = #gcard
-    IF #ghost THEN #ecard = (#ecard AND $EFF8) + 7 + #ghost_phase * $0FF9
+    IF #ghost THEN #ecard = (#ecard AND $EFF8) + ghost_inks(#ghost_phase)
     RETURN
 END
 
@@ -1464,6 +1467,9 @@ table_notice: PROCEDURE
     RETURN
 END
 
+ghost_inks:
+    DATA 7,$1000,0  ' white, gray, black
+
 stance_text:
     DATA 83,84,65,78,67,69,58,32,79,70,70,69,78,83,73,86,69,32,32,32
     DATA 83,84,65,78,67,69,58,32,68,69,70,69,78,83,73,86,69,32,32,32
@@ -1490,10 +1496,74 @@ END
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
     ASM ORG $D000
 
+' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
+' a ragged line of eight moths sweeps down over three seconds, painting the
+' room black behind it. Loading the graveyard follows.
+death_moths: PROCEDURE
+    FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
+    FOR #pk = 0 TO 219
+        #gcard = tile_words(#area_tiles(#pk)) AND $DFFF
+        IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
+        GOSUB spirit_gray
+        POKE MAP_BACKTAB + #pk,#gcard
+    NEXT #pk
+    POKE MAP_BACKTAB,PEEK(MAP_BACKTAB) OR $2000  ' Gray starts at the first map card.
+    MODE 0,0,8,0,8
+    DEFINE 63,1,solid_bitmap  ' draw_map puts the body back
+    FOR #pk = 0 TO 19 : #dm_col(#pk) = 0 : NEXT #pk
+    FOR #dm_t = 0 TO 210
+        #dm_front = (#dm_t * 23) / 32
+        ' Each column turns black down to the moth above it, so the edge is as
+        ' ragged as the line of moths. A black card is a solid GRAM block in
+        ' black ink, so the gray color stack never has to change.
+        WAIT
+        FOR #dm_c = 0 TO 19
+            ' Rows wholly above this column's moth (sprite y 16 is screen row 1).
+            #dm_y = 0
+            #dm_w = death_line(#dm_c * 2 / 5) + 8
+            IF #dm_front > #dm_w THEN #dm_y = (#dm_front - #dm_w) / 8
+            IF #dm_y > 11 THEN #dm_y = 11
+            IF #dm_y > #dm_col(#dm_c) THEN
+                #dm_col(#dm_c) = #dm_col(#dm_c) + 1
+                #dm_w = $0214 + #dm_col(#dm_c) * 20 + #dm_c - 20
+                POKE #dm_w,(PEEK(#dm_w) AND $2000) + $0800 + 63 * 8
+            END IF
+        NEXT #dm_c
+        FOR mob = 0 TO 7
+            #dm_y = #dm_front - death_line(mob)
+            IF #dm_y >= 8 AND #dm_y <= 104 THEN
+                SPRITE mob,death_line(mob + 16),$0100 + #dm_y,death_line(mob + 8) + (#dm_t AND 4) * 2
+            ELSE
+                SPRITE mob,0
+            END IF
+        NEXT mob
+    NEXT #dm_t
+    RETURN
+END
+
+
+solid_bitmap:
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+    BITMAP "########"
+
+' Per moth: how far it trails the line, its card and color, its x.
+death_line:
+    DATA 0,6,2,9,4,8,1,5
+    DATA MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6
+    DATA $0200 + 10,$0200 + 31,$0200 + 48,$0200 + 70,$0200 + 89,$0200 + 108,$0200 + 131,$0200 + 150
+
+
+
 ' Every 15 frames (4 times a second) ghosts swap between white and gray, and
 ' each standing ghost card or sprite is redrawn in the new color.
 ghost_flicker: PROCEDURE
-    #ghost_phase = 1 - #ghost_phase
+    #ghost_phase = #ghost_phase + 1 : IF #ghost_phase > 2 THEN #ghost_phase = 0
     IF local_ready = 0 THEN RETURN
     IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
     FOR rh = 0 TO 14
@@ -1990,47 +2060,6 @@ game_menu_wait:
     GOTO game_menu_wait
 END
 
-' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
-' a ragged line of eight moths sweeps down over three seconds, painting the
-' room black behind it. Loading the graveyard follows.
-death_moths: PROCEDURE
-    FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
-    FOR #pk = 0 TO 219
-        #gcard = tile_words(#area_tiles(#pk)) AND $DFFF
-        IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
-        GOSUB spirit_gray
-        POKE MAP_BACKTAB + #pk,#gcard
-    NEXT #pk
-    POKE MAP_BACKTAB,PEEK(MAP_BACKTAB) OR $2000  ' Gray starts at the first map card.
-    MODE 0,0,8,0,8
-    #dm_row = $0228  ' BACKTAB address of the next row to paint black
-    FOR #dm_t = 0 TO 199
-        WAIT
-        #dm_front = (#dm_t * 23) / 32
-        FOR mob = 0 TO 7
-            #dm_y = #dm_front - death_line(mob)
-            IF #dm_y >= 8 AND #dm_y <= 104 THEN
-                SPRITE mob,death_line(mob + 16),$0100 + #dm_y,death_line(mob + 8) + (#dm_t AND 4) * 2
-            ELSE
-                SPRITE mob,0
-            END IF
-        NEXT mob
-        ' Rows the line has passed turn black; gray resumes on the next row.
-        IF #dm_row <= $02F0 AND #dm_front >= (#dm_row - $01F8) / 20 * 8 + 4 THEN
-            FOR #pk = #dm_row - 20 TO #dm_row - 1 : POKE #pk,0 : NEXT #pk
-            IF #dm_row < $02F0 THEN POKE #dm_row,PEEK(#dm_row) OR $2000
-            #dm_row = #dm_row + 20
-        END IF
-    NEXT #dm_t
-    RETURN
-END
-
-' Per moth: how far it trails the line, its card and color, its x.
-death_line:
-    DATA 0,6,2,9,4,8,1,5
-    DATA MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6
-    DATA $0200 + 10,$0200 + 31,$0200 + 48,$0200 + 70,$0200 + 89,$0200 + 108,$0200 + 131,$0200 + 150
-
 ' A screen the realm composes (see server/screens.py): page count, selectable
 ' rows, then rows split by "|", "~" + digit for color and "^" + digit for an
 ' icon (0-2 class figure, 3-8 rarity gem). Left/Right page, Up/Down select,
@@ -2078,6 +2107,7 @@ screen_wait:
     IF input_code = IN_UP AND #scr_sel > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
     GOTO screen_wait
 END
+
 
 loading_room: PROCEDURE
     ' Called on a cleared display before the first request for this room.
