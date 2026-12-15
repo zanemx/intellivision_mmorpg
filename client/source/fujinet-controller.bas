@@ -239,8 +239,14 @@ find_server:
     ASM DECLE $200 + 82, 7
     ASM STRING "            "
     ASM DECLE 0
-    PRINT AT 42 COLOR 5,"SERVER"
-    PRINT AT 54 COLOR 5,"ONLINE"
+    ASM CALL say_text
+    ASM DECLE $200 + 42, 5
+    ASM STRING "SERVER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 54, 5
+    ASM STRING "ONLINE"
+    ASM DECLE 0
     FOR menu_row = 0 TO realm_count - 1
         record_offset = 1 + menu_row * 16
         #realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
@@ -367,7 +373,12 @@ edit_name:
     ASM DECLE $200 + 202, 2
     ASM STRING "ENTER: DONE "
     ASM DECLE 0
-    IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
+    IF char_count THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 222, 2
+        ASM STRING "CLEAR: BACK"
+        ASM DECLE 0
+    END IF
     name_pos = 0
 edit_name_draw:
     FOR fn_i = 0 TO 7
@@ -439,13 +450,36 @@ hero_options:
     ASM DECLE $200 + 2, 6
     ASM STRING "CREATE YOUR HERO"
     ASM DECLE 0
-    PRINT AT 41 COLOR 7,"NAME"
-    PRINT AT 61 COLOR 7,"GENDER"
-    PRINT AT 81 COLOR 7,"RACE"
-    PRINT AT 101 COLOR 7,"CLASS"
-    PRINT AT 121 COLOR 7,"SPEC"
-    PRINT AT 141 COLOR 7,"CREATE"
-    IF char_count THEN PRINT AT 222 COLOR 2,"CLEAR: BACK"
+    ASM CALL say_text
+    ASM DECLE $200 + 41, 7
+    ASM STRING "NAME"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 61, 7
+    ASM STRING "GENDER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 81, 7
+    ASM STRING "RACE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 101, 7
+    ASM STRING "CLASS"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 121, 7
+    ASM STRING "SPEC"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 141, 7
+    ASM STRING "CREATE"
+    ASM DECLE 0
+    IF char_count THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 222, 2
+        ASM STRING "CLEAR: BACK"
+        ASM DECLE 0
+    END IF
     text_pos = 49 : text_color = 7 : GOSUB print_name
     FOR option_row = 1 TO 4
         GOSUB option_get
@@ -542,6 +576,11 @@ load_current_area:
     IF reload_area = 2 THEN
         reload_area = 0 : GOSUB reset_world
         GOTO characters
+    END IF
+    ' A living hero reloaded out of the world may have just died.
+    IF local_ready AND #spirit = 0 THEN
+        GOSUB fetch_corpse
+        IF #corpse_found THEN GOSUB death_moths
     END IF
     CLS
     GOSUB loading_room
@@ -887,7 +926,10 @@ draw_hud: PROCEDURE
     ELSE
         IF #spirit THEN
             ' The spirit's goal until it touches its body.
-            PRINT AT HUD_ROW COLOR 7,"SPIRIT"
+            ASM CALL say_text
+            ASM DECLE $200 + const_HUD_ROW, 7
+            ASM STRING "SPIRIT"
+            ASM DECLE 0
         ELSE
             text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
         END IF
@@ -1735,12 +1777,37 @@ fishing_frame: PROCEDURE
     IF #fish_label = #fish_message THEN RETURN
     #fish_message = #fish_label
     IF #fish_label = 0 THEN GOSUB draw_hud
-    IF #fish_label = 1 THEN PRINT AT HUD_ROW COLOR 2,"ENTER TO FISH    "
-    IF #fish_label = 2 THEN PRINT AT HUD_ROW COLOR 7,"LINE CAST...     "
-    IF #fish_label = 3 THEN PRINT AT HUD_ROW COLOR 6,"CAUGHT A FISH!   "
-    IF #fish_label = 4 THEN PRINT AT HUD_ROW COLOR 7,"NO BITE          "
+    IF #fish_label = 1 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 2
+        ASM STRING "ENTER TO FISH    "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 2 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 7
+        ASM STRING "LINE CAST...     "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 3 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 6
+        ASM STRING "CAUGHT A FISH!   "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 4 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 7
+        ASM STRING "NO BITE          "
+        ASM DECLE 0
+    END IF
     IF #fish_label = 5 THEN text_pos = HUD_ROW : #text_offset = 22 : text_color = 7 : GOSUB print_menu_line
-    IF #fish_label = 6 THEN PRINT AT HUD_ROW COLOR 5,"FISHING LEVEL UP!"
+    IF #fish_label = 6 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 5
+        ASM STRING "FISHING LEVEL UP!"
+        ASM DECLE 0
+    END IF
     RETURN
 END
 
@@ -2007,6 +2074,47 @@ game_menu_wait:
     GOTO game_menu_wait
 END
 
+' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
+' a ragged line of eight moths sweeps down over three seconds, painting the
+' room black behind it. Loading the graveyard follows.
+death_moths: PROCEDURE
+    FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
+    FOR #pk = 0 TO 219
+        #gcard = tile_words(#area_tiles(#pk)) AND $DFFF
+        IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
+        GOSUB spirit_gray
+        POKE MAP_BACKTAB + #pk,#gcard
+    NEXT #pk
+    POKE MAP_BACKTAB,PEEK(MAP_BACKTAB) OR $2000  ' Gray starts at the first map card.
+    MODE 0,0,8,0,8
+    #dm_row = $0228  ' BACKTAB address of the next row to paint black
+    FOR #dm_t = 0 TO 199
+        WAIT
+        #dm_front = (#dm_t * 23) / 32
+        FOR mob = 0 TO 7
+            #dm_y = #dm_front - death_line(mob)
+            IF #dm_y >= 8 AND #dm_y <= 104 THEN
+                SPRITE mob,death_line(mob + 16),$0100 + #dm_y,death_line(mob + 8) + (#dm_t AND 4) * 2
+            ELSE
+                SPRITE mob,0
+            END IF
+        NEXT mob
+        ' Rows the line has passed turn black; gray resumes on the next row.
+        IF #dm_row <= $02F0 AND #dm_front >= (#dm_row - $01F8) / 20 * 8 + 4 THEN
+            FOR #pk = #dm_row - 20 TO #dm_row - 1 : POKE #pk,0 : NEXT #pk
+            IF #dm_row < $02F0 THEN POKE #dm_row,PEEK(#dm_row) OR $2000
+            #dm_row = #dm_row + 20
+        END IF
+    NEXT #dm_t
+    RETURN
+END
+
+' Per moth: how far it trails the line, its card and color, its x.
+death_line:
+    DATA 0,6,2,9,4,8,1,5
+    DATA MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6,$0800 + 39 * 8 + 2,MOTH_CARD,$0800 + 39 * 8 + 6
+    DATA $0200 + 10,$0200 + 31,$0200 + 48,$0200 + 70,$0200 + 89,$0200 + 108,$0200 + 131,$0200 + 150
+
 loading_room: PROCEDURE
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
@@ -2127,15 +2235,30 @@ fetch_list:
         ASM DECLE $200 + 180, 2
         ASM STRING "9: CLOSE"
         ASM DECLE 0
-        IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"YOUR BAG IS EMPTY"
+        IF #list_count = 0 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 60, 7
+            ASM STRING "YOUR BAG IS EMPTY"
+            ASM DECLE 0
+        END IF
     ELSE
         ASM CALL say_text
         ASM DECLE $200 + 0, 6
         ASM STRING "QUEST JOURNAL"
         ASM DECLE 0
-        IF #list_count = 0 THEN PRINT AT 60 COLOR 7,"NO ACTIVE QUESTS"
+        IF #list_count = 0 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 60, 7
+            ASM STRING "NO ACTIVE QUESTS"
+            ASM DECLE 0
+        END IF
     END IF
-    IF #list_page OR #menu_text(1) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
+    IF #list_page OR #menu_text(1) = 49 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "LEFT/RIGHT: PAGE"
+        ASM DECLE 0
+    END IF
     GOSUB list_controls
 list_rows:
     FOR menu_row = 0 TO #list_count
@@ -2180,7 +2303,12 @@ journal_details:
         IF menu_row > 0 THEN text_pos = text_pos + 20 : text_color = 7
         GOSUB print_menu_line
     NEXT menu_row
-    IF #review_page OR #menu_text(0) = 77 THEN PRINT AT 140 COLOR 2,"LEFT/RIGHT: PAGE"
+    IF #review_page OR #menu_text(0) = 77 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 140, 2
+        ASM STRING "LEFT/RIGHT: PAGE"
+        ASM DECLE 0
+    END IF
     #list_pick = 0
     #confirm_drop = 0
     GOTO journal_actions
@@ -2415,9 +2543,24 @@ option_describe: PROCEDURE
         ASM STRING "NO EFFECT ON STATS"
         ASM DECLE 0
     ELSEIF option_row = 2 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FAVORED BY FATE"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"STURDY MOUNTAIN FOLK"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"GRACEFUL FOREST FOLK"
+        IF option_value = 0 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "FAVORED BY FATE"
+            ASM DECLE 0
+        END IF
+        IF option_value = 1 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "STURDY MOUNTAIN FOLK"
+            ASM DECLE 0
+        END IF
+        IF option_value = 2 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "GRACEFUL FOREST FOLK"
+            ASM DECLE 0
+        END IF
         ASM CALL say_text
         ASM DECLE $200 + 200, 7
         ASM STRING "NO STAT EFFECT YET"
@@ -3148,7 +3291,10 @@ END
 draw_slot_help: PROCEDURE
     PRINT AT 200,"                    "
     IF #slot_confirm THEN
-        PRINT AT 200 COLOR 7,"DELETE"
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 7
+        ASM STRING "DELETE"
+        ASM DECLE 0
         #slot_i = #slot_pick : GOSUB load_slot
         text_pos = 207 : text_color = 7 : GOSUB print_name
         FOR fn_i = 1 TO 7
@@ -3970,7 +4116,12 @@ quest_picker: PROCEDURE
     ASM DECLE $200 + 180, 2
     ASM STRING "UP/DOWN: SELECT"
     ASM DECLE 0
-    IF #dialog_page OR #dialog_text(116) = 49 THEN PRINT AT 200 COLOR 2,"LEFT/RIGHT: PAGE"
+    IF #dialog_page OR #dialog_text(116) = 49 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 2
+        ASM STRING "LEFT/RIGHT: PAGE"
+        ASM DECLE 0
+    END IF
     ASM CALL say_text
     ASM DECLE $200 + 220, 2
     ASM STRING "ENTER: OPEN "
