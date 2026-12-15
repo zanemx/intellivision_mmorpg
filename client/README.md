@@ -233,11 +233,12 @@ its objective, turn-in NPC, and reward. Use Left/Right when more pages are
 available. To abandon it, select **Abandon Quest** twice. **Keep Quest**
 cancels the confirmation. An abandoned quest can be accepted from its NPC again.
 Press **7** on the keyboard or controller keypad from the map to see your
-character screen. Its attributes and combat pages show your level and XP toward the next
-level, and Character Select shows each hero's level. A new hero starts at **0 / 400**. Earn XP by
-defeating wolves and turning in quests. Use **Right** for combat stats and then professions, **Left** to go back, and
-**ENTER**, a side button or **Right Shift** to return to the map. The [character sheet
-screenshot](../docs/screenshots/character-sheet.png) shows the compact stat labels.
+character screen. The realm draws its seven pages: summary (level, XP and a
+description), attributes (green when food or gear raises them), combat stats,
+talents, special moves and professions, gear, and inventory. Character Select
+shows each hero's level. A new hero starts at **0 / 400**. Earn XP by defeating
+wolves and turning in quests. Use **Left** and **Right** to change pages, and
+**ENTER**, a side button, **7** or **Right Shift** to return to the map.
 Press **9** from the map to open your inventory. Use **Up/Down** to highlight a
 stack and a **side button** or **Right Shift** to select it. Use **Left/Right**
 to change pages. **Use One** consumes a potion, fish or meal to heal your hero.

@@ -7,7 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import psycopg
-from psycopg.rows import dict_row
+from psycopg.rows import dict_row, tuple_row
 import time
 import textwrap
 from threading import Lock
@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
+import screens
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue, services
 from quest_dialogue import (
@@ -953,6 +954,23 @@ def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = 
                     if sheet['experience_needed'] else "MAX LEVEL")
         packet += f" {progress:<19}"
     return packet
+
+
+def active_sheet(connection, player: int) -> dict:
+    connection.row_factory = dict_row
+    row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s AND active", (player,)).fetchone()
+    connection.row_factory = tuple_row
+    return character_sheet(row)
+
+
+@router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=0)],
+               page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=9)],
+               player: int = Depends(player_id)) -> str:
+    """A page of a server-composed cartridge screen; screen 0 is the character screen."""
+    with open_db() as connection:
+        reply = screens.character_screen(connection, world, player, page, active_sheet)
+    return "NOCHR" if reply is None else reply
 
 
 @router.get("/v1/armory")
