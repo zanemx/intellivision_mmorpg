@@ -753,6 +753,8 @@ door_wait:
     gate_request = 0 : #release_disc = 1 : in_world = 1
     GOTO play
 preview_gate:
+    ' The old room stays up while loading, so give the HUD row to the message.
+    FOR cell = HUD_ROW TO HUD_ROW + 19 : PRINT AT cell,0 : NEXT cell
     GOSUB loading_room
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
@@ -2707,7 +2709,8 @@ door_restore: PROCEDURE
 END
 
 ' A short rising blip. The old room stays on screen and is saved for the push
-' into the next one; the moth only shows if loading is slow (door_slow).
+' into the next one; the moth only shows if loading is slow (door_slow),
+' flying over the old room.
 start_door: PROCEDURE
     GOSUB door_restore
     FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 0,#di * 16 + 60,#di : NEXT #di
@@ -3666,14 +3669,12 @@ tile_bitmaps:
 
     ' Text and letter data in the $C040-$CFFF window (part of the JLP 42K map;
     ' $C000-$C03F mirrors the STIC, so never start below $C040).
-' After about a second of loading, black out the old room and show the moth;
-' the push then slides the new room in over black.
+' After about a second of loading, the moth flies over the old room, which
+' stays on screen until the push slides the new room in.
 door_slow: PROCEDURE
     IF #moth_loading THEN RETURN
     #push_wait = #push_wait + 1
     IF #push_wait < 60 THEN RETURN
-    CLS
-    FOR #pk = 0 TO 219 : #old_map(#pk) = 0 : NEXT #pk
     #moth_loading = 1 : #moth_t = 0
     RETURN
 END
