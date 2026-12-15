@@ -945,7 +945,14 @@ draw_cell: PROCEDURE
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
     IF local_ready THEN
-        IF moving = 0 AND me_row * 20 + me_col = ecell THEN eh = local_slot : GOSUB hero_card
+        IF moving = 0 AND me_row * 20 + me_col = ecell THEN
+            ' On the road the hero stays a sprite, so the road shows under it.
+            IF #area_tiles(ecell) = 1 THEN
+                #road_card = #ecard : GOSUB place_me_sprite : #ecard = #road_card
+            ELSE
+                eh = local_slot : GOSUB hero_card
+            END IF
+        END IF
     END IF
     IF ecell = #corpse_cell AND #ecard = 0 THEN #ecard = CORPSE_CARD
     IF ecell = #fx_cell THEN #ecard = #fx_art
@@ -1060,7 +1067,7 @@ step_local: PROCEDURE
         moving = 0
         GOSUB try_start_move
         IF moving = 0 THEN
-            SPRITE 0,0
+            IF #area_tiles(me_row * 20 + me_col) <> 1 THEN SPRITE 0,0
             ecell = me_row * 20 + me_col : GOSUB draw_cell
             RETURN
         END IF
@@ -1367,6 +1374,23 @@ append_discovery: PROCEDURE
     FOR fn_i = 0 TO 7
         POKE FN_TX + fn_payload,audio_query(fn_i) : fn_payload = fn_payload + 1
     NEXT fn_i
+    RETURN
+END
+
+' A hero standing on the road (path tile 1) is shown as a sprite when one is
+' free, so the road stays under it instead of a card with grass behind it.
+peer_road: PROCEDURE
+    ra = #peer_mob(rh)
+    IF ra = 0 THEN
+        FOR ea = 1 TO 6
+            IF #owner(ea) = ABSENT THEN ra = ea : #owner(ra) = rh : #peer_mob(rh) = ra : GOTO peer_road_show
+        NEXT ea
+        RETURN
+    END IF
+peer_road_show:
+    eh = rh : GOSUB hero_card
+    SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+    #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
     RETURN
 END
 
@@ -4179,6 +4203,7 @@ place_peer: PROCEDURE
     IF #new_cell <> ABSENT THEN
         #px(rh) = (#new_cell % 20) * 8 : #py(rh) = (#new_cell / 20) * 8
         ecell = #new_cell : GOSUB draw_cell
+        IF #area_tiles(#new_cell) = 1 THEN GOSUB peer_road
     END IF
     RETURN
 END
@@ -4348,7 +4373,9 @@ peer_advance:
             ecell = #feet(rh) : GOSUB draw_cell
         END IF
         IF #depth(rh) = 0 THEN
-            IF ra THEN
+            IF #area_tiles(#feet(rh)) = 1 THEN
+                GOSUB peer_road
+            ELSEIF ra THEN
                 SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
                 #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
             END IF
