@@ -2841,7 +2841,7 @@ END
 ' ---- Data ------------------------------------------------------------------
 
 door_restore: PROCEDURE
-    FOR #di = 0 TO 12 : POKE $02DC + #di,#door_save(#di) : NEXT #di
+    FOR #di = 0 TO 6 : POKE $02DC + #di,#door_save(#di) : NEXT #di
     RETURN
 END
 
@@ -4624,27 +4624,27 @@ peer_advance:
     RETURN
 END
 
-' "ENTER? Y / N" in the bottom-left corner (screen row 11, columns 0-11) on
-' black, saving those cards and the one after. Each $2000 card advances the
+' "ENTER?" in the bottom-left corner (screen row 11, columns 0-5) on black,
+' saving those cards and the one after. Each $2000 card advances the
 ' color stack (black, ground, black, ground): the first text card switches to
-' black if needed, and card 12 is adjusted so the rest of the row keeps its
+' black if needed, and card 6 is adjusted so the rest of the row keeps its
 ' original colors. #dp is the stack parity ($2000 = on ground).
 door_box: PROCEDURE
     #dp = 0
     FOR #di = 0 TO 219 : #dp = #dp XOR (PEEK($0200 + #di) AND $2000) : NEXT #di
     #dw = #dp  ' black is parity 0, so the first card advances only from ground
-    FOR #di = 0 TO 12
+    FOR #di = 0 TO 6
         #door_save(#di) = PEEK($02DC + #di)
         #dp = #dp XOR (#door_save(#di) AND $2000)
-        IF #di < 12 THEN POKE $02DC + #di,door_text(#di) + #dw : #dw = 0
+        IF #di < 6 THEN POKE $02DC + #di,door_text(#di) + #dw : #dw = 0
     NEXT #di
-    ' Card 12 returns from black to the parity the row had after it.
-    POKE $02E8,(#door_save(12) AND $DFFF) + #dp
+    ' Card 6 returns from black to the parity the row had after it.
+    POKE $02E2,(#door_save(6) AND $DFFF) + #dp
     RETURN
 END
 
-' Cards for "ENTER?" (white) and "Y / N" (red).
+' Cards for "ENTER?" (white).
 door_text:
-    DATA 303,375,423,303,407,255,0,458,2,122,2,370
+    DATA 303,375,423,303,407,255
 
     ASM ORG DATA_RETURN
