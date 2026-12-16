@@ -11,7 +11,8 @@
 ; to be buttons 0-2. The desktop handset lights up what the game detects and
 ; the terminal names each USB button, to check or correct this file.
 ;
-; play.py loads this with --kbdhackfile.
+; Gamepads without a keypad can also send ENTER with button 3 (PS4 Triangle).
+; Both desktop launchers load this with --kbdhackfile.
 
 MAP 0
 
@@ -19,6 +20,7 @@ MAP 0
 JS0_BTN_00 PD0L_A_T
 JS0_BTN_01 PD0L_A_L
 JS0_BTN_02 PD0L_A_R
+JS0_BTN_03 PD0L_KPE   ; gamepad ENTER
 JS0_BTN_08 PD0L_KP1   ; keypad 1
 JS0_BTN_09 PD0L_KP2   ; keypad 2
 JS0_BTN_10 PD0L_KP3   ; keypad 3
@@ -36,6 +38,7 @@ JS0_BTN_19 PD0L_KPE   ; keypad ENTER
 JS1_BTN_00 PD0R_A_T
 JS1_BTN_01 PD0R_A_L
 JS1_BTN_02 PD0R_A_R
+JS1_BTN_03 PD0R_KPE   ; gamepad ENTER
 JS1_BTN_08 PD0R_KP1   ; keypad 1
 JS1_BTN_09 PD0R_KP2   ; keypad 2
 JS1_BTN_10 PD0R_KP3   ; keypad 3

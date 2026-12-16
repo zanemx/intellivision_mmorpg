@@ -27,7 +27,8 @@ if ! command -v "$emulator" >/dev/null 2>&1 || ! "$emulator" --help 2>&1 | grep 
 fi
 
 launch() {
-    SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-pulseaudio} python3 "$client_dir/desktop_emulator.py" "$profile" "$emulator" -z3 "--fujinet=$endpoint" "$@" \
+    SDL_AUDIODRIVER=${SDL_AUDIODRIVER:-pulseaudio} python3 "$client_dir/desktop_emulator.py" "$profile" "$emulator" -z3 "--fujinet=$endpoint" \
+        "--kbdhackfile=$client_dir/controller/usb-controller.kbd" "$@" \
         -e "$client_dir/bios/miniexec.bin" -g "$client_dir/bios/minigrom.bin" \
         "$client_dir/intv-fujinet-controller.bin"
 }

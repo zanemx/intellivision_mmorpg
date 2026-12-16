@@ -98,9 +98,13 @@ python3 client/play.py --profile roger
 `play.py` also works on Linux and takes the same `--profile` and
 `--server` options as `run.sh`; put jzIntv options after `--`.
 
-### Real controllers over USB
+### Gamepads and real controllers over USB
 
-`play.py` loads `client/controller/usb-controller.kbd`, so original
+On a PS4 controller, **Triangle (△)** sends keypad **ENTER**. At **ENTER?**,
+release the stick or D-pad, then tap Triangle to cross. On other gamepads
+use SDL button 3. The on-screen handset highlights **ENTER** when it registers.
+
+Both `run.sh` and `play.py` load `client/controller/usb-controller.kbd`, so original
 Intellivision controllers on a USB adapter such as the Ultimate PC Interface
 work alongside the on-screen handset: the disc moves, the side buttons act
 and the whole keypad works. Plug the adapter in (controller mode, port A for
