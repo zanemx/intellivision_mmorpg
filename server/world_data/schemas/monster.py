@@ -1,4 +1,6 @@
-from pydantic import NonNegativeInt, PositiveInt
+from typing import Annotated
+
+from pydantic import Field, NonNegativeInt, PositiveInt
 
 from .base import SpriteRef, WorldDefinition, WorldId
 
@@ -8,4 +10,5 @@ class MonsterDefinition(WorldDefinition):
     level: PositiveInt = 1
     max_health: PositiveInt
     attack: NonNegativeInt
+    move_seconds: Annotated[float, Field(gt=0, multiple_of=0.25)] = 2.0
     loot_table_id: WorldId

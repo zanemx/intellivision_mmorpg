@@ -26,9 +26,34 @@ class ForestTest(unittest.TestCase):
         lake.advance(0)
         self.assertEqual((wolf.pos, wolf.target), ((18, 5), None))
         lake.heroes[2] = Hero((17, 5), 1, 100, 18)
-        lake.advance(0.5)
+        lake.advance(0.25)
         self.assertEqual(wolf.target, 2)
-        self.assertLess(lake.heroes[2].health, 100)
+        self.assertEqual(lake.heroes[2].health, 96)
+        lake.advance(1.24)
+        self.assertEqual(lake.heroes[2].health, 96)
+        lake.advance(1.25)
+        self.assertEqual(lake.heroes[2].health, 92)
+
+    def test_big_lake_wolf_moves_faster_and_respawns_at_full_strength(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        wolf, = lake.wolves
+        self.assertEqual(wolf.health, 12)
+        lake.heroes[1] = Hero((18, 1), 1, 100, 17)
+        lake.advance(0)
+        self.assertEqual(wolf.pos, (18, 4))
+        lake.advance(1.749)
+        self.assertEqual(wolf.pos, (18, 4))
+        lake.advance(1.75)
+        self.assertEqual(wolf.pos, (18, 3))
+        with patch("combat.grant_loot"), patch("combat.credit_defeat", return_value=[]) as credit:
+            for hit in range(1, 7):
+                self.assertEqual(lake.attack((18, 2), 1, 0, 1, 2, hit + 2), 6)
+                self.assertEqual(wolf.health, 12 - 2 * hit)
+            credit.assert_called_once_with(self.db, self.world, 1, "grobers_wolf", "grobers_lake")
+        lake.advance(187.99)
+        self.assertEqual(wolf.health, 0)
+        lake.advance(188)
+        self.assertEqual((wolf.pos, wolf.health), (wolf.home, 12))
 
     def test_lake_rolls_one_species_and_an_independent_skill_gain(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)

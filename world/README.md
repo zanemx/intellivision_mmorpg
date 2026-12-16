@@ -174,7 +174,10 @@ is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
 Wolves pursue heroes and respawn at their original positions three minutes
-after defeat, once the spawn is free. The Warrior class uses the Warrior silhouette in
+after defeat, once the spawn is free. Set `move_seconds` in quarter-second
+increments to change the two-second movement interval. The lone Grobers Wolf
+uses 1.75 seconds and the cartridge doubles its sprite size in area 5.
+The Warrior class uses the Warrior silhouette in
 the player's assigned color for both standing and movement. Reuse a supported
 sprite path to place another figure with the same appearance. For a new
 silhouette, follow the [cartridge artwork instructions](../client/README.md#add-or-update-sprite-artwork).

@@ -161,7 +161,9 @@ the fountain and through the north doors to Village Exterior.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
-A lone Forest Wolf guards the east bank, across the lake from Reed.
+A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
+It has 12 HP and bites for 4 damage once per second. It moves one tile every
+1.75 seconds. Aim at its feet to hit it.
 Use the west gate to return to Forest Entrance.
 Walking into any gate or door asks **ENTER?** in the bottom-left corner:
 press ENTER to go through, or CLEAR, a side button or the disc to stay. A spirit

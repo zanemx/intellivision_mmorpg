@@ -118,6 +118,7 @@ CONST KEY_NONE = 12
 CONST PAD_QUIET = 6
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
+CONST GROBERS_LAKE = 5
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -1007,14 +1008,7 @@ draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND (ecell < 4 OR (ecell >= 16 AND ecell < 20)) THEN RETURN
     GOSUB terrain_art
-    IF #wolf_count THEN
-        FOR #wi = 0 TO #wolf_count - 1
-            IF #wolves(#wi) = ecell THEN
-                #room_art(ecell) = figure_words(2)
-                IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
-            END IF
-        NEXT #wi
-    END IF
+    IF #wolf_count THEN GOSUB wolf_art
     #ecard = 0
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
@@ -1103,6 +1097,7 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
+    IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB ripple_water
@@ -1533,6 +1528,30 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+wolf_art: PROCEDURE
+    FOR #wi = 0 TO #wolf_count - 1
+        IF #wolves(#wi) = ecell THEN
+            ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
+            IF area_id <> GROBERS_LAKE THEN #room_art(ecell) = figure_words(2)
+            IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
+            RETURN
+        END IF
+    NEXT #wi
+    RETURN
+END
+
+' The lake has one wolf. Anchor its double-size sprite at the feet, keeping
+' one combat cell. Behind foreground ink so heroes and hit flashes stay visible.
+lake_wolf_sprite: PROCEDURE
+    IF #wolf_count = 0 THEN SPRITE 5,0 : RETURN
+    #wolf_cell = #wolves(0)
+    IF PEEK(#active_styles + #wolf_cell) >= VARPTR #room_art(NEAR_DARK) THEN SPRITE 5,0 : RETURN
+    #wolf_art = figure_words(2) OR $2000
+    IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
+    SPRITE 5,$0604 + (#wolf_cell % 20) * 8,$0208 + (#wolf_cell / 20) * 8,#wolf_art
+    RETURN
+END
 
 ' One shared water card, four updates per second. Use the second GRAM queue
 ' so a same-frame gauge update can still use the first one.

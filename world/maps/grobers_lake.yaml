@@ -30,6 +30,6 @@ transitions:
     to_map_id: forest_entrance
     to_spawn_id: from_lake
 monster_spawns:
-  - monster_id: forest_wolf
+  - monster_id: grobers_wolf
     positions:
       - {x: 18, y: 5}

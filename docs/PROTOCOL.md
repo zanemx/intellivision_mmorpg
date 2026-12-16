@@ -664,7 +664,9 @@ fell and sends it as a spirit (0 health, class digit + 3) to the graveyard
 (area 6); `RELOAD` then shows it there. Wolves ignore spirits, spirits do not
 regenerate, and their attacks and casts only advance the serial. Moving onto
 the body's card in its area revives the hero at half health (50). The ROM waits for a validated room response before drawing
-wolves. Combat rooms use the living wolves in the response. A legacy roster
+wolves. Combat rooms use the living wolves in the response. In Grobers Lake
+(area 5), the single wolf's coordinate is the combat tile at the feet of its
+double-size sprite. A legacy roster
 enables the static figures from the objects layer.
 
 On the first room admission after the ten-second presence timeout, the realm

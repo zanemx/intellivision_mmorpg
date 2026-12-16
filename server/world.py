@@ -15,6 +15,7 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
+WOLF_IDS = frozenset({"forest_wolf", "grobers_wolf"})
 
 
 @dataclass(frozen=True)
@@ -168,7 +169,7 @@ def build_areas(world: WorldRegistry) -> Areas:
             continue
         # A combat reply must fit three 3-digit fields, framing, and 15 heroes
         # in the 129-byte mailbox, even with every wolf alive.
-        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "forest_wolf") > 28:
+        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in WOLF_IDS) > 28:
             raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
         figures = _monster_tiles(world, room)
         objects = [8 if room.is_fishable(cell % COLUMNS, cell // COLUMNS) else figure
