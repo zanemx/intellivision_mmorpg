@@ -12,7 +12,9 @@
     ' Each remote has a ring of confirmed or inferred walkable card destinations.
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
     DIM #dm_col(20)
-    DIM #icon_buf(64)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
+    DIM #icon_buf(64)
+    DIM #party_ink(15)  ' 1 blue, 2 red, 7 white by party position; 0 outside the party
+    DIM #social(7)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
     DIM #stride(15), #lead(15), #warm(15), #px(15), #py(15), #direction(15), #arrival_dir(15)
     DIM #peer_mob(15), #owner(7), #wanted(15), #priority(15)
     DIM #trail(8), #frontier(80), #parent(220)
@@ -96,6 +98,8 @@ CONST LOAD_CLOCK = 24
 CONST LOAD_DISCOVERY = 25
 CONST LOAD_CORPSE = 26
 CONST LOAD_SCREEN = 27     ' /v1/screen/{screen}/{page}/{selection}
+CONST LOAD_SAY = 28        ' /v1/say/{phrase}
+CONST LOAD_PARTY = 29      ' /v1/party/{choice}
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -103,6 +107,8 @@ CONST LOAD_SCREEN = 27     ' /v1/screen/{screen}/{page}/{selection}
 ' Menus are named by their key. 2/4/6/8 shoot up/left/right/down.
 CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
+CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
+CONST MENU_PARTY = 21      ' PARTY... on the chat strip: the party screen
 CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
 CONST MENU_STATS = 7
 CONST MENU_BAG = 9
@@ -150,6 +156,10 @@ CONST GRAY_CARD = $1800 + 42 * 8       ' plus 8 per glyph number 1-9
 CONST GRAY_NEW_CHAR = 0
 CONST STORY_PAGES = 5
 
+    ' Switch in page 1 of the $7000 window (quick chat and parties) now that
+    ' the EXEC's power-up probe of $7000 is done.
+    ASM MVII #$7A51,R0
+    ASM MVO R0,$7FFF
     MODE 0,0,0,0,0
     CLS
     ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
@@ -761,6 +771,8 @@ open_map_menu:
         IF #menu_pick THEN menu_key = 0 : GOTO characters
     ELSEIF menu_key = MENU_STATS THEN
         #scr_id = 0 : GOSUB screen_view
+    ELSEIF menu_key = MENU_PARTY THEN
+        #scr_id = 6 : GOSUB screen_view
     ELSE
         GOSUB browse_list
     END IF
@@ -945,10 +957,13 @@ END
 
 ' BACKTAB word for hero slot eh, in its class bitmap and palette color.
 hero_card: PROCEDURE
-    ' Color says who's who: you are red on your own screen. Party members
-    ' will be orange and purple; everyone else is gray for now. A hero whose
-    ' color matches the room's ground is drawn in black instead.
-    IF eh = local_slot THEN #hero_ink = 2 ELSE #hero_ink = $1000
+    ' Color says who's who: a party's three members are blue, red and white
+    ' on every screen; outside a party you are red to yourself and everyone
+    ' else is gray. A hero in the room's ground color is drawn in black.
+    #hero_ink = #party_ink(eh)
+    IF #hero_ink = 0 THEN
+        IF eh = local_slot THEN #hero_ink = 2 ELSE #hero_ink = $1000
+    END IF
     IF #hero_ink = #ground_fg THEN #hero_ink = 0
     ' Class 3-5 is a spirit of class 0-2: the same figure, flickering white
     ' and gray (ghost_flicker) so it shows on white or gray ground.
@@ -1068,7 +1083,8 @@ read_map_keys: PROCEDURE
     #held_menu = 0 : #shoot_dir = 0
     GOSUB read_pad
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
-    IF #held_menu <> MENU_TOGGLE THEN #toggle_held = 0
+    IF #pad_key = 0 THEN #held_menu = MENU_CHAT
+    IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
     IF #pad_key = 2 THEN #shoot_dir = IN_UP
     IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
     IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
@@ -1085,6 +1101,7 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
+    IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker
     IF #notice_frames THEN GOSUB notice_frame
@@ -1148,9 +1165,23 @@ try_start_move: PROCEDURE
         IF #pad_now THEN RETURN
         #release_disc = 0
     END IF
+    IF #invite_open THEN
+        ' JOIN PARTY? in the corner: ENTER accepts, CLEAR declines.
+        #ck = CONT.KEY
+        IF #ck = KEY_ENTER OR #ck = KEY_CLEAR THEN
+            #chat_arg = 0 : IF #ck = KEY_ENTER THEN #chat_arg = 1
+            GOSUB door_restore : #invite_open = 0
+            request_kind = LOAD_PARTY : GOSUB api_post : GOSUB api_close
+            WHILE CONT.KEY = #ck : WAIT : WEND
+            RETURN
+        END IF
+    END IF
     IF #fish_cell <> ABSENT THEN RETURN
-    IF #held_menu = MENU_TOGGLE THEN
-        IF #toggle_held = 0 THEN #toggle_held = 1 : GOSUB toggle_stance
+    IF #held_menu = MENU_TOGGLE OR #held_menu = MENU_CHAT THEN
+        IF #toggle_held = 0 THEN
+            #toggle_held = 1
+            IF #held_menu = MENU_TOGGLE THEN GOSUB toggle_stance ELSE GOSUB chat_strip
+        END IF
         RETURN
     END IF
     IF #held_menu THEN #map_menu = #held_menu : RETURN
@@ -1467,7 +1498,7 @@ END
 ' Shows the 20-character line at stance_text(#qi) on the HUD row for 2 seconds.
 table_notice: PROCEDURE
     FOR #pk = 0 TO 19 : #notice_text(#pk) = stance_text(#qi + #pk) : NEXT #pk
-    #notice_frames = 120 : GOSUB draw_notice
+    #notice_color = 6 : #notice_frames = 120 : GOSUB draw_notice
     RETURN
 END
 
@@ -1484,7 +1515,8 @@ stance_text:
 peer_road: PROCEDURE
     ra = #peer_mob(rh)
     IF ra = 0 THEN
-        FOR ea = 1 TO 6
+        IF #party_ink(rh) = 0 THEN RETURN  ' only party members get sprites
+        FOR ea = 1 TO 2
             IF #owner(ea) = ABSENT THEN ra = ea : #owner(ra) = rh : #peer_mob(rh) = ra : GOTO peer_road_show
         NEXT ea
         RETURN
@@ -1495,6 +1527,126 @@ peer_road_show:
     #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
     RETURN
 END
+
+    ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
+    ' switched in once at start (select_pages) and kept. ECS-style page flip.
+    ASM ORG $7000:1
+
+' ---- Quick chat and parties --------------------------------------------------
+
+' Keypad 0: a strip on the bottom row cycles PARTY... and the phrases with the
+' disc; ENTER says one (or opens the party screen), CLEAR or 0 closes it.
+chat_strip: PROCEDURE
+    IF #invite_open THEN GOSUB door_restore : #invite_open = 0
+    WHILE CONT.KEY = 0 : WAIT : WEND
+    #box_len = 20 : #box_off = 17 : GOSUB corner_box
+chat_draw:
+    PRINT AT 221 COLOR 2,"<" : PRINT AT 238 COLOR 2,">"
+    FOR #qi = 0 TO 11
+        key_char = chat_text(#chat_pick * 12 + #qi) : text_pos = 224 + #qi : text_color = 6 : GOSUB print_char
+    NEXT #qi
+chat_wait:
+    GOSUB modal_input
+    #ck = CONT.KEY
+    IF reload_area THEN GOTO chat_done
+    IF #ck = KEY_CLEAR OR #ck = 0 THEN
+        WHILE CONT.KEY = #ck : WAIT : WEND
+        GOTO chat_done
+    END IF
+    IF input_code = IN_LEFT THEN #chat_pick = (#chat_pick + 7) % 8 : GOTO chat_draw
+    IF input_code = IN_RIGHT THEN #chat_pick = (#chat_pick + 1) % 8 : GOTO chat_draw
+    IF input_code <> IN_BUTTON THEN GOTO chat_wait
+    IF #chat_pick = 0 THEN
+        GOSUB door_restore : #release_disc = 1 : #map_menu = MENU_PARTY : RETURN
+    END IF
+    #chat_arg = #chat_pick - 1 : request_kind = LOAD_SAY : GOSUB api_post : GOSUB api_close
+chat_done:
+    GOSUB door_restore
+    ' The disc and ENTER used on the strip must not also walk or open a gate.
+    #release_disc = 1
+    WHILE CONT.KEY <> 12 : WAIT : WEND
+    RETURN
+END
+
+' The room reply's social block (#social, 7 bytes after "$"): party slots,
+' the latest phrase (slot, phrase, sequence) and a pending inviter.
+apply_social: PROCEDURE
+    #qi = (#social(0) - 45) + (#social(1) - 45) * 64 + (#social(2) - 45) * 4096
+    IF #qi <> #party_sig THEN
+        #party_sig = #qi
+        FOR rh = 0 TO 14 : #party_ink(rh) = 0 : NEXT rh
+        FOR #pk = 0 TO 2
+            rh = #social(#pk) - 65
+            IF rh < 15 THEN #party_ink(rh) = party_inks(#pk)
+        NEXT #pk
+        ' Repaint every hero in its new color.
+        FOR rh = 0 TO 14
+            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
+        NEXT rh
+        IF local_ready THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
+    END IF
+    rh = #social(3) - 65
+    IF rh < 15 THEN
+        #qi = rh * 100 + (#social(4) - 48) * 10 + (#social(5) - 48)
+        IF #qi <> #chat_seen THEN
+            #chat_seen = #qi
+            #pk = (#social(4) - 48 + 1) * 12
+            FOR #qi = 0 TO 19
+                #notice_text(#qi) = 32
+                IF #qi < 12 THEN #notice_text(#qi) = chat_text(#pk + #qi)
+            NEXT #qi
+            #bang_ink = #party_ink(rh)
+            IF #bang_ink = 0 THEN
+                IF rh = local_slot THEN #bang_ink = 2 ELSE #bang_ink = $1000
+            END IF
+            #notice_color = #bang_ink AND 7 : IF #bang_ink = $1000 THEN #notice_color = 7
+            #notice_frames = 120 : GOSUB draw_notice
+            #bang_slot = rh : #bang_frames = 120
+        END IF
+    END IF
+    rh = #social(6) - 65
+    IF rh < 15 THEN
+        IF #invite_open = 0 AND rh <> #invite_seen THEN
+            #invite_seen = rh : #invite_open = 1
+            #box_len = 11 : #box_off = 6 : GOSUB corner_box
+            #bang_slot = rh : #bang_ink = 7 : #bang_frames = 120
+        END IF
+    ELSE
+        #invite_seen = ABSENT
+        IF #invite_open THEN GOSUB door_restore : #invite_open = 0
+    END IF
+    RETURN
+END
+
+' The "!" over a hero who just spoke or invited you, bobbing two pixels.
+bang_frame: PROCEDURE
+    #bang_frames = #bang_frames - 1
+    IF #bang_frames = 0 THEN SPRITE 6,0 : RETURN
+    IF #bang_slot = local_slot THEN
+        #bx = me_x : #by = me_y
+    ELSE
+        IF #feet(#bang_slot) = ABSENT THEN SPRITE 6,0 : RETURN
+        #bx = (#feet(#bang_slot) % 20) * 8 : #by = (#feet(#bang_slot) / 20) * 8
+    END IF
+    #by = #by + 1 - ((#bang_frames / 8) AND 1) * 2
+    SPRITE 6,$0208 + #bx,$0108 + #by,8 + #bang_ink  ' GROM card 1 is "!"
+    RETURN
+END
+
+party_inks:
+    DATA 1,2,7  ' blue, red, white by party position
+
+' PARTY... then the phrases in server order (social.PHRASES), 12 cards each.
+chat_text:
+    DATA 80,65,82,84,89,46,46,46,32,32,32,32
+    DATA 89,69,83,32,32,32,32,32,32,32,32,32
+    DATA 78,79,32,32,32,32,32,32,32,32,32,32
+    DATA 67,79,77,69,32,72,69,82,69,32,32,32
+    DATA 65,84,84,65,67,75,32,32,32,32,32,32
+    DATA 83,84,79,80,32,32,32,32,32,32,32,32
+    DATA 72,69,65,76,32,77,69,32,32,32,32,32
+    DATA 80,82,79,84,69,67,84,32,77,69,32,32
+
 
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
     ASM ORG $D000
@@ -1656,6 +1808,7 @@ publish_roster:
     NEXT hero
     local_slot = next_local
     position_ok = 1
+    IF #next_social THEN GOSUB apply_social
     ' Our record's class digit says whether we walk as a spirit (3-5).
     IF local_slot < 15 THEN
         #spirit_now = (#hero_class(local_slot) >= 3) AND (#hero_class(local_slot) <= 5)
@@ -1728,6 +1881,14 @@ read_combat: PROCEDURE
     RETURN
 combat_roster:
     #i = #i + 1
+    ' Social block: "$", party slots 0-2, chat (slot, phrase, sequence), inviter.
+    #next_social = 0
+    IF #i + 8 <= reply_len THEN
+        IF (PEEK(FN_RX + #i) AND 255) = 36 THEN
+            FOR #pk = 0 TO 6 : #social(#pk) = (PEEK(FN_RX + #i + 1 + #pk) AND 255) : NEXT #pk
+            #next_social = 1 : #i = #i + 8
+        END IF
+    END IF
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -2071,7 +2232,7 @@ END
 ' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
 ' CLEAR goes back, and the side button closes.
 screen_view: PROCEDURE
-    #scr_id = 0 : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0
+    #scr_home = #scr_id : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0
     FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
 screen_fetch:
     request_kind = LOAD_SCREEN : GOSUB api_post
@@ -2141,19 +2302,19 @@ screen_wait:
     IF reload_area THEN GOTO screen_done
     IF CONT.KEY = KEY_CLEAR THEN
         WHILE CONT.KEY = KEY_CLEAR : WAIT : WEND
-        IF #scr_id = 0 THEN GOTO screen_done
-        #scr_id = 0 : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
+        IF #scr_id = #scr_home THEN GOTO screen_done
+        #scr_id = #scr_home : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
     END IF
     IF input_code = IN_CLOSE_MENU THEN GOTO screen_done
     IF input_code = IN_BUTTON THEN
         IF #scr_target = 0 THEN
-            IF #scr_id = 0 THEN GOTO screen_done
-            #scr_id = 0 : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
+            IF #scr_id = #scr_home THEN GOTO screen_done
+            #scr_id = #scr_home : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
         END IF
-        IF #scr_id = 0 THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
+        IF #scr_id = #scr_home THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
         #scr_id = #scr_target : #scr_sel = 0 : GOTO screen_fetch
     END IF
-    IF #scr_id = 0 THEN
+    IF #scr_id = #scr_home THEN
         IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
         IF input_code = IN_LEFT THEN #scr_page = (#scr_page + #scr_pages - 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
     END IF
@@ -2745,6 +2906,8 @@ api_post: PROCEDURE
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN GOSUB append_npc_query
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
+    ELSEIF request_kind = LOAD_SAY OR request_kind = LOAD_PARTY THEN
+        url_coord = #chat_arg : GOSUB append_choice
     ELSEIF request_kind = LOAD_SCREEN THEN
         url_coord = #scr_id : GOSUB append_choice
         url_coord = #scr_page : GOSUB append_choice
@@ -2898,7 +3061,8 @@ END
 ' ---- Data ------------------------------------------------------------------
 
 door_restore: PROCEDURE
-    FOR #di = 0 TO 6 : POKE $02DC + #di,#door_save(#di) : NEXT #di
+    FOR #di = 0 TO #box_len : IF #di < 20 THEN POKE $02DC + #di,#door_save(#di)
+    NEXT #di
     RETURN
 END
 
@@ -3670,10 +3834,12 @@ path_text:
     DATA 47,118,49,47,100,105,115,99,111,118,101,114,121   ' /v1/discovery
     DATA 47,118,49,47,99,111,114,112,115,101   ' /v1/corpse
     DATA 47,118,49,47,115,99,114,101,101,110   ' /v1/screen
+    DATA 47,118,49,47,115,97,121               ' /v1/say
+    DATA 47,118,49,47,112,97,114,116,121       ' /v1/party
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235,245,252
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10,7,9
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -4470,7 +4636,7 @@ quest_divisors:
 
 draw_notice: PROCEDURE
     FOR #qi = 0 TO 19
-        key_char = #notice_text(#qi) : text_pos = #qi : text_color = 6 : GOSUB print_char
+        key_char = #notice_text(#qi) : text_pos = #qi : text_color = #notice_color : GOSUB print_char
     NEXT #qi
     RETURN
 END
@@ -4627,7 +4793,9 @@ step_peer: PROCEDURE
             #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
         END IF
         IF ra = 0 AND #wanted(rh) THEN
-            FOR ea = 1 TO 6
+            ' Only party members glide as sprites; others hop card to card.
+            IF #party_ink(rh) = 0 THEN GOTO peer_advance
+            FOR ea = 1 TO 2
                 IF #owner(ea) = ABSENT THEN ra = ea : GOTO peer_claim
             NEXT ea
             GOTO peer_advance
@@ -4683,27 +4851,34 @@ peer_advance:
     RETURN
 END
 
-' "ENTER?" in the bottom-left corner (screen row 11, columns 0-5) on black,
-' saving those cards and the one after. Each $2000 card advances the
-' color stack (black, ground, black, ground): the first text card switches to
-' black if needed, and card 6 is adjusted so the rest of the row keeps its
-' original colors. #dp is the stack parity ($2000 = on ground).
+' A black strip at the start of screen row 11: #box_len cards of door_text
+' from #box_off ("ENTER?", "JOIN PARTY?", or blanks for the chat strip),
+' saving those cards and the one after. Each $2000 card advances the color
+' stack (black, ground, black, ground): the first card switches to black if
+' needed, and the card after is adjusted so the rest of the row keeps its
+' colors. #dp is the stack parity ($2000 = on ground).
 door_box: PROCEDURE
-    #dp = 0
-    FOR #di = 0 TO 219 : #dp = #dp XOR (PEEK($0200 + #di) AND $2000) : NEXT #di
-    #dw = #dp  ' black is parity 0, so the first card advances only from ground
-    FOR #di = 0 TO 6
-        #door_save(#di) = PEEK($02DC + #di)
-        #dp = #dp XOR (#door_save(#di) AND $2000)
-        IF #di < 6 THEN POKE $02DC + #di,door_text(#di) + #dw : #dw = 0
-    NEXT #di
-    ' Card 6 returns from black to the parity the row had after it.
-    POKE $02E2,(#door_save(6) AND $DFFF) + #dp
+    #box_len = 6 : #box_off = 0 : GOSUB corner_box
     RETURN
 END
 
-' Cards for "ENTER?" (white).
+corner_box: PROCEDURE
+    #dp = 0
+    FOR #di = 0 TO 219 : #dp = #dp XOR (PEEK($0200 + #di) AND $2000) : NEXT #di
+    #dw = #dp  ' black is parity 0, so the first card advances only from ground
+    FOR #di = 0 TO #box_len
+        IF #di < 20 THEN #door_save(#di) = PEEK($02DC + #di) : #dp = #dp XOR (#door_save(#di) AND $2000)
+        IF #di < #box_len THEN POKE $02DC + #di,door_text(#box_off + #di) + #dw : #dw = 0
+    NEXT #di
+    ' The card after returns from black to the parity the row had after it.
+    IF #box_len < 20 THEN POKE $02DC + #box_len,(#door_save(#box_len) AND $DFFF) + #dp
+    RETURN
+END
+
+' Cards: "ENTER?" (0), "JOIN PARTY?" (6), twenty blanks (17).
 door_text:
     DATA 303,375,423,303,407,255
+    DATA 343,383,335,375,0,391,271,407,423,463,255
+    DATA 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0
 
     ASM ORG DATA_RETURN

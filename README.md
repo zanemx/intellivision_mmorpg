@@ -53,8 +53,9 @@ disc or press **1**–**3**, press **ENTER** to play a hero or to start a
 menu, **ENTER** does what a side button does, and the screens ask for ENTER.
 In the world, the disc moves you and the keypad does the rest:
 
-Your hero is always red on your own screen and other heroes are gray. Party
-members will be orange and purple once parties exist.
+Outside a party your hero is red on your own screen and other heroes are gray.
+In a party of three every member sees the same colors: the leader blue, the
+second member red and the third white.
 
 No two creatures stand on the same card. Walking into a wolf or another hero
 takes you straight through to the card beyond it, if that card is free;
@@ -71,7 +72,14 @@ otherwise you stop where you are.
 | **7** | Character screen: attributes, combat and professions pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Inventory |
+| **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or a side button) | Fish when facing water from shore |
+
+A phrase shows for three seconds on the top row of everyone in the room, in
+the speaker's color (white outside a party), with a bobbing **!** over the
+speaker. The party screen lists your party and the heroes in the room: pick
+INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
+**JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
 
 In the inventory, browse stacks with **Up/Down**, then press **ENTER** (or a
 side button) to use or discard one item. Press **9** again to close it.

@@ -191,6 +191,8 @@ character receives `NOCHR`.
 | 3 | slot 0-7 | Removes that item to the bag, then confirms |
 | 4 | bag 0-8 | The bag item at that position (bag order is by item ID) |
 | 5 | bag 0-8 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
+| 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
+| 7 | choice | Invites that hero (`page` is the INVITE line's index) or, for the line after them, leaves the party, then confirms |
 
 Every reply except screen 1 is at most 255 ASCII bytes: `W`, the page count
 digit, the selectable item count, the screen ENTER opens (`-` for none), the
@@ -616,7 +618,24 @@ A combat reply contains the following fields, in order.
 | 1 | Action result. Zero for a poll, blocked action, or cooldown. Values 1–4 give the clear swing/shot distance, 5 confirms a fish caught, and 6–9 indicate a hit at distance 1–4. |
 | 2 per living wolf | Column and row, each encoded as ASCII `A` plus its zero-based card index |
 | 1 | Literal `!` ending the wolf list |
+| 8 | Social block (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
+
+The social block is `$` followed by seven characters, each `-` when absent:
+
+| Width | Field |
+| --- | --- |
+| 3 | Color slots of the caller's party at positions 0, 1 and 2, when present in the room. Everyone sees position 0 blue (1), 1 red (2) and 2 white (7). Outside a party a ROM draws its own hero red and others gray. |
+| 3 | The latest quick-chat phrase said in the room within 3 seconds: speaker slot, phrase digit (0 YES, 1 NO, 2 COME HERE, 3 ATTACK, 4 STOP, 5 HEAL ME, 6 PROTECT ME) and a sequence digit that changes with each saying |
+| 1 | Slot of a hero whose party invitation (valid 30 seconds) awaits the caller's answer |
+
+### `POST /v1/say/{phrase}` and `POST /v1/party/{choice}` (token)
+
+`say` (phrase 0-6) shows a phrase to everyone in the room for 3 seconds.
+`party` answers the pending invitation (0 declines, 1 accepts) or leaves the
+party (2). A party holds 3 heroes; the inviter takes position 0 and each new
+member the first free position. A party left with one member disbands. Both
+reply `OK`, or `NOCHR` without a character.
 
 Keypad **2**, **8**, **4** or **6** sends a movement request with the current card position,
 `&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the

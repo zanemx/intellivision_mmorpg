@@ -11,12 +11,14 @@ a character jump to column (character - 48) of the current row.
 Rows hold at most twenty visible cards.
 
 Screens: 0 character pages, 1 icon art (raw bytes), 2 a gear slot's item,
-3 remove that item, 4 a bag item, 5 equip that bag item.
+3 remove that item, 4 a bag item, 5 equip that bag item, 6 the party screen,
+7 invite the hero picked there (or leave the party).
 """
 import textwrap
 import time
 
 import gear
+import social
 
 WHITE, YELLOW, RED, GREEN = 7, 6, 2, 5
 FOOTER = f"~{RED}L/R:PAGE ENTER:BACK"
@@ -296,3 +298,54 @@ def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes |
     if hasattr(item, "heal_amount"):
         lines.append((f"HEALS {item.heal_amount}", GREEN))
     return detail_page("BAG", lines, "USE IT FROM KEY 9")
+
+
+PARTY_INK = (1, 2, 7)  # blue, red, white by party position
+
+
+def room_heroes(db, player: int) -> list[tuple[int, str]]:
+    """(character id, name) of the other heroes in the caller's room, by name."""
+    return db.execute("""SELECT c.character_id, c.name FROM room_presence r
+                         JOIN player_positions p ON p.player_id = r.player_id
+                         JOIN characters c ON c.player_id = r.player_id AND c.active
+                         WHERE r.player_id <> %s AND r.last_seen > %s AND p.area_id =
+                               (SELECT area_id FROM player_positions WHERE player_id = %s)
+                         ORDER BY c.name LIMIT 8""", (player, time.time() - 10, player)).fetchall()
+
+
+def party_screen(db, player: int, screen: int, page: int, selected: int) -> str | None:
+    row = active_hero(db, player)
+    if row is None:
+        return None
+    character_id = row[0]
+    heroes = room_heroes(db, player)
+    members = social.party_of(db, character_id)
+    if screen == 7:
+        if page < len(heroes):
+            status = social.invite(db, character_id, heroes[page][0])
+            lines = [(status, WHITE), ("", WHITE), (heroes[page][1], WHITE)]
+        elif members:
+            social.leave(db, character_id)
+            lines = [("YOU LEFT THE PARTY", WHITE)]
+        else:
+            lines = [("NOBODY TO INVITE", WHITE)]
+        return detail_page("PARTY", lines, "CLEAR:BACK")
+    rows = [f"~{YELLOW}PARTY", ""]
+    names = dict(db.execute("SELECT character_id, name FROM characters WHERE character_id = ANY(%s)",
+                            ([c for _, c in members],)).fetchall()) if members else {}
+    for position, member in members:
+        rows.append(f"~{PARTY_INK[position]}{clean(names[member])[:20]}")
+    if not members:
+        rows.append(f"~{WHITE}NOT IN A PARTY")
+    rows.append("")
+    choices = [f"INVITE {clean(name)}"[:19] for _, name in heroes]
+    if members:
+        choices.append("LEAVE PARTY")
+    if not choices:
+        rows.append(f"~{WHITE}NOBODY ELSE IS HERE")
+    selected = min(selected, max(len(choices) - 1, 0))
+    for i, choice in enumerate(choices):
+        rows.append(f"~{YELLOW}>{choice}" if i == selected else f"~{WHITE} {choice}")
+    rows = rows[:11]
+    target = "7" if choices else "-"
+    return pack(f"W1{min(len(choices), 9)}{target}-", rows + [""] * (11 - len(rows)) + [f"~{RED}DISC:PICK ENTER:OK"])

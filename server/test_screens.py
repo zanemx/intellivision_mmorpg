@@ -43,3 +43,13 @@ class GearScreenTest(unittest.TestCase):
             rows = [screens.title_row(5, 7)] + screens.grid_rows(screens.gear_cells(world, equipped, selected))
             reply = screens.pack("W782A", rows + ["~2DISC:SLOT ENTER:VIEW"])
             self.assertLessEqual(len(reply), 255)
+
+
+class SocialPhraseTest(unittest.TestCase):
+    def test_rom_phrases_match_the_server(self):
+        import social
+        from pathlib import Path
+        source = (Path(__file__).parent.parent / "client/source/fujinet-controller.bas").read_text()
+        lines = source[source.index("chat_text:"):].splitlines()[1:9]
+        rom = ["".join(chr(int(n)) for n in line.split("DATA")[1].split(",")).rstrip() for line in lines]
+        self.assertEqual(rom, ["PARTY..."] + list(social.PHRASES))
