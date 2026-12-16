@@ -430,7 +430,9 @@ The final active page at a `speak_to` target credits the selected quest once.
 If this is the only objective and its target is also the recipient, the
 NPC shows the turn-in dialogue and awards the reward on its final page.
 New item grants advance matching `collect` objectives up to their target
-quantity. A successful fishing cast also advances each active `catch` objective
+quantity. With `include_owned: true`, acceptance also credits items already
+in the hero's bag up to the target. Turn-in leaves those items in the bag.
+A successful fishing cast also advances each active `catch` objective
 for the landed species by one. Replaying a cast serial preserves its original
 credit. The journal displays the number caught, and the hero keeps the fish
 after turn-in.
