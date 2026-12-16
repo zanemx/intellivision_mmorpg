@@ -89,10 +89,10 @@
 @@ -82,3 +85,8 @@
          /* ---------------------------------------------------------------- */
 -        uint32_t dir_flags = (0xFF & (event_inputs[15] | event_inputs[16]));
-+        /* USB adapters for real controllers report the keypad's shared disc
-+           wires as stick movement too; ignore it while a keypad key is held. */
-+        uint32_t keypad_held = 0;
-+        for (int i = 0; i < 12; i++) keypad_held |= event_inputs[i];
++        /* USB adapters report keys 3-5, 7 and 9 (which share disc wires) as
++           stick movement too; ignore the stick only while one of those is held. */
++        uint32_t keypad_held = event_inputs[3] | event_inputs[4] | event_inputs[5] |
++                               event_inputs[7] | event_inputs[9];
 +        uint32_t dir_flags = keypad_held ? 0 : (0xFF & (event_inputs[15] | event_inputs[16]));
 +        if (desktop_left) dir_flags |= handset_direction;
          dir_flags = (dir_flags << 4) | (dir_flags >> 4);
