@@ -29,3 +29,7 @@ transitions:
   - at: {x: 0, y: 6}
     to_map_id: forest_entrance
     to_spawn_id: from_lake
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 18, y: 5}

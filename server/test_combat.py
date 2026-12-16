@@ -19,6 +19,17 @@ class ForestTest(unittest.TestCase):
         self.forest = Forest(self.db, self.world, self.area, 4, 0)
         self.wolf = self.forest.wolves[0]
 
+    def test_lake_wolf_leaves_west_bank_alone_and_engages_on_east_bank(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        wolf, = lake.wolves
+        lake.heroes[1] = Hero((6, 6), 1, 100, 17)
+        lake.advance(0)
+        self.assertEqual((wolf.pos, wolf.target), ((18, 5), None))
+        lake.heroes[2] = Hero((17, 5), 1, 100, 18)
+        lake.advance(0.5)
+        self.assertEqual(wolf.target, 2)
+        self.assertLess(lake.heroes[2].health, 100)
+
     def test_lake_rolls_one_species_and_an_independent_skill_gain(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
         entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
