@@ -36,6 +36,5 @@ def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: 
         return dialogue(npc.name, ["No new moves yet.", "Come back as you", "grow stronger."])
     if not accept:
         return dialogue(npc.name, ["Forget every talent?", "Your points return", "for you to spend."], "Reset talents")
-    db.execute("DELETE FROM character_talents WHERE character_id = %s"
-               " AND chapter = current_chapter(character_id)", (character_id,))
+    db.execute("DELETE FROM character_talents WHERE character_id = %s", (character_id,))
     return dialogue(npc.name, ["Your talents are", "reset. Spend your", "points anew."])

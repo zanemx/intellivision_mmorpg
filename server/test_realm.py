@@ -596,10 +596,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             # Chapter 2 began as a copy of Chapter 1; a find there stays there.
             db.execute("INSERT INTO character_inventory (character_id, item_id, quantity)"
                        " SELECT character_id, 'fishing_bait', 5 FROM characters WHERE name = 'VET'")
-            self.assertEqual(sorted(db.execute(
-                "SELECT i.chapter, item_id, quantity FROM character_inventory i JOIN characters c USING (character_id)"
-                " WHERE c.name = 'VET'").fetchall()),
-                [(1, "lake_fish", 3), (2, "fishing_bait", 5), (2, "lake_fish", 3)])
+            vet = db.execute("SELECT character_id FROM characters WHERE name = 'VET'").fetchone()[0]
+            self.assertEqual(sorted(db.execute("SELECT item_id, quantity FROM character_inventory"
+                                               " WHERE character_id = %s", (vet,)).fetchall()),
+                             [("fishing_bait", 5), ("lake_fish", 3)])  # playing Chapter 2
+            self.assertEqual(db.execute("SELECT chapter, item_id, quantity FROM chapter_inventory"
+                                        " WHERE character_id = %s", (vet,)).fetchall(),
+                             [(1, "lake_fish", 3)])  # Chapter 1 waits
             self.assertIn("LEARNED!", post("screen/8/1/0", veteran).decode())  # a Chapter 2 talent
 
             self.assertEqual(post("screen/9/1/1", veteran), b"OK")  # play Chapter 1

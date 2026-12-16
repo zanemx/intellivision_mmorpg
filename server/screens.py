@@ -176,7 +176,7 @@ def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
 
 def bag(db, character_id: int):
     return db.execute("SELECT item_id, quantity FROM character_inventory"
-                      " WHERE character_id = %s AND chapter = current_chapter(character_id)"
+                      " WHERE character_id = %s"
                       " ORDER BY item_id", (character_id,)).fetchall()
 
 
