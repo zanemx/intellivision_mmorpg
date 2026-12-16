@@ -1,6 +1,6 @@
 from typing import Literal, get_args
 
-from pydantic import NonNegativeInt, PositiveInt
+from pydantic import NonNegativeInt, PositiveInt, field_validator
 
 from .base import WorldDefinition, WorldId
 
@@ -18,11 +18,34 @@ class ItemDefinition(WorldDefinition):
         return RARITIES.index(self.rarity) + 1 if self.rarity else 0
 
 
-class WeaponDefinition(ItemDefinition):
+GearSlot = Literal["head", "chest", "legs", "feet", "hands", "neck", "weapon"]
+GearStat = Literal["strength", "agility", "intelligence", "will", "stamina", "luck"]
+
+
+class GearDefinition(ItemDefinition):
+    """Something a hero wears or wields in one of the eight gear slots."""
+    slot: GearSlot
+    level: PositiveInt = 1
+    durability: PositiveInt = 20
+    bonuses: dict[GearStat, int] = {}
+    # 16 rows of 16 characters, "#" for a lit pixel: the cartridge's 16x16 icon.
+    icon: list[str] | None = None
+
+    @field_validator("icon")
+    @classmethod
+    def sixteen_by_sixteen(cls, rows):
+        if rows is not None and (len(rows) != 16 or any(len(r) != 16 or set(r) - set("#.") for r in rows)):
+            raise ValueError("icon must be 16 rows of 16 '#' or '.' characters")
+        return rows
+
+
+class WeaponDefinition(GearDefinition):
+    slot: GearSlot = "weapon"
     attack: PositiveInt
 
 
-class ArmorDefinition(ItemDefinition):
+class ArmorDefinition(GearDefinition):
+    slot: GearSlot = "chest"
     defense: PositiveInt
 
 

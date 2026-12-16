@@ -24,3 +24,22 @@ class ScreenPackingTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GearScreenTest(unittest.TestCase):
+    def test_icon_art_is_four_cards(self):
+        import gear
+        art = gear.icon_art(gear.EMPTY_ICONS[0])
+        self.assertEqual(len(art), 32)
+        self.assertEqual(art[1], 0b00000111)  # row 1, top-left card: ".....###"
+
+    def test_gear_page_fits_one_reply_with_every_slot_filled(self):
+        import gear
+        from world_data.loader import WorldLoader
+        from world_data.registry import WorldRegistry
+        world = WorldRegistry(WorldLoader().load())
+        equipped = {slot: ("iron_sword" if slot > 5 else "leather_cap", 15) for slot in range(8)}
+        for selected in range(8):
+            rows = [screens.title_row(5, 7)] + screens.grid_rows(screens.gear_cells(world, equipped, selected))
+            reply = screens.pack("W782A", rows + ["~2DISC:SLOT ENTER:VIEW"])
+            self.assertLessEqual(len(reply), 255)

@@ -236,7 +236,11 @@ cancels the confirmation. An abandoned quest can be accepted from its NPC again.
 Press **7** on the keyboard or controller keypad from the map to see your
 character screen. The realm draws its seven pages: summary (level, XP and a
 description), attributes (green when food or gear raises them), combat stats,
-talents, special moves and professions, gear, and inventory. Character Select
+talents, special moves and professions, gear, and inventory. On the Gear page,
+16x16 icons for the eight slots line both edges, colored by rarity (gray when
+empty); Up and Down pick a slot, ENTER shows the item and can take it off, and
+CLEAR goes back. In the inventory, ENTER on armor or a weapon shows it and can
+equip it. Character Select
 shows each hero's level. A new hero starts at **0 / 400**. Earn XP by defeating
 wolves and turning in quests. Use **Left** and **Right** to change pages, and
 **ENTER**, a side button, **7** or **Right Shift** to return to the map.

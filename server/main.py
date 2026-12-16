@@ -15,11 +15,12 @@ from threading import Lock
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
-from fastapi.responses import FileResponse, PlainTextResponse
+from fastapi.responses import Response, FileResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
+import gear
 import screens
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue, services
@@ -792,6 +793,7 @@ def create_character(
     hero_class: Annotated[int, PathParam(ge=0, le=2)],
     specialization: Annotated[int, PathParam(ge=0, le=2)],
     name: str,
+    world: LiveWorld,
     player: int = Depends(player_id),
 ) -> str:
     if not CHARACTER_NAME.fullmatch(name):
@@ -824,11 +826,12 @@ def create_character(
             # A legacy profile without a hero can still have a saved position.
             connection.execute("DELETE FROM player_positions WHERE player_id=%s", (player,))
         columns = ["player_id", "name", "gender", "race", "class", "specialization", "active", *stats]
-        connection.execute(
+        character_id = connection.execute(
             f"INSERT INTO characters ({', '.join(columns)}) "
-            f"VALUES ({', '.join(['%s'] * len(columns))})",
+            f"VALUES ({', '.join(['%s'] * len(columns))}) RETURNING character_id",
             (player, name, gender, race, hero_class, specialization, active, *stats.values()),
-        )
+        ).fetchone()[0]
+        gear.wear_starting_gear(connection, world, character_id, HERO_CLASSES[hero_class])
         return character_list(connection, player)
 
 
@@ -964,12 +967,17 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=0)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=5)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=9)],
-               player: int = Depends(player_id)) -> str:
-    """A page of a server-composed cartridge screen; screen 0 is the character screen."""
+               player: int = Depends(player_id)):
+    """A page of a server-composed cartridge screen (see screens.py)."""
     with open_db() as connection:
-        reply = screens.character_screen(connection, world, player, page, active_sheet)
+        if screen == 0:
+            reply = screens.character_screen(connection, world, player, page, active_sheet, selection)
+        else:
+            reply = screens.item_screen(connection, world, player, screen, page)
+    if isinstance(reply, bytes):
+        return Response(content=reply, media_type="application/octet-stream")
     return "NOCHR" if reply is None else reply
 
 

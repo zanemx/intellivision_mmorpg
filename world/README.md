@@ -482,8 +482,8 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 | `dialogue/` | Conversation text and choices. See the [Elder's dialogue](dialogue/village_elder.yaml). |
 | `monsters/` | Enemy stats, sprites, and loot table references. See the [Forest Wolf](monsters/forest_wolf.yaml). |
 | `items/` | Item definitions grouped by the categories below. |
-| `items/weapons/` | Weapons with an attack value. See the [Iron Sword](items/weapons/iron_sword.yaml). |
-| `items/armor/` | Armor with a defense value. See [Leather Armor](items/armor/leather_armor.yaml). |
+| `items/weapons/` | Weapons with an attack value. See the [Iron Sword](items/weapons/iron_sword.yaml). Weapons and armor also take `level`, `durability`, stat `bonuses` and a 16x16 `icon` (16 rows of 16 `#` or `.`) drawn on the Gear page in the item's rarity color. |
+| `items/armor/` | Armor with a defense value and a `slot` (head, chest, legs, feet, hands or neck). See [Leather Armor](items/armor/leather_armor.yaml). |
 | `items/accessories/` | Equippable accessories such as rings and amulets. |
 | `items/consumables/` | Consumables with a healing amount. See the [Health Potion](items/consumables/health_potion.yaml). |
 | `items/materials/` | Resources used as crafting ingredients. |
