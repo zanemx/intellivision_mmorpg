@@ -22,6 +22,7 @@ ENTER fetches page 1 once.
 import textwrap
 import time
 
+import chapters
 import gear
 import social
 import talents
@@ -62,6 +63,8 @@ def summary_rows(sheet: dict, hero_class: int) -> list[str]:
     level = f"LV {sheet['level']}"
     progress = (f"XP {sheet['level_experience']} / {sheet['experience_needed']}"
                 if sheet["experience_needed"] else "MAX LEVEL")
+    if sheet.get("chapter_capped"):
+        progress = f"NO XP IN CHAPTER {sheet['chapter']}"
     about = (f"A {sheet['race']} {sheet['hero_class']} who "
              f"{CLASS_LINES[sheet['hero_class']]} {SPECIALIZATION_LINES[sheet['specialization']]}")
     # ^n is the class figure: one card, two characters of text.
@@ -173,7 +176,8 @@ def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
 
 def bag(db, character_id: int):
     return db.execute("SELECT item_id, quantity FROM character_inventory"
-                      " WHERE character_id = %s ORDER BY item_id", (character_id,)).fetchall()
+                      " WHERE character_id = %s AND chapter = current_chapter(character_id)"
+                      " ORDER BY item_id", (character_id,)).fetchall()
 
 
 def active_hero(db, player: int):
@@ -228,6 +232,8 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
             items, target, footer = 1, "8", f"~{RED}L/R:PAGE ENTER:TREE"
     elif page == 4:
         body = moves_rows(world, sheet["hero_class"], fishing_level)
+    elif page == 0:
+        body = summary_rows(sheet, hero_class)
     else:
         stacks = bag(db, character_id)
         items = min(len(stacks), 9)
@@ -333,7 +339,8 @@ def talent_screen(db, world, player: int, page: int, selected: int) -> str | Non
     if row is None:
         return None
     character_id, hero_class = row[0], row[1]
-    level = db.execute("SELECT level FROM characters WHERE character_id = %s", (character_id,)).fetchone()[0]
+    level = db.execute("SELECT LEAST(level, chapter * 10) FROM characters WHERE character_id = %s",
+                       (character_id,)).fetchone()[0]
     name = ("Warrior", "Priest", "Mage")[hero_class]
     tree = talents.tree_of(world, name)
     if tree is None:
@@ -387,6 +394,32 @@ def talent_screen(db, world, player: int, page: int, selected: int) -> str | Non
         del cells[max(text)]  # trim the description from the bottom (the cartridge reads 255 bytes)
 
 
+def chapter_screen(db, player: int, page: int, selected: int) -> str | None:
+    """Screen 9, after choosing a hero: the chapters they have reached, newest
+    first. Page 1 plays the selected one. The ``*`` target tells the cartridge
+    to send page 1 on ENTER and go straight into the world (and to skip the
+    screen when there is only one chapter)."""
+    row = db.execute("SELECT character_id, level, name FROM characters WHERE player_id = %s AND active",
+                     (player,)).fetchone()
+    if row is None:
+        return None
+    character_id, level, name = row
+    newest = chapters.latest(level)
+    shown = list(range(newest, max(newest - 9, 0), -1))  # newest first, at most nine
+    selected = min(selected, len(shown) - 1)
+    if page == 1:
+        chapters.choose(db, character_id, shown[selected])
+        return "OK"
+    rows = [f"~{YELLOW}CHOOSE A CHAPTER", ""]
+    for i, chapter in enumerate(shown):
+        color = YELLOW if i == selected else WHITE
+        rows.append(stat_row(f"{'>' if i == selected else ' '}CHAPTER {chapter}",
+                             f"LV {chapters.effective_level(level, chapter)}", color).replace(f"~{WHITE}", f"~{color}", 1))
+    rows += ["", f"~{WHITE}{clean(name)}"]
+    rows = rows[:11]
+    return pack(f"W1{len(shown)}*-", rows + [""] * (11 - len(rows)) + [f"~{RED}DISC:PICK ENTER:GO"])
+
+
 PARTY_INK = (1, 2, 7)  # blue, red, white by party position
 
 
@@ -397,7 +430,8 @@ def room_heroes(db, player: int) -> list[tuple[int, str]]:
                          JOIN characters c ON c.player_id = r.player_id AND c.active
                          WHERE r.player_id <> %s AND r.last_seen > %s AND p.area_id =
                                (SELECT area_id FROM player_positions WHERE player_id = %s)
-                         ORDER BY c.name LIMIT 8""", (player, time.time() - 10, player)).fetchall()
+                           AND c.chapter = (SELECT chapter FROM characters WHERE player_id = %s AND active)
+                         ORDER BY c.name LIMIT 8""", (player, time.time() - 10, player, player)).fetchall()
 
 
 def party_screen(db, player: int, screen: int, page: int, selected: int) -> str | None:

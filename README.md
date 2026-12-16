@@ -51,6 +51,11 @@ Each player has three character slots. On **Character Select**, move with the
 disc or press **1**–**3**, press **ENTER** to play a hero or to start a
 **+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. On every
 menu, **ENTER** does what a side button does, and the screens ask for ENTER.
+Once a hero has reached level 11, **CHOOSE A CHAPTER** follows: every ten
+levels opens a new chapter of Lelia, and you only meet heroes in the chapter
+you pick. Back in an earlier chapter you play at its top level (10, 20, ...)
+with the gear, bag and talents you left there, and earn no XP. Reaching
+level 11 in chapter 1 carries you into chapter 2 with a copy of them.
 In the world, the disc moves you and the keypad does the rest:
 
 Outside a party your hero is red on your own screen and other heroes are gray.

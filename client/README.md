@@ -275,6 +275,10 @@ On Character Select:
 - **CLEAR** on a hero asks **DELETE NAME?**; **ENTER** deletes it with its
   quests and items, and **CLEAR** cancels.
 
+After you pick a hero who has reached level 11 or more, **CHOOSE A CHAPTER**
+lists the chapters you've reached, newest first. Disc Up/Down picks one,
+**ENTER** plays it, and **CLEAR** plays the newest.
+
 In the world, keypad **3** opens the menu; pick **CHARACTER SELECT** to leave. Each hero returns to
 the spot where you last played it, and a new hero starts in the training
 grounds.

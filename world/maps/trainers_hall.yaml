@@ -1,0 +1,26 @@
+id: trainers_hall
+name: Trainers Hall
+zone_id: starting_village
+area_id: 8
+
+# East of the market. The warrior, priest and mage trainers teach new moves
+# as heroes reach their levels, and reset talents.
+terrain:
+  - "####################"
+  - "#T................T#"
+  - "#..................#"
+  - "#..#....#....#.....#"
+  - "#..................#"
+  - "g:::::::::S........#"
+  - "#..................#"
+  - "#..#....#....#.....#"
+  - "#..................#"
+  - "#T................T#"
+  - "####################"
+
+spawn_points:
+  from_market: {x: 1, y: 5}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: village_market
+    to_spawn_id: from_trainers

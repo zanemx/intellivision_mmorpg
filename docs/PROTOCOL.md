@@ -125,7 +125,21 @@ replies `OK`. The previously active hero leaves the room at once, keeps its
 area and position for its next visit, and starts its offline recovery as if
 its presence had expired. A hero that has never played starts at the spawn
 point of the training grounds. Entering the hero that is already active
-changes nothing, so a retry is harmless.
+changes nothing, so a retry is harmless. The hero plays its latest chapter
+(below) until screen 9 picks another.
+
+#### Chapters
+
+Every ten levels opens a chapter of the world: levels 1-10 are chapter 1,
+11-20 chapter 2, and so on. Reaching level 11 moves a hero playing chapter 1
+into chapter 2 (and likewise for later chapters). Each chapter keeps its own
+worn gear, bag and talents; opening a chapter copies those from the chapter
+before it. A hero only sees, chats with, invites and fights alongside heroes
+in the same chapter, and each chapter has its own wolves and training dummies.
+In an earlier chapter the hero plays at that chapter's top level (10, 20, ...)
+in the sheet, the HUD, combat and talent points, and earns no XP; the sheet's
+progress reads `MAX LEVEL`. Quests and positions are shared by all chapters
+for now. Character Select still shows each hero's real level.
 
 | Reply | Meaning |
 | --- | --- |
@@ -193,6 +207,7 @@ without a character receives `NOCHR`.
 | 4 | bag 0-8 | The bag item at that position (bag order is by item ID) |
 | 5 | bag 0-8 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
 | 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
+| 9 | 0-1 | Chapter choice after entering a hero: the chapters reached, newest first, with the level the hero plays at in each; `page` 1 plays the selected chapter and replies `OK`. The target `*` marks a pick list: ENTER sends page 1 and the cartridge goes into the world, CLEAR keeps the latest chapter, and with one chapter the cartridge skips the screen |
 | 8 | 0-1 | Talent tree: the class's three paths as a five-tier ladder (tier 1 at the bottom) on the left, the selected box's name, path, rank, per-rank bonus and status on the right; `page` 1 first spends a point on the selected box. Boxes are numbered (tier − 1) × 3 + path |
 | 7 | choice | Invites that hero (`page` is the INVITE line's index) or, for the line after them, leaves the party, then confirms |
 
@@ -658,7 +673,7 @@ advertised serial. The realm resolves the attack from the accepted position.
 Retrying the same serial returns its result without dealing damage again.
 The local ROM animates the returned path and impact. Clear shots also return
 their travel distance in rooms without wolves. Hero movement may cross a wolf
-tile. Wolf pathfinding treats heroes as solid. Combat snapshots include online
+tile. Wolf pathfinding treats heroes as solid. Wolves move before a request's new hero card is saved; a wolf that ends up on that card gives way as a hero would, carrying on to the card beyond if free or stepping back (a wolf the hero walked into moves along the hero's path or to a free neighbouring card). Combat snapshots include online
 recovery up to 100 points. Health recovers at Will divided by 10 per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. A lethal bite leaves the hero's body where it

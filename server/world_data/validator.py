@@ -133,6 +133,12 @@ class WorldValidator:
             elif dish.ingredient_id == dish.id or dish.ingredient_id not in self.world.items:
                 yield f"recipe_ids[{i}]", f"Invalid ingredient {dish.ingredient_id!r} for {recipe_id!r}."
 
+        if npc.dialogue_id is None and npc.additional_dialogue_ids:
+            yield "dialogue_id", "Name the first dialogue in dialogue_id."
+        if npc.dialogue_id is None and npc.role is None and not npc.fishing_shop and not npc.recipe_ids:
+            yield "dialogue_id", "An NPC needs a dialogue or a service role."
+        if (npc.role == "trainer") != (npc.trainer_class is not None):
+            yield "trainer_class", "A trainer names the one class it trains; other NPCs have none."
         for i, quest_id in enumerate(npc.quest_ids):
             yield from _reference(f"quest_ids[{i}]", quest_id, self.world.quests, "Quest")
         bound = set()

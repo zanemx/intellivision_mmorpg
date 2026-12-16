@@ -22,9 +22,12 @@ from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
 import gear
 import screens
+import chapters
 import social
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
-from lakeside import lakeside_dialogue, services
+from lakeside import lakeside_dialogue
+import npc_services
+from npc_services import services
 from quest_dialogue import (
     choice_key, choice_menu, conversation_choices, has_offer, menu_field, npc_dialogues, read_journal, resolve_conversation,
 )
@@ -149,7 +152,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         hero = connection.execute("""
             SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial,
                    last_ordered_move, character_id, meal_will, meal_until_ms, corpse_area, corpse_x,
-                   corpse_y, name
+                   corpse_y, chapter, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if ordered and (hero is None or hero[-1] != hero_name):
@@ -157,7 +160,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if hero is None:
             return "NOCHR"
         (hero_class, health, will, offline_since, fraction, expected, last_command, cid,
-         meal_will, meal_until, corpse_area, corpse_x, corpse_y, _) = hero
+         meal_will, meal_until, corpse_area, corpse_x, corpse_y, chapter, _) = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -190,15 +193,16 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             if (serial + 1) % 1000 != expected or move != previous or command != last_command:
                 return "RELOAD"
         if combat_world is not None:
-            forest = Forest(connection, combat_world, area, area_id, now)
+            forest = Forest(connection, combat_world, area, area_id, now, chapter)
             forest.advance(now)
             if player in forest.defeated_players:
                 forest.save()
                 return "RELOAD"
         others = connection.execute("""
-            SELECT r.player_id, p.x, p.y, c.slot, p.area_id FROM room_presence AS r
+            SELECT r.player_id, p.x, p.y, c.slot, p.area_id, h.chapter FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
             LEFT JOIN player_colors AS c ON c.player_id = r.player_id
+            LEFT JOIN characters AS h ON h.player_id = r.player_id AND h.active
             WHERE r.player_id <> %s ORDER BY r.player_id
         """, (player,)).fetchall()
         if len(others) >= ROOM_COLORS:
@@ -206,14 +210,14 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
                 forest.save()
             return "FULL"
 
-        used = {slot for _, _, _, slot, _ in others if slot is not None}
+        used = {slot for _, _, _, slot, _, _ in others if slot is not None}
         # Allocate missing assignments for pre-upgrade players while holding the room lock.
         peers = []
-        for peer_id, x, y, slot, peer_area in others:
+        for peer_id, x, y, slot, peer_area, peer_chapter in others:
             if slot is None:
                 slot = assign_color(connection, peer_id, used)
                 used.add(slot)
-            if peer_area == area_id:
+            if peer_area == area_id and peer_chapter == chapter:  # other chapters are unseen
                 peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
         position = previous if previous and layout.walkable(*previous) else None
@@ -253,6 +257,8 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             classes[peer_id] = roster_class(connection, peer_id)
         roster = [(color, *position, player), *peers]
         if forest is not None:
+            forest.make_room(cid, (position[0] // CARD, position[1] // CARD),
+                             (previous[0] // CARD, previous[1] // CARD) if previous else None)
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
                                    direction, serial, now, audio, ordered, command)
             if forest.quests_to_complete:
@@ -411,7 +417,8 @@ def complete_quest(connection, areas, world, cid, definition, journal):
     rewards = definition.rewards
     connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
                        (cid, definition.id))
-    level, = connection.execute("""UPDATE characters SET gold=gold+%s, experience=experience+%s
+    level, = connection.execute("""UPDATE characters SET gold=gold+%s,
+                                   experience=experience+CASE WHEN level <= chapter * 10 THEN %s ELSE 0 END
                                    WHERE character_id=%s RETURNING level""",
                                 (rewards.gold, rewards.experience, cid)).fetchone()
     for item in rewards.items:
@@ -438,6 +445,12 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
+        if selected in npc_services.KEYS and npc.role:
+            return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept)
+        if not npc.dialogue_ids:  # a vendor or trainer: just the services menu
+            if selected or accept:
+                return "BLOCKED"
+            return conversation_menu(npc, world, hero[4], [], {}, page)
         if selected and (npc.fishing_shop or npc.recipe_ids):
             if selected not in {choice_key(key) for key in npc_dialogues(npc, world)}:
                 return lakeside_dialogue(connection, world, npc, hero[0], hero[5], selected, page, accept)
@@ -896,6 +909,7 @@ def enter_character(name: str, player: int = Depends(player_id)) -> str:
         if chosen is None:
             return "GONE"
         activate(connection, player, chosen)
+        chapters.choose(connection, chosen)  # the latest; the chapter screen can pick another
     return "OK"
 
 
@@ -996,13 +1010,15 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=8)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=9)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=15)],
                player: int = Depends(player_id)):
     """A page of a server-composed cartridge screen (see screens.py)."""
     with open_db() as connection:
         if screen == 0:
             reply = screens.character_screen(connection, world, player, page, active_sheet, selection)
+        elif screen == 9:
+            reply = screens.chapter_screen(connection, player, page, selection)
         elif screen == 8:
             reply = screens.talent_screen(connection, world, player, page, selection)
         elif screen >= 6:
@@ -1040,8 +1056,9 @@ def armory(name: str, world: LiveWorld) -> dict:
                          " WHERE name = %s", (name.upper(),)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="No such character")
-        stacks = db.execute("SELECT item_id, quantity FROM character_inventory"
-                            " WHERE character_id = %s ORDER BY item_id", (row["character_id"],)).fetchall()
+        stacks = db.execute("SELECT item_id, quantity FROM character_inventory WHERE character_id = %s"
+                            " AND chapter = current_chapter(character_id) ORDER BY item_id",
+                            (row["character_id"],)).fetchall()
     inventory = []
     for stack in stacks:
         item = world.items.get(stack["item_id"])
@@ -1058,6 +1075,12 @@ def character_sheet(row):
         sheet["will"] += row["meal_will"]
     sheet["experience_needed"] = row["required_xp"] or 0
     sheet["level_experience"] = row["experience"] - row["starting_xp"] if row["required_xp"] else 0
+    # In an earlier chapter the hero plays at its top level and earns no XP.
+    sheet["chapter"] = row.get("chapter") or chapters.latest(sheet["level"])
+    if sheet["level"] > chapters.effective_level(sheet["level"], sheet["chapter"]):
+        sheet["level"] = chapters.effective_level(sheet["level"], sheet["chapter"])
+        sheet["experience_needed"] = sheet["level_experience"] = 0
+        sheet["chapter_capped"] = True
     sheet.update(gender=GENDERS[row["gender"]], race=RACES[row["race"]],
                  hero_class=CLASSES[row["class"]],
                  specialization=SPECIALIZATIONS[row["specialization"]])

@@ -105,9 +105,9 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now: about 30 words at $5000, 870 at $A000 (after the DATA_RETURN data), 18
-  at $C040, 320 at $D000 and 90 at $F000. New code goes in page 1 of the $7000
-  window (`ASM ORG $7000:1`, about 2,200 words free; quick chat, parties and
+  now: about 10 words at $5000, 870 at $A000 (after the DATA_RETURN data), 15
+  at $C040, 320 at $D000 and 80 at $F000. New code goes in page 1 of the $7000
+  window (`ASM ORG $7000:1`, about 1,900 words free; quick chat, parties and
   the server-composed screen viewer live there). The startup switches that page in by writing $7A51 to $7FFF
   before anything probes $7000, so the EXEC never sees an empty $7000; keep
   that write ahead of `MODE`. It works in jzIntv; confirm on real FujiNet

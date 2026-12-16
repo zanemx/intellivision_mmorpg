@@ -1,0 +1,30 @@
+id: village_market
+name: Village Market
+zone_id: starting_village
+area_id: 7
+
+# East of the village elder and Bash. A weapon smith and an armorer keep the
+# two stalls; the east gate leads on to the Trainers Hall.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.###..........###.#"
+  - "#.###..........###.#"
+  - "#..................#"
+  - "g::::::::::S:::::::g"
+  - "#..................#"
+  - "#..................#"
+  - "#..T............T..#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_village: {x: 1, y: 5}
+  from_trainers: {x: 18, y: 5}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: village_exterior
+    to_spawn_id: from_market
+  - at: {x: 19, y: 5}
+    to_map_id: trainers_hall
+    to_spawn_id: from_market
