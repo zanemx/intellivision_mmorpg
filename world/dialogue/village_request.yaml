@@ -3,16 +3,16 @@ name: Village Request Dialogue
 quest_id: village_request
 offer:
   lines:
-    - "A wolf waits where"
-    - "we gather firewood."
-    - "Will you drive it"
+    - "Two wolves wait near"
+    - "our woodcutters."
+    - "Will you drive them"
     - "from Wolf Forest?"
   choices:
     accept: "I'll help."
     decline: "Not now."
 active:
   lines:
-    - "One wolf is enough."
+    - "Drive off both."
     - "Look past the gate."
 turn_in:
   lines:

@@ -210,12 +210,13 @@ supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages
 Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
 His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
-When both quests are active, a forest wolf kill advances both until each reaches its goal.
+When both quests are active, each Forest Wolf defeated in Wolf Forest counts
+toward both goals. The Elder needs six kills and Bash needs eight.
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |
 | Break a training dummy | `{type: break_dummy, map_id: training_grounds, count: 1}` | The hero lands the final blow on a standing `X` tile on the named map. |
-| Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 3}` | The hero defeats the named monster in the named zone. |
+| Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 6}` | The hero defeats the named monster in the named zone. |
 | Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
 | Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
@@ -290,7 +291,7 @@ objectives:
   - type: defeat
     monster_id: forest_wolf
     zone_id: wolf_forest
-    count: 3
+    count: 6
 turn_in_npc_id: bash
 rewards:
   gold: 50

@@ -443,9 +443,9 @@ take the standard player credential and operate on the caller's character.
 
 Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
 Each active list row reserves the end of its 20-character label for current/required
-progress (for example, `The Wolf Problem 1/3`). For several objectives the list
+progress (for example, `The Wolf Problem 1/6`). For several objectives the list
 sums their capped counts. Detail pages show each objective’s individual counts,
-the turn-in NPC, and the authored reward. At 3/3,
+the turn-in NPC, and the authored reward. At 6/6,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.

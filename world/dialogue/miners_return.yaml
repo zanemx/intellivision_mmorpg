@@ -4,7 +4,7 @@ quest_id: miners_return
 offer:
   lines:
     - "The copper is ready."
-    - "Two wolves followed"
+    - "Four wolves trailed"
     - "the carts at dusk."
     - "Clear the trail in"
     - "Wolf Forest for us?"
@@ -13,7 +13,7 @@ offer:
     decline: "Not now."
 active:
   lines:
-    - "Two wolves to find."
+    - "Four wolves to find."
     - "Meet me here when"
     - "the trail is clear."
 turn_in:

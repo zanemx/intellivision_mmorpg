@@ -7,7 +7,7 @@ objectives:
   - type: defeat
     monster_id: forest_wolf
     zone_id: wolf_forest
-    count: 4
+    count: 8
 turn_in_npc_id: village_elder
 rewards:
   gold: 60

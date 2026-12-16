@@ -3,7 +3,7 @@ name: Mountain Expedition Dialogue
 quest_id: mountain_expedition
 offer:
   lines:
-    - "Six wolves trail"
+    - "Twelve wolves trail"
     - "our packhorses."
     - "Clear the trail?"
   choices:
@@ -11,8 +11,8 @@ offer:
     decline: "Not now."
 active:
   lines:
-    - "Six wolves to drive"
-    - "off in Wolf Forest."
+    - "Drive off twelve"
+    - "in Wolf Forest."
     - "Then we can climb."
 turn_in:
   lines:
