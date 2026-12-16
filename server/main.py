@@ -1061,7 +1061,7 @@ def armory(name: str, world: LiveWorld) -> dict:
         if row is None:
             raise HTTPException(status_code=404, detail="No such character")
         stacks = db.execute("SELECT item_id, quantity FROM character_inventory WHERE character_id = %s"
-                            " AND chapter = current_chapter(character_id) ORDER BY item_id",
+                            " ORDER BY item_id",
                             (row["character_id"],)).fetchall()
     inventory = []
     for stack in stacks:

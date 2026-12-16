@@ -96,6 +96,9 @@ class Forest:
     def __init__(self, db, world, area, area_id, now, chapter=1):
         self.db = db
         self.chapter = chapter
+        # Each chapter keeps its own wolves and dummies under its own room
+        # key: the area itself in chapter 1, the area plus 1000 per chapter after.
+        self.store = area_id + 1000 * (chapter - 1)
         self.world = world
         self.room = world.maps[area.map_id]
         self.area_id = area_id
@@ -115,7 +118,7 @@ class Forest:
         saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move)
                  for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
                      SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
-                     FROM forest_wolves WHERE area_id=%s AND chapter=%s""", (area_id, chapter))}
+                     FROM forest_wolves WHERE area_id=%s""", (self.store,))}
         for home, monster_id in homes.items():
             state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
             self.wolves.append(Wolf(home, *state, monster_id=monster_id))
@@ -237,16 +240,15 @@ class Forest:
     def strike_dummy(self, pos, cid, now):
         # The caller holds the room lock. A retry never applies the same strike twice.
         row = self.db.execute("""SELECT health,respawn_at FROM training_dummies
-                                 WHERE chapter=%s AND area_id=%s AND x=%s AND y=%s""",
-                           (self.chapter, self.area_id, *pos)).fetchone()
+                                 WHERE area_id=%s AND x=%s AND y=%s""", (self.store, *pos)).fetchone()
         if row and row[0] == 0 and row[1] > now:
             return False
         health = row[0] if row and row[0] > 0 else DUMMY_HEALTH
         remaining = max(0, health - 2)
-        self.db.execute("""INSERT INTO training_dummies (chapter,area_id,x,y,health,respawn_at)
-                           VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (chapter,area_id,x,y) DO UPDATE
+        self.db.execute("""INSERT INTO training_dummies (area_id,x,y,health,respawn_at)
+                           VALUES (%s,%s,%s,%s,%s) ON CONFLICT (area_id,x,y) DO UPDATE
                            SET health=excluded.health,respawn_at=excluded.respawn_at""",
-                        (self.chapter, self.area_id, *pos, remaining, 0 if remaining else now + DUMMY_RESPAWN_SECONDS))
+                        (self.store, *pos, remaining, 0 if remaining else now + DUMMY_RESPAWN_SECONDS))
         if remaining == 0:
             self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
         return True
@@ -296,7 +298,7 @@ class Forest:
     def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
             SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
-            AND item_id IN ('fishing_bait','fine_pole') AND chapter = current_chapter(character_id) FOR UPDATE""", (cid,)))
+            AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
         bait = tackle.get("fishing_bait", 0)
         pole = "fine_pole" in tackle
         chance = self.room.fishing_chance_percent + self.fishing_bonuses.get(target, 0)
@@ -382,10 +384,10 @@ class Forest:
     def save(self):
         for w in self.wolves:
             self.db.execute("""INSERT INTO forest_wolves
-                (chapter,area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (chapter,area_id,home_x,home_y) DO UPDATE SET
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
                 next_move=excluded.next_move""",
-                (self.chapter, self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))
+                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))

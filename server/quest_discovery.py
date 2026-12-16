@@ -111,8 +111,8 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack, audio=Fa
                 set_cell(pos, 1)
     if area.dummy_tiles:
         down = db.execute("""SELECT x,y FROM training_dummies
-                             WHERE area_id=%s AND health=0 AND respawn_at>%s
-                             AND chapter=current_chapter(%s)""", (area_id, time.time(), cid))
+                             WHERE area_id=%s + 1000 * (current_chapter(%s) - 1)
+                             AND health=0 AND respawn_at>%s""", (area_id, cid, time.time()))
         for pos in down:
             if pos in area.dummy_tiles:
                 set_cell(pos, 1)

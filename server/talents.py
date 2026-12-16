@@ -60,8 +60,7 @@ def tree_of(world, hero_class: str):
 
 
 def learned(db, character_id: int) -> dict[str, int]:
-    return dict(db.execute("SELECT talent_id, rank FROM character_talents WHERE character_id = %s"
-                           " AND chapter = current_chapter(character_id)",
+    return dict(db.execute("SELECT talent_id, rank FROM character_talents WHERE character_id = %s",
                            (character_id,)).fetchall())
 
 
@@ -100,7 +99,7 @@ def learn(db, character_id: int, tree, talent, ranks: dict[str, int], points: in
     if state(tree, ranks, talent, points) != "OPEN":
         return False
     db.execute("""INSERT INTO character_talents (character_id, talent_id, rank) VALUES (%s, %s, 1)
-                  ON CONFLICT (character_id, chapter, talent_id) DO UPDATE SET rank = character_talents.rank + 1""",
+                  ON CONFLICT (character_id, talent_id) DO UPDATE SET rank = character_talents.rank + 1""",
                (character_id, talent.id))
     ranks[talent.id] = ranks.get(talent.id, 0) + 1
     return True
