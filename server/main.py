@@ -372,7 +372,10 @@ def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
 
 
 def reward_lines(rewards, world):
-    lines = textwrap.wrap(f"{rewards.gold} gold / {rewards.experience} XP", 20)
+    amounts = [f"{rewards.gold} gold"] if rewards.gold else []
+    if rewards.experience:
+        amounts.append(f"{rewards.experience} XP")
+    lines = textwrap.wrap(" / ".join(amounts), 20)
     for reward in rewards.items:
         name = re.sub(r"[^ -~]", "?", world.items[reward.item_id].name)
         lines.extend(textwrap.wrap(f"{reward.quantity} x {name}", 20))

@@ -5,8 +5,10 @@ from pydantic import NonNegativeInt, PositiveInt, field_validator
 from .base import WorldDefinition, WorldId
 
 
-ItemRarity = Literal["poor", "common", "rare", "epic", "legendary"]
+ItemRarity = Literal["poor", "common", "uncommon", "rare", "epic", "legendary"]
 RARITIES = get_args(ItemRarity)
+# Keep the original inventory digits for existing species and equipment.
+RARITY_CODES = {"poor": 1, "common": 2, "uncommon": 6, "rare": 3, "epic": 4, "legendary": 5}
 
 
 class ItemDefinition(WorldDefinition):
@@ -15,6 +17,10 @@ class ItemDefinition(WorldDefinition):
 
     @property
     def rarity_code(self) -> int:
+        return RARITY_CODES[self.rarity] if self.rarity else 0
+
+    @property
+    def rarity_rank(self) -> int:
         return RARITIES.index(self.rarity) + 1 if self.rarity else 0
 
 

@@ -24,6 +24,11 @@ Both trails lead to **Fenris Den** in the northwest. Look for the
 He takes nine hits, bites for five health and returns ten minutes after defeat.
 Ordinary wolves take three hits and return after three minutes.
 
+At level 10, turn in **The Mountain Expedition** to Bash to unlock
+**Hunt for Fenris**. Accept the hunt before killing Fenris. Return to Bash
+for 2 silver, 500 XP and Gray Pants (+1 armor). Press **7**, open Inventory,
+select the pants and press **ENTER** to inspect them, then **ENTER** to equip.
+
 The killing blow automatically puts loot in your bag. Ordinary wolves drop
 something about 96% of the time, usually silver. Fenris always drops five
 silver and two wolf pelts, with chances for a fang, a potion and his

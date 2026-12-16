@@ -106,7 +106,7 @@ remaining tiles become water. Keep spawn points and NPCs off the deck.
 Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
 Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
-one entry. Set the fish item's `rarity` to `poor`, `common`, `rare`, `epic` or
+one entry. Set the fish item's `rarity` to `poor`, `common`, `uncommon`, `rare`, `epic` or
 `legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
 Maps using the older `fishable_water: true` flag alone award Lake Fish on a catch.
 Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
@@ -223,6 +223,11 @@ His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
 When both quests are active, each Forest Wolf defeated in Wolf Forest counts
 toward both goals. The Elder needs six kills and Bash needs eight.
+
+After turning in The Mountain Expedition, a level 10 hero can take
+[Hunt for Fenris](quests/hunt_for_fenris.yaml) from Bash. Only Fenris counts.
+Bash pays 500 XP, two silver coins and one pair of [Gray Pants](items/armor/gray_pants.yaml)
+on turn-in. Silver stacks in the bag separately from gold.
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |

@@ -6,10 +6,8 @@ SLOT_OF = {"head": (0,), "chest": (1,), "legs": (2,), "feet": (3,), "hands": (4,
            "weapon": (6, 7)}
 STAT_LABELS = {"strength": "STR", "agility": "AGI", "intelligence": "INT", "will": "WIL",
                "stamina": "STA", "luck": "LCK"}
-# Icon colors by rarity: poor gray, common white, rare cyan, epic violet,
-# legendary orange. Text can only use colors 0-7, so names of the last three
-# show in white.
-RARITY_COLOR = {None: 7, "poor": 8, "common": 7, "rare": 9, "epic": 13, "legendary": 10}
+# Match the cartridge's inventory gems, including yellow for gold.
+RARITY_COLOR = {None: 7, "poor": 8, "common": 7, "uncommon": 5, "rare": 1, "epic": 13, "legendary": 6}
 EMPTY_COLOR = 8
 
 # Gray outlines shown in empty slots, in SLOT_NAMES order.

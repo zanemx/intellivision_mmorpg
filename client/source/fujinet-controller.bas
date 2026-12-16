@@ -2404,7 +2404,7 @@ END
 ' the page count, the selectable item count, the screen ENTER opens ("-" for
 ' none) and the icon art version ("-" for none). Rows are split by "|"; "~"
 ' and a hex digit set the color, "^" and a character draw one card (0-2 class
-' figure, 3-8 rarity gem, A onward GRAM 26 onward) and "{" and a character jump
+' figure, 3-9 rarity gem, A onward GRAM 26 onward) and "{" and a character jump
 ' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
 ' CLEAR goes back, and the side button closes.
 loading_room: PROCEDURE
@@ -2436,7 +2436,7 @@ print_menu_line: PROCEDURE
     NEXT digit
     IF #menu_text(0) = 73 OR (#menu_text(0) = 80 AND #text_offset = 22) THEN
         #tier = #menu_text(#text_offset) - 48
-        IF #tier > 5 THEN #tier = 0
+        IF #tier > 6 THEN #tier = 0
         PRINT AT #line_start,rarity_cards(#tier)
     END IF
     RETURN
@@ -3859,8 +3859,8 @@ bolt_bitmap:
     BITMAP "00010000"
     BITMAP "00000000"
 rarity_cards:
-    ' Empty, gray, green, blue, purple, gold.
-    DATA 0,$1930,$0935,$0931,$1935,$1932
+    ' Wire codes: empty, gray, white, blue, purple, gold, green.
+    DATA 0,$1930,$0937,$0931,$1935,$0936,$0935
 fx_deltas:
     DATA -20,20,-1,1
 

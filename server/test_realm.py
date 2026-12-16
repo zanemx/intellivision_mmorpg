@@ -1860,6 +1860,61 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
 
+    def test_bash_fenris_follow_up_pays_only_silver_xp_and_wearable_pants_once(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/TRACKER", token)
+            cid, pid = db.execute("""UPDATE characters SET experience=(
+                SELECT starting_xp FROM experience_levels WHERE level=10)
+                RETURNING character_id,player_id""").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            db.execute("""INSERT INTO character_quests(character_id,quest_id,objective_counts)
+                          VALUES (%s,'mountain_expedition','{"defeat/forest_wolf/wolf_forest":12}')""", (cid,))
+            bash = "talk/3/10/5/"
+            select = "?q=" + choice_key("hunt_for_fenris")
+            self.assertEqual(post(bash + "0" + select, token), b"BLOCKED")
+            self.assertIn(b"The packs are tied", post(bash + "0", token))
+            self.assertIn(b"80 gold / 160 XP", post(bash + "1", token))
+            self.assertIn(b"! Hunt for Fenris", post(bash + "0?menu=1", token))
+            self.assertIn(b"The horses made it.", post(bash + "0" + select, token))
+            self.assertIn(b"two silver coins", post(bash + "1" + select, token))
+            self.assertIn(b"Pine", post("accept/3/10/5" + select, token))
+            self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
+
+            # A regular wolf in the same den cannot satisfy the named hunt.
+            db.execute("UPDATE player_positions SET area_id=9,x=112,y=32 WHERE player_id=%s", (pid,))
+            post("play/9?fight=1&elite=1", token)
+            for serial in range(1, 13):
+                if serial == 4:
+                    self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
+                    db.execute("UPDATE player_positions SET x=40 WHERE player_id=%s", (pid,))
+                db.execute("UPDATE characters SET attack_ready=0")
+                x = 112 if serial <= 3 else 40
+                strike = f"play/9/{x}/32?fight=1&order=1&elite=1&h=TRACKER&d=1&s={serial}"
+                self.assertEqual(post(strike, token)[10:11], b"6")
+            self.assertIn(b"Hunt for Fenris 1/1", post("journal/0", token))
+            db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+            before = db.execute("SELECT gold,experience FROM characters").fetchone()
+            silver, = db.execute("SELECT quantity FROM character_inventory WHERE item_id='silver'").fetchone()
+            self.assertIn(b"pants are yours.", post(bash + "0" + select, token))
+            reward = bash + "1" + select
+            reply = post(reward, token)
+            for line in (b"500 XP", b"2 x Silver", b"1 x Gray Pants"):
+                self.assertIn(line, reply)
+            self.assertNotIn(b"gold", reply)
+            post(reward, token)
+            self.assertNotIn(b"Hunt for Fenris", post(bash + "0?menu=1", token))
+            self.assertEqual(db.execute("SELECT gold,experience FROM characters").fetchone(),
+                             (before[0], before[1] + 500))
+            items = dict(db.execute("SELECT item_id,quantity FROM character_inventory ORDER BY item_id"))
+            self.assertEqual((items["silver"], items["gray_pants"]), (silver + 2, 1))
+            index = list(items).index("gray_pants")
+            self.assertIn(b"1Gray Pants x1", post("inventory/0?rarity=1", token))
+            self.assertIn(b"EQUIPPED", post(f"screen/5/{index}/0", token))
+            legs = post("screen/2/2/0", token)
+            for label in (b"GRAY PANTS", b"POOR", b"ARMOR +1", b"DUR 20/20"):
+                self.assertIn(label, legs)
+
     def test_fenris_shared_kill_loot_notice_and_respawn(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             fighter, observer = post("players"), post("players")

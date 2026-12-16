@@ -201,8 +201,8 @@ digit, the selectable item count, the screen ENTER opens (`-` for none), the
 icon art version (`-` for none; the cartridge loads screen 1 when it changes),
 then up to twelve rows joined by `|`. Inside a row, `~` and a hex digit set
 the color until changed again (text takes 0-7, icons all 16); `^` and a
-character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`8`
-the rarity gem for tiers 0-5, and `A` onward GRAM cards 26 onward (the loaded
+character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`9`
+the rarity gem for codes 0-6, and `A` onward GRAM cards 26 onward (the loaded
 icons); `{` and a character jump to column (character − 48). A row shows at
 most twenty cards.
 
@@ -490,9 +490,12 @@ returns `Stack changed` and leaves both health and inventory intact.
 
 With `?rarity=1`, an inventory page starts with `I` in place of `L`. Each
 20-byte label starts with a rarity digit, followed by the name and quantity
-in 19 characters. Codes 0–5 mean unranked, poor (gray), common (green),
-rare (blue), epic (purple), and legendary (gold). Earlier realms return the
-original list, which the ROM also accepts.
+in 19 characters. Code 0 means unranked. In ascending rarity order the codes
+are 1 poor (gray), 2 common (white), 6 uncommon (green), 3 rare (blue),
+4 epic (purple), and 5 legendary (gold). Code 6 preserves the existing digits
+for all previously authored items. Older cartridges show common as green and
+lack the uncommon gem. Earlier realms return the original list, which the ROM
+also accepts.
 
 The killing character receives successful rolls from the monster's loot table.
 The realm also adds authored quest items on final turn-in and one fish from the current lake per
@@ -724,8 +727,8 @@ The realm adds the targeted water tile's bonus to the map's base chance.
 At Grobers Lake this gives 75% on ordinary water and 85% on a bonus tile.
 Bait adds ten percentage points and the Fine Pole adds five, capped at
 100% overall. Only tackle changes the species roll. Each upgrade multiplies
-the relative weights for poor, common, rare, epic and legendary catches
-by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
+the relative weights for poor, common, uncommon, rare, epic and legendary
+catches by 1, 1.1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts

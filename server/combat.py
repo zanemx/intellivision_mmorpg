@@ -21,9 +21,9 @@ POLE_BONUS = 5
 
 
 def fishing_weights(world, entries, upgrades):
-    # Per upgrade, indexed by the same rarity code the ROM uses for colors.
-    multipliers = (1, 1, 1.1, 1.5, 1.75, 2)
-    return [entry.chance_percent * multipliers[world.items[entry.item_id].rarity_code] ** upgrades
+    # Keep the catch odds independent of the cartridge's color codes.
+    multipliers = {"common": 1.1, "uncommon": 1.1, "rare": 1.5, "epic": 1.75, "legendary": 2}
+    return [entry.chance_percent * multipliers.get(world.items[entry.item_id].rarity, 1) ** upgrades
             for entry in entries]
 
 

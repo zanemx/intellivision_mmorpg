@@ -86,7 +86,7 @@ class ForestTest(unittest.TestCase):
         previous = 0
         for upgrades in range(3):
             weights = fishing_weights(self.world, entries, upgrades)
-            rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_code >= 3)
+            rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_rank >= 4)
             self.assertGreater(rare / sum(weights), previous)
             previous = rare / sum(weights)
         for bait, pole, threshold in ((0, 0, .75), (5, 0, .85), (0, 1, .80), (5, 1, .90)):

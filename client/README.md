@@ -203,7 +203,7 @@ Both upgrades also shift the odds toward rarer species.
 | Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |
 | Poor | Gray | Mud Minnow, Reed Darter | 32%, 23% |
-| Common | Green | Yellow Perch, Lake Trout | 18%, 14% |
+| Common | White | Yellow Perch, Lake Trout | 18%, 14% |
 | Rare | Blue | Silver Pike | 9% |
 | Epic | Purple | Moonfin Char | 3.5% |
 | Legendary | Gold | Gilded Sturgeon | 0.5% |
@@ -247,8 +247,9 @@ Press **7** on the keyboard or controller keypad from the map to see your
 character screen. The realm draws its seven pages: summary (level, XP and a
 description), attributes (green when food or gear raises them), combat stats,
 talents, special moves and professions, gear, and inventory. On the Gear page,
-16x16 icons for the eight slots line both edges, colored by rarity (gray when
-empty); Up and Down pick a slot, ENTER shows the item and can take it off, and
+16x16 icons for the eight slots line both edges. Rarity rises from gray to
+white, green, blue, purple and gold. Empty slots have gray outlines.
+Up and Down pick a slot, ENTER shows the item and can take it off, and
 CLEAR goes back. In the inventory, ENTER on armor or a weapon shows it and can
 equip it. On the Talents page, ENTER opens your class's talent tree: three
 paths climbing five tiers from the bottom (warriors: damage, balance,

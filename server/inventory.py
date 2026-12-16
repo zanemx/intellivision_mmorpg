@@ -46,7 +46,7 @@ def loot_summary(world, drops):
     items = [entry for entry in drops if entry.item_id != "silver"]
     if not items:
         return f"+{silver} SILVER"[:20]
-    best = max(items, key=lambda entry: world.items[entry.item_id].rarity_code)
+    best = max(items, key=lambda entry: world.items[entry.item_id].rarity_rank)
     name = re.sub(r"[^ -~]", "?", world.items[best.item_id].name.upper())
     amount = f"{best.quantity} " if best.quantity > 1 else ""
     prefix = f"+{silver}S " if silver else ""
