@@ -799,19 +799,10 @@ paint_room:
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
     IF #queued_steps OR #shot THEN GOTO sync_step
-    ' Ask before leaving: ENTER goes through; CLEAR, a side button or the disc stays.
-    in_world = 0 : GOSUB door_box : #menu_release = 1
-    ' A spirit has nothing to do but get back to its body: no question.
-    IF #spirit THEN GOSUB start_door : GOTO preview_gate
-door_wait:
-    GOSUB modal_input
-    IF reload_area THEN GOTO load_current_area
-    IF #menu_release THEN GOTO door_wait
-    IF CONT.KEY = KEY_ENTER THEN GOSUB start_door : GOTO preview_gate
-    IF CONT.KEY <> KEY_CLEAR AND input_code = 0 THEN GOTO door_wait
-    GOSUB door_restore
-    gate_request = 0 : #release_disc = 1 : in_world = 1
-    GOTO play
+    ' No question: bumping a gate goes through. The disc must be let go once
+    ' in the next room, so a held direction doesn't walk straight back out.
+    in_world = 0 : #release_disc = 1
+    GOSUB door_box : GOSUB start_door
 preview_gate:
     GOSUB loading_room
     target_x = gate_col * 8 : target_y = gate_row * 8
