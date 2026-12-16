@@ -240,7 +240,13 @@ talents, special moves and professions, gear, and inventory. On the Gear page,
 16x16 icons for the eight slots line both edges, colored by rarity (gray when
 empty); Up and Down pick a slot, ENTER shows the item and can take it off, and
 CLEAR goes back. In the inventory, ENTER on armor or a weapon shows it and can
-equip it. Character Select
+equip it. On the Talents page, ENTER opens your class's talent tree: three
+paths climbing five tiers from the bottom (warriors: damage, balance,
+defense; mages: burst, focus, endure; priests: healing, balance, shadow). The
+disc moves between boxes and the right side describes the one you're on;
+ENTER spends a point. Each level-up gives one point, and a box opens once the
+box below it has a rank. Gray boxes are locked, white ones can be learned,
+green ones have ranks, and green arrows show how far up you've climbed. Character Select
 shows each hero's level. A new hero starts at **0 / 400**. Earn XP by defeating
 wolves and turning in quests. Use **Left** and **Right** to change pages, and
 **ENTER**, a side button, **7** or **Right Shift** to return to the map.

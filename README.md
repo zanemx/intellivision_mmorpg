@@ -69,7 +69,7 @@ otherwise you stop where you are.
 | **1** | Quest journal |
 | **3** | Menu: **RESUME** or **CHARACTER SELECT** (**CLEAR** or **3** closes it) |
 | **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |
-| **7** | Character screen: attributes, combat and professions pages |
+| **7** | Character screen: summary, attributes, combat, talents, moves, gear and inventory pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Inventory |
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |

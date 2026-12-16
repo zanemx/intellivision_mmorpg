@@ -1,0 +1,134 @@
+id: priest
+name: Priest Talents
+description: Mend your party, smite your foes, or a little of both.
+paths:
+  - HEALING
+  - BALANCE
+  - SHADOW
+# Tier 1 is the bottom of the ladder. Each talent needs a rank in the
+# one below it on the same path. Bonuses are per rank.
+talents:
+  - id: gentle_touch
+    name: Gentle Touch
+    path: 0
+    tier: 1
+    max_rank: 3
+    icon: cross
+    bonuses:
+      heal_power: 2
+  - id: swift_mend
+    name: Swift Mend
+    path: 0
+    tier: 2
+    max_rank: 3
+    icon: bolt
+    bonuses:
+      cast_speed: 2
+  - id: faith
+    name: Faith
+    path: 0
+    tier: 3
+    max_rank: 3
+    icon: book
+    bonuses:
+      will: 1
+  - id: greater_heal
+    name: Greater Heal
+    path: 0
+    tier: 4
+    max_rank: 3
+    icon: cross
+    bonuses:
+      heal_power: 3
+  - id: saint
+    name: Saint
+    path: 0
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      heal_power: 5
+      energy_cost: 5
+  - id: calm_mind
+    name: Calm Mind
+    path: 1
+    tier: 1
+    max_rank: 3
+    icon: drop
+    bonuses:
+      energy_cost: 3
+  - id: inner_light
+    name: Inner Light
+    path: 1
+    tier: 2
+    max_rank: 3
+    icon: shield
+    bonuses:
+      resist_magic: 1
+  - id: devotion
+    name: Devotion
+    path: 1
+    tier: 3
+    max_rank: 3
+    icon: swirl
+    bonuses:
+      energy_regen: 1
+  - id: twilight
+    name: Twilight
+    path: 1
+    tier: 4
+    max_rank: 3
+    icon: heart
+    bonuses:
+      heal_power: 2
+      spell_power: 2
+  - id: oracle
+    name: Oracle
+    path: 1
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      will: 2
+      health: 10
+  - id: dark_word
+    name: Dark Word
+    path: 2
+    tier: 1
+    max_rank: 3
+    icon: skull
+    bonuses:
+      spell_power: 2
+  - id: dread
+    name: Dread
+    path: 2
+    tier: 2
+    max_rank: 3
+    icon: crit
+    bonuses:
+      critical_strike: 1
+  - id: shadow_focus
+    name: Shadow Focus
+    path: 2
+    tier: 3
+    max_rank: 3
+    icon: target
+    bonuses:
+      hit_rate: 1
+  - id: void_bolt
+    name: Void Bolt
+    path: 2
+    tier: 4
+    max_rank: 3
+    icon: skull
+    bonuses:
+      spell_power: 3
+  - id: shadowform
+    name: Shadowform
+    path: 2
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      spell_power: 5
+      critical_strike: 2

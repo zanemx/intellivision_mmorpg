@@ -996,13 +996,15 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=7)],
-               page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=9)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=8)],
+               page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=15)],
                player: int = Depends(player_id)):
     """A page of a server-composed cartridge screen (see screens.py)."""
     with open_db() as connection:
         if screen == 0:
             reply = screens.character_screen(connection, world, player, page, active_sheet, selection)
+        elif screen == 8:
+            reply = screens.talent_screen(connection, world, player, page, selection)
         elif screen >= 6:
             reply = screens.party_screen(connection, player, screen, page, selection)
         else:

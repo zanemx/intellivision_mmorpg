@@ -10,6 +10,7 @@ from .monster import MonsterDefinition
 from .npc import NpcDefinition
 from .quest import QuestDefinition
 from .skill import SkillDefinition
+from .talent import TalentTreeDefinition
 from .zone import ZoneDefinition
 
 __all__ = [
@@ -24,6 +25,7 @@ __all__ = [
     "NpcDefinition",
     "QuestDefinition",
     "SkillDefinition",
+    "TalentTreeDefinition",
     "WeaponDefinition",
     "WorldDefinition",
     "ZoneDefinition",

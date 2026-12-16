@@ -68,6 +68,13 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 - Classes list starting items and available skills by ID. Health, damage,
   defense and healing values are whole points. The initial combat stats,
   starting equipment and potion drop chance are provisional.
+- Each class has one talent tree in `talents/<class>.yaml` (`warrior`,
+  `priest`, `mage`): three `paths` (up to 11 letters each) and up to fifteen
+  talents, one per `path` (0-2) and `tier` (1-5). Tier 1 is the bottom of the
+  ladder; a talent needs a rank in the talent below it on the same path.
+  `bonuses` are per rank (one or two stats, see `server/world_data/schemas/talent.py`),
+  `icon` picks one of the realm's boxed 8x8 icons, and names fit two lines of
+  eleven letters. Heroes earn one point per level-up.
 
 ### Add a playable map
 
@@ -362,7 +369,7 @@ PY
 ```
 
 The snapshot exposes `zones`, `maps`, `npcs`, `quests`, `dialogue`, `monsters`,
-`items`, `classes`, `skills`, and `loot_tables`. Each is a read-only mapping
+`items`, `classes`, `skills`, `talents`, and `loot_tables`. Each is a read-only mapping
 from absolute source path to a validated definition, ordered by source path.
 Use `.values()` to iterate over the models. Two files with the same content
 ID remain separate entries.
@@ -490,6 +497,7 @@ server/.venv/bin/python -m unittest discover -s server -p 'test_world_*.py'
 | `items/quest_items/` | Items associated with quest objectives. |
 | `classes/` | Class health, artwork, starting items, and skills. See the [Warrior](classes/warrior.yaml). |
 | `skills/` | Skill definitions. See [Power Strike](skills/power_strike.yaml). |
+| `talents/` | One talent tree per class. See the [Warrior tree](talents/warrior.yaml). |
 | `spells/` | Reserved for future spell definitions. |
 | `loot_tables/` | Possible item drops, quantities, and percentage chances. See the [wolf loot table](loot_tables/forest_wolf.yaml). |
 | `shops/` | Reserved for future shop definitions. |
