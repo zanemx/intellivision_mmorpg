@@ -109,6 +109,7 @@ CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
 CONST MENU_PARTY = 21      ' PARTY... on the chat strip: the party screen
+CONST RELEASE_FRAMES = 30  ' longest wait for the disc to be let go after a menu
 CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
 CONST MENU_STATS = 7
 CONST MENU_BAG = 9
@@ -782,7 +783,7 @@ open_map_menu:
 return_to_map:
     menu_key = 0
     IF reload_area THEN GOTO load_current_area
-    #release_disc = 1
+    #release_disc = RELEASE_FRAMES
 paint_room:
     IF #door_pending THEN
         ' Arriving through a gate: draw the room off-screen, then push it in.
@@ -801,7 +802,7 @@ try_gate:
     IF #queued_steps OR #shot THEN GOTO sync_step
     ' No question: bumping a gate goes through. The disc must be let go once
     ' in the next room, so a held direction doesn't walk straight back out.
-    in_world = 0 : #release_disc = 1
+    in_world = 0 : #release_disc = RELEASE_FRAMES
     GOSUB door_box : GOSUB start_door
 preview_gate:
     GOSUB loading_room
@@ -1150,7 +1151,9 @@ END
 try_start_move: PROCEDURE
     IF gate_request OR #npc_request OR #map_menu THEN RETURN
     IF #release_disc THEN
-        IF #pad_now THEN RETURN
+        ' Wait for the disc to be let go, but at most half a second: a
+        ' controller that never reads exactly centred must not lock it.
+        IF #pad_now AND #release_disc > 1 THEN #release_disc = #release_disc - 1 : RETURN
         #release_disc = 0
     END IF
     IF #invite_open THEN
@@ -1160,19 +1163,22 @@ try_start_move: PROCEDURE
             #chat_arg = 0 : IF #ck = KEY_ENTER THEN #chat_arg = 1
             GOSUB door_restore : #invite_open = 0
             request_kind = LOAD_PARTY : GOSUB api_post : GOSUB api_close
-            WHILE CONT.KEY = #ck : WAIT : WEND
+            FOR #qi = 1 TO 30 : IF CONT.KEY = #ck THEN WAIT
+        NEXT #qi  ' let go of the key (at most half a second)
             RETURN
         END IF
     END IF
     IF #fish_cell <> ABSENT THEN RETURN
     IF #held_menu = MENU_TOGGLE OR #held_menu = MENU_CHAT THEN
+        ' Acts once per press; a key still held (or stuck) doesn't stop the disc.
         IF #toggle_held = 0 THEN
             #toggle_held = 1
             IF #held_menu = MENU_TOGGLE THEN GOSUB toggle_stance ELSE GOSUB chat_strip
+            RETURN
         END IF
-        RETURN
+    ELSEIF #held_menu THEN
+        #map_menu = #held_menu : RETURN
     END IF
-    IF #held_menu THEN #map_menu = #held_menu : RETURN
     IF #shot THEN RETURN
     IF #combat AND (#pad_now AND $E0) THEN RETURN
     try_col = me_col : try_row = me_row
@@ -1586,7 +1592,8 @@ wave_frames:
 ' disc; ENTER says one (or opens the party screen), CLEAR or 0 closes it.
 chat_strip: PROCEDURE
     IF #invite_open THEN GOSUB door_restore : #invite_open = 0
-    WHILE CONT.KEY = 0 : WAIT : WEND
+    FOR #qi = 1 TO 30 : IF CONT.KEY = 0 THEN WAIT  ' let go of 0 (at most half a second)
+    NEXT #qi
     #box_len = 20 : #box_off = 17 : GOSUB corner_box
 chat_draw:
     PRINT AT 221 COLOR 2,"<" : PRINT AT 238 COLOR 2,">"
@@ -1598,21 +1605,23 @@ chat_wait:
     #ck = CONT.KEY
     IF reload_area THEN GOTO chat_done
     IF #ck = KEY_CLEAR OR #ck = 0 THEN
-        WHILE CONT.KEY = #ck : WAIT : WEND
+        FOR #qi = 1 TO 30 : IF CONT.KEY = #ck THEN WAIT
+        NEXT #qi  ' let go of the key (at most half a second)
         GOTO chat_done
     END IF
     IF input_code = IN_LEFT THEN #chat_pick = (#chat_pick + 7) % 8 : GOTO chat_draw
     IF input_code = IN_RIGHT THEN #chat_pick = (#chat_pick + 1) % 8 : GOTO chat_draw
     IF input_code <> IN_BUTTON THEN GOTO chat_wait
     IF #chat_pick = 0 THEN
-        GOSUB door_restore : #release_disc = 1 : #map_menu = MENU_PARTY : RETURN
+        GOSUB door_restore : #release_disc = RELEASE_FRAMES : #map_menu = MENU_PARTY : RETURN
     END IF
     #chat_arg = #chat_pick - 1 : request_kind = LOAD_SAY : GOSUB api_post : GOSUB api_close
 chat_done:
     GOSUB door_restore
     ' The disc and ENTER used on the strip must not also walk or open a gate.
-    #release_disc = 1
-    WHILE CONT.KEY <> 12 : WAIT : WEND
+    #release_disc = RELEASE_FRAMES
+    FOR #qi = 1 TO 30 : IF CONT.KEY <> 12 THEN WAIT  ' let go of the key (at most half a second)
+    NEXT #qi
     RETURN
 END
 
@@ -1782,7 +1791,8 @@ screen_wait:
     IF #scr_pick THEN GOTO pick_wait
     IF reload_area THEN GOTO screen_done
     IF CONT.KEY = KEY_CLEAR THEN
-        WHILE CONT.KEY = KEY_CLEAR : WAIT : WEND
+        FOR #qi = 1 TO 30 : IF CONT.KEY = KEY_CLEAR THEN WAIT
+        NEXT #qi  ' let go of the key (at most half a second)
         IF #scr_id = #scr_home THEN GOTO screen_done
         #scr_id = #scr_home : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
     END IF
