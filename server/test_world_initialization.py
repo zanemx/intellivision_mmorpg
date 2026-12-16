@@ -106,7 +106,8 @@ class WorldStartupTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_authored_quest_levels_in_server_memory(self):
         expected_levels = {
-            "village_request": 1, "copper_mines": 3, "forgotten_ruins": 5, "mountain_expedition": 10,
+            "village_request": 1, "copper_mines": 3, "forgotten_ruins": 5, "mountain_expedition": 5,
+            "hunt_for_fenris": 5,
             "wolf_problem": 1, "bash_wolf_hunt": 1, "miners_return": 3,
         }
         app = create_app(ROOT / "world")

@@ -1710,11 +1710,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(b"Hunt eight of them", post(bash + "0", other))
                 level(4)
                 self.assertIn(b"Wolves stalk", post(elder + "0", owner))
+                self.assertEqual(post(bash + "0", owner), opening)
                 level(5)
                 self.assertIn(b"Eight wolves haunt", post(elder + "0", owner))
-                level(9)
-                self.assertEqual(post(bash + "0", owner), opening)
-                level(10)
 
             # A different worker still knows which offer Bash actually showed.
             with server() as (post, _):
@@ -1936,12 +1934,17 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/TRACKER", token)
             cid, pid = db.execute("""UPDATE characters SET experience=(
-                SELECT starting_xp FROM experience_levels WHERE level=10)
+                SELECT starting_xp FROM experience_levels WHERE level=4)
                 RETURNING character_id,player_id""").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
-            db.execute("""INSERT INTO character_quests(character_id,quest_id,objective_counts)
-                          VALUES (%s,'mountain_expedition','{"defeat/forest_wolf/wolf_forest":12}')""", (cid,))
             bash = "talk/3/10/5/"
+            expedition = "?q=" + choice_key("mountain_expedition")
+            self.assertEqual(post(bash + "0" + expedition, token), b"BLOCKED")
+            db.execute("UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels WHERE level=5)")
+            self.assertIn(b"Twelve wolves trail", post(bash + "0" + expedition, token))
+            self.assertIn(b"Drive off twelve", post("accept/3/10/5" + expedition, token))
+            db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest":12}'
+                          WHERE character_id=%s AND quest_id='mountain_expedition'""", (cid,))
             select = "?q=" + choice_key("hunt_for_fenris")
             self.assertEqual(post(bash + "0" + select, token), b"BLOCKED")
             self.assertIn(b"The packs are tied", post(bash + "0", token))

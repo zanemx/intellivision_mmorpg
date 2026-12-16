@@ -236,7 +236,7 @@ an `item_id` and positive `quantity`.
 When both quests are active, each Forest Wolf defeated in Wolf Forest counts
 toward both goals. The Elder needs six kills and Bash needs eight.
 
-After turning in The Mountain Expedition, a level 10 hero can take
+After turning in The Mountain Expedition, a hero at level 5 or above can take
 [Hunt for Fenris](quests/hunt_for_fenris.yaml) from Bash. Only Fenris counts.
 Bash pays 500 XP, two silver coins and one pair of [Gray Pants](items/armor/gray_pants.yaml)
 on turn-in. Silver stacks in the bag separately from gold.
@@ -356,8 +356,8 @@ The map marker represents the first conversation on the list.
 
 Ties use the NPC's dialogue order. Already accepted quests can still progress
 and turn in if their requirements change. For a hero with an empty journal,
-Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–9, and The
-Mountain Expedition at 10 and up. The Elder offers The Wolf Problem first
+Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–4, and The
+Mountain Expedition at 5 and up. The Elder offers The Wolf Problem first
 at level 1, A Village Request after it, and The Forgotten Ruins from level 5.
 
 The cartridge draws a marker one map card above a quest NPC. Leave a visible

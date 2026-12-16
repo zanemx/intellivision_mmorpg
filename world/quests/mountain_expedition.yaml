@@ -2,7 +2,7 @@ id: mountain_expedition
 name: The Mountain Expedition
 description: Clear wolves from the forest trail before Bash takes the packhorses into the mountains.
 requirements:
-  min_level: 10
+  min_level: 5
 objectives:
   - type: defeat
     monster_id: forest_wolf
