@@ -177,22 +177,36 @@ formulas are designed. The sheet also includes the last assigned `color_slot`
 name, quantity, and optional rarity of each carried stack. Name lookup is
 case-insensitive. An unknown character returns HTTP 404.
 
-### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated, ASCII)
+### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated)
 
 The realm composes some cartridge screens so they can grow without ROM space.
-Screen `0` is the character screen that keypad **7** opens: SUMMARY,
-ATTRIBUTES, COMBAT, TALENTS, MOVES (special moves and professions), GEAR and
-INVENTORY. `page` is 0-9 and `selection` (0-9) is the highlighted row on
-pages that have one. A player without a character receives `NOCHR`.
+`screen`, `page` and `selection` are single digits. A player without a
+character receives `NOCHR`.
 
-A reply is at most 255 bytes: `W`, the page count digit, the count of
-selectable rows, then up to twelve screen rows joined by `|`. Inside a row,
-`~` and a digit 0-7 switch the text color until changed again (colors carry
-across rows), and `^` and a digit draw one card: 0-2 are the warrior, priest
-and mage figures in the current color, 3-8 the rarity gem for tiers 0-5. A row
-shows at most twenty cards. Left and Right change pages, wrapping; Up and Down
-move the selection and request the page again; ENTER, a side button or 7
-returns to the map. Room polling continues while the screen is open.
+| Screen | Page | Reply |
+| --- | --- | --- |
+| 0 | 0-6 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY; `selection` is the highlighted gear slot or bag item |
+| 1 | 0-1 | Icon art for gear slots 0-3 or 4-7: 128 raw bytes, four 16x16 icons of four GRAM cards (top left, top right, bottom left, bottom right), eight row bytes each |
+| 2 | slot 0-7 | The item worn in that slot (head, chest, legs, feet, hands, neck, weapon 1, weapon 2) |
+| 3 | slot 0-7 | Removes that item to the bag, then confirms |
+| 4 | bag 0-8 | The bag item at that position (bag order is by item ID) |
+| 5 | bag 0-8 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
+
+Every reply except screen 1 is at most 255 ASCII bytes: `W`, the page count
+digit, the selectable item count, the screen ENTER opens (`-` for none), the
+icon art version (`-` for none; the cartridge loads screen 1 when it changes),
+then up to twelve rows joined by `|`. Inside a row, `~` and a hex digit set
+the color until changed again (text takes 0-7, icons all 16); `^` and a
+character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`8`
+the rarity gem for tiers 0-5, and `A` onward GRAM cards 26 onward (the loaded
+icons); `{` and a character jump to column (character − 48). A row shows at
+most twenty cards.
+
+On screen 0, Left and Right change pages and Up and Down move the selection.
+ENTER opens the screen named in the header with the selection as its page
+(other screens keep their page); CLEAR returns to the character screen where
+it left off, or closes it; a side button or 7 closes it. Room polling
+continues while the screen is open.
 
 ### `POST /v1/sheet/{page}` (authenticated, ASCII)
 

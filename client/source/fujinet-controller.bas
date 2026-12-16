@@ -11,7 +11,8 @@
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     ' Each remote has a ring of confirmed or inferred walkable card destinations.
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
-    DIM #dm_col(20)  ' death sweep: rows painted black in each column
+    DIM #dm_col(20)
+    DIM #icon_buf(64)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
     DIM #stride(15), #lead(15), #warm(15), #px(15), #py(15), #direction(15), #arrival_dir(15)
     DIM #peer_mob(15), #owner(7), #wanted(15), #priority(15)
     DIM #trail(8), #frontier(80), #parent(220)
@@ -2062,29 +2063,45 @@ game_menu_wait:
     GOTO game_menu_wait
 END
 
-' A screen the realm composes (see server/screens.py): page count, selectable
-' rows, then rows split by "|", "~" + digit for color and "^" + digit for an
-' icon (0-2 class figure, 3-8 rarity gem). Left/Right page, Up/Down select,
-' ENTER or the side button closes it.
+' A screen the realm composes (see server/screens.py). The header is "W",
+' the page count, the selectable item count, the screen ENTER opens ("-" for
+' none) and the icon art version ("-" for none). Rows are split by "|"; "~"
+' and a hex digit set the color, "^" and a character draw one card (0-2 class
+' figure, 3-8 rarity gem, A onward GRAM 26 onward) and "{" and a character jump
+' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
+' CLEAR goes back, and the side button closes.
 screen_view: PROCEDURE
-    #scr_page = 0 : #scr_sel = 0
+    #scr_id = 0 : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0
+    FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
 screen_fetch:
     request_kind = LOAD_SCREEN : GOSUB api_post
     CLS
-    #scr_pages = 1 : #scr_items = 0
-    IF fn_ok AND reply_len >= 3 AND reply_len <= 512 AND (PEEK(FN_RX) AND 255) = 87 THEN
+    #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45
+    IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
         #scr_pages = (PEEK(FN_RX + 1) AND 255) - 48
         #scr_items = (PEEK(FN_RX + 2) AND 255) - 48
-        text_pos = 0 : text_color = 7 : #pk = 3
+        #scr_target = (PEEK(FN_RX + 3) AND 255) - 48
+        #scr_art = PEEK(FN_RX + 4) AND 255
+        text_pos = 0 : text_color = 7 : #scr_ink = 7 : #pk = 5
         WHILE #pk < reply_len AND text_pos < 240
             key_char = PEEK(FN_RX + #pk) AND 255
             IF key_char = 124 THEN
                 text_pos = (text_pos / 20 + 1) * 20
             ELSEIF key_char = 126 THEN
-                #pk = #pk + 1 : text_color = (PEEK(FN_RX + #pk) AND 7)
+                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
+                IF #qi > 9 THEN #qi = #qi - 7
+                text_color = #qi AND 7 : #scr_ink = text_color + (#qi AND 8) * $0200
+            ELSEIF key_char = 123 THEN
+                #pk = #pk + 1 : text_pos = (text_pos / 20) * 20 + (PEEK(FN_RX + #pk) AND 255) - 48
             ELSEIF key_char = 94 THEN
-                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 15) - 3
-                IF #qi < 0 THEN #card = CLASS_CARD + (#qi + 3) * 16 + text_color ELSE #card = rarity_cards(#qi)
+                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
+                IF #qi >= 17 THEN
+                    #card = $0800 + (#qi + 9) * 8 + #scr_ink  ' "A" (17) is GRAM card 26
+                ELSEIF #qi < 3 THEN
+                    #card = CLASS_CARD + #qi * 16 + text_color
+                ELSE
+                    #card = rarity_cards(#qi - 3)
+                END IF
                 PRINT AT text_pos,#card : text_pos = text_pos + 1
             ELSE
                 IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
@@ -2100,14 +2117,54 @@ screen_fetch:
     END IF
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
+    IF #scr_target < 0 OR #scr_target > 9 THEN #scr_target = 0
+    ' New icon art: two groups of four 16x16 icons, 128 bytes each, into GRAM 26-57.
+    IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN
+        #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
+        FOR #scr_page = 0 TO 1
+            request_kind = LOAD_SCREEN : GOSUB api_post
+            IF fn_ok AND reply_len = 128 THEN
+                FOR #pk = 0 TO 63
+                    #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
+                NEXT #pk
+                GOSUB api_close
+                DEFINE 26 + #scr_page * 16,16,VARPTR #icon_buf(0)
+                WAIT
+            ELSE
+                GOSUB api_close
+            END IF
+        NEXT #scr_page
+        #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    END IF
 screen_wait:
     GOSUB modal_input
-    IF reload_area OR input_code = IN_BUTTON OR input_code = IN_CLOSE_MENU THEN RETURN
-    IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
-    IF input_code = IN_LEFT THEN #scr_page = (#scr_page + #scr_pages - 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+    IF reload_area THEN GOTO screen_done
+    IF CONT.KEY = KEY_CLEAR THEN
+        WHILE CONT.KEY = KEY_CLEAR : WAIT : WEND
+        IF #scr_id = 0 THEN GOTO screen_done
+        #scr_id = 0 : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
+    END IF
+    IF input_code = IN_CLOSE_MENU THEN GOTO screen_done
+    IF input_code = IN_BUTTON THEN
+        IF #scr_target = 0 THEN
+            IF #scr_id = 0 THEN GOTO screen_done
+            #scr_id = 0 : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
+        END IF
+        IF #scr_id = 0 THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
+        #scr_id = #scr_target : #scr_sel = 0 : GOTO screen_fetch
+    END IF
+    IF #scr_id = 0 THEN
+        IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+        IF input_code = IN_LEFT THEN #scr_page = (#scr_page + #scr_pages - 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+    END IF
     IF input_code = IN_DOWN AND #scr_sel + 1 < #scr_items THEN #scr_sel = #scr_sel + 1 : GOTO screen_fetch
     IF input_code = IN_UP AND #scr_sel > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
     GOTO screen_wait
+screen_done:
+    ' The icons borrowed GRAM 26-57; the menus need their art back (the map
+    ' redraws its own cards).
+    IF #art_loaded THEN GOSUB restore_menu_art
+    RETURN
 END
 
 
@@ -2937,6 +2994,8 @@ restore_menu_art: PROCEDURE
     DEFINE 39,4,moth_vine_bitmaps
     WAIT
     DEFINE 43,9,gray_font
+    WAIT
+    DEFINE 52,1,bar_bitmap
     WAIT
     RETURN
 END

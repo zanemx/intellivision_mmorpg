@@ -2,19 +2,25 @@
 
 The cartridge draws whatever page the realm sends, so screens can grow without
 ROM space. A page is ASCII: ``W``, the page count digit, the count of
-selectable rows (0-9), then up to twelve screen rows separated by ``|``.
-``~`` and a digit 0-7 switch the text color; ``^`` and a digit draw an icon
-(0-2 class figures in the current color, 3-8 rarity gems for tiers 0-5).
+selectable items (0-9), the screen ENTER opens (``-`` for none), the icon art
+version (``-`` for none), then up to twelve screen rows separated by ``|``.
+``~`` and a hex digit switch the color (text only takes 0-7); ``^`` and a
+character draw one card: ``0``-``2`` class figures, ``3``-``8`` rarity gems,
+``A`` onward GRAM cards 26 onward loaded from screen 1's icon art. ``{`` and
+a character jump to column (character - 48) of the current row.
 Rows hold at most twenty visible cards.
+
+Screens: 0 character pages, 1 icon art (raw bytes), 2 a gear slot's item,
+3 remove that item, 4 a bag item, 5 equip that bag item.
 """
 import textwrap
 import time
 
+import gear
+
 WHITE, YELLOW, RED, GREEN = 7, 6, 2, 5
 FOOTER = f"~{RED}L/R:PAGE ENTER:BACK"
 TITLES = ("SUMMARY", "ATTRIBUTES", "COMBAT", "TALENTS", "MOVES", "GEAR", "INVENTORY")
-GEAR_SLOTS = ("HEAD", "SHOULDERS", "CHEST", "BACK", "HANDS", "LEGS", "FEET",
-              "WEAPON", "OFF HAND", "NECK", "RING", "RING")
 ATTRIBUTE_ROWS = (("HEALTH", "health"), ("STRENGTH", "strength"), ("AGILITY", "agility"),
                   ("INTELLIGENCE", "intelligence"), ("WILL", "will"), ("STAMINA", "stamina"),
                   ("LUCK", "luck"))
@@ -78,60 +84,137 @@ def moves_rows(world, hero_class: str, fishing_level: int) -> list[str]:
     return rows
 
 
-def gear_rows() -> list[str]:
-    # Equipment storage comes next; every slot shows empty until then.
+def grid_rows(cells: dict) -> list[str]:
+    """Rows 1-10 from {(row, col): (token, color)}; a token is one character
+    or a two-character "^x" icon."""
     rows = []
-    for left, right in zip(GEAR_SLOTS[0::2], GEAR_SLOTS[1::2]):
-        rows.append(f"~{WHITE}{left:<9}~{RED}-~{WHITE}{right:<9}~{RED}-")
+    for r in range(1, 11):
+        text, c = "", 0
+        filled = sorted(col for (rr, col) in cells if rr == r)
+        for col in filled:
+            if col - c >= 2:
+                text += "{" + chr(48 + col)  # jump over the blank run
+            else:
+                text += " " * (col - c)
+            token, color = cells[(r, col)]
+            text += f"~{color:X}{token}"
+            c = col + 1
+        rows.append(text)
     return rows
 
 
-def inventory_rows(world, stacks) -> list[str]:
+def put(cells: dict, row: int, col: int, text: str, color: int = WHITE) -> None:
+    for i, ch in enumerate(clean(text)[:20 - col]):
+        cells[(row, col + i)] = (ch, color)
+
+
+def item_lines(world, item, durability=None) -> list[tuple[str, int]]:
+    """Short stat lines for an item, (text, color)."""
+    lines = []
+    if hasattr(item, "attack"):
+        lines.append((f"ATTACK {item.attack}", WHITE))
+    if hasattr(item, "defense"):
+        lines.append((f"ARMOR +{item.defense}", GREEN))
+    for stat, amount in item.bonuses.items():
+        lines.append((f"{gear.STAT_LABELS[stat]} {amount:+d}", GREEN if amount > 0 else RED))
+    if durability is not None:
+        lines.append((f"DUR {durability}/{item.durability}", RED if durability == 0 else WHITE))
+    return lines
+
+
+def gear_cells(world, equipped: dict, selected: int) -> dict:
+    """Icons down both edges (slots 0-3 left, 4-7 right), the selected slot's
+    item in the middle; a yellow arrow points at the selected icon."""
+    cells = {}
+    for slot in range(8):
+        col = 1 if slot < 4 else 17
+        row = 1 + (slot % 4) * 2
+        _, color = gear.slot_icon(world, equipped, slot)
+        for q, (dr, dc) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+            cells[(row + dr, col + dc)] = (f"^{chr(65 + slot * 4 + q)}", color)
+    row = 1 + (selected % 4) * 2
+    cells[(row, 0 if selected < 4 else 19)] = (">" if selected < 4 else "<", YELLOW)
+    put(cells, 2, 4, gear.SLOT_NAMES[selected], YELLOW)
+    if selected in equipped and gear.gear_item(world, equipped[selected][0]):
+        item = gear.gear_item(world, equipped[selected][0])
+        name = textwrap.wrap(clean(item.name), 12)
+        for i, line in enumerate(name[:2]):
+            put(cells, 3 + i, 4, line, min(gear.RARITY_COLOR[item.rarity], WHITE))
+        for i, (text, color) in enumerate(item_lines(world, item, equipped[selected][1])[:4]):
+            put(cells, 6 + i, 4, text[:12], color)
+    else:
+        put(cells, 3, 4, "EMPTY", WHITE)
+    return cells
+
+
+def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
     if not stacks:
         return [f"~{WHITE}YOUR BAG IS EMPTY"]
     rows = []
-    for item_id, quantity in stacks[:9]:
+    for index, (item_id, quantity) in enumerate(stacks[:9]):
         item = world.items.get(item_id)
         name = clean(item.name if item else item_id.replace("_", " "))
         tier = item.rarity_code if item else 0
         count = f"x{min(quantity, 9999)}"
-        rows.append(f"^{3 + tier}~{WHITE}{name[:18 - len(count)]:<{18 - len(count)}} {count}")
+        color = YELLOW if index == selected else WHITE
+        rows.append(f"^{3 + tier}~{color}{name[:18 - len(count)]:<{18 - len(count)}} {count}")
     if len(stacks) > 9:
         rows.append(f"~{WHITE}AND {len(stacks) - 9} MORE")
     return rows
 
 
-def character_screen(db, world, player: int, page: int, sheet_for) -> str | None:
+def bag(db, character_id: int):
+    return db.execute("SELECT item_id, quantity FROM character_inventory"
+                      " WHERE character_id = %s ORDER BY item_id", (character_id,)).fetchall()
+
+
+def active_hero(db, player: int):
+    return db.execute("SELECT character_id, class, fishing_level, meal_until_ms, meal_will"
+                      " FROM characters WHERE player_id = %s AND active", (player,)).fetchone()
+
+
+def character_screen(db, world, player: int, page: int, sheet_for, selected: int = 0) -> str | None:
     """Page ``page`` of the active hero's character screen, or None without a hero."""
-    row = db.execute("SELECT character_id, class, fishing_level, meal_until_ms, meal_will"
-                     " FROM characters WHERE player_id = %s AND active", (player,)).fetchone()
+    row = active_hero(db, player)
     if row is None:
         return None
     character_id, hero_class, fishing_level, meal_until, meal_will = row
     sheet = sheet_for(db, player)
+    equipped = gear.worn(db, character_id)
+    extra = gear.bonuses(world, equipped)
     count = len(TITLES)
     page %= count
-    if page == 0:
-        body = summary_rows(sheet, hero_class)
-    elif page == 1:
-        boosted = {"will"} if meal_until > int(time.time() * 1000) and meal_will else set()
+    items, target, art, footer = 0, "-", "-", FOOTER
+    if page == 5:
+        selected = min(selected, 7)
+        rows = [title_row(page, count)] + grid_rows(gear_cells(world, equipped, selected))
+        reply = pack(f"W{count}82{gear.art_version(world, equipped)}",
+                     rows + [f"~{RED}DISC:SLOT ENTER:VIEW"])
+        return reply
+    if page == 1:
+        boosted = {stat for stat in extra if stat != "armor"}
+        if meal_until > int(time.time() * 1000) and meal_will:
+            boosted.add("will")
+        for stat in boosted & set(extra):
+            sheet[stat] += extra[stat]
         body = attribute_rows(sheet, boosted)
     elif page == 2:
+        sheet["armor"] += extra.get("armor", 0)
         body = combat_rows(sheet)
     elif page == 3:
         body = [f"~{WHITE}NO TALENTS YET", "", f"~{WHITE}LEVEL UP TO EARN", f"~{WHITE}TALENT POINTS."]
     elif page == 4:
         body = moves_rows(world, sheet["hero_class"], fishing_level)
-    elif page == 5:
-        body = gear_rows()
     else:
-        stacks = db.execute("SELECT item_id, quantity FROM character_inventory"
-                            " WHERE character_id = %s ORDER BY item_id", (character_id,)).fetchall()
-        body = inventory_rows(world, stacks)
+        stacks = bag(db, character_id)
+        items = min(len(stacks), 9)
+        if items:
+            target, footer = "4", f"~{RED}DISC:PICK ENTER:VIEW"
+        body = inventory_rows(world, stacks, min(selected, items - 1))
     body = body[:9]
     while True:
         rows = [title_row(page, count), ""] + body
-        reply = pack(f"W{count}0", rows + [""] * (11 - len(rows)) + [FOOTER])
+        reply = pack(f"W{count}{items}{target}{art}", rows + [""] * (11 - len(rows)) + [footer])
         if len(reply) <= 255 or not body:
             return reply
         body = body[:-1]  # The cartridge reads at most 255 bytes.
@@ -153,3 +236,63 @@ def pack(header: str, rows: list[str]) -> str:
                 i += 1
         out.append(text)
     return header + "|".join(out)
+
+
+def detail_page(title: str, lines: list[tuple[str, int]], footer: str, target: str = "-") -> str:
+    rows = [f"~{YELLOW}{clean(title)[:20]}", ""] + [f"~{color}{clean(text)[:20]}" for text, color in lines][:9]
+    return pack(f"W10{target}-", rows + [""] * (11 - len(rows)) + [f"~{RED}{footer}"])
+
+
+def describe(world, item, durability=None) -> list[tuple[str, int]]:
+    lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
+    lines += [((item.rarity or "common").upper(), WHITE), ("", WHITE)]
+    lines += item_lines(world, item, durability)
+    lines.append((f"NEEDS LEVEL {item.level}", WHITE))
+    return lines
+
+
+def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes | None:
+    """Screens 1-5: icon art, a worn item (and removing it), a bag item (and equipping it)."""
+    row = active_hero(db, player)
+    if row is None:
+        return None
+    character_id = row[0]
+    equipped = gear.worn(db, character_id)
+    if screen == 1:
+        art = b"".join(gear.icon_art(gear.slot_icon(world, equipped, slot)[0])
+                       for slot in range(page * 4, page * 4 + 4))
+        return art
+    if screen == 3 and page in equipped:
+        name = gear.remove_item(db, character_id, page)
+        item = world.items.get(name)
+        return detail_page(gear.SLOT_NAMES[page], [("REMOVED", WHITE), (clean(item.name if item else name), WHITE),
+                                                   ("", WHITE), ("IT IS IN YOUR BAG.", WHITE)], "CLEAR:BACK")
+    if screen in (2, 3):
+        slot = min(page, 7)
+        item = gear.gear_item(world, equipped[slot][0]) if slot in equipped else None
+        if item is None:
+            return detail_page(gear.SLOT_NAMES[slot], [("NOTHING EQUIPPED", WHITE), ("", WHITE),
+                                                       ("EQUIP GEAR FROM", WHITE), ("YOUR BAG (PAGE 7).", WHITE)],
+                               "CLEAR:BACK")
+        return detail_page(gear.SLOT_NAMES[slot], describe(world, item, equipped[slot][1]),
+                           "ENTER:OFF CLR:BACK", "3")
+    stacks = bag(db, character_id)
+    if page >= len(stacks):
+        return detail_page("BAG", [("THAT SPACE IS EMPTY", WHITE)], "CLEAR:BACK")
+    item_id, quantity = stacks[page]
+    item = world.items.get(item_id)
+    wearable = gear.gear_item(world, item_id)
+    if screen == 5 and wearable is not None:
+        slot = gear.equip_item(db, wearable, character_id, item_id, equipped)
+        return detail_page(gear.SLOT_NAMES[slot], [("EQUIPPED", WHITE), (clean(wearable.name), WHITE)],
+                           "CLEAR:BACK")
+    if item is None:
+        return detail_page("BAG", [(clean(item_id), WHITE)], "CLEAR:BACK")
+    if wearable is not None:
+        return detail_page(wearable.slot.upper(), describe(world, wearable)
+                           + [("", WHITE), (f"YOU HAVE {quantity}", WHITE)], "ENTER:EQUIP CLR:BACK", "5")
+    lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
+    lines += [((item.rarity or "common").upper(), WHITE), ("", WHITE), (f"YOU HAVE {quantity}", WHITE)]
+    if hasattr(item, "heal_amount"):
+        lines.append((f"HEALS {item.heal_amount}", GREEN))
+    return detail_page("BAG", lines, "USE IT FROM KEY 9")
