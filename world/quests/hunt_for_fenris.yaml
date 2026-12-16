@@ -1,0 +1,20 @@
+id: hunt_for_fenris
+name: Hunt for Fenris
+description: From Forest Entrance, head north to Pine Hollow, then west to Fenris Den.
+requirements:
+  min_level: 10
+  completed_quest_ids: [mountain_expedition]
+objectives:
+  - type: defeat
+    monster_id: fenris
+    zone_id: wolf_forest
+    count: 1
+turn_in_npc_id: bash
+rewards:
+  gold: 0
+  experience: 500
+  items:
+    - item_id: silver
+      quantity: 2
+    - item_id: gray_pants
+      quantity: 1

@@ -1,0 +1,28 @@
+id: hunt_for_fenris
+name: Bash Sends a Hunter
+quest_id: hunt_for_fenris
+offer:
+  lines:
+    - "The horses made it."
+    - "But a gold wolf"
+    - "followed us home."
+    - "It's Fenris. Kill"
+    - "him in his den for"
+    - "two silver coins."
+  choices:
+    accept: "I'll hunt him."
+    decline: "Not yet."
+active:
+  lines:
+    - "Go north to Pine"
+    - "Hollow, then west."
+    - "Find the gold wolf."
+turn_in:
+  lines:
+    - "The herd slept easy"
+    - "last night. These"
+    - "pants are yours."
+completed:
+  lines:
+    - "First quiet night"
+    - "we've had in weeks."

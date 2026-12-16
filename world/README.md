@@ -87,8 +87,13 @@ Each south gate takes the hero back to the preceding room. The forest's east
 gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
 heroes rise as spirits. Its east gate leads to the **Village Market**
-(area 7), with a weapon smith and an armorer, and on to the **Trainers Hall**
-(area 8), with the warrior, priest and mage trainers.
+(area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
+(area 11), with the warrior, priest and mage trainers.
+
+The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
+and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood
+leads to **Fenris Den** (area 9). Each of the four maps belongs to
+`wolf_forest`, so wolf hunts progress throughout the loop.
 
 Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
 status bar. Tile coordinates start at zero in the top left. Ground (`.`),
@@ -103,7 +108,7 @@ remaining tiles become water. Keep spawn points and NPCs off the deck.
 Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
 Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
-one entry. Set the fish item's `rarity` to `poor`, `common`, `rare`, `epic` or
+one entry. Set the fish item's `rarity` to `poor`, `common`, `uncommon`, `rare`, `epic` or
 `legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
 Maps using the older `fishable_water: true` flag alone award Lake Fish on a catch.
 Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
@@ -113,7 +118,7 @@ the Fine Pole improve both the bite chance and the relative weight of rarer fish
 Use `fishing_spots` to give individual water tiles a better bite chance.
 Coordinates start at zero in the top left and point to the water the hero
 faces. Each spot must be unique and have a free bank directly north, south,
-east or west. The ROM shows these tiles in cyan.
+east or west. The ROM draws all water alike.
 
 ```yaml
 fishing_chance_percent: 75
@@ -185,8 +190,14 @@ snake_case sprite IDs and `null` for pending artwork. Each cartridge sprite
 is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
-Wolves pursue heroes and respawn at their original positions three minutes
-after defeat, once the spawn is free. The Warrior class uses the Warrior silhouette in
+Wolves return to their home tiles after defeat once the tile is free.
+Monster definitions default to `respawn_seconds: 180`. The single
+[Fenris](monsters/fenris.yaml) spawn uses 600 seconds. He shares the wolf
+sprite, counts for Forest Wolf quests and rolls his [own loot table](loot_tables/fenris.yaml).
+The ROM identifies him by name and color. Set `move_seconds` in quarter-second
+increments to change the two-second movement interval. The lone Grobers Wolf
+uses 1.75 seconds and the cartridge doubles its sprite size in area 5.
+The Warrior class uses the Warrior silhouette in
 the player's assigned color for both standing and movement. Reuse a supported
 sprite path to place another figure with the same appearance. For a new
 silhouette, follow the [cartridge artwork instructions](../client/README.md#add-or-update-sprite-artwork).
@@ -222,14 +233,20 @@ supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages
 Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
 His quest also shows how to award items using `rewards.items`. Each entry names
 an `item_id` and positive `quantity`.
-When both quests are active, a forest wolf kill advances both until each reaches its goal.
+When both quests are active, each Forest Wolf defeated in Wolf Forest counts
+toward both goals. The Elder needs six kills and Bash needs eight.
+
+After turning in The Mountain Expedition, a level 10 hero can take
+[Hunt for Fenris](quests/hunt_for_fenris.yaml) from Bash. Only Fenris counts.
+Bash pays 500 XP, two silver coins and one pair of [Gray Pants](items/armor/gray_pants.yaml)
+on turn-in. Silver stacks in the bag separately from gold.
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |
 | Break a training dummy | `{type: break_dummy, map_id: training_grounds, count: 1}` | The hero lands the final blow on a standing `X` tile on the named map. |
-| Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 3}` | The hero defeats the named monster in the named zone. |
+| Defeat | `{type: defeat, monster_id: forest_wolf, zone_id: wolf_forest, count: 6}` | The hero defeats the named monster in the named zone. |
 | Speak to an NPC | `{type: speak_to, npc_id: bash}` | The hero reads the final active dialogue page for this quest at Bash. One conversation completes the objective. |
-| Collect | `{type: collect, item_id: mud_minnow, count: 2}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Previously owned items give no credit. The hero keeps the items, and spending them preserves progress. |
+| Collect | `{type: collect, item_id: mud_minnow, count: 2, include_owned: true}` | Each new matching item acquired after acceptance counts, including fishing, loot and quest rewards. Set `include_owned: true` to also credit items in the bag at acceptance. The hero keeps the items, and spending them preserves progress. |
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
 | Deliver | `{type: deliver, item_id: yellow_perch, count: 3}` | The journal uses the hero's current inventory, including items owned before acceptance. Spending or discarding items reduces readiness. |
 
@@ -251,7 +268,7 @@ pays the reward and saves completion on the final qualifying blow.
 [The Copper Bell](quests/copper_bell.yaml) follows The Miners' Return. The Elder
 offers the quest and pays for Bash's answer. [Bash's conversation](dialogue/copper_bell_foundry.yaml)
 supplies that answer. [A Minnow Census](quests/minnow_census.yaml) opens at Bash
-after A Village Request and sends the hero fishing at Grobers Lake.
+after A Village Request. Bash counts up to two Mud Minnows already in the bag.
 [Fisherman Reed](npcs/lake_fisherman.yaml) offers [Six Yellow Perch](quests/six_yellow_perch.yaml)
 from level 1 on the lake's west bank. His quest uses the Yellow Perch in the
 lake's fishing loot table. Reed offers another run after each paid turn-in.
@@ -302,7 +319,7 @@ objectives:
   - type: defeat
     monster_id: forest_wolf
     zone_id: wolf_forest
-    count: 3
+    count: 6
 turn_in_npc_id: bash
 rewards:
   gold: 50

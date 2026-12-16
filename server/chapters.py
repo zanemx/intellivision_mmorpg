@@ -6,7 +6,7 @@ monsters in it. In an earlier chapter the hero plays at that chapter's top
 level, earns no XP, and has the gear, bag and talents left there. Reaching
 level 11 moves a hero from chapter 1 into chapter 2 (and so on); opening a
 chapter copies the gear, bag and talents of the chapter before it. Both
-happen in the database (migration 029), so every XP path follows them.
+happen in the database (migration 031), so every XP path follows them.
 """
 LEVELS_PER_CHAPTER = 10
 

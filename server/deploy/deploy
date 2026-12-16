@@ -26,11 +26,12 @@ if ! git --git-dir="$repo" cat-file -e "$target:server/migrate.py"; then
     exit 1
 fi
 release=$(mktemp -d "$base/releases/$target.XXXXXX")
-# Package the directories present in this revision, including historical layouts.
+# Screen tests compare chat phrases and rarity colors with the cartridge source.
+# Keep historical releases deployable and leave client-only pushes off the timer.
 archive_paths=(server)
-for directory in world content; do
-    if git --git-dir="$repo" cat-file -e "$target:$directory" 2>/dev/null; then
-        archive_paths+=("$directory")
+for path in world content client/source/fujinet-controller.bas; do
+    if git --git-dir="$repo" cat-file -e "$target:$path" 2>/dev/null; then
+        archive_paths+=("$path")
     fi
 done
 git --git-dir="$repo" archive "$target" "${archive_paths[@]}" | tar -x -C "$release"

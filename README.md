@@ -18,6 +18,24 @@ Speak to Vale again for **Meet the Elder**. Go north through the courtyard
 to Village Exterior and speak to the Village Elder to finish it. Follow the
 village road north to Forest Entrance. Its east trail leads to Grobers Lake.
 
+From Forest Entrance, head north to **Pine Hollow** or west to **Briarwood**.
+Both trails lead to **Fenris Den** in the northwest. Look for the
+[gold wolf and FENRIS on the HUD](docs/screenshots/fenris.png).
+He takes nine hits, bites for five health and returns ten minutes after defeat.
+Ordinary wolves take three hits and return after three minutes.
+
+At level 10, turn in **The Mountain Expedition** to Bash to unlock
+**Hunt for Fenris**. Accept the hunt before killing Fenris. Return to Bash
+for 2 silver, 500 XP and Gray Pants (+1 armor). Press **7**, open Inventory,
+select the pants and press **ENTER** to inspect them, then **ENTER** to equip.
+
+The killing blow automatically puts loot in your bag. Ordinary wolves drop
+something about 96% of the time, usually silver. Fenris always drops five
+silver and two wolf pelts, with chances for a fang, a potion and his
+exclusive Fenris Claw. In the [loot notice](docs/screenshots/wolf-loot.png),
+`+5S +WOLF FANG +2` means five silver, a fang and two other item stacks.
+Press **9** for the full inventory. Silver stacks separately from shop gold.
+
 In the Training Grounds, the southern drawbridge crosses the moat
 [during the day](docs/screenshots/training-bridge-day.png) and
 [rises at night](docs/screenshots/training-bridge-night.png).
@@ -90,14 +108,14 @@ In the inventory, browse stacks with **Up/Down**, then press **ENTER** (or a
 side button) to use or discard one item. Press **9** again to close it.
 
 At Grobers Lake, face the water from shore and press **ENTER** to fish.
-Aim for a bright cyan ripple for an 85% chance to land a fish. Ordinary blue
-water gives you a 75% chance. Press **5** for **Professions** to see
+Most tiles give you a 75% chance to land a fish. Four unmarked spots
+raise that to 85%. Press **5** for **Professions** to see
 your fishing level and the species and rarity of your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.
 
 Visit Fisherman Reed's **Tackle shop** for bait and a Fine Pole. Together
-they raise the catch chance to 90% in ordinary water and 100% on a cyan
-tile. They also make rare fish more likely. Choose
+they raise the catch chance to 90% in ordinary water and 100% at a bonus
+spot. They also make rare fish more likely. Choose
 **Cook fish** at Reed to turn a catch into a meal. Eat it from your bag
 to restore health and boost Will for five minutes.
 

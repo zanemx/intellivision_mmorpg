@@ -1,11 +1,12 @@
 id: minnow_census
 name: A Minnow Census
-description: Bash wants to know whether mud minnows have returned to Grobers Lake. Collect two fresh catches and report back.
+description: Bash wants a tally of two Mud Minnows from Grobers Lake. Minnows already in your bag count, and you keep them.
 requirements:
   completed_quest_ids: [village_request]
 objectives:
   - type: collect
     item_id: mud_minnow
+    include_owned: true
     count: 2
 turn_in_npc_id: bash
 rewards:

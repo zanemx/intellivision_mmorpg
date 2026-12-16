@@ -22,7 +22,7 @@ export INTV_DATABASE_URL='dbname=paralellia'  # local DB owned by the connecting
 Leave that terminal open. Press **Ctrl+C** to stop the server. On subsequent
 runs, enter `server/` and rerun the last command. Reinstall requirements if
 they change. To reload automatically during development, append `--reload`.
-No Docker, AWS, or IronForge setup is needed. Don't commit `.venv/` or
+No Docker, AWS, or Allendrial setup is needed. Don't commit `.venv/` or
 `__pycache__/`.
 
 ## World initialization
@@ -176,7 +176,7 @@ npm ci
 npm run build
 ```
 
-## Ironforge operations
+## Allendrial operations
 
 Caddy accepts public HTTPS on TCP 443 and forwards game and dashboard requests
 to the `paralellia.service` system service at `127.0.0.1:18401`. The live realm
@@ -185,16 +185,17 @@ outside the checkout.
 
 The user timer `paralellia-deploy.timer` fetches `origin/main` every minute.
 Changes under `server/` or `world/`, including deletions, trigger deployment.
-The deploy script archives both directories and runs migrations
-and integration tests on disposable PostgreSQL databases. It then migrates the
+The deploy script archives both directories and `client/source/fujinet-controller.bas`
+for the chat and item rarity tests. Client-only changes do not trigger deployment.
+It runs migrations and integration tests on disposable PostgreSQL databases, then migrates the
 live realm, switches the release, and restarts FastAPI. It records the SHA after
 `/readyz` succeeds.
 If readiness fails, it restores the previous compatible release.
 
-When the deployment script itself changes, install the new runner on Ironforge.
+When the deployment script itself changes, install the new runner on Allendrial.
 The timer runs an installed copy independently of the release. Ordinary
 `world/` edits are picked up by the existing timer. To update the runner,
-use the updated checkout on Ironforge as the deployment user:
+use the updated checkout on Allendrial as the deployment user:
 
 ```sh
 deploy_bin="$HOME/.local/share/paralellia/bin/deploy"
@@ -206,7 +207,7 @@ The user timer `paralellia-backup.timer` runs daily at 03:20 UTC. It restores
 each custom-format `pg_dump` into a disposable database before placing the
 verified dump in `~/.local/share/paralellia/backups/` for the deployment user.
 
-Run these on Ironforge as the deployment user:
+Run these on Allendrial as the deployment user:
 
 ```sh
 systemctl --user list-timers paralellia-deploy.timer paralellia-backup.timer

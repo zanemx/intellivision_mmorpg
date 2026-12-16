@@ -1,7 +1,9 @@
+from math import prod
 import unittest
 from unittest.mock import Mock, patch
 
 from combat import Forest, Hero, Wolf, fishing_weights, kill_experience, paths, radius, recover_health, recover_meter
+from inventory import grant_loot, loot_summary
 from world import build_areas
 from world_data.initialization import initialize_world
 
@@ -18,6 +20,42 @@ class ForestTest(unittest.TestCase):
         self.db.execute.return_value = []
         self.forest = Forest(self.db, self.world, self.area, 4, 0)
         self.wolf = self.forest.wolves[0]
+
+    def test_lake_wolf_leaves_west_bank_alone_and_engages_on_east_bank(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        wolf, = lake.wolves
+        lake.heroes[1] = Hero((6, 6), 1, 100, 17)
+        lake.advance(0)
+        self.assertEqual((wolf.pos, wolf.target), ((18, 5), None))
+        lake.heroes[2] = Hero((17, 5), 1, 100, 18)
+        lake.advance(0.25)
+        self.assertEqual(wolf.target, 2)
+        self.assertEqual(lake.heroes[2].health, 96)
+        lake.advance(1.24)
+        self.assertEqual(lake.heroes[2].health, 96)
+        lake.advance(1.25)
+        self.assertEqual(lake.heroes[2].health, 92)
+
+    def test_big_lake_wolf_moves_faster_and_respawns_at_full_strength(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        wolf, = lake.wolves
+        self.assertEqual(wolf.health, 12)
+        lake.heroes[1] = Hero((18, 1), 1, 100, 17)
+        lake.advance(0)
+        self.assertEqual(wolf.pos, (18, 4))
+        lake.advance(1.749)
+        self.assertEqual(wolf.pos, (18, 4))
+        lake.advance(1.75)
+        self.assertEqual(wolf.pos, (18, 3))
+        with patch("combat.grant_loot"), patch("combat.credit_defeat", return_value=[]) as credit:
+            for hit in range(1, 7):
+                self.assertEqual(lake.attack((18, 2), 1, 0, 1, 2, hit + 2), 6)
+                self.assertEqual(wolf.health, 12 - 2 * hit)
+            credit.assert_called_once_with(self.db, self.world, 1, "grobers_wolf", "grobers_lake")
+        lake.advance(187.99)
+        self.assertEqual(wolf.health, 0)
+        lake.advance(188)
+        self.assertEqual((wolf.pos, wolf.health), (wolf.home, 12))
 
     def test_lake_rolls_one_species_and_an_independent_skill_gain(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
@@ -48,7 +86,7 @@ class ForestTest(unittest.TestCase):
         previous = 0
         for upgrades in range(3):
             weights = fishing_weights(self.world, entries, upgrades)
-            rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_code >= 3)
+            rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_rank >= 4)
             self.assertGreater(rare / sum(weights), previous)
             previous = rare / sum(weights)
         for bait, pole, threshold in ((0, 0, .75), (5, 0, .85), (0, 1, .80), (5, 1, .90)):
@@ -146,6 +184,43 @@ class ForestTest(unittest.TestCase):
         wolf.pos = (8, 1)
         self.assertEqual(self.forest.attack((3, 1), 12, 2, 1, 4, 4), 4)
         self.assertEqual(wolf.health, 2)
+
+    def test_elite_bite_and_ten_minute_respawn_wait_for_clear_home(self):
+        den = Forest(self.db, self.world, build_areas(self.world)[9], 9, 0)
+        elite, = [wolf for wolf in den.wolves if wolf.monster_id == "fenris"]
+        hero = Hero((5, 4), 1, 100, 17)
+        den.heroes[1] = hero
+        den.advance(0)
+        self.assertEqual((elite.health, elite.target, hero.health), (18, 1, 95))
+        for hit in range(9):
+            self.assertEqual(den.attack(hero.pos, 1, 0, 1, 1, hit * .5), 6)
+            self.assertEqual(elite.health, 16 - hit * 2)
+        self.assertEqual(elite.next_step, 604)
+        den.heroes.clear()
+        den.advance(603.999)
+        self.assertEqual(elite.health, 0)
+        den.bystanders.add(elite.home)
+        den.advance(604)
+        self.assertEqual(elite.health, 0)
+        den.bystanders.clear()
+        den.advance(604.5)
+        self.assertEqual((elite.pos, elite.health, elite.target), (elite.home, 18, None))
+
+    def test_wolf_drop_rates_and_hud(self):
+        regular = self.world.loot_tables["forest_wolf"]
+        empty = prod(1 - entry.chance_percent / 100 for entry in regular.entries)
+        self.assertGreater(empty, 0)
+        self.assertLess(empty, .05)
+        self.db.reset_mock()
+        with patch("inventory.random.random", return_value=.99):
+            grant_loot(self.db, self.world, 1, regular)
+        self.db.execute.assert_not_called()
+        elite = self.world.loot_tables["fenris"]
+        with patch("inventory.random.random", return_value=.99), patch("inventory.grant_item") as grant:
+            grant_loot(self.db, self.world, 1, elite)
+            self.assertEqual([call.args[3:] for call in grant.call_args_list], [("silver", 5), ("wolf_pelt", 2)])
+        self.assertEqual(loot_summary(self.world, elite.entries), "+5S +FENRIS CLAW +3")
+        self.assertEqual(loot_summary(self.world, regular.entries[:1]), "+1 SILVER")
 
     def test_individual_three_minute_respawn(self):
         wolf = self.wolf

@@ -5,18 +5,19 @@ offer:
   lines:
     - "Are the mud minnows"
     - "in Grobers Lake now?"
-    - "Tally two for me."
-    - "Keep what you catch."
+    - "Count two for me."
+    - "Yours count too!"
   choices:
-    accept: "I'll fish."
+    accept: "I'll count."
     decline: "Not now."
 active:
   lines:
-    - "Try the lake east of"
-    - "the forest entrance."
+    - "Check your bag for"
+    - "two Mud Minnows."
+    - "You can keep them."
 turn_in:
   lines:
-    - "Two in the shallows?"
+    - "Two Mud Minnows!"
     - "The lake is mending."
 completed:
   lines: ["Good fishing to you."]

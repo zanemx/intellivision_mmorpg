@@ -7,10 +7,12 @@ dialogue_id: bash
 additional_dialogue_ids:
   - copper_mines
   - mountain_expedition
+  - hunt_for_fenris
   - minnow_census
   - copper_bell_foundry
 quest_ids:
   - bash_wolf_hunt
   - copper_mines
   - mountain_expedition
+  - hunt_for_fenris
   - minnow_census

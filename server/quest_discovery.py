@@ -70,17 +70,21 @@ def ready_sound_serial(db, world, cid, journal, previous, serial):
 
 def discovery_packet(db, areas, world, player, hero_name, area_id, ack, audio=False):
     hero = db.execute("""SELECT c.character_id,c.level,c.quest_discovery_level,COALESCE(p.area_id,1),
-                                c.ready_quest_entries,c.quest_ready_serial
+                                c.ready_quest_entries,c.quest_ready_serial,c.loot_notice_id,c.loot_message
                          FROM characters c LEFT JOIN player_positions p USING (player_id)
                          WHERE c.player_id=%s AND c.active AND c.name=%s FOR UPDATE OF c""",
                       (player, hero_name)).fetchone()
     if hero is None:
         return "RESELECT"
-    cid, level, previous_level, saved_area, previous_ready, serial = hero
+    cid, level, previous_level, saved_area, previous_ready, serial, loot_id, loot_message = hero
     if saved_area != area_id:
         return "RELOAD"
     journal = read_journal(db, world, cid)
     notice_id, message = next_notice(db, areas, world, cid, previous_level, level, journal, ack)
+    if loot_id and ack == loot_id:
+        db.execute("UPDATE characters SET loot_notice_id=NULL, loot_message=NULL WHERE character_id=%s", (cid,))
+    elif loot_id and not notice_id:
+        notice_id, message = loot_id, loot_message
     # Three 2-bit states per printable byte; the final two unused cells stay zero.
     packed = [0] * 74
     area = areas[area_id]
@@ -92,8 +96,6 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack, audio=Fa
 
     for pos, npc in area.npcs.items():
         set_cell(pos, marker_for(npc, world, level, journal))
-    for pos in area.fishing_bonuses:
-        set_cell(pos, 1)
     for pos, gate in area.exits.items():
         if gate.required_quest_id:
             entry = journal.get(gate.required_quest_id)

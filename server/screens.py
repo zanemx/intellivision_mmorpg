@@ -5,7 +5,7 @@ ROM space. A page is ASCII: ``W``, the page count digit, the count of
 selectable items (0-9), the screen ENTER opens (``-`` for none), the icon art
 version (``-`` for none), then up to twelve screen rows separated by ``|``.
 ``~`` and a hex digit switch the color (text only takes 0-7); ``^`` and a
-character draw one card: ``0``-``2`` class figures, ``3``-``8`` rarity gems,
+character draw one card: ``0``-``2`` class figures, ``3``-``9`` rarity gems,
 ``A`` onward GRAM cards 26 onward loaded from screen 1's icon art. ``{`` and
 a character jump to column (character - 48) of the current row.
 Rows hold at most twenty visible cards.

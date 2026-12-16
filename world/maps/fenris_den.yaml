@@ -1,0 +1,36 @@
+id: fenris_den
+name: Fenris Den
+zone_id: wolf_forest
+area_id: 9
+
+terrain:
+  - "TTTTTTTTTTTTTTTTTTTT"
+  - "TTT.....TTT....TT..T"
+  - "TT....T.....T......T"
+  - "T..T.......TT..TT..T"
+  - "T..T..TT.......::::g"
+  - "T......T..S:::::...T"
+  - "TT........:...T...TT"
+  - "T...TT...T:::..T...T"
+  - "T....TT.....:..TT..T"
+  - "TT......TT..:.....TT"
+  - "TTTTTTTTTTTTgTTTTTTT"
+
+spawn_points:
+  from_pines: {x: 18, y: 4}
+  from_briars: {x: 12, y: 9}
+transitions:
+  - at: {x: 19, y: 4}
+    to_map_id: pine_hollow
+    to_spawn_id: from_den
+  - at: {x: 12, y: 10}
+    to_map_id: briarwood
+    to_spawn_id: from_den
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 14, y: 3}
+      - {x: 7, y: 8}
+  - monster_id: fenris
+    positions:
+      - {x: 5, y: 3}

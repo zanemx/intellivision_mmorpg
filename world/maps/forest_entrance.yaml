@@ -3,13 +3,13 @@ name: Forest Entrance
 zone_id: wolf_forest
 area_id: 4
 
-# The south road leads to the village. The east trail leads to Grobers Lake.
+# The north and west trails meet again in Fenris Den.
 terrain:
-  - "TTTTTTTTTTTTTTTTTTTT"
-  - "T..................T"
-  - "T..TT.......TT.....T"
+  - "TTTTTTTTTgTTTTTTTTTT"
   - "T........:.........T"
-  - "T........:....T....T"
+  - "T..TT....:..TT.....T"
+  - "T....:::::.........T"
+  - "g:::::...:....T....T"
   - "T..T.....:.........T"
   - "T........::::::::::g"
   - "T..TT....:....TT...T"
@@ -18,9 +18,17 @@ terrain:
   - "TTTTTTTTTgTTTTTTTTTT"
 
 spawn_points:
+  from_pines: {x: 9, y: 1}
+  from_briars: {x: 1, y: 4}
   from_village: {x: 9, y: 9}
   from_lake: {x: 18, y: 6}
 transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: pine_hollow
+    to_spawn_id: from_entrance
+  - at: {x: 0, y: 4}
+    to_map_id: briarwood
+    to_spawn_id: from_entrance
   - at: {x: 9, y: 10}
     to_map_id: village_exterior
     to_spawn_id: from_forest

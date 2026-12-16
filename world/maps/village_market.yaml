@@ -1,7 +1,7 @@
 id: village_market
 name: Village Market
 zone_id: starting_village
-area_id: 7
+area_id: 10
 
 # East of the village elder and Bash. A weapon smith and an armorer keep the
 # two stalls; the east gate leads on to the Trainers Hall.

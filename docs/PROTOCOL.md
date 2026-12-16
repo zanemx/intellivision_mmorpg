@@ -216,8 +216,8 @@ digit, the selectable item count, the screen ENTER opens (`-` for none), the
 icon art version (`-` for none; the cartridge loads screen 1 when it changes),
 then up to twelve rows joined by `|`. Inside a row, `~` and a hex digit set
 the color until changed again (text takes 0-7, icons all 16); `^` and a
-character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`8`
-the rarity gem for tiers 0-5, and `A` onward GRAM cards 26 onward (the loaded
+character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`9`
+the rarity gem for codes 0-6, and `A` onward GRAM cards 26 onward (the loaded
 icons); `{` and a character jump to column (character − 48). A row shows at
 most twenty cards.
 
@@ -338,9 +338,7 @@ The ROM draws the glyph one map card above the NPC. Heroes crossing that
 card draw in front. The same two-bit fields on scenery tiles carry the display
 state. On a linked double gate or quest gate, state 1 shows the open leaves.
 On a training dummy (`X`), state 1 shows the broken base for everyone in the
-room. On fishable water (object 8 over `~`), state 1 marks a tile with a
-bite bonus. The ROM reads these static bonuses on the first valid discovery
-reply per map and colors those ripples cyan. Older ROMs ignore water markers.
+room. Water tiles stay at state 0 regardless of their bite bonus.
 State 0 selects the authored terrain. The ROM redraws these tiles after
 discovery, including after an attack in a room with dummies. Gate tiles still
 use preview and confirmation for crossing. Older ROMs read only NPC positions.
@@ -352,6 +350,12 @@ Crossing a quest's minimum level or turning in its last outstanding prerequisite
 queues one notice per hero and quest when all requirements are met. Existing
 heroes start at their level at migration. The 107-byte reply fits the current
 FujiNet read buffer. Earlier cartridges continue using the original world routes.
+
+The same notice field carries the latest successful kill's loot summary.
+Quest unlocks take priority. Loot and quest IDs share one sequence, so an
+old acknowledgement cannot dismiss a newer drop. A later successful roll
+replaces an unread loot summary. All items are already in the killer's bag.
+`S` after a number means silver. A final `+N` counts other dropped stacks.
 
 With `&audio=1`, discovery appends one byte at offset 107. Subtract 33 to get
 the hero's quest-ready serial (0–63). It advances once when discovery finds
@@ -441,7 +445,9 @@ The final active page at a `speak_to` target credits the selected quest once.
 If this is the only objective and its target is also the recipient, the
 NPC shows the turn-in dialogue and awards the reward on its final page.
 New item grants advance matching `collect` objectives up to their target
-quantity. A successful fishing cast also advances each active `catch` objective
+quantity. With `include_owned: true`, acceptance also credits items already
+in the hero's bag up to the target. Turn-in leaves those items in the bag.
+A successful fishing cast also advances each active `catch` objective
 for the landed species by one. Replaying a cast serial preserves its original
 credit. The journal displays the number caught, and the hero keeps the fish
 after turn-in.
@@ -460,9 +466,9 @@ take the standard player credential and operate on the caller's character.
 
 Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
 Each active list row reserves the end of its 20-character label for current/required
-progress (for example, `The Wolf Problem 1/3`). For several objectives the list
+progress (for example, `The Wolf Problem 1/6`). For several objectives the list
 sums their capped counts. Detail pages show each objective’s individual counts,
-the turn-in NPC, and the authored reward. At 3/3,
+the turn-in NPC, and the authored reward. At 6/6,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
@@ -499,9 +505,12 @@ returns `Stack changed` and leaves both health and inventory intact.
 
 With `?rarity=1`, an inventory page starts with `I` in place of `L`. Each
 20-byte label starts with a rarity digit, followed by the name and quantity
-in 19 characters. Codes 0–5 mean unranked, poor (gray), common (green),
-rare (blue), epic (purple), and legendary (gold). Earlier realms return the
-original list, which the ROM also accepts.
+in 19 characters. Code 0 means unranked. In ascending rarity order the codes
+are 1 poor (gray), 2 common (white), 6 uncommon (green), 3 rare (blue),
+4 epic (purple), and 5 legendary (gold). Code 6 preserves the existing digits
+for all previously authored items. Older cartridges show common as green and
+lack the uncommon gem. Earlier realms return the original list, which the ROM
+also accepts.
 
 The killing character receives successful rolls from the monster's loot table.
 The realm also adds authored quest items on final turn-in and one fish from the current lake per
@@ -681,7 +690,9 @@ fell and sends it as a spirit (0 health, class digit + 3) to the graveyard
 (area 6); `RELOAD` then shows it there. Wolves ignore spirits, spirits do not
 regenerate, and their attacks and casts only advance the serial. Moving onto
 the body's card in its area revives the hero at half health (50). The ROM waits for a validated room response before drawing
-wolves. Combat rooms use the living wolves in the response. A legacy roster
+wolves. Combat rooms use the living wolves in the response. In Grobers Lake
+(area 5), the single wolf's coordinate is the combat tile at the feet of its
+double-size sprite. A legacy roster
 enables the static figures from the objects layer.
 
 On the first room admission after the ten-second presence timeout, the realm
@@ -689,6 +700,14 @@ also restores health for elapsed offline time at the character’s Will rate,
 up to 100. It consumes the saved timestamp in that transaction. Energy uses
 online time only.
 
+
+With `&elite=1` on either combat request, Fenris uses a lowercase column
+(`a`–`t`) and the same uppercase row as the other wolves. His index can
+change as wolves die. The ROM uses the current snapshot to color him gold
+and show FENRIS in the player-count field. Omitting the flag keeps all
+columns uppercase and the packet length stays the same. Ordinary wolves
+respawn 180 seconds after death and Fenris after 600 seconds, once their
+home tile is clear. Retried killing blows grant no additional loot or XP.
 
 Combat cartridges can add `&audio=1` to both forms of the `?fight=1` request.
 The reply then starts with `#` and inserts one byte after the result digit,
@@ -720,16 +739,16 @@ attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
 checks for a water tile next to the hero's accepted position on a map with
 a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
 The realm adds the targeted water tile's bonus to the map's base chance.
-At Grobers Lake this gives 75% on ordinary water and 85% on a cyan tile.
+At Grobers Lake this gives 75% on ordinary water and 85% on a bonus tile.
 Bait adds ten percentage points and the Fine Pole adds five, capped at
 100% overall. Only tackle changes the species roll. Each upgrade multiplies
-the relative weights for poor, common, rare, epic and legendary catches
-by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
+the relative weights for poor, common, uncommon, rare, epic and legendary
+catches by 1, 1.1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts
 a three-second cooldown even on a miss. The ROM animates the float for
-240 frames before showing the result. Casting onto land, ordinary water or
+240 frames before showing the result. Casting onto land, non-fishable water or
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.

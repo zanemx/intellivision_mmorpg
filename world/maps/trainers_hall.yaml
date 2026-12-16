@@ -1,7 +1,7 @@
 id: trainers_hall
 name: Trainers Hall
 zone_id: starting_village
-area_id: 8
+area_id: 11
 
 # East of the market. The warrior, priest and mage trainers teach new moves
 # as heroes reach their levels, and reset talents.

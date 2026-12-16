@@ -27,6 +27,21 @@ if __name__ == "__main__":
 
 
 class GearScreenTest(unittest.TestCase):
+    def test_inventory_gems_match_gear_in_rarity_order(self):
+        import gear
+        from pathlib import Path
+        from world_data.schemas.item import ItemDefinition, RARITIES
+
+        source = (Path(__file__).parent.parent / "client/source/fujinet-controller.bas").read_text()
+        data = source.split("rarity_cards:", 1)[1].split("DATA ", 1)[1].splitlines()[0]
+        cards = [int(value.lstrip("$"), 16) for value in data.split(",")]
+        self.assertEqual(RARITIES, ("poor", "common", "uncommon", "rare", "epic", "legendary"))
+        for rank, (rarity, color) in enumerate(zip(RARITIES, (8, 7, 5, 1, 13, 6)), 1):
+            item = ItemDefinition(id="sample", name="Sample", rarity=rarity)
+            self.assertEqual(item.rarity_rank, rank)
+            self.assertEqual(gear.RARITY_COLOR[rarity], color)
+            self.assertEqual(cards[item.rarity_code], 0x0930 | (color & 7) | ((color & 8) << 9))
+
     def test_icon_art_is_four_cards(self):
         import gear
         art = gear.icon_art(gear.EMPTY_ICONS[0])

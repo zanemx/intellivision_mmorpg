@@ -15,6 +15,7 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
+WOLF_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris"})
 
 
 @dataclass(frozen=True)
@@ -163,12 +164,15 @@ def _drawbridge(area_id, area, terrain, objects):
 def build_areas(world: WorldRegistry) -> Areas:
     """Compile only maps assigned a permanent ROM area ID."""
     areas = {}
+    fenris_count = 0
     for room in world.maps.values():
         if room.area_id is None:
             continue
-        # A combat reply must fit three 3-digit fields, framing, and 15 heroes
-        # in the 129-byte mailbox, even with every wolf alive.
-        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "forest_wolf") > 28:
+        fenris_count += sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "fenris")
+        if fenris_count > 1:
+            raise ValueError(f"{room.id}: only one Fenris spawn is supported per realm")
+        # The ROM has 28 slots for living wolf coordinates.
+        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in WOLF_IDS) > 28:
             raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
         figures = _monster_tiles(world, room)
         objects = [8 if room.is_fishable(cell % COLUMNS, cell // COLUMNS) else figure
