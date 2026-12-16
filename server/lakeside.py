@@ -95,7 +95,7 @@ def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
     """The caller has locked the room and hero and verified NPC adjacency."""
     stacks = {key: (handle, quantity) for key, handle, quantity in db.execute("""
         SELECT item_id,handle,quantity FROM character_inventory
-        WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
+        WHERE character_id=%s AND chapter = current_chapter(character_id) ORDER BY item_id FOR UPDATE""", (cid,))}
     if selected in (SHOP, COOK) and not accept:
         return service_menu(db, world, npc, cid, gold, stacks, selected, page)
     order = db.execute("""SELECT revision,selection,receipt FROM lakeside_orders

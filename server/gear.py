@@ -49,8 +49,8 @@ EMPTY_ICONS = (
 
 def worn(db, character_id: int) -> dict[int, tuple[str, int]]:
     """slot -> (item id, durability)."""
-    rows = db.execute("SELECT slot, item_id, durability FROM character_equipment WHERE character_id = %s",
-                      (character_id,)).fetchall()
+    rows = db.execute("SELECT slot, item_id, durability FROM character_equipment WHERE character_id = %s"
+                      " AND chapter = current_chapter(character_id)", (character_id,)).fetchall()
     return {slot: (item_id, durability) for slot, item_id, durability in rows}
 
 
@@ -88,14 +88,14 @@ def equip_item(db, item: GearDefinition, character_id: int, item_id: str, equipp
     slots = SLOT_OF[item.slot]
     slot = next((s for s in slots if s not in equipped), slots[0])
     if from_bag:
-        db.execute("DELETE FROM character_inventory WHERE character_id = %s AND item_id = %s AND quantity = 1",
-                   (character_id, item_id))
+        db.execute("DELETE FROM character_inventory WHERE character_id = %s AND item_id = %s AND quantity = 1"
+                   " AND chapter = current_chapter(character_id)", (character_id, item_id))
         db.execute("""UPDATE character_inventory SET quantity = quantity - 1, handle = DEFAULT
-                      WHERE character_id = %s AND item_id = %s""", (character_id, item_id))
+                      WHERE character_id = %s AND item_id = %s AND chapter = current_chapter(character_id)""", (character_id, item_id))
     if slot in equipped:
         to_bag(db, character_id, equipped[slot][0])
     db.execute("""INSERT INTO character_equipment (character_id, slot, item_id, durability)
-                  VALUES (%s, %s, %s, %s) ON CONFLICT (character_id, slot)
+                  VALUES (%s, %s, %s, %s) ON CONFLICT (character_id, chapter, slot)
                   DO UPDATE SET item_id = excluded.item_id, durability = excluded.durability""",
                (character_id, slot, item_id, item.durability))
     return slot
@@ -103,13 +103,13 @@ def equip_item(db, item: GearDefinition, character_id: int, item_id: str, equipp
 
 def to_bag(db, character_id: int, item_id: str) -> None:
     db.execute("""INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, %s, 1)
-                  ON CONFLICT (character_id, item_id) DO UPDATE
+                  ON CONFLICT (character_id, chapter, item_id) DO UPDATE
                   SET quantity = character_inventory.quantity + 1, handle = DEFAULT""", (character_id, item_id))
 
 
 def remove_item(db, character_id: int, slot: int) -> str | None:
-    row = db.execute("DELETE FROM character_equipment WHERE character_id = %s AND slot = %s RETURNING item_id",
-                     (character_id, slot)).fetchone()
+    row = db.execute("DELETE FROM character_equipment WHERE character_id = %s AND slot = %s"
+                     " AND chapter = current_chapter(character_id) RETURNING item_id", (character_id, slot)).fetchone()
     if row:
         to_bag(db, character_id, row[0])
     return row[0] if row else None

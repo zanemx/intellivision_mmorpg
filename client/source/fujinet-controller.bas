@@ -1712,6 +1712,15 @@ screen_view: PROCEDURE
 screen_fetch:
     request_kind = LOAD_SCREEN : GOSUB api_post
     IF #scr_act THEN #scr_page = 0 : #scr_act = 0  ' a grid's ENTER acts once
+    #scr_pick = 0
+    IF fn_ok AND reply_len >= 5 THEN
+        ' Target "*": a pick list (the chapter screen). ENTER sends page 1 and
+        ' leaves; with a single choice there is nothing to pick.
+        IF (PEEK(FN_RX + 3) AND 255) = 42 THEN
+            #scr_pick = 1
+            IF (PEEK(FN_RX + 2) AND 255) <= 49 THEN GOSUB api_close : GOTO screen_done
+        END IF
+    END IF
     CLS
     #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45 : #scr_cols = 0
     IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
@@ -1779,6 +1788,7 @@ screen_fetch:
     END IF
 screen_wait:
     GOSUB modal_input
+    IF #scr_pick THEN GOTO pick_wait
     IF reload_area THEN GOTO screen_done
     IF CONT.KEY = KEY_CLEAR THEN
         WHILE CONT.KEY = KEY_CLEAR : WAIT : WEND
@@ -1807,6 +1817,17 @@ screen_wait:
     IF #scr_id = #scr_home THEN
         IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
         IF input_code = IN_LEFT THEN #scr_page = (#scr_page + #scr_pages - 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
+    END IF
+    IF input_code = IN_DOWN AND #scr_sel + 1 < #scr_items THEN #scr_sel = #scr_sel + 1 : GOTO screen_fetch
+    IF input_code = IN_UP AND #scr_sel > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
+    GOTO screen_wait
+pick_wait:
+    ' A pick list (the chapter screen, before the world): ENTER plays the
+    ' highlighted choice, CLEAR keeps the default.
+    IF CONT.KEY = KEY_CLEAR THEN GOTO screen_done
+    IF input_code = IN_BUTTON THEN
+        #scr_page = 1 : request_kind = LOAD_SCREEN : GOSUB api_post : GOSUB api_close
+        GOTO screen_done
     END IF
     IF input_code = IN_DOWN AND #scr_sel + 1 < #scr_items THEN #scr_sel = #scr_sel + 1 : GOTO screen_fetch
     IF input_code = IN_UP AND #scr_sel > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
@@ -3497,6 +3518,7 @@ enter_slot:
         GOTO characters
     END IF
     GOSUB api_close
+    #scr_id = 9 : GOSUB screen_view  ' pick a chapter (skipped while there is only one)
     #sheet_page = 0 : GOSUB read_sheet
     GOTO enter_world
 

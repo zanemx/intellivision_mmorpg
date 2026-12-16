@@ -1,0 +1,7 @@
+id: warrior_trainer
+name: Warrior Trainer
+map_id: trainers_hall
+position: {x: 4, y: 2}
+sprite: assets/sprites/classes/warrior.png
+role: trainer
+trainer_class: warrior

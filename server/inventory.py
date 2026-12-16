@@ -18,23 +18,24 @@ def item_stacks(db, cid, items, *, for_update=False):
     if not items:
         return {}
     sql = """SELECT item_id,quantity FROM character_inventory
-             WHERE character_id=%s AND item_id=ANY(%s) ORDER BY item_id"""
+             WHERE character_id=%s AND item_id=ANY(%s) AND chapter = current_chapter(character_id) ORDER BY item_id"""
     return dict(db.execute(sql + (" FOR UPDATE" if for_update else ""), (cid, list(items))).fetchall())
 
 
 def remove_from_stack(db, cid, item_id, quantity, amount):
     """Remove units from a locked stack and invalidate its previous handle."""
     if quantity == amount:
-        db.execute("DELETE FROM character_inventory WHERE character_id=%s AND item_id=%s", (cid, item_id))
+        db.execute("DELETE FROM character_inventory WHERE character_id=%s AND item_id=%s"
+                   " AND chapter = current_chapter(character_id)", (cid, item_id))
     else:
         db.execute("""UPDATE character_inventory SET quantity=quantity-%s,handle=DEFAULT
-                      WHERE character_id=%s AND item_id=%s""", (amount, cid, item_id))
+                      WHERE character_id=%s AND item_id=%s AND chapter = current_chapter(character_id)""", (amount, cid, item_id))
 
 
 def grant_item(db, world, character_id, item_id, quantity):
     db.execute("""
         INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, %s, %s)
-        ON CONFLICT (character_id, item_id) DO UPDATE
+        ON CONFLICT (character_id, chapter, item_id) DO UPDATE
         SET quantity = character_inventory.quantity + excluded.quantity, handle = DEFAULT
     """, (character_id, item_id, quantity))
     credit_objective(db, world, character_id, f"collect/{item_id}", quantity)
@@ -77,7 +78,8 @@ def item_label(world, item_id, suffix="", *, rarity=False):
 def inventory_page(db, world, player, page, rarity=False):
     rows = db.execute("""
         SELECT handle, item_id, quantity FROM character_inventory JOIN characters USING (character_id)
-        WHERE player_id = %s AND active ORDER BY item_id LIMIT 5 OFFSET %s
+        WHERE player_id = %s AND active AND character_inventory.chapter = characters.chapter
+        ORDER BY item_id LIMIT 5 OFFSET %s
     """, (player, page * 4)).fetchall()
     reply = [("I" if rarity else "L") + str(int(len(rows) > 4))]
     for handle, item_id, quantity in rows[:4]:
@@ -93,7 +95,7 @@ def act_on_stack(db, world, player, handle, use):
     stack = db.execute("""
         SELECT i.item_id, i.quantity, c.character_id, c.health, c.meal_will, c.meal_until_ms
         FROM character_inventory i JOIN characters c USING (character_id)
-        WHERE c.player_id = %s AND c.active AND i.handle = %s FOR UPDATE OF i, c
+        WHERE c.player_id = %s AND c.active AND i.handle = %s AND i.chapter = c.chapter FOR UPDATE OF i, c
     """, (player, handle)).fetchone()
     if stack is None:
         return "Stack changed"

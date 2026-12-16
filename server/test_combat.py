@@ -271,3 +271,32 @@ class ForestTest(unittest.TestCase):
             self.assertEqual(value, expected)
         self.assertEqual(recover_meter(99, 0, 30000, 50), (100, 0))
         self.assertEqual(recover_meter(20, 7500, 3000, 0), (20, 0))
+
+
+class WolvesGiveWayTest(unittest.TestCase):
+    """A wolf never shares a card with a hero: it gives way as a hero would."""
+
+    def forest(self, wolf, heroes=()):
+        from combat import Forest, Hero
+        forest = Forest.__new__(Forest)
+        forest.floor = {(x, y) for x in range(10) for y in range(10)}
+        forest.wolves, forest.bystanders = [wolf], set()
+        forest.heroes = {cid: Hero(pos, 1, 100, cid) for cid, pos in heroes}
+        return forest
+
+    def test_a_wolf_that_stepped_in_carries_on_or_steps_back(self):
+        from combat import Wolf
+        wolf = Wolf((0, 0), (5, 5), 10, None, 0, 0, came_from=(4, 5))
+        self.forest(wolf).make_room(1, (5, 5))
+        self.assertEqual(wolf.pos, (6, 5))  # the card beyond the hero
+        wolf = Wolf((0, 0), (5, 5), 10, None, 0, 0, came_from=(4, 5))
+        self.forest(wolf, [(2, (6, 5))]).make_room(1, (5, 5))
+        self.assertEqual(wolf.pos, (4, 5))  # beyond is taken: back where it came from
+
+    def test_a_wolf_the_hero_walked_into_moves_along(self):
+        from combat import Wolf
+        wolf = Wolf((0, 0), (5, 5), 10, None, 0, 0)
+        forest = self.forest(wolf, [(1, (5, 7))])
+        forest.make_room(1, (5, 5), (5, 7))
+        self.assertEqual(wolf.pos, (5, 4))
+        self.assertEqual(forest.heroes[1].pos, (5, 5))

@@ -86,7 +86,9 @@ the village road north to **Forest Entrance** (area 4) in Wolf Forest.
 Each south gate takes the hero back to the preceding room. The forest's east
 gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
-heroes rise as spirits.
+heroes rise as spirits. Its east gate leads to the **Village Market**
+(area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
+(area 11), with the warrior, priest and mage trainers.
 
 The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
 and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood
@@ -163,6 +165,16 @@ When changing a published route, update the expected connections in
 [gate and arrival checks](../server/test_world_areas.py).
 
 ### Place an NPC or monster
+
+A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer
+needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
+(with `trainer_class`: `warrior`, `priest` or `mage`) and its menu offers
+its services. Vendors show their `greeting` lines (up to three of 20
+characters) until Lelia has coin. Trainers will teach new moves, and reset
+talents for heroes of their class (free for now). See the
+[Warrior Trainer](npcs/warrior_trainer.yaml). The cartridge draws NPC figures
+for the elder and warrior sprites only, so other sprites need new figure
+codes first.
 
 Set the NPC's `map_id` and `position` in [its definition](npcs/village_elder.yaml).
 Use a walkable tile clear of other NPCs and named spawn points. Each NPC

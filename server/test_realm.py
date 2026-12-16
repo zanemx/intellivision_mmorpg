@@ -123,9 +123,10 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
                 (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4, 6]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
+                (3, "Village Exterior", [2, 4, 6, 10]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
                 (6, "Graveyard", [3]), (7, "Pine Hollow", [4, 9]),
                 (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
+                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -564,6 +565,73 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/FIRST/enter", token)
             self.assertEqual(post("map", token)[:2], b"05")
             self.assertEqual(post("play/5", token)[1:7], b"048048")
+
+    def test_chapters_split_heroes_gear_and_talents(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            veteran, newcomer = post("players"), post("players")
+            post("characters/0/0/0/0/VET", veteran)
+            post("characters/0/0/0/0/NEWB", newcomer)
+            # A Chapter 1 keepsake in VET's bag, then levelling to 15 moves VET into Chapter 2.
+            db.execute("INSERT INTO character_inventory (character_id, item_id, quantity)"
+                       " SELECT character_id, 'lake_fish', 3 FROM characters WHERE name = 'VET'")
+            db.execute("UPDATE characters SET experience = (SELECT starting_xp FROM experience_levels"
+                       " WHERE level = 15) WHERE name = 'VET'")
+            for token, name in ((veteran, "VET"), (newcomer, "NEWB")):
+                self.assertEqual(post(f"characters/{name}/enter", token), b"OK")
+
+            def heroes_seen(token):
+                reply = post("play/1?fight=1", token)
+                return (len(reply) - reply.index(b"$") - 8) // 4
+
+            self.assertEqual(db.execute("SELECT chapter FROM characters WHERE name = 'VET'").fetchone(), (2,))
+            heroes_seen(newcomer)
+            self.assertEqual((heroes_seen(veteran), heroes_seen(newcomer)), (1, 1))  # chapters never meet
+            picker = post("screen/9/0/0", veteran).decode()
+            self.assertTrue(picker.startswith("W12*"))  # two chapters, ENTER picks
+            self.assertLess(picker.index("CHAPTER 2"), picker.index("CHAPTER 1"))  # newest first
+            self.assertIn("LV 15", picker)
+            self.assertIn("LV 10", picker)
+            self.assertTrue(post("screen/9/0/0", newcomer).decode().startswith("W11*"))
+
+            # Chapter 2 began as a copy of Chapter 1; a find there stays there.
+            db.execute("INSERT INTO character_inventory (character_id, item_id, quantity)"
+                       " SELECT character_id, 'fishing_bait', 5 FROM characters WHERE name = 'VET'")
+            self.assertEqual(sorted(db.execute(
+                "SELECT i.chapter, item_id, quantity FROM character_inventory i JOIN characters c USING (character_id)"
+                " WHERE c.name = 'VET'").fetchall()),
+                [(1, "lake_fish", 3), (2, "fishing_bait", 5), (2, "lake_fish", 3)])
+            self.assertIn("LEARNED!", post("screen/8/1/0", veteran).decode())  # a Chapter 2 talent
+
+            self.assertEqual(post("screen/9/1/1", veteran), b"OK")  # play Chapter 1
+            self.assertEqual((heroes_seen(veteran), heroes_seen(newcomer)), (2, 2))
+            self.assertEqual(int(post("sheet/0", veteran)[2:4]), 10)  # capped at the chapter's top
+            self.assertTrue(post("sheet/0?xp=1", veteran)[108:].strip().startswith(b"MAX"))
+            self.assertNotIn(b"FISHING BAIT", post("screen/0/6/0", veteran))
+            self.assertIn("POINTS 9", post("screen/8/0/0", veteran).decode())  # its own talents
+            self.assertIn("NO XP IN CHAPTER 1", post("screen/0/0/0", veteran).decode())
+
+    def test_trainers_reset_their_own_class(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            fighter, caster = post("players"), post("players")
+            post("characters/0/0/0/0/FIGHT", fighter)
+            post("characters/0/0/2/0/CAST", caster)
+            db.execute("UPDATE characters SET experience = 1300")  # level 3
+            for token, name in ((fighter, "FIGHT"), (caster, "CAST")):
+                post(f"characters/{name}/enter", token)
+                post("play/1", token)
+            post("screen/8/1/0", fighter)
+            self.assertEqual(db.execute("SELECT count(*) FROM character_talents").fetchone(), (1,))
+            # Stand south of the Warrior Trainer (Trainers Hall, area 11).
+            db.execute("UPDATE player_positions SET area_id = 11, x = 32, y = 24")
+            menu = post("talk/11/4/2/0?menu=1", fighter).decode()
+            self.assertTrue(menu.startswith("C"))
+            self.assertIn("Reset talents", menu)
+            reset = menu[81:81 + 36][12:24]  # the second choice's key
+            self.assertIn("Forget every talent?", post(f"talk/11/4/2/0?q={reset}", fighter).decode())
+            self.assertIn("I train only", post(f"accept/11/4/2?q={reset}", caster).decode())
+            self.assertIn("reset", post(f"accept/11/4/2?q={reset}", fighter).decode())
+            self.assertEqual(db.execute("SELECT count(*) FROM character_talents").fetchone(), (0,))
+            self.assertIn("POINTS 2", post("screen/8/0/0", fighter).decode())
 
     def test_talent_points_ladder_and_bonuses(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

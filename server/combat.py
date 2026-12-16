@@ -38,6 +38,7 @@ class Wolf:
     deaths: int = 0
     next_move: float = 0
     monster_id: str = "forest_wolf"
+    came_from: tuple[int, int] | None = None  # this request's last step, not saved
 
 
 @dataclass
@@ -92,8 +93,9 @@ def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_unt
 
 
 class Forest:
-    def __init__(self, db, world, area, area_id, now):
+    def __init__(self, db, world, area, area_id, now, chapter=1):
         self.db = db
+        self.chapter = chapter
         self.world = world
         self.room = world.maps[area.map_id]
         self.area_id = area_id
@@ -113,16 +115,16 @@ class Forest:
         saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move)
                  for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
                      SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
-                     FROM forest_wolves WHERE area_id=%s""", (area_id,))}
+                     FROM forest_wolves WHERE area_id=%s AND chapter=%s""", (area_id, chapter))}
         for home, monster_id in homes.items():
             state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
             self.wolves.append(Wolf(home, *state, monster_id=monster_id))
         for cid, x, y, level, hp, player, active in db.execute("""
-            SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
+            SELECT c.character_id,p.x,p.y,LEAST(c.level, c.chapter * 10),c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
             JOIN room_presence r USING (player_id)
-            WHERE p.area_id=%s AND c.active AND c.corpse_area IS NULL
-        """, (area_id,)):
+            WHERE p.area_id=%s AND c.active AND c.corpse_area IS NULL AND c.chapter=%s
+        """, (area_id, chapter)):
             tile = x // CARD, y // CARD
             if active:
                 self.heroes[cid] = Hero(tile, level, hp, player)
@@ -181,8 +183,34 @@ class Forest:
             blocked = occupied | self.bystanders | {h.pos for h in self.heroes.values() if h is not hero}
             route = paths(wolf.pos, self.floor, blocked).get(goal)
             if route:
-                wolf.pos = route[1]
+                wolf.came_from, wolf.pos = wolf.pos, route[1]
                 wolf.next_move = tick + spec.move_seconds
+
+    def make_room(self, cid, tile, from_tile=None):
+        """The hero now stands on card `tile`. Wolves move before the hero's
+        new card is saved, so one can end up there. It gives way just as a hero
+        walking into a wolf would: a wolf that stepped in carries on to the card
+        beyond if that is free, otherwise steps back; a wolf the hero walked
+        into moves on along the hero's path, or to a free neighbouring card."""
+        if cid in self.heroes:
+            self.heroes[cid].pos = tile
+        for wolf in self.wolves:
+            if not wolf.health or wolf.pos != tile:
+                continue
+            taken = self.occupied() | self.bystanders | {h.pos for h in self.heroes.values()}
+            if wolf.came_from:
+                ahead = (tile[0] - wolf.came_from[0], tile[1] - wolf.came_from[1])
+                choices = [(tile[0] + ahead[0], tile[1] + ahead[1]), wolf.came_from]
+            else:
+                choices = []
+                if from_tile and from_tile != tile:
+                    sign = lambda v: (v > 0) - (v < 0)
+                    ahead = (sign(tile[0] - from_tile[0]), sign(tile[1] - from_tile[1]))
+                    choices.append((tile[0] + ahead[0], tile[1] + ahead[1]))
+            choices += [(tile[0] + dx, tile[1] + dy) for dx, dy in DIRECTIONS]
+            spot = next((c for c in choices if c in self.floor and c not in taken), None)
+            if spot:
+                wolf.pos = spot
 
     def bite(self, wolf, hero):
         hero.health = max(0, hero.health - self.world.monsters[wolf.monster_id].attack)
@@ -209,15 +237,16 @@ class Forest:
     def strike_dummy(self, pos, cid, now):
         # The caller holds the room lock. A retry never applies the same strike twice.
         row = self.db.execute("""SELECT health,respawn_at FROM training_dummies
-                                 WHERE area_id=%s AND x=%s AND y=%s""", (self.area_id, *pos)).fetchone()
+                                 WHERE chapter=%s AND area_id=%s AND x=%s AND y=%s""",
+                           (self.chapter, self.area_id, *pos)).fetchone()
         if row and row[0] == 0 and row[1] > now:
             return False
         health = row[0] if row and row[0] > 0 else DUMMY_HEALTH
         remaining = max(0, health - 2)
-        self.db.execute("""INSERT INTO training_dummies (area_id,x,y,health,respawn_at)
-                           VALUES (%s,%s,%s,%s,%s) ON CONFLICT (area_id,x,y) DO UPDATE
+        self.db.execute("""INSERT INTO training_dummies (chapter,area_id,x,y,health,respawn_at)
+                           VALUES (%s,%s,%s,%s,%s,%s) ON CONFLICT (chapter,area_id,x,y) DO UPDATE
                            SET health=excluded.health,respawn_at=excluded.respawn_at""",
-                        (self.area_id, *pos, remaining, 0 if remaining else now + DUMMY_RESPAWN_SECONDS))
+                        (self.chapter, self.area_id, *pos, remaining, 0 if remaining else now + DUMMY_RESPAWN_SECONDS))
         if remaining == 0:
             self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
         return True
@@ -250,7 +279,9 @@ class Forest:
                 wolf.deaths += 1
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
-                    self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
+                    # No XP in an earlier chapter (see chapters.py).
+                    self.db.execute("UPDATE characters SET experience=experience+%s"
+                                    " WHERE character_id=%s AND level <= chapter * 10",
                                     (reward, cid))
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
                 self.quests_to_complete.extend(
@@ -265,7 +296,7 @@ class Forest:
     def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
             SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
-            AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
+            AND item_id IN ('fishing_bait','fine_pole') AND chapter = current_chapter(character_id) FOR UPDATE""", (cid,)))
         bait = tackle.get("fishing_bait", 0)
         pole = "fine_pole" in tackle
         chance = self.room.fishing_chance_percent + self.fishing_bonuses.get(target, 0)
@@ -296,7 +327,7 @@ class Forest:
 
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False):
         row = self.db.execute("""
-            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
+            SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,LEAST(level, chapter * 10),
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
                    corpse_area
             FROM characters JOIN room_presence USING (player_id) WHERE player_id=%s AND active""",
@@ -351,10 +382,10 @@ class Forest:
     def save(self):
         for w in self.wolves:
             self.db.execute("""INSERT INTO forest_wolves
-                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
-                ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
+                (chapter,area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT (chapter,area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
                 next_move=excluded.next_move""",
-                (self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))
+                (self.chapter, self.area_id, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))

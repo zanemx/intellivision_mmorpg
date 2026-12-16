@@ -1,0 +1,10 @@
+id: weapon_smith
+name: Smith Garra
+map_id: village_market
+position: {x: 3, y: 4}
+sprite: assets/sprites/npcs/village_elder.png
+role: weapon_vendor
+greeting:
+  - "My forge is cold"
+  - "till Lelia has coin."
+  - "Come back then."
