@@ -22,6 +22,7 @@ from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
 import gear
 import screens
+import social
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue, services
 from quest_dialogue import (
@@ -258,8 +259,9 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
                 journal = read_journal(connection, combat_world, cid, for_update=True)
                 for quest_id in forest.quests_to_complete:
                     complete_quest(connection, areas, combat_world, cid, combat_world.quests[quest_id], journal)
-            return prefix + "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
-                                    for slot, x, y, pid in roster)
+            return prefix + social.social_block(connection, cid, roster) + "".join(
+                chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
+                for slot, x, y, pid in roster)
     return "".join(
         f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
     )
@@ -959,6 +961,33 @@ def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = 
     return packet
 
 
+@router.post("/v1/say/{phrase}", response_class=PlainTextResponse)
+def rom_say(phrase: Annotated[int, PathParam(ge=0, le=6)], player: int = Depends(player_id)) -> str:
+    """Quick chat: everyone in the room sees the phrase for a few seconds."""
+    with open_db() as connection:
+        row = connection.execute("SELECT character_id FROM characters WHERE player_id = %s AND active",
+                                 (player,)).fetchone()
+        if row is None:
+            return "NOCHR"
+        social.say(connection, row[0], phrase)
+    return "OK"
+
+
+@router.post("/v1/party/{choice}", response_class=PlainTextResponse)
+def rom_party(choice: Annotated[int, PathParam(ge=0, le=2)], player: int = Depends(player_id)) -> str:
+    """Answer the pending party invitation (0 decline, 1 accept) or leave the party (2)."""
+    with open_db() as connection:
+        row = connection.execute("SELECT character_id FROM characters WHERE player_id = %s AND active",
+                                 (player,)).fetchone()
+        if row is None:
+            return "NOCHR"
+        if choice == 2:
+            social.leave(connection, row[0])
+        else:
+            social.answer(connection, row[0], choice == 1)
+    return "OK"
+
+
 def active_sheet(connection, player: int) -> dict:
     connection.row_factory = dict_row
     row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s AND active", (player,)).fetchone()
@@ -967,13 +996,15 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=5)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=7)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=9)],
                player: int = Depends(player_id)):
     """A page of a server-composed cartridge screen (see screens.py)."""
     with open_db() as connection:
         if screen == 0:
             reply = screens.character_screen(connection, world, player, page, active_sheet, selection)
+        elif screen >= 6:
+            reply = screens.party_screen(connection, player, screen, page, selection)
         else:
             reply = screens.item_screen(connection, world, player, screen, page)
     if isinstance(reply, bytes):

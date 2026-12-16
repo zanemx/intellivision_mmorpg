@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 from threading import Barrier
 from unittest.mock import patch
 from uuid import uuid4
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 import unittest
 
@@ -562,6 +563,45 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/FIRST/enter", token)
             self.assertEqual(post("map", token)[:2], b"05")
             self.assertEqual(post("play/5", token)[1:7], b"048048")
+
+    def test_party_invite_chat_and_leave(self):
+        with server() as (post, _):
+            heroes = {}
+            for name in ("LEAD", "JOIN"):
+                token = post("players")
+                post(f"characters/0/0/0/0/{name}", token)
+                self.assertEqual(post(f"characters/{name}/enter", token), b"OK")
+                post("play/1", token)
+                heroes[name] = token
+            lead, join = heroes["LEAD"], heroes["JOIN"]
+
+            def social(token):
+                reply = post("play/1?fight=1", token)
+                return reply[reply.index(b"$") + 1:reply.index(b"$") + 8].decode()
+
+            self.assertEqual(social(lead), "-------")
+            screen = post("screen/6/0/0", lead).decode()
+            self.assertIn("INVITE JOIN", screen)
+            self.assertIn("INVITE SENT", post("screen/7/0/0", lead).decode())
+            inviter = social(join)[6]
+            self.assertNotEqual(inviter, "-")
+            self.assertEqual(post("party/1", join), b"OK")
+            block = social(join)
+            self.assertEqual(block[0], inviter)  # the inviter leads at position 0
+            self.assertNotEqual(block[1], "-")
+            self.assertEqual(block[2] + block[6], "--")
+            self.assertEqual(social(lead)[:3], block[:3])  # everyone sees the same colors
+            self.assertIn("LEAVE PARTY", post("screen/6/0/0", join).decode())
+
+            self.assertEqual(post("say/5", lead), b"OK")
+            self.assertEqual(social(join)[3:6], inviter + "51")
+            self.assertEqual(post("say/5", lead), b"OK")
+            self.assertEqual(social(join)[3:6], inviter + "52")
+            with self.assertRaises(HTTPError):
+                post("say/7", lead)
+
+            self.assertEqual(post("party/2", join), b"OK")
+            self.assertEqual(social(lead)[:3], "---")  # a party of one is no party
 
     def test_drawbridge_uses_realm_clock_and_returns_stranded_heroes(self):
         def cards(packet):

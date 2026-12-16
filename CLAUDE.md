@@ -105,13 +105,19 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now: about 200 words at $5000, 120 at $A000, 80 at $C040, 740 at $D000 and
-  120 at $F000. A window that overflows runs into the next one without an
+  now: about 30 words at $5000, 50 at $A000 (after the DATA_RETURN data), 18
+  at $C040, 320 at $D000 and 90 at $F000. New code goes in page 1 of the $7000
+  window (`ASM ORG $7000:1`, about 3,200 words free; quick chat and parties
+  live there). The startup switches that page in by writing $7A51 to $7FFF
+  before anything probes $7000, so the EXEC never sees an empty $7000; keep
+  that write ahead of `MODE`. It works in jzIntv; confirm on real FujiNet
+  cartridge hardware before relying on more pages. A window that overflows runs into the next one without an
   error, so check each window's last address in an as1600 listing (`-l`).
   Code placed after `ASM DATA_RETURN:` is overwritten by the data that
   `ASM ORG DATA_RETURN` puts there.
-  Check the `.cfg` after each build: every segment must stay inside these ranges. Never let it reach $7000 (the EXEC probes it at boot and the
-  game shows a magenta screen) or $9C00–$9F3F (the FujiNet mailbox).
+  Check the `.cfg` after each build: every segment must stay inside these
+  ranges. Never put unpaged code at $7000 (the EXEC probes it at boot and the
+  game shows a magenta screen) or anything at $9C00–$9F3F (the FujiNet mailbox).
 - Don't use `OPTION MAP 2` or higher: its ECS bootstrap hook at $4800
   hangs the bundled Mini EXEC.
 - Read controls through `read_pad` (keypad digits from the debounced
@@ -126,7 +132,7 @@ Text color tells players what it is. Follow this on every screen:
   Terrain or heroes in the ground's own color are drawn in black.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites, 64 GRAM cards (all in use: 26–38 are redefined while
+- 8 hardware sprites (0 your hero, 1–2 party members, 6 the chat "!", 7 bolt or body; other heroes are cards), 64 GRAM cards (all in use: 26–38 are redefined while
   in the world, so menu art lives at 39 and up; in the world 53–58 are the
   eyes, 59–62 the drawbridge and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.
