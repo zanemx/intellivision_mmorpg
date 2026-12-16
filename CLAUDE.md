@@ -110,8 +110,10 @@ Text color tells players what it is. Follow this on every screen:
   window (`ASM ORG $7000:1`, about 1,900 words free; quick chat, parties and
   the server-composed screen viewer live there). The startup switches that page in by writing $7A51 to $7FFF
   before anything probes $7000, so the EXEC never sees an empty $7000; keep
-  that write ahead of `MODE`. It works in jzIntv; confirm on real FujiNet
-  cartridge hardware before relying on more pages. A window that overflows runs into the next one without an
+  that write ahead of `MODE`. It works in jzIntv. Real FujiNet cartridge
+  hardware isn't available yet; keep developing as if bank switching and the
+  FujiNet mailbox behave there as they do in jzIntv, and Caleb will test on
+  hardware when he has it. A window that overflows runs into the next one without an
   error, so check each window's last address in an as1600 listing (`-l`).
   Code placed after `ASM DATA_RETURN:` is overwritten by the data that
   `ASM ORG DATA_RETURN` puts there.

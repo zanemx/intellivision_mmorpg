@@ -100,8 +100,7 @@ python3 client/play.py --profile roger
 
 ### Gamepads and real controllers over USB
 
-On a PS4 controller, **Triangle (△)** sends keypad **ENTER**. At **ENTER?**,
-release the stick or D-pad, then tap Triangle to cross. On other gamepads
+On a PS4 controller, **Triangle (△)** sends keypad **ENTER**. On other gamepads
 use SDL button 3. The on-screen handset highlights **ENTER** when it registers.
 
 Both `run.sh` and `play.py` load `client/controller/usb-controller.kbd`, so original
@@ -165,9 +164,8 @@ A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
 It has 12 HP and bites for 4 damage once per second. It moves one tile every
 1.75 seconds. Aim at its feet to hit it.
 Use the west gate to return to Forest Entrance.
-Walking into any gate or door asks **ENTER?** in the bottom-left corner:
-press ENTER to go through, or CLEAR, a side button or the disc to stay. A spirit
-goes straight through. Going through plays a chime and keeps the room on screen
+Walking into any gate or door goes straight through; let go of the disc
+once in the next room to keep walking. Going through plays a chime and keeps the room on screen
 while the next one loads; if that takes more than about a second, the moth
 flutters over it. The new room then slides
 in from the gate's side (from the top when heading north), pushing the old one
