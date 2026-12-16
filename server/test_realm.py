@@ -851,6 +851,28 @@ class QuestAndRecoveryTest(unittest.TestCase):
         lake.write_text(yaml.safe_dump(data))
         return custom
 
+    def test_target_water_selects_bonus_and_discovery_marker(self):
+        custom = self.fishing_world(0)
+        lake = custom / "maps/grobers_lake.yaml"
+        data = yaml.safe_load(lake.read_text())
+        data["fishing_spots"] = [{"at": {"x": 6, "y": 5}, "bonus_percent": 100}]
+        lake.write_text(yaml.safe_dump(data))
+        with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/REEL", token)
+            db.execute("INSERT INTO player_positions SELECT player_id,48,48,5 FROM characters")
+            markers = post("discovery/5/0?h=REEL", token)
+            for cell, expected in ((106, 1), (127, 0)):
+                self.assertEqual(((markers[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, expected)
+            # From the very same bank, east is ordinary water and north is a bonus spot.
+            cast = "play/5/48/48?fight=1&order=1&h=REEL"
+            self.assertEqual(post(cast + "&d=8&s=1", token)[10:11], b"0")
+            db.execute("UPDATE characters SET fish_ready=0")
+            north = cast + "&d=5&s=2"
+            self.assertEqual(post(north, token)[10:11], b"5")
+            self.assertEqual(post(north, token)[10:11], b"5")
+            self.assertEqual(db.execute("SELECT fish_caught FROM characters").fetchone(), (1,))
+
     def test_no_bite_consumes_valid_cast_and_preserves_last_catch(self):
         with server(self.fishing_world(0)) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")

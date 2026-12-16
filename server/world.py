@@ -82,6 +82,7 @@ class Area:
     objects_packet: str
     npcs: Mapping[tuple[int, int], NpcDefinition]
     dummy_tiles: frozenset[tuple[int, int]]
+    fishing_bonuses: Mapping[tuple[int, int], int]
 
     night: "Area | None" = None
 
@@ -188,6 +189,11 @@ def build_areas(world: WorldRegistry) -> Areas:
                 figures[cell] = art
             objects[cell] = 4 + art
         layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs))
+        bonuses = {(spot.at.x, spot.at.y): spot.bonus_percent for spot in room.fishing_spots}
+        for x, y in bonuses:
+            if not any(layout.walkable(col * CARD, row * CARD)
+                       for col, row in ((x-1, y), (x+1, y), (x, y-1), (x, y+1))):
+                raise ValueError(f"{room.id}: fishing spot at ({x}, {y}) needs an adjacent free bank")
         exits = {}
         for gate in room.transitions:
             target = world.maps[gate.to_map_id]
@@ -198,7 +204,7 @@ def build_areas(world: WorldRegistry) -> Areas:
         areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _terrain_packet(room.area_id, layout.rows),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
-                                   MappingProxyType(npcs), dummies)
+                                   MappingProxyType(npcs), dummies, MappingProxyType(bonuses))
         if any("B" in row for row in room.terrain):
             areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain, objects)
     if START_AREA_ID not in areas:

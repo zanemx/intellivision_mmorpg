@@ -56,16 +56,30 @@ class ForestTest(unittest.TestCase):
             self.db.execute.return_value = [(key, count) for key, count in tackle.items() if count]
             with (patch("combat.random.random", side_effect=[threshold, threshold - .001]),
                   patch.object(lake, "catch_fish") as caught, patch("combat.remove_from_stack") as consume):
-                self.assertEqual(lake.cast_line(9, 1), 0)
+                self.assertEqual(lake.cast_line(9, 1, (7, 6)), 0)
                 self.assertEqual(self.db.execute.call_args.args[1], (4.0, 9))
                 caught.assert_not_called()
                 self.assertEqual(consume.call_count, int(bool(bait)))
-                self.assertEqual(lake.cast_line(9, 2), 5)
+                self.assertEqual(lake.cast_line(9, 2, (7, 6)), 5)
                 caught.assert_called_once_with(9, 2, int(bool(bait)) + pole)
                 if bait:
                     consume.assert_called_with(self.db, 9, "fishing_bait", bait, 1)
                 else:
                     consume.assert_not_called()
+
+    def test_fishing_spot_boosts_bites_without_changing_species_weights(self):
+        lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
+        for bait, pole, threshold in ((0, 0, .85), (1, 0, .95), (0, 1, .90), (1, 1, 1.0)):
+            self.db.execute.return_value = [(k, v) for k, v in
+                                            (("fishing_bait", bait), ("fine_pole", pole)) if v]
+            with (self.subTest(bait=bait, pole=pole), patch("combat.remove_from_stack"),
+                  patch.object(lake, "catch_fish") as caught,
+                  patch("combat.random.random", side_effect=[threshold - .001, threshold - .001, threshold])):
+                self.assertEqual(lake.cast_line(9, 1, (7, 6)), 0)
+                self.assertEqual(lake.cast_line(9, 2, (6, 5)), 5)
+                if threshold < 1:
+                    self.assertEqual(lake.cast_line(9, 3, (6, 5)), 0)
+                caught.assert_called_once_with(9, 2, bait + pole)
 
     def test_meal_recovery_only_counts_active_time(self):
         self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (30, 500))

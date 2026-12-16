@@ -618,12 +618,15 @@ show_area:
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
         #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
     NEXT cell
+    #has_water = 0
     FOR cell = 0 TO 219
+        IF #area_tiles(cell) = 4 THEN #has_water = 1
         #base_cards(cell) = tile_words(#area_tiles(cell))
         #quest_cards(cell) = 0
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
+    #spots_loaded = 0
     #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0 : #bridge_phase = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
@@ -1103,7 +1106,7 @@ room_frame: PROCEDURE
     IF #light_row = 11 THEN GOSUB publish_light
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
-    IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker
+    IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB ripple_water
     IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
@@ -1531,6 +1534,44 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' One shared water card, four updates per second. Use the second GRAM queue
+' so a same-frame gauge update can still use the first one.
+ripple_water: PROCEDURE
+    IF #has_water = 0 THEN RETURN
+    #wave_offset = (#wave_offset + 4) AND 28
+    DEFINE ALTERNATE 18,1,VARPTR wave_frames(#wave_offset)
+    RETURN
+END
+
+' Two staggered ripples drift in opposite directions, wrapping at the edges.
+' Each word packs two rows, low byte first.
+wave_frames:
+    DATA $C7FF,$FFFB,$FCFF,$FFFF
+    DATA $E3FF,$FFFD,$F9FF,$FFFF
+    DATA $F1FF,$FFFE,$F3FF,$FFFF
+    DATA $F8FF,$FF7F,$E7FF,$FFFF
+    DATA $7CFF,$FFBF,$CFFF,$FFFF
+    DATA $3EFF,$FFDF,$9FFF,$FFFF
+    DATA $1FFF,$FFEF,$3FFF,$FFFF
+    DATA $8FFF,$FFF7,$7EFF,$FFFF
+
+' Fishing bonuses are static. Read them once per map from the first valid
+' discovery packet. Old realms leave these water markers clear.
+mark_fishing_spots: PROCEDURE
+    IF #has_fishing = 0 OR #spots_loaded THEN RETURN
+    #spots_loaded = 1
+    FOR #qi = 0 TO 219
+        IF #area_tiles(#qi) = FISHING_TILE THEN
+            #qbyte = (PEEK(FN_RX+33+#qi/3) AND 255) - 33
+            IF ((#qbyte / quest_divisors(#qi % 3)) AND 3) = 1 THEN
+                #base_cards(#qi) = $1891   ' Cyan, still water card 18.
+                ecell = #qi : GOSUB draw_cell
+            END IF
+        END IF
+    NEXT #qi
+    RETURN
+END
 
 ' ---- Quick chat and parties --------------------------------------------------
 
@@ -4008,12 +4049,12 @@ tile_bitmaps:
     BITMAP "00011000"
 
     BITMAP "11111111"
-    BITMAP "10011001"
-    BITMAP "01100110"
+    BITMAP "11000111"
+    BITMAP "11111011"
     BITMAP "11111111"
     BITMAP "11111111"
-    BITMAP "10011001"
-    BITMAP "01100110"
+    BITMAP "11111100"
+    BITMAP "11111111"
     BITMAP "11111111"
 
     BITMAP "00011000"
@@ -4611,6 +4652,7 @@ fetch_discovery: PROCEDURE
         IF #ready_seen <> ABSENT AND #ready_seen <> #qbyte THEN #chime_frames = 24
         #ready_seen = #qbyte
     END IF
+    GOSUB mark_fishing_spots
     ' NPC states paint the card above them. Scenery states repaint the solid tile itself.
     IF #discovery_count THEN
         FOR #qi = 0 TO #discovery_count - 1

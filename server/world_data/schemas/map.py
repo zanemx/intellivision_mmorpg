@@ -32,6 +32,11 @@ class MonsterSpawn(ContentModel):
     positions: Annotated[WorldSequence[TilePosition], Field(min_length=1)]
 
 
+class FishingSpot(ContentModel):
+    at: TilePosition
+    bonus_percent: Annotated[int, Field(ge=1, le=100)]
+
+
 # Preserve lookup by local spawn ID while keeping the validated mapping read-only.
 SpawnPoints = Annotated[
     Mapping[WorldId, TilePosition],
@@ -46,6 +51,7 @@ class MapDefinition(WorldDefinition):
     terrain: Annotated[WorldSequence[TerrainRow], Field(min_length=ROWS, max_length=ROWS)]
     fishing_loot_table_id: WorldId | None = None
     fishing_chance_percent: Annotated[int, Field(ge=0, le=100)] = 75
+    fishing_spots: WorldSequence[FishingSpot] = ()
     fishable_water: bool = False
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
@@ -66,6 +72,12 @@ class MapDefinition(WorldDefinition):
             raise ValueError("only one transition may start on a tile")
         if len(set(monsters)) != len(monsters):
             raise ValueError("monster spawn positions must be distinct")
+        spots = [spot.at for spot in self.fishing_spots]
+        if len(set(spots)) != len(spots):
+            raise ValueError("fishing spots must be distinct")
+        for pos in spots:
+            if not self.is_fishable(pos.x, pos.y):
+                raise ValueError(f"fishing spot at ({pos.x}, {pos.y}) requires fishable water")
         if self.area_id is not None and not any("S" in row for row in self.terrain):
             raise ValueError("a ROM area requires at least one S player spawn tile")
         for pos in (*self.spawn_points.values(), *monsters):

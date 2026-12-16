@@ -23,6 +23,19 @@ def map_fields():
 
 
 class WorldSchemaTest(unittest.TestCase):
+    def test_fishing_spots_require_distinct_fishable_water_and_valid_bonuses(self):
+        fields = map_fields()
+        fields["terrain"][1] = "#T.~" + "." * 16
+        spot = {"at": {"x": 3, "y": 1}, "bonus_percent": 10}
+        with self.assertRaisesRegex(ValidationError, "fishable water"):
+            MapDefinition(**fields, fishing_spots=[spot])
+        fields["fishable_water"] = True
+        MapDefinition(**fields, fishing_spots=[spot])
+        for spots in ([spot, spot], [dict(spot, at={"x": 2, "y": 1})],
+                      [dict(spot, bonus_percent=0)], [dict(spot, bonus_percent=101)]):
+            with self.subTest(spots=spots), self.assertRaises(ValidationError):
+                MapDefinition(**fields, fishing_spots=spots)
+
     def test_required_fields(self):
         fields = {**COMMON, "rules": {"combat_allowed": False}}
         for key in fields:

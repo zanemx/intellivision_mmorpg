@@ -108,6 +108,21 @@ Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
 default 75). The loot table describes species odds after a bite. Bait and
 the Fine Pole improve both the bite chance and the relative weight of rarer fish.
 
+Use `fishing_spots` to give individual water tiles a better bite chance.
+Coordinates start at zero in the top left and point to the water the hero
+faces. Each spot must be unique and have a free bank directly north, south,
+east or west. The ROM shows these tiles in cyan.
+
+```yaml
+fishing_chance_percent: 75
+fishing_spots:
+  - {at: {x: 6, y: 5}, bonus_percent: 10}
+```
+
+This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
+percentage points, with the total capped at 100% after bait and pole bonuses.
+Spots leave species weights and skill gains unchanged.
+
 Set `fishing_shop: true` on an NPC to sell packs of five Fishing Bait and
 single Fine Poles. The item definitions set the price per purchase. To add
 a cooking menu, list the resulting consumable IDs under `recipe_ids` on the

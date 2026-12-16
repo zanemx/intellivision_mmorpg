@@ -323,7 +323,10 @@ The ROM draws the glyph one map card above the NPC. Heroes crossing that
 card draw in front. The same two-bit fields on scenery tiles carry the display
 state. On a linked double gate or quest gate, state 1 shows the open leaves.
 On a training dummy (`X`), state 1 shows the broken base for everyone in the
-room. State 0 selects the authored terrain. The ROM redraws these tiles after
+room. On fishable water (object 8 over `~`), state 1 marks a tile with a
+bite bonus. The ROM reads these static bonuses on the first valid discovery
+reply per map and colors those ripples cyan. Older ROMs ignore water markers.
+State 0 selects the authored terrain. The ROM redraws these tiles after
 discovery, including after an attack in a room with dummies. Gate tiles still
 use preview and confirmation for crossing. Older ROMs read only NPC positions.
 
@@ -701,8 +704,10 @@ A shoreline cast uses the movement route and the same action serial as an
 attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
 checks for a water tile next to the hero's accepted position on a map with
 a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
-At Grobers Lake a cast has a 75% chance to land a fish. Bait adds ten
-percentage points and the Fine Pole adds five. Each upgrade multiplies
+The realm adds the targeted water tile's bonus to the map's base chance.
+At Grobers Lake this gives 75% on ordinary water and 85% on a cyan tile.
+Bait adds ten percentage points and the Fine Pole adds five, capped at
+100% overall. Only tackle changes the species roll. Each upgrade multiplies
 the relative weights for poor, common, rare, epic and legendary catches
 by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 

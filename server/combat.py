@@ -100,6 +100,7 @@ class Forest:
         self.area_id = area_id
         self.wolves = []
         self.dummy_tiles = area.dummy_tiles
+        self.fishing_bonuses = area.fishing_bonuses
         self.quests_to_complete = []
         self.heroes = {}
         self.bystanders = set()
@@ -255,19 +256,19 @@ class Forest:
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
-    def cast_line(self, cid, now):
+    def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
             SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
             AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
         bait = tackle.get("fishing_bait", 0)
         pole = "fine_pole" in tackle
-        chance = self.room.fishing_chance_percent
+        chance = self.room.fishing_chance_percent + self.fishing_bonuses.get(target, 0)
         if bait:
             remove_from_stack(self.db, cid, "fishing_bait", bait, 1)
             chance += BAIT_BONUS
         if pole:
             chance += POLE_BONUS
-        if random.random() * 100 >= chance:
+        if random.random() * 100 >= min(chance, 100):
             self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + FISHING_COOLDOWN, cid))
             return 0
         self.catch_fish(cid, now, int(bool(bait)) + int(pole))
@@ -319,8 +320,9 @@ class Forest:
                 pass  # A spirit can neither fight nor fish; the serial still advances.
             elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
-                if now >= fish_ready and self.room.is_fishable(pos[0] + dx, pos[1] + dy):
-                    result = self.cast_line(cid, now)
+                target = pos[0] + dx, pos[1] + dy
+                if now >= fish_ready and self.room.is_fishable(*target):
+                    result = self.cast_line(cid, now, target)
             elif direction and now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)
                 ready = now + STEP

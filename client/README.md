@@ -188,9 +188,12 @@ A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. Inventory uses the same colored icons.
 
-Each cast has a 75% chance to land a fish. Reed's **Tackle shop** sells
+The water ripples as you fish. Aim at one of the four bright cyan tiles
+for an 85% bite chance instead of the usual 75%. At the end of the west
+trail, face north for a bonus spot or east for ordinary water.
+Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
-while in your bag and raises the chance to 80%. Bait adds another ten
+while in your bag and adds five percentage points. Bait adds another ten
 percentage points. Each cast uses one bait if available, even on a miss.
 Both upgrades also shift the odds toward rarer species.
 

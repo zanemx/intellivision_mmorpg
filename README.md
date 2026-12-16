@@ -85,12 +85,14 @@ In the inventory, browse stacks with **Up/Down**, then press **ENTER** (or a
 side button) to use or discard one item. Press **9** again to close it.
 
 At Grobers Lake, face the water from shore and press **ENTER** to fish.
-You have a 75% chance to land a fish. Press **5** for **Professions** to see
+Aim for a bright cyan ripple for an 85% chance to land a fish. Ordinary blue
+water gives you a 75% chance. Press **5** for **Professions** to see
 your fishing level and the species and rarity of your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.
 
 Visit Fisherman Reed's **Tackle shop** for bait and a Fine Pole. Together
-they raise the catch chance to 90% and make rare fish more likely. Choose
+they raise the catch chance to 90% in ordinary water and 100% on a cyan
+tile. They also make rare fish more likely. Choose
 **Cook fish** at Reed to turn a catch into a meal. Eat it from your bag
 to restore health and boost Will for five minutes.
 

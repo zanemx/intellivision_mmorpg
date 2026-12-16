@@ -4,6 +4,11 @@ zone_id: grobers_lake
 area_id: 5
 fishing_loot_table_id: grobers_lake
 fishing_chance_percent: 75
+fishing_spots:
+  - {at: {x: 6, y: 5}, bonus_percent: 10}
+  - {at: {x: 11, y: 2}, bonus_percent: 10}
+  - {at: {x: 16, y: 5}, bonus_percent: 10}
+  - {at: {x: 10, y: 8}, bonus_percent: 10}
 
 terrain:
   - "TTTTTTTTTTTTTTTTTTTT"
