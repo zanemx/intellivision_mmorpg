@@ -15,7 +15,8 @@ from yaml.composer import ComposerError
 from .schemas import (
     ArmorDefinition, CharacterClassDefinition, ConsumableDefinition, DialogueDefinition,
     ItemDefinition, LootTableDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
-    QuestDefinition, SkillDefinition, WeaponDefinition, WorldDefinition, ZoneDefinition,
+    QuestDefinition, SkillDefinition, TalentTreeDefinition, WeaponDefinition, WorldDefinition,
+    ZoneDefinition,
 )
 
 
@@ -51,6 +52,7 @@ class LoadedContent:
     items: Mapping[Path, ItemDefinition]
     classes: Mapping[Path, CharacterClassDefinition]
     skills: Mapping[Path, SkillDefinition]
+    talents: Mapping[Path, TalentTreeDefinition]
     loot_tables: Mapping[Path, LootTableDefinition]
 
 
@@ -148,5 +150,6 @@ class WorldLoader:
             items=MappingProxyType(items),
             classes=group("classes", CharacterClassDefinition),
             skills=group("skills", SkillDefinition),
+            talents=group("talents", TalentTreeDefinition),
             loot_tables=group("loot_tables", LootTableDefinition),
         )

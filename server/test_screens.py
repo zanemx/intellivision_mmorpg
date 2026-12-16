@@ -53,3 +53,67 @@ class SocialPhraseTest(unittest.TestCase):
         lines = source[source.index("chat_text:"):].splitlines()[1:9]
         rom = ["".join(chr(int(n)) for n in line.split("DATA")[1].split(",")).rstrip() for line in lines]
         self.assertEqual(rom, ["PARTY..."] + list(social.PHRASES))
+
+
+class TalentTreeTest(unittest.TestCase):
+    """Every class tree fits the cartridge: 255-byte replies, 128-byte art."""
+
+    @classmethod
+    def setUpClass(cls):
+        from world_data.loader import WorldLoader
+        from world_data.registry import WorldRegistry
+        cls.world = WorldRegistry(WorldLoader().load())
+
+    class FakeDb:
+        def __init__(self, hero_class, ranks, level):
+            self.hero_class, self.ranks, self.level = hero_class, ranks, level
+
+        def execute(self, query, args=()):
+            class Rows:
+                def __init__(self, rows):
+                    self.rows = rows
+
+                def fetchone(self):
+                    return self.rows[0] if self.rows else None
+
+                def fetchall(self):
+                    return self.rows
+            if "FROM character_talents" in query:
+                return Rows(list(self.ranks.items()))
+            if "SELECT level" in query:
+                return Rows([(self.level,)])
+            if "INSERT" in query:
+                return Rows([])
+            return Rows([(1, self.hero_class, 0, 0, 0)])
+
+    def test_every_class_has_a_full_tree(self):
+        for name in ("warrior", "priest", "mage"):
+            tree = self.world.talents[name]
+            self.assertEqual(len(tree.talents), 15)
+            self.assertEqual(len({(t.path, t.tier) for t in tree.talents}), 15)
+
+    def test_replies_fit_the_mailbox(self):
+        import random
+        import talents
+        rng = random.Random(7)
+        self.assertEqual([len(talents.art(page)) for page in (2, 3)], [128, 128])
+        for hero_class, name in enumerate(("warrior", "priest", "mage")):
+            tree = self.world.talents[name]
+            for _ in range(60):
+                share = rng.random()
+                ranks = {t.id: rng.randint(1, t.max_rank) for t in tree.talents if rng.random() < share}
+                for box in range(15):
+                    reply = screens.talent_screen(self.FakeDb(hero_class, dict(ranks), 60), self.world, 1, 0, box)
+                    self.assertLessEqual(len(reply), 255)
+                    self.assertEqual(reply.count("|"), 11)
+
+    def test_ladder_rules(self):
+        import talents
+        tree = self.world.talents["warrior"]
+        boxes = talents.boxes(tree)
+        bottom, above = boxes[0], boxes[3]
+        self.assertEqual(talents.state(tree, {}, above, 5), "LOCKED")
+        self.assertEqual(talents.state(tree, {}, bottom, 0), "NO POINTS")
+        self.assertEqual(talents.state(tree, {bottom.id: 1}, above, 1), "OPEN")
+        self.assertEqual(talents.state(tree, {bottom.id: bottom.max_rank}, bottom, 3), "MAXED")
+        self.assertEqual(talents.bonuses(self.world, "Warrior", {bottom.id: 2}), {"damage_rate": 2})

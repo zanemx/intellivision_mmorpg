@@ -36,7 +36,7 @@ class WorldRegistryTest(unittest.TestCase):
             "zones": "starting_village", "maps": "village_exterior", "npcs": "village_elder",
             "quests": "wolf_problem", "dialogue": "village_elder", "monsters": "forest_wolf",
             "items": "iron_sword", "classes": "warrior", "skills": "power_strike",
-            "loot_tables": "forest_wolf",
+            "talents": "warrior", "loot_tables": "forest_wolf",
         }
         self.assertEqual(world.counts.keys(), samples.keys())
         for category, sample_id in samples.items():

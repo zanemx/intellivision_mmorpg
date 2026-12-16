@@ -9,7 +9,7 @@ from .loader import LoadedContent
 from .schemas import (
     CharacterClassDefinition, DialogueDefinition, ItemDefinition, LootTableDefinition,
     MapDefinition, MonsterDefinition, NpcDefinition, QuestDefinition, SkillDefinition,
-    WorldDefinition, ZoneDefinition,
+    TalentTreeDefinition, WorldDefinition, ZoneDefinition,
 )
 
 
@@ -35,6 +35,7 @@ class WorldRegistry:
     items: Mapping[str, ItemDefinition]
     classes: Mapping[str, CharacterClassDefinition]
     skills: Mapping[str, SkillDefinition]
+    talents: Mapping[str, TalentTreeDefinition]
     loot_tables: Mapping[str, LootTableDefinition]
     sources: Mapping[str, Mapping[str, Path]]
     counts: Mapping[str, int]

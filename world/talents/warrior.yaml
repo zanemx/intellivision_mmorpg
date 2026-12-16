@@ -1,0 +1,136 @@
+id: warrior
+name: Warrior Talents
+description: Hit harder, stand longer, or balance the two.
+paths:
+  - DAMAGE
+  - BALANCE
+  - DEFENSE
+# Tier 1 is the bottom of the ladder. Each talent needs a rank in the
+# one below it on the same path. Bonuses are per rank.
+talents:
+  - id: sharp_edge
+    name: Sharp Edge
+    path: 0
+    tier: 1
+    max_rank: 3
+    icon: sword
+    bonuses:
+      damage_rate: 1
+  - id: keen_eye
+    name: Keen Eye
+    path: 0
+    tier: 2
+    max_rank: 3
+    icon: crit
+    bonuses:
+      critical_strike: 1
+  - id: heavy_blows
+    name: Heavy Blows
+    path: 0
+    tier: 3
+    max_rank: 3
+    icon: sword
+    bonuses:
+      damage_rate: 1
+  - id: bloodlust
+    name: Bloodlust
+    path: 0
+    tier: 4
+    max_rank: 3
+    icon: fist
+    bonuses:
+      critical_strike: 1
+      strength: 1
+  - id: executioner
+    name: Executioner
+    path: 0
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      critical_strike: 3
+      damage_rate: 2
+  - id: steady_hand
+    name: Steady Hand
+    path: 1
+    tier: 1
+    max_rank: 3
+    icon: target
+    bonuses:
+      hit_rate: 1
+  - id: footwork
+    name: Footwork
+    path: 1
+    tier: 2
+    max_rank: 3
+    icon: boot
+    bonuses:
+      dodge: 1
+  - id: battle_hardened
+    name: Battle Hardened
+    path: 1
+    tier: 3
+    max_rank: 3
+    icon: heart
+    bonuses:
+      health: 5
+  - id: weapon_mastery
+    name: Weapon Mastery
+    path: 1
+    tier: 4
+    max_rank: 3
+    icon: target
+    bonuses:
+      hit_rate: 1
+      critical_strike: 1
+  - id: veteran
+    name: Veteran
+    path: 1
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      strength: 2
+      stamina: 2
+  - id: thick_skin
+    name: Thick Skin
+    path: 2
+    tier: 1
+    max_rank: 3
+    icon: shield
+    bonuses:
+      armor: 2
+  - id: stalwart
+    name: Stalwart
+    path: 2
+    tier: 2
+    max_rank: 3
+    icon: heart
+    bonuses:
+      health: 5
+  - id: provoke
+    name: Provoke
+    path: 2
+    tier: 3
+    max_rank: 3
+    icon: fist
+    bonuses:
+      threat: 5
+  - id: shield_wall
+    name: Shield Wall
+    path: 2
+    tier: 4
+    max_rank: 3
+    icon: shield
+    bonuses:
+      armor: 2
+      dodge: 1
+  - id: unbreakable
+    name: Unbreakable
+    path: 2
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      health: 10
+      armor: 5

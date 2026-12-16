@@ -1,0 +1,134 @@
+id: mage
+name: Mage Talents
+description: More damage in less time, or last longer on less energy.
+paths:
+  - BURST
+  - FOCUS
+  - ENDURE
+# Tier 1 is the bottom of the ladder. Each talent needs a rank in the
+# one below it on the same path. Bonuses are per rank.
+talents:
+  - id: spark
+    name: Spark
+    path: 0
+    tier: 1
+    max_rank: 3
+    icon: flame
+    bonuses:
+      spell_power: 2
+  - id: quick_casting
+    name: Quick Casting
+    path: 0
+    tier: 2
+    max_rank: 3
+    icon: bolt
+    bonuses:
+      cast_speed: 2
+  - id: fire_mind
+    name: Fire Mind
+    path: 0
+    tier: 3
+    max_rank: 3
+    icon: crit
+    bonuses:
+      critical_strike: 1
+  - id: overload
+    name: Overload
+    path: 0
+    tier: 4
+    max_rank: 3
+    icon: flame
+    bonuses:
+      spell_power: 3
+  - id: inferno
+    name: Inferno
+    path: 0
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      spell_power: 5
+      cast_speed: 5
+  - id: clear_sight
+    name: Clear Sight
+    path: 1
+    tier: 1
+    max_rank: 3
+    icon: target
+    bonuses:
+      hit_rate: 1
+  - id: arcane_study
+    name: Arcane Study
+    path: 1
+    tier: 2
+    max_rank: 3
+    icon: book
+    bonuses:
+      intelligence: 1
+  - id: precision
+    name: Precision
+    path: 1
+    tier: 3
+    max_rank: 3
+    icon: target
+    bonuses:
+      hit_rate: 1
+      critical_strike: 1
+  - id: magic_ward
+    name: Magic Ward
+    path: 1
+    tier: 4
+    max_rank: 3
+    icon: shield
+    bonuses:
+      resist_magic: 1
+  - id: archmage
+    name: Archmage
+    path: 1
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      intelligence: 2
+      will: 2
+  - id: thrift
+    name: Thrift
+    path: 2
+    tier: 1
+    max_rank: 3
+    icon: drop
+    bonuses:
+      energy_cost: 3
+  - id: deep_well
+    name: Deep Well
+    path: 2
+    tier: 2
+    max_rank: 3
+    icon: swirl
+    bonuses:
+      energy_regen: 1
+  - id: mana_skin
+    name: Mana Skin
+    path: 2
+    tier: 3
+    max_rank: 3
+    icon: heart
+    bonuses:
+      health: 5
+  - id: conserve
+    name: Conserve
+    path: 2
+    tier: 4
+    max_rank: 3
+    icon: drop
+    bonuses:
+      energy_cost: 3
+  - id: eternal_flow
+    name: Eternal Flow
+    path: 2
+    tier: 5
+    max_rank: 1
+    icon: crown
+    bonuses:
+      energy_regen: 2
+      energy_cost: 5

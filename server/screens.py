@@ -10,15 +10,21 @@ character draw one card: ``0``-``2`` class figures, ``3``-``8`` rarity gems,
 a character jump to column (character - 48) of the current row.
 Rows hold at most twenty visible cards.
 
-Screens: 0 character pages, 1 icon art (raw bytes), 2 a gear slot's item,
-3 remove that item, 4 a bag item, 5 equip that bag item, 6 the party screen,
-7 invite the hero picked there (or leave the party).
+Screens: 0 character pages, 1 icon art (raw bytes; pages 2-3 talent icons),
+2 a gear slot's item, 3 remove that item, 4 a bag item, 5 equip that bag item,
+6 the party screen, 7 invite the hero picked there (or leave the party),
+8 the talent tree (page 1 learns the selected talent).
+
+A page count of ``A`` onward instead marks a grid of (letter - 64) columns:
+the disc moves the selection in two directions (Up adds a row's worth) and
+ENTER fetches page 1 once.
 """
 import textwrap
 import time
 
 import gear
 import social
+import talents
 
 WHITE, YELLOW, RED, GREEN = 7, 6, 2, 5
 FOOTER = f"~{RED}L/R:PAGE ENTER:BACK"
@@ -184,6 +190,10 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
     sheet = sheet_for(db, player)
     equipped = gear.worn(db, character_id)
     extra = gear.bonuses(world, equipped)
+    ranks = talents.learned(db, character_id)
+    for stat, amount in talents.bonuses(world, sheet["hero_class"], ranks).items():
+        if amount:
+            extra[stat] = extra.get(stat, 0) + amount
     count = len(TITLES)
     page %= count
     items, target, art, footer = 0, "-", "-", FOOTER
@@ -194,17 +204,28 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
                      rows + [f"~{RED}DISC:SLOT ENTER:VIEW"])
         return reply
     if page == 1:
-        boosted = {stat for stat in extra if stat != "armor"}
+        boosted = {stat for stat in extra if stat in dict(ATTRIBUTE_ROWS).values()}
         if meal_until > int(time.time() * 1000) and meal_will:
             boosted.add("will")
         for stat in boosted & set(extra):
             sheet[stat] += extra[stat]
         body = attribute_rows(sheet, boosted)
     elif page == 2:
-        sheet["armor"] += extra.get("armor", 0)
+        for _, stat in COMBAT_ROWS:
+            sheet[stat] += extra.get(stat, 0)
         body = combat_rows(sheet)
+        body += [stat_row(label, talents.effect(stat, extra[stat]), GREEN)
+                 for label, stat in talents.EXTRA_ROWS if extra.get(stat)]
     elif page == 3:
-        body = [f"~{WHITE}NO TALENTS YET", "", f"~{WHITE}LEVEL UP TO EARN", f"~{WHITE}TALENT POINTS."]
+        tree = talents.tree_of(world, sheet["hero_class"])
+        if tree is None:
+            body = [f"~{WHITE}NO TALENT TREE YET"]
+        else:
+            spent = [sum(ranks.get(t.id, 0) for t in tree.talents if t.path == p) for p in range(3)]
+            body = [stat_row("POINTS TO SPEND", str(max(sheet["level"] - 1 - sum(spent), 0)), GREEN), ""]
+            body += [stat_row(name, str(n)) for name, n in zip(tree.paths, spent)]
+            body += ["", f"~{WHITE}EACH LEVEL-UP GIVES", f"~{WHITE}ONE TALENT POINT."]
+            items, target, footer = 1, "8", f"~{RED}L/R:PAGE ENTER:TREE"
     elif page == 4:
         body = moves_rows(world, sheet["hero_class"], fishing_level)
     else:
@@ -260,6 +281,8 @@ def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes |
         return None
     character_id = row[0]
     equipped = gear.worn(db, character_id)
+    if screen == 1 and page >= 2:
+        return talents.art(page)
     if screen == 1:
         art = b"".join(gear.icon_art(gear.slot_icon(world, equipped, slot)[0])
                        for slot in range(page * 4, page * 4 + 4))
@@ -298,6 +321,70 @@ def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes |
     if hasattr(item, "heal_amount"):
         lines.append((f"HEALS {item.heal_amount}", GREEN))
     return detail_page("BAG", lines, "USE IT FROM KEY 9")
+
+
+GRAY = 8
+
+
+def talent_screen(db, world, player: int, page: int, selected: int) -> str | None:
+    """Screen 8: the class's ladder on the left, the selected box described on
+    the right. Page 1 spends a point on the selected talent first."""
+    row = active_hero(db, player)
+    if row is None:
+        return None
+    character_id, hero_class = row[0], row[1]
+    level = db.execute("SELECT level FROM characters WHERE character_id = %s", (character_id,)).fetchone()[0]
+    name = ("Warrior", "Priest", "Mage")[hero_class]
+    tree = talents.tree_of(world, name)
+    if tree is None:
+        return detail_page("TALENTS", [("NO TALENT TREE YET", WHITE)], "CLEAR:BACK")
+    ranks = talents.learned(db, character_id)
+    points = level - 1 - sum(ranks.values())  # one point per level-up
+    by_box = talents.boxes(tree)
+    selected = min(selected, talents.PATHS * talents.TIERS - 1)
+    chosen = by_box.get(selected)
+    note = None
+    if page == 1 and chosen is not None and talents.learn(db, character_id, tree, chosen, ranks, points):
+        points -= 1
+        note = ("LEARNED!", GREEN)
+    cells = {}
+    for box, talent in by_box.items():
+        tier, path = divmod(box, talents.PATHS)
+        r, c = 9 - 2 * tier, 3 * path
+        rank = ranks.get(talent.id, 0)
+        status = talents.state(tree, ranks, talent, points)
+        color = GREEN if rank else (GRAY if status == "LOCKED" else WHITE)
+        cells[(r, c)] = (f"^{chr(65 + talents.ICON_ORDER.index(talent.icon))}", color)
+        if tier and status != "LOCKED":  # the ladder lights up as it is climbed
+            cells[(r + 1, c)] = ("^P", GREEN)
+    tier, path = divmod(selected, talents.PATHS)
+    cells[(9 - 2 * tier, 3 * path + 1)] = ("<", YELLOW)
+    if chosen is None:
+        put(cells, 1, 9, "EMPTY", WHITE)
+    else:
+        lines = textwrap.wrap(clean(chosen.name), 11)[:2]
+        for i, line in enumerate(lines):
+            put(cells, 1 + i, 9, line, YELLOW)
+        put(cells, 3, 9, tree.paths[path], WHITE)
+        put(cells, 5, 9, f"RANK {ranks.get(chosen.id, 0)}/{chosen.max_rank}", WHITE)
+        for i, (stat, amount) in enumerate(chosen.bonuses.items()):  # per rank
+            put(cells, 6 + i, 9, talents.effect(stat, amount), GREEN)
+        status = talents.state(tree, ranks, chosen, points)
+        if note:
+            put(cells, 9, 9, *note)
+        else:
+            put(cells, 9, 9, {"MAXED": "MAXED", "NO POINTS": "NO POINTS", "OPEN": "CAN LEARN",
+                              "LOCKED": "LOCKED"}[status],
+                GREEN if status == "MAXED" else WHITE)
+    title = f"~{YELLOW}TALENTS~{WHITE}{'POINTS ' + str(max(points, 0)):>13}"
+    count = chr(48 + talents.PATHS * talents.TIERS)
+    header = f"W{chr(64 + talents.PATHS)}{count}-{talents.ART_VERSION.get(name.lower(), '-')}"
+    while True:
+        reply = pack(header, [title] + grid_rows(cells) + [f"~{RED}ENTER:LEARN CLR:BACK"])
+        text = [key for key in cells if key[1] >= 9]
+        if len(reply) <= 255 or not text:
+            return reply
+        del cells[max(text)]  # trim the description from the bottom (the cartridge reads 255 bytes)
 
 
 PARTY_INK = (1, 2, 7)  # blue, red, white by party position

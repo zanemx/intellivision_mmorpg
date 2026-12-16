@@ -180,18 +180,20 @@ case-insensitive. An unknown character returns HTTP 404.
 ### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated)
 
 The realm composes some cartridge screens so they can grow without ROM space.
-`screen`, `page` and `selection` are single digits. A player without a
-character receives `NOCHR`.
+`screen` and `page` are single digits and `selection` is 0-15. A player
+without a character receives `NOCHR`.
 
 | Screen | Page | Reply |
 | --- | --- | --- |
 | 0 | 0-6 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY; `selection` is the highlighted gear slot or bag item |
 | 1 | 0-1 | Icon art for gear slots 0-3 or 4-7: 128 raw bytes, four 16x16 icons of four GRAM cards (top left, top right, bottom left, bottom right), eight row bytes each |
+| 1 | 2-3 | Talent art: page 2 is the fifteen boxed 8x8 talent icons and the ladder arrow (GRAM 26-41), page 3 is blank (128 bytes each) |
 | 2 | slot 0-7 | The item worn in that slot (head, chest, legs, feet, hands, neck, weapon 1, weapon 2) |
 | 3 | slot 0-7 | Removes that item to the bag, then confirms |
 | 4 | bag 0-8 | The bag item at that position (bag order is by item ID) |
 | 5 | bag 0-8 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
 | 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
+| 8 | 0-1 | Talent tree: the class's three paths as a five-tier ladder (tier 1 at the bottom) on the left, the selected box's name, path, rank, per-rank bonus and status on the right; `page` 1 first spends a point on the selected box. Boxes are numbered (tier − 1) × 3 + path |
 | 7 | choice | Invites that hero (`page` is the INVITE line's index) or, for the line after them, leaves the party, then confirms |
 
 Every reply except screen 1 is at most 255 ASCII bytes: `W`, the page count
@@ -203,6 +205,16 @@ character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`8`
 the rarity gem for tiers 0-5, and `A` onward GRAM cards 26 onward (the loaded
 icons); `{` and a character jump to column (character − 48). A row shows at
 most twenty cards.
+
+A page count of `A` or later marks a grid of (letter − 64) columns instead of
+pages: the disc moves the selection (Up adds one row of columns, since grids
+count from the bottom row), and ENTER fetches page 1 of the same screen once,
+then returns to page 0. The talent tree is a grid (`WC?-` plus its art
+version `w`, `p` or `m`, which loads screen 1 pages 2-3). Character page 3
+summarizes the points spent per path and opens screen 8. Heroes earn one
+talent point per level-up; talent bonuses add to the ATTRIBUTES and COMBAT
+pages, and talent-only stats (magic, healing, casting, energy cost and regen,
+threat) are listed on the COMBAT page but are not yet used by combat.
 
 On screen 0, Left and Right change pages and Up and Down move the selection.
 ENTER opens the screen named in the header with the selection as its page

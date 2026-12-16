@@ -10,7 +10,7 @@ from world_data.loader import WorldLoader, WorldLoadError
 from world_data.schemas import (
     ArmorDefinition, CharacterClassDefinition, ConsumableDefinition, DialogueDefinition,
     ItemDefinition, LootTableDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
-    QuestDefinition, SkillDefinition, WeaponDefinition, ZoneDefinition,
+    QuestDefinition, SkillDefinition, TalentTreeDefinition, WeaponDefinition, ZoneDefinition,
 )
 
 
@@ -47,6 +47,7 @@ class WorldLoaderTest(unittest.TestCase):
             (content.items, "items/weapons/iron_sword", WeaponDefinition),
             (content.classes, "classes/warrior", CharacterClassDefinition),
             (content.skills, "skills/power_strike", SkillDefinition),
+            (content.talents, "talents/warrior", TalentTreeDefinition),
             (content.loot_tables, "loot_tables/forest_wolf", LootTableDefinition),
         )
         for group, relative, model in samples:

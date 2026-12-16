@@ -564,6 +564,35 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("map", token)[:2], b"05")
             self.assertEqual(post("play/5", token)[1:7], b"048048")
 
+    def test_talent_points_ladder_and_bonuses(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/CRAG", token)
+            self.assertEqual(post("characters/CRAG/enter", token), b"OK")
+            tree = post("screen/8/0/0", token).decode()
+            self.assertTrue(tree.startswith("WC?-w"))  # a three-column grid of 15 boxes, warrior art
+            self.assertIn("POINTS 0", tree)  # level 1: no level-ups yet
+            self.assertIn("NO POINTS", post("screen/8/1/0", token).decode())
+            self.assertEqual(len(post("screen/1/2/0", token)), 128)
+            self.assertEqual(len(post("screen/1/3/0", token)), 128)
+
+            db.execute("UPDATE characters SET experience = 1300 WHERE name = 'CRAG'")  # level 3: two points
+            self.assertIn("LOCKED", post("screen/8/1/3", token).decode())  # nothing below it yet
+            learned = post("screen/8/1/0", token).decode()
+            self.assertIn("LEARNED!", learned)
+            self.assertIn("POINTS 1", learned)
+            self.assertIn("LEARNED!", post("screen/8/1/3", token).decode())
+            self.assertIn("NO POINTS", post("screen/8/1/0", token).decode())
+            self.assertIn("LOCKED", post("screen/8/0/14", token).decode())  # two-digit selection
+            self.assertEqual(db.execute("SELECT talent_id, rank FROM character_talents ORDER BY talent_id").fetchall(),
+                             [("keen_eye", 1), ("sharp_edge", 1)])
+            combat = post("screen/0/2/0", token).decode()
+            self.assertIn("DAMAGE RATE       19", combat)  # 18 + Sharp Edge
+            self.assertIn("CRITICAL          3%", combat)  # 2 + Keen Eye
+            summary = post("screen/0/3/0", token).decode()
+            self.assertTrue(summary.startswith("W718"))  # ENTER opens the tree
+            self.assertIn("DAMAGE             2", summary)
+
     def test_party_invite_chat_and_leave(self):
         with server() as (post, _):
             heroes = {}
