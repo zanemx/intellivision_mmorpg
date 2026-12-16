@@ -12,3 +12,4 @@ class MonsterDefinition(WorldDefinition):
     attack: NonNegativeInt
     move_seconds: Annotated[float, Field(gt=0, multiple_of=0.25)] = 2.0
     loot_table_id: WorldId
+    respawn_seconds: PositiveInt = 180

@@ -18,6 +18,19 @@ Speak to Vale again for **Meet the Elder**. Go north through the courtyard
 to Village Exterior and speak to the Village Elder to finish it. Follow the
 village road north to Forest Entrance. Its east trail leads to Grobers Lake.
 
+From Forest Entrance, head north to **Pine Hollow** or west to **Briarwood**.
+Both trails lead to **Fenris Den** in the northwest. Look for the
+[gold wolf and FENRIS on the HUD](docs/screenshots/fenris.png).
+He takes nine hits, bites for five health and returns ten minutes after defeat.
+Ordinary wolves take three hits and return after three minutes.
+
+The killing blow automatically puts loot in your bag. Ordinary wolves drop
+something about 96% of the time, usually silver. Fenris always drops five
+silver and two wolf pelts, with chances for a fang, a potion and his
+exclusive Fenris Claw. In the [loot notice](docs/screenshots/wolf-loot.png),
+`+5S +WOLF FANG +2` means five silver, a fang and two other item stacks.
+Press **9** for the full inventory. Silver stacks separately from shop gold.
+
 In the Training Grounds, the southern drawbridge crosses the moat
 [during the day](docs/screenshots/training-bridge-day.png) and
 [rises at night](docs/screenshots/training-bridge-night.png).

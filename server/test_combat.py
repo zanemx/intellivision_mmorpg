@@ -1,7 +1,9 @@
+from math import prod
 import unittest
 from unittest.mock import Mock, patch
 
 from combat import Forest, Hero, Wolf, fishing_weights, kill_experience, paths, radius, recover_health, recover_meter
+from inventory import grant_loot, loot_summary
 from world import build_areas
 from world_data.initialization import initialize_world
 
@@ -182,6 +184,43 @@ class ForestTest(unittest.TestCase):
         wolf.pos = (8, 1)
         self.assertEqual(self.forest.attack((3, 1), 12, 2, 1, 4, 4), 4)
         self.assertEqual(wolf.health, 2)
+
+    def test_elite_bite_and_ten_minute_respawn_wait_for_clear_home(self):
+        den = Forest(self.db, self.world, build_areas(self.world)[9], 9, 0)
+        elite, = [wolf for wolf in den.wolves if wolf.monster_id == "fenris"]
+        hero = Hero((5, 4), 1, 100, 17)
+        den.heroes[1] = hero
+        den.advance(0)
+        self.assertEqual((elite.health, elite.target, hero.health), (18, 1, 95))
+        for hit in range(9):
+            self.assertEqual(den.attack(hero.pos, 1, 0, 1, 1, hit * .5), 6)
+            self.assertEqual(elite.health, 16 - hit * 2)
+        self.assertEqual(elite.next_step, 604)
+        den.heroes.clear()
+        den.advance(603.999)
+        self.assertEqual(elite.health, 0)
+        den.bystanders.add(elite.home)
+        den.advance(604)
+        self.assertEqual(elite.health, 0)
+        den.bystanders.clear()
+        den.advance(604.5)
+        self.assertEqual((elite.pos, elite.health, elite.target), (elite.home, 18, None))
+
+    def test_wolf_drop_rates_and_hud(self):
+        regular = self.world.loot_tables["forest_wolf"]
+        empty = prod(1 - entry.chance_percent / 100 for entry in regular.entries)
+        self.assertGreater(empty, 0)
+        self.assertLess(empty, .05)
+        self.db.reset_mock()
+        with patch("inventory.random.random", return_value=.99):
+            grant_loot(self.db, self.world, 1, regular)
+        self.db.execute.assert_not_called()
+        elite = self.world.loot_tables["fenris"]
+        with patch("inventory.random.random", return_value=.99), patch("inventory.grant_item") as grant:
+            grant_loot(self.db, self.world, 1, elite)
+            self.assertEqual([call.args[3:] for call in grant.call_args_list], [("silver", 5), ("wolf_pelt", 2)])
+        self.assertEqual(loot_summary(self.world, elite.entries), "+5S +FENRIS CLAW +3")
+        self.assertEqual(loot_summary(self.world, regular.entries[:1]), "+1 SILVER")
 
     def test_individual_three_minute_respawn(self):
         wolf = self.wolf

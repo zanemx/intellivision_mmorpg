@@ -889,7 +889,7 @@ reset_world: PROCEDURE
     #roster_age = 0 : #peers_walking = 0
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
-    #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #shot = 0 : #sent_shot = 0
+    #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
@@ -902,7 +902,7 @@ END
 
 draw_map: PROCEDURE
     ' The status row starts on black. Lit spans advance onto the room color.
-    IF area_id < 7 THEN #ground = area_ground(area_id) ELSE #ground = 4
+    IF area_id < 10 THEN #ground = area_ground(area_id) ELSE #ground = 4
     IF #spirit THEN #ground = 8  ' Spirits see the world in grays.
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
@@ -1350,8 +1350,7 @@ update_remotes: PROCEDURE
     NEXT rh
     IF #peers_walking THEN GOSUB choose_peer_sprites
     IF #notice_frames OR #loading THEN RETURN
-    PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
-    PRINT AT HUD_ROW + 19 COLOR 5,"P"
+    GOSUB room_status
     RETURN
 END
 
@@ -1529,11 +1528,27 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+' Show the elite while alive, then restore the normal player count.
+room_status: PROCEDURE
+    IF #fenris <> ABSENT AND #spirit = 0 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW + 14, 6
+        ASM STRING "FENRIS"
+        ASM DECLE 0
+    ELSE
+        PRINT AT HUD_ROW + 14,"   "
+        PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
+        PRINT AT HUD_ROW + 19 COLOR 5,"P"
+    END IF
+    RETURN
+END
+
 wolf_art: PROCEDURE
     FOR #wi = 0 TO #wolf_count - 1
         IF #wolves(#wi) = ecell THEN
             ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
             IF area_id <> GROBERS_LAKE THEN #room_art(ecell) = figure_words(2)
+            IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
             IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
             RETURN
         END IF
@@ -2018,6 +2033,7 @@ read_combat: PROCEDURE
     IF #next_hp > 100 OR #next_energy > 100 THEN RETURN
     #i = 7 : GOSUB three_digits : #next_serial = #value
     #result = (PEEK(FN_RX + 10) AND 255) - 48
+    #incoming_fenris = ABSENT
     #i = 11 : #incoming_count = 0 : #incoming_deaths = ABSENT
     IF #marker <> 33 THEN
         #incoming_deaths = (PEEK(FN_RX + #i) AND 255) - 48
@@ -2029,6 +2045,11 @@ read_combat: PROCEDURE
         IF #incoming_count >= 28 OR #i + 1 >= reply_len THEN RETURN
         pair_x = (PEEK(FN_RX + #i) AND 255) - 65
         pair_y = (PEEK(FN_RX + #i + 1) AND 255) - 65
+        ' Lowercase column means Fenris. Commit only after validating the roster.
+        IF pair_x >= 32 AND pair_x <= 51 THEN
+            IF #incoming_fenris <> ABSENT THEN RETURN
+            #incoming_fenris = #incoming_count : pair_x = pair_x - 32
+        END IF
         IF pair_x > 19 OR pair_y > 10 THEN RETURN
         #incoming_wolves(#incoming_count) = pair_y * 20 + pair_x
         #i = #i + 2 : #incoming_count = #incoming_count + 1
@@ -2077,7 +2098,7 @@ combat_roster:
             ecell = #wolves(#i) : GOSUB draw_cell
         NEXT #i
     END IF
-    #wolf_count = #incoming_count
+    #wolf_count = #incoming_count : #fenris = #incoming_fenris
     IF #wolf_count THEN
         FOR #i = 0 TO #wolf_count - 1
             #wolves(#i) = #incoming_wolves(#i)
@@ -3744,7 +3765,7 @@ delete_suffix:
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 24
+    FOR fn_i = 0 TO 32
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -3866,7 +3887,8 @@ fight_query:
     DATA 63,102,105,103,104,116,61,49
 audio_query:
     DATA 38,97,117,100,105,111,61,49  ' &audio=1
-    DATA 38,111,114,100,101,114,61,49,38  ' &order=1&
+    DATA 38,111,114,100,101,114,61,49  ' &order=1
+    DATA 38,101,108,105,116,101,61,49,38  ' &elite=1&
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
@@ -3941,8 +3963,8 @@ END
 ' Day ground color per area id: dark green grass (training grounds, village,
 ' lake shore), gray courtyard stone, olive forest floor. Others use grass.
 area_ground:
-    ' Areas 0-6; the graveyard (6) is gray, so its headstones show black.
-    DATA 4,4,8,4,11,4,8
+    ' Graveyard (6) is gray. The four forest rooms share olive ground.
+    DATA 4,4,8,4,11,4,8,11,11,11
 
 ' Ground, path, wall, tree, water, fountain, door, gate and training dummy.
 tile_words:
@@ -4686,7 +4708,7 @@ fetch_discovery: PROCEDURE
     IF #new_notice AND #notice_frames = 0 AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
-        #notice_frames = 180 : GOSUB draw_notice
+        #notice_color = 7 : #notice_frames = 180 : GOSUB draw_notice
         #quest_tick = 8
     END IF
 discovery_done:

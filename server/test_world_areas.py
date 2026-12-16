@@ -1,7 +1,8 @@
 import unittest
 from pathlib import Path
 
-from world import GameMap, build_areas
+from combat import paths
+from world import CARD, GameMap, build_areas
 from world_data.initialization import initialize_world
 
 
@@ -12,6 +13,28 @@ class RomAreasTest(unittest.TestCase):
         self.assertFalse(alley.card_path((8, 8), (24, 8), 4))
         self.assertFalse(alley.walkable(12, 8))
         self.assertNotIn((16, 8), alley.spawn_points())
+
+    def test_wolf_forest_loop(self):
+        world = initialize_world()
+        areas = build_areas(world)
+        for source, gate, destination, arrival in (
+            (4, (9, 0), 7, (9, 9)), (7, (9, 10), 4, (9, 1)),
+            (4, (0, 4), 8, (18, 4)), (8, (19, 4), 4, (1, 4)),
+            (7, (0, 4), 9, (18, 4)), (9, (19, 4), 7, (1, 4)),
+            (8, (12, 0), 9, (12, 9)), (9, (12, 10), 8, (12, 1)),
+        ):
+            with self.subTest(source=source, destination=destination):
+                link = areas[source].exits[gate]
+                self.assertEqual((link.area, link.arrival), (destination, tuple(n * CARD for n in arrival)))
+                area = areas[destination]
+                room = world.maps[area.map_id]
+                self.assertEqual(room.zone_id, "wolf_forest")
+                self.assertTrue(world.zones[room.zone_id].rules.combat_allowed)
+                floor = {(x // CARD, y // CARD) for x, y in area.spawns}
+                self.assertEqual(set(paths(arrival, floor, set())), floor)
+                homes = {(p.x, p.y) for group in room.monster_spawns for p in group.positions}
+                self.assertEqual(len(homes), 3)
+                self.assertNotIn(arrival, homes)
 
     def test_live_maps_and_gates(self):
         world = initialize_world(Path(__file__).resolve().parent.parent / "world")

@@ -336,6 +336,12 @@ queues one notice per hero and quest when all requirements are met. Existing
 heroes start at their level at migration. The 107-byte reply fits the current
 FujiNet read buffer. Earlier cartridges continue using the original world routes.
 
+The same notice field carries the latest successful kill's loot summary.
+Quest unlocks take priority. Loot and quest IDs share one sequence, so an
+old acknowledgement cannot dismiss a newer drop. A later successful roll
+replaces an unread loot summary. All items are already in the killer's bag.
+`S` after a number means silver. A final `+N` counts other dropped stacks.
+
 With `&audio=1`, discovery appends one byte at offset 107. Subtract 33 to get
 the hero's quest-ready serial (0–63). It advances once when discovery finds
 one or more newly ready quest acceptances anywhere in the hero's journal.
@@ -674,6 +680,14 @@ also restores health for elapsed offline time at the character’s Will rate,
 up to 100. It consumes the saved timestamp in that transaction. Energy uses
 online time only.
 
+
+With `&elite=1` on either combat request, Fenris uses a lowercase column
+(`a`–`t`) and the same uppercase row as the other wolves. His index can
+change as wolves die. The ROM uses the current snapshot to color him gold
+and show FENRIS in the player-count field. Omitting the flag keeps all
+columns uppercase and the packet length stays the same. Ordinary wolves
+respawn 180 seconds after death and Fenris after 600 seconds, once their
+home tile is clear. Retried killing blows grant no additional loot or XP.
 
 Combat cartridges can add `&audio=1` to both forms of the `?fight=1` request.
 The reply then starts with `#` and inserts one byte after the result digit,

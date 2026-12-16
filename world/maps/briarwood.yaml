@@ -1,0 +1,34 @@
+id: briarwood
+name: Briarwood
+zone_id: wolf_forest
+area_id: 8
+
+terrain:
+  - "TTTTTTTTTTTTgTTTTTTT"
+  - "T....TT.....:..T...T"
+  - "T..T.....::::..TT..T"
+  - "TT......T:...T.....T"
+  - "T....T..T:...T..:::g"
+  - "T...TTT..:......:..T"
+  - "T........::S:::::..T"
+  - "T..TT.TT......T...TT"
+  - "TT.....T..TT..T....T"
+  - "T..........T.....TTT"
+  - "TTTTTTTTTTTTTTTTTTTT"
+
+spawn_points:
+  from_entrance: {x: 18, y: 4}
+  from_den: {x: 12, y: 1}
+transitions:
+  - at: {x: 19, y: 4}
+    to_map_id: forest_entrance
+    to_spawn_id: from_briars
+  - at: {x: 12, y: 0}
+    to_map_id: fenris_den
+    to_spawn_id: from_briars
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 4, y: 3}
+      - {x: 8, y: 7}
+      - {x: 13, y: 5}

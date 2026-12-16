@@ -10,7 +10,6 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
-RESPAWN_SECONDS = 180
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
@@ -246,9 +245,9 @@ class Forest:
                     self.db.execute("""UPDATE room_presence SET health_after_ms=%s, health_fraction=0 WHERE player_id IN
                         (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
-                wolf.next_step = now + RESPAWN_SECONDS
-                wolf.deaths += 1
                 spec = self.world.monsters[wolf.monster_id]
+                wolf.next_step = now + spec.respawn_seconds
+                wolf.deaths += 1
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
@@ -256,6 +255,10 @@ class Forest:
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
                 self.quests_to_complete.extend(
                     credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id))
+                # A named kill also advances Forest Wolf hunts.
+                if wolf.monster_id == "fenris":
+                    self.quests_to_complete.extend(
+                        credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
@@ -291,7 +294,7 @@ class Forest:
         grant_item(self.db, self.world, cid, item_id, 1)
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
-    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
+    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
@@ -338,7 +341,9 @@ class Forest:
             if (direction > 4) == (previous == FISH_CAUGHT):
                 result = previous
         self.save()
-        cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
+        # Only opted-in cartridges understand the lowercase Fenris column.
+        cells = "".join(chr((97 if elite and w.monster_id == "fenris" else 65) + w.pos[0])
+                        + chr(65 + w.pos[1]) for w in self.wolves if w.health)
         header = "%" if ordered else "#" if audio else "!"
         deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio or ordered else ""
         return f"{header}{hp:03}{en:03}{expected:03}{result}{deaths}{cells}!"
