@@ -158,7 +158,7 @@ Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 The lake has a walkable shore and no enemies. Use its west gate to return.
-Walking into any gate or door asks **ENTER? Y / N** in the bottom-left corner:
+Walking into any gate or door asks **ENTER?** in the bottom-left corner:
 press ENTER to go through, or CLEAR, a side button or the disc to stay. A spirit
 goes straight through. Going through plays a chime and keeps the room on screen
 while the next one loads; if that takes more than about a second, the moth
