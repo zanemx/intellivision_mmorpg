@@ -123,8 +123,9 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
                 (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4, 6]), (4, "Forest Entrance", [3, 5]), (5, "Grobers Lake", [4]),
-                (6, "Graveyard", [3]),
+                (3, "Village Exterior", [2, 4, 6]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
+                (6, "Graveyard", [3]), (7, "Pine Hollow", [4, 9]),
+                (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -1819,6 +1820,47 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(reply[1:7], b"046011")
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
+
+    def test_fenris_shared_kill_loot_notice_and_respawn(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            fighter, observer = post("players"), post("players")
+            for token, name, x in ((fighter, "HUNT", 40), (observer, "LOOK", 80)):
+                post(f"characters/0/0/0/0/{name}", token)
+                cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name=%s", (name,)).fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,%s,32,9)", (pid, x))
+                db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'wolf_problem')", (cid,))
+            poll = "play/9?fight=1&audio=1"
+            self.assertEqual(post(poll, observer)[12:19], b"ODHIFD!")
+            self.assertEqual(post(poll + "&elite=1", fighter)[12:19], b"ODHIfD!")
+            for serial in range(1, 10):
+                db.execute("UPDATE characters SET attack_ready=0 WHERE name='HUNT'")
+                strike = f"play/9/40/32?fight=1&order=1&elite=1&h=HUNT&d=1&s={serial}"
+                reply = post(strike, fighter)
+                self.assertEqual(reply[10:12], b"60" if serial < 9 else b"61")
+            self.assertEqual(reply[12:17], b"ODHI!")
+            delay, = db.execute("""SELECT round(next_step * 1000)::bigint - vitals_ms
+                FROM forest_wolves, room_presence JOIN characters USING(player_id)
+                WHERE area_id=9 AND home_x=5 AND name='HUNT'""").fetchone()
+            self.assertIn(delay, (600000, 600001))
+            self.assertEqual(post(strike, fighter)[10:12], b"61")
+            self.assertEqual(post(poll, observer)[11:17], b"1ODHI!")
+            self.assertEqual(post("inventory/0", observer), b"L0")
+            stacks = dict(db.execute("SELECT item_id,quantity FROM character_inventory"))
+            self.assertEqual((stacks["silver"], stacks["wolf_pelt"]), (5, 2))
+            self.assertEqual(dict(db.execute("SELECT name, defeats FROM characters JOIN character_quests "
+                                             "USING(character_id)")), {"HUNT": 1, "LOOK": 0})
+            notice = post("discovery/9/0?h=HUNT", fighter)
+            self.assertEqual(len(notice), 107)
+            self.assertTrue(notice[13:33].startswith(b"+5S +"))
+            ack = int(notice[3:13])
+            self.assertGreater(ack, 0)
+            self.assertEqual(post(f"discovery/9/{ack}?h=LOOK", observer)[3:13], b"0000000000")
+            self.assertEqual(post("discovery/9/0?h=HUNT", fighter), notice)
+            self.assertEqual(post(f"discovery/9/{ack}?h=HUNT", fighter)[3:13], b"0000000000")
+            db.execute("UPDATE forest_wolves SET next_step=extract(epoch from now())-.05 WHERE home_x=5")
+            self.assertEqual(post(poll + "&elite=1", observer)[12:19], b"ODHIfD!")
+            self.assertEqual(db.execute("SELECT health,death_count FROM forest_wolves WHERE home_x=5").fetchone(),
+                             (18, 1))
 
     def test_objective_counts_and_room_death_audio(self):
         with TemporaryDirectory() as folder:

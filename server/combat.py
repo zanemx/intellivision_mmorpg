@@ -5,13 +5,12 @@ import random
 
 from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
-from world import CARD
+from world import CARD, WOLF_IDS
 from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 WOLF_MOVE_SECONDS = 2.0
-RESPAWN_SECONDS = 180
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
@@ -39,6 +38,7 @@ class Wolf:
     next_bite: float
     deaths: int = 0
     next_move: float = 0
+    monster_id: str = "forest_wolf"
 
 
 @dataclass
@@ -107,18 +107,22 @@ class Forest:
         self.defeated_players = set()
         self.floor = {(x, y) for y, row in enumerate(area.layout.rows) for x, tile in enumerate(row)
                       if tile in WALKABLE and (x, y) not in area.npcs}
-        homes = [pos for group in self.room.monster_spawns if group.monster_id == "forest_wolf"
-                 for pos in group.positions]
+        homes = {(pos.x, pos.y): group.monster_id for group in self.room.monster_spawns
+                 if group.monster_id in WOLF_IDS for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
-        self.spec = world.monsters["forest_wolf"]
-        saved = {(hx, hy): Wolf((hx, hy), (x, y), hp, target, step, bite, deaths, move)
+        saved = {(hx, hy): (x, y, hp, target, step, bite, deaths, move)
                  for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
                      SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
                      FROM forest_wolves WHERE area_id=%s""", (area_id,))}
-        for pos in homes:
-            home = pos.x, pos.y
-            self.wolves.append(saved.get(home) or Wolf(home, home, self.spec.max_health, None, now, 0))
+        for home, monster_id in homes.items():
+            if home in saved:
+                x, y, hp, target, step, bite, deaths, move = saved[home]
+                wolf = Wolf(home, (x, y), hp, target, step, bite, deaths, move, monster_id)
+            else:
+                hp = world.monsters[monster_id].max_health
+                wolf = Wolf(home, home, hp, None, now, 0, monster_id=monster_id)
+            self.wolves.append(wolf)
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
@@ -138,8 +142,9 @@ class Forest:
         if wolf.target in self.heroes:
             return
         candidates = []
+        level = self.world.monsters[wolf.monster_id].level
         for cid, hero in self.heroes.items():
-            reach = radius(hero.level, self.spec.level)
+            reach = radius(hero.level, level)
             route = routes.get(hero.pos)
             if reach and route and route[0] <= reach:
                 candidates.append((route[0], cid))
@@ -164,7 +169,7 @@ class Forest:
             if not wolf.health:
                 solid = occupied | self.bystanders | {h.pos for h in self.heroes.values()}
                 if wolf.home not in solid:
-                    wolf.pos, wolf.health = wolf.home, self.spec.max_health
+                    wolf.pos, wolf.health = wolf.home, self.world.monsters[wolf.monster_id].max_health
                 continue
             routes = paths(wolf.pos, self.floor, set())
             self.acquire(wolf, routes)
@@ -184,7 +189,7 @@ class Forest:
                 wolf.next_move = tick + WOLF_MOVE_SECONDS
 
     def bite(self, wolf, hero):
-        hero.health = max(0, hero.health - self.spec.attack)
+        hero.health = max(0, hero.health - self.world.monsters[wolf.monster_id].attack)
         if hero.health == 0:
             # The body stays where the hero fell; the spirit rises in the
             # graveyard and must walk back to touch it.
@@ -244,15 +249,20 @@ class Forest:
                     self.db.execute("""UPDATE room_presence SET health_after_ms=%s, health_fraction=0 WHERE player_id IN
                         (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
-                wolf.next_step = now + RESPAWN_SECONDS
+                spec = self.world.monsters[wolf.monster_id]
+                wolf.next_step = now + spec.respawn_seconds
                 wolf.deaths += 1
-                reward = kill_experience(hero_level, self.spec.level)
+                reward = kill_experience(hero_level, spec.level)
                 if reward:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
                                     (reward, cid))
-                grant_loot(self.db, self.world, cid, self.world.loot_tables[self.spec.loot_table_id])
+                grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
+                # Fenris counts both for named hunts and for ordinary wolf quests.
                 self.quests_to_complete.extend(
-                    credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
+                    credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id))
+                if wolf.monster_id == "fenris":
+                    self.quests_to_complete.extend(
+                        credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         return distance
 
@@ -288,7 +298,7 @@ class Forest:
         grant_item(self.db, self.world, cid, item_id, 1)
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
-    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None):
+    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,level,
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
@@ -335,7 +345,9 @@ class Forest:
             if (direction > 4) == (previous == FISH_CAUGHT):
                 result = previous
         self.save()
-        cells = ''.join(chr(65 + w.pos[0]) + chr(65 + w.pos[1]) for w in self.wolves if w.health)
+        # Only opted-in cartridges understand the lowercase Fenris column.
+        cells = "".join(chr((97 if elite and w.monster_id == "fenris" else 65) + w.pos[0])
+                        + chr(65 + w.pos[1]) for w in self.wolves if w.health)
         header = "%" if ordered else "#" if audio else "!"
         deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio or ordered else ""
         return f"{header}{hp:03}{en:03}{expected:03}{result}{deaths}{cells}!"

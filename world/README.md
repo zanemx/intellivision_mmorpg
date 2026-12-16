@@ -88,6 +88,11 @@ gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
 heroes rise as spirits.
 
+The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
+and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood
+leads to **Fenris Den** (area 9). Each of the four maps belongs to
+`wolf_forest`, so wolf hunts progress throughout the loop.
+
 Each quoted terrain row is 20 tiles wide. The 11 rows fit below the ROM's
 status bar. Tile coordinates start at zero in the top left. Ground (`.`),
 flagstone (`:`), and spawn markers (`S`, drawn as flagstone) are walkable.
@@ -173,8 +178,11 @@ snake_case sprite IDs and `null` for pending artwork. Each cartridge sprite
 is an 8×8 PNG with one opaque ink and a transparent background. The ROM build
 converts each row to eight GRAM bits. The Elder appears at the NPC's tile in
 Village Exterior and the wolves at the authored Forest Entrance spawn points.
-Wolves pursue heroes and respawn at their original positions three minutes
-after defeat, once the spawn is free. The Warrior class uses the Warrior silhouette in
+Wolves return to their home tiles after defeat once the tile is free.
+Monster definitions default to `respawn_seconds: 180`. The single
+[Fenris](monsters/fenris.yaml) spawn uses 600 seconds. He shares the wolf
+sprite, counts for Forest Wolf quests and rolls his [own loot table](loot_tables/fenris.yaml).
+The ROM identifies him by name and color. The Warrior class uses the Warrior silhouette in
 the player's assigned color for both standing and movement. Reuse a supported
 sprite path to place another figure with the same appearance. For a new
 silhouette, follow the [cartridge artwork instructions](../client/README.md#add-or-update-sprite-artwork).

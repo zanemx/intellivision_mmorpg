@@ -1,0 +1,34 @@
+id: pine_hollow
+name: Pine Hollow
+zone_id: wolf_forest
+area_id: 7
+
+terrain:
+  - "TTTTTTTTTTTTTTTTTTTT"
+  - "TT...T......TT....TT"
+  - "T....TT.....T......T"
+  - "T.......T.....TT...T"
+  - "g::::...TT.....T...T"
+  - "T...:.............TT"
+  - "TT..:::S::..TT.....T"
+  - "T..TT....:...TT....T"
+  - "T.......T:......T..T"
+  - "TT..T....:........TT"
+  - "TTTTTTTTTgTTTTTTTTTT"
+
+spawn_points:
+  from_entrance: {x: 9, y: 9}
+  from_den: {x: 1, y: 4}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: forest_entrance
+    to_spawn_id: from_pines
+  - at: {x: 0, y: 4}
+    to_map_id: fenris_den
+    to_spawn_id: from_pines
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 6, y: 4}
+      - {x: 11, y: 2}
+      - {x: 16, y: 6}

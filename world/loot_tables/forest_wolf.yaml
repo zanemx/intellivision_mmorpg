@@ -1,6 +1,7 @@
 id: forest_wolf
 name: Forest Wolf Loot
 entries:
-  - item_id: health_potion
-    quantity: 1
-    chance_percent: 25
+  - {item_id: silver, quantity: 1, chance_percent: 90}
+  - {item_id: wolf_pelt, quantity: 1, chance_percent: 35}
+  - {item_id: wolf_fang, quantity: 1, chance_percent: 10}
+  - {item_id: health_potion, quantity: 1, chance_percent: 25}

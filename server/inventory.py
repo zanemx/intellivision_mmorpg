@@ -36,10 +36,30 @@ def grant_item(db, world, character_id, item_id, quantity):
     credit_objective(db, world, character_id, f"collect/{item_id}", quantity)
 
 
+def loot_summary(world, drops):
+    """Fit the most valuable material and the silver amount on the HUD."""
+    silver = sum(entry.quantity for entry in drops if entry.item_id == "silver")
+    items = [entry for entry in drops if entry.item_id != "silver"]
+    if not items:
+        return f"+{silver} SILVER"[:20]
+    best = max(items, key=lambda entry: world.items[entry.item_id].rarity_code)
+    name = re.sub(r"[^ -~]", "?", world.items[best.item_id].name.upper())
+    amount = f"{best.quantity} " if best.quantity > 1 else ""
+    prefix = f"+{silver}S " if silver else ""
+    more = f" +{len(items) - 1}" if len(items) > 1 else ""
+    return (prefix + "+" + amount + name)[:20 - len(more)] + more
+
+
 def grant_loot(db, world, character_id, table):
+    drops = []
     for entry in table.entries:
         if random.random() * 100 < entry.chance_percent:
             grant_item(db, world, character_id, entry.item_id, entry.quantity)
+            drops.append(entry)
+    if drops:
+        db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
+                      loot_message=%s WHERE character_id=%s""",
+                   (loot_summary(world, drops), character_id))
 
 
 def item_label(world, item_id, suffix="", *, rarity=False):

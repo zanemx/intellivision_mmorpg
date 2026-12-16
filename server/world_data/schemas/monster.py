@@ -9,3 +9,4 @@ class MonsterDefinition(WorldDefinition):
     max_health: PositiveInt
     attack: NonNegativeInt
     loot_table_id: WorldId
+    respawn_seconds: PositiveInt = 180
