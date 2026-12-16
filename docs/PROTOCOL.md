@@ -323,9 +323,7 @@ The ROM draws the glyph one map card above the NPC. Heroes crossing that
 card draw in front. The same two-bit fields on scenery tiles carry the display
 state. On a linked double gate or quest gate, state 1 shows the open leaves.
 On a training dummy (`X`), state 1 shows the broken base for everyone in the
-room. On fishable water (object 8 over `~`), state 1 marks a tile with a
-bite bonus. The ROM reads these static bonuses on the first valid discovery
-reply per map and colors those ripples cyan. Older ROMs ignore water markers.
+room. Water tiles stay at state 0 regardless of their bite bonus.
 State 0 selects the authored terrain. The ROM redraws these tiles after
 discovery, including after an attack in a room with dummies. Gate tiles still
 use preview and confirmation for crossing. Older ROMs read only NPC positions.
@@ -705,7 +703,7 @@ attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
 checks for a water tile next to the hero's accepted position on a map with
 a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
 The realm adds the targeted water tile's bonus to the map's base chance.
-At Grobers Lake this gives 75% on ordinary water and 85% on a cyan tile.
+At Grobers Lake this gives 75% on ordinary water and 85% on a bonus tile.
 Bait adds ten percentage points and the Fine Pole adds five, capped at
 100% overall. Only tackle changes the species roll. Each upgrade multiplies
 the relative weights for poor, common, rare, epic and legendary catches
@@ -714,7 +712,7 @@ by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts
 a three-second cooldown even on a miss. The ROM animates the float for
-240 frames before showing the result. Casting onto land, ordinary water or
+240 frames before showing the result. Casting onto land, non-fishable water or
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.

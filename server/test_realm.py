@@ -851,7 +851,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
         lake.write_text(yaml.safe_dump(data))
         return custom
 
-    def test_target_water_selects_bonus_and_discovery_marker(self):
+    def test_target_water_selects_bonus_without_a_visible_marker(self):
         custom = self.fishing_world(0)
         lake = custom / "maps/grobers_lake.yaml"
         data = yaml.safe_load(lake.read_text())
@@ -862,8 +862,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/REEL", token)
             db.execute("INSERT INTO player_positions SELECT player_id,48,48,5 FROM characters")
             markers = post("discovery/5/0?h=REEL", token)
-            for cell, expected in ((106, 1), (127, 0)):
-                self.assertEqual(((markers[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, expected)
+            for cell in (106, 127):
+                self.assertEqual(((markers[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, 0)
             # From the very same bank, east is ordinary water and north is a bonus spot.
             cast = "play/5/48/48?fight=1&order=1&h=REEL"
             self.assertEqual(post(cast + "&d=8&s=1", token)[10:11], b"0")

@@ -626,7 +626,6 @@ show_area:
     NEXT cell
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
-    #spots_loaded = 0
     #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0 : #bridge_phase = 0
     request_kind = LOAD_OBJECTS
     GOSUB fetch_map
@@ -1555,23 +1554,6 @@ wave_frames:
     DATA $3EFF,$FFDF,$9FFF,$FFFF
     DATA $1FFF,$FFEF,$3FFF,$FFFF
     DATA $8FFF,$FFF7,$7EFF,$FFFF
-
-' Fishing bonuses are static. Read them once per map from the first valid
-' discovery packet. Old realms leave these water markers clear.
-mark_fishing_spots: PROCEDURE
-    IF #has_fishing = 0 OR #spots_loaded THEN RETURN
-    #spots_loaded = 1
-    FOR #qi = 0 TO 219
-        IF #area_tiles(#qi) = FISHING_TILE THEN
-            #qbyte = (PEEK(FN_RX+33+#qi/3) AND 255) - 33
-            IF ((#qbyte / quest_divisors(#qi % 3)) AND 3) = 1 THEN
-                #base_cards(#qi) = $1891   ' Cyan, still water card 18.
-                ecell = #qi : GOSUB draw_cell
-            END IF
-        END IF
-    NEXT #qi
-    RETURN
-END
 
 ' ---- Quick chat and parties --------------------------------------------------
 
@@ -4652,7 +4634,6 @@ fetch_discovery: PROCEDURE
         IF #ready_seen <> ABSENT AND #ready_seen <> #qbyte THEN #chime_frames = 24
         #ready_seen = #qbyte
     END IF
-    GOSUB mark_fishing_spots
     ' NPC states paint the card above them. Scenery states repaint the solid tile itself.
     IF #discovery_count THEN
         FOR #qi = 0 TO #discovery_count - 1

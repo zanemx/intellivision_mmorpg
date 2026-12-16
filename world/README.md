@@ -111,7 +111,7 @@ the Fine Pole improve both the bite chance and the relative weight of rarer fish
 Use `fishing_spots` to give individual water tiles a better bite chance.
 Coordinates start at zero in the top left and point to the water the hero
 faces. Each spot must be unique and have a free bank directly north, south,
-east or west. The ROM shows these tiles in cyan.
+east or west. The ROM draws all water alike.
 
 ```yaml
 fishing_chance_percent: 75

@@ -188,9 +188,9 @@ A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. Inventory uses the same colored icons.
 
-The water ripples as you fish. Aim at one of the four bright cyan tiles
-for an 85% bite chance instead of the usual 75%. At the end of the west
-trail, face north for a bonus spot or east for ordinary water.
+All water ripples in the same blue. Four unmarked tiles give an 85% bite
+chance instead of the usual 75%. At the end of the west trail, face north
+for a bonus spot or east for ordinary water.
 Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
