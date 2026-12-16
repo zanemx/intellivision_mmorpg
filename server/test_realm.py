@@ -1918,14 +1918,17 @@ class QuestAndRecoveryTest(unittest.TestCase):
     def test_fenris_shared_kill_loot_notice_and_respawn(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             fighter, observer = post("players"), post("players")
-            for token, name, x in ((fighter, "HUNT", 40), (observer, "LOOK", 80)):
+            # Keep the observer outside both regular wolves' aggro range across simulation ticks.
+            for token, name, x, y in ((fighter, "HUNT", 40, 32), (observer, "LOOK", 144, 64)):
                 post(f"characters/0/0/0/0/{name}", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name=%s", (name,)).fetchone()
-                db.execute("INSERT INTO player_positions VALUES (%s,%s,32,9)", (pid, x))
+                db.execute("INSERT INTO player_positions VALUES (%s,%s,%s,9)", (pid, x, y))
                 db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'wolf_problem')", (cid,))
             poll = "play/9?fight=1&audio=1"
             self.assertEqual(post(poll, observer)[12:19], b"ODHIFD!")
             self.assertEqual(post(poll + "&elite=1", fighter)[12:19], b"ODHIfD!")
+            # Exercise a movement tick even when the nine requests take less than half a second.
+            db.execute("UPDATE forest_wolves SET next_step=extract(epoch from now()) WHERE area_id=9")
             for serial in range(1, 10):
                 db.execute("UPDATE characters SET attack_ready=0 WHERE name='HUNT'")
                 strike = f"play/9/40/32?fight=1&order=1&elite=1&h=HUNT&d=1&s={serial}"
