@@ -64,8 +64,10 @@ class RomAreasTest(unittest.TestCase):
                 self.assertIsNone(area.exit_at(68, gate_y))  # overlaps gate and wall
                 self.assertFalse(area.layout.walkable(72, gate_y))
         lake = world.maps["grobers_lake"]
-        self.assertFalse(world.zones[lake.zone_id].rules.combat_allowed)
-        self.assertFalse(lake.monster_spawns)
+        self.assertTrue(world.zones[lake.zone_id].rules.combat_allowed)
+        self.assertEqual([(group.monster_id, pos.x, pos.y)
+                          for group in lake.monster_spawns for pos in group.positions],
+                         [("grobers_wolf", 18, 5)])
         self.assertTrue(areas[5].layout.walkable(48, 48))  # Shore at the end of the trail.
         self.assertFalse(areas[5].layout.walkable(56, 48))  # First water tile.
         for map_id in ("grobers_lake", "finkeep_courtyard"):

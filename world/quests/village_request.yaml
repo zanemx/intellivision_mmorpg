@@ -1,13 +1,13 @@
 id: village_request
 name: A Village Request
-description: Drive off the wolf that has been stalking villagers at the forest entrance.
+description: Drive off the two wolves stalking villagers at the forest entrance.
 requirements:
   min_level: 1
 objectives:
   - type: defeat
     monster_id: forest_wolf
     zone_id: wolf_forest
-    count: 1
+    count: 2
 turn_in_npc_id: village_elder
 rewards:
   gold: 10

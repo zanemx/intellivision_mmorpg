@@ -96,8 +96,6 @@ def discovery_packet(db, areas, world, player, hero_name, area_id, ack, audio=Fa
 
     for pos, npc in area.npcs.items():
         set_cell(pos, marker_for(npc, world, level, journal))
-    for pos in area.fishing_bonuses:
-        set_cell(pos, 1)
     for pos, gate in area.exits.items():
         if gate.required_quest_id:
             entry = journal.get(gate.required_quest_id)

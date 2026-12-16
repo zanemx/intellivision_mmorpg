@@ -3,8 +3,10 @@ from hashlib import sha256
 import re
 from typing import NamedTuple
 
-from inventory import delivery_stacks
-from quest_progress import objective_totals, saved_counts
+from psycopg.types.json import Jsonb
+
+from inventory import delivery_stacks, item_stacks
+from quest_progress import objective_key, objective_totals, saved_counts
 
 
 class JournalState(NamedTuple):
@@ -36,6 +38,14 @@ def read_journal(db, world, cid, *, for_update=False):
             # A hero can abandon a repeat and still qualify for its follow-ups.
             journal[quest_id] = JournalState(quest_id, first_entry, 0, True, {}, {}, completed_before=True)
     return journal
+
+
+def initial_counts(db, cid, quest):
+    # Snapshot once. Future grants add credit, and spending items keeps it.
+    goals = [obj for obj in quest.objectives if obj.type == "collect" and obj.include_owned]
+    stacks = item_stacks(db, cid, {obj.item_id for obj in goals}, for_update=True)
+    return {objective_key(obj): min(stacks[obj.item_id], obj.count)
+            for obj in goals if obj.item_id in stacks}
 
 
 def can_offer(npc, quest, level, journal):
@@ -162,9 +172,9 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept, sele
             return None, None
         if entry is None:
             row = db.execute("""
-                INSERT INTO character_quests (character_id,quest_id) VALUES (%s,%s)
+                INSERT INTO character_quests (character_id,quest_id,objective_counts) VALUES (%s,%s,%s)
                 RETURNING quest_id,entry_id,defeats,completed,objective_counts
-            """, (cid, quest_id)).fetchone()
+            """, (cid, quest_id, Jsonb(initial_counts(db, cid, quest)))).fetchone()
             entry = JournalState(*row, carried={})
     if bind and (starting or accept):
         db.execute("""

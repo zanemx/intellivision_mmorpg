@@ -10,7 +10,6 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
-WOLF_MOVE_SECONDS = 2.0
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
@@ -111,18 +110,13 @@ class Forest:
                  if group.monster_id in WOLF_IDS for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
-        saved = {(hx, hy): (x, y, hp, target, step, bite, deaths, move)
+        saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move)
                  for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
                      SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
                      FROM forest_wolves WHERE area_id=%s""", (area_id,))}
         for home, monster_id in homes.items():
-            if home in saved:
-                x, y, hp, target, step, bite, deaths, move = saved[home]
-                wolf = Wolf(home, (x, y), hp, target, step, bite, deaths, move, monster_id)
-            else:
-                hp = world.monsters[monster_id].max_health
-                wolf = Wolf(home, home, hp, None, now, 0, monster_id=monster_id)
-            self.wolves.append(wolf)
+            state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
+            self.wolves.append(Wolf(home, *state, monster_id=monster_id))
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,c.level,c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
@@ -142,9 +136,8 @@ class Forest:
         if wolf.target in self.heroes:
             return
         candidates = []
-        level = self.world.monsters[wolf.monster_id].level
         for cid, hero in self.heroes.items():
-            reach = radius(hero.level, level)
+            reach = radius(hero.level, self.world.monsters[wolf.monster_id].level)
             route = routes.get(hero.pos)
             if reach and route and route[0] <= reach:
                 candidates.append((route[0], cid))
@@ -164,12 +157,15 @@ class Forest:
             tick = wolf.next_step
             if tick > now:
                 break
-            wolf.next_step += STEP
+            spec = self.world.monsters[wolf.monster_id]
+            # Keep ordinary wolves on half-second ticks. A 1.75s stride
+            # needs quarter-second ticks or it rounds up to two seconds.
+            wolf.next_step += 0.25 if spec.move_seconds % STEP else STEP
             occupied = self.occupied() - {wolf.pos} if wolf.health else self.occupied()
             if not wolf.health:
                 solid = occupied | self.bystanders | {h.pos for h in self.heroes.values()}
                 if wolf.home not in solid:
-                    wolf.pos, wolf.health = wolf.home, self.world.monsters[wolf.monster_id].max_health
+                    wolf.pos, wolf.health = wolf.home, spec.max_health
                 continue
             routes = paths(wolf.pos, self.floor, set())
             self.acquire(wolf, routes)
@@ -186,7 +182,7 @@ class Forest:
             route = paths(wolf.pos, self.floor, blocked).get(goal)
             if route:
                 wolf.pos = route[1]
-                wolf.next_move = tick + WOLF_MOVE_SECONDS
+                wolf.next_move = tick + spec.move_seconds
 
     def bite(self, wolf, hero):
         hero.health = max(0, hero.health - self.world.monsters[wolf.monster_id].attack)
@@ -257,9 +253,9 @@ class Forest:
                     self.db.execute("UPDATE characters SET experience=experience+%s WHERE character_id=%s",
                                     (reward, cid))
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
-                # Fenris counts both for named hunts and for ordinary wolf quests.
                 self.quests_to_complete.extend(
                     credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id))
+                # A named kill also advances Forest Wolf hunts.
                 if wolf.monster_id == "fenris":
                     self.quests_to_complete.extend(
                         credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))

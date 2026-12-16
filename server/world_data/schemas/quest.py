@@ -44,6 +44,7 @@ class ItemObjective(ContentModel):
 
 class CollectObjective(ItemObjective):
     type: Literal[ObjectiveType.COLLECT]
+    include_owned: bool = False
 
 
 class CatchObjective(ItemObjective):

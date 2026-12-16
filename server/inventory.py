@@ -11,6 +11,10 @@ MEAL_DURATION_MS = 5 * 60 * 1000
 
 def delivery_stacks(db, world, cid, quest_ids, *, for_update=False):
     items = {item for key in quest_ids if key in world.quests for item in world.quests[key].delivery_items}
+    return item_stacks(db, cid, items, for_update=for_update)
+
+
+def item_stacks(db, cid, items, *, for_update=False):
     if not items:
         return {}
     sql = """SELECT item_id,quantity FROM character_inventory

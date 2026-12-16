@@ -3,7 +3,7 @@ name: Forgotten Ruins Dialogue
 quest_id: forgotten_ruins
 offer:
   lines:
-    - "Four wolves haunt"
+    - "Eight wolves haunt"
     - "the surveyors' path."
     - "Bring the crew home?"
   choices:

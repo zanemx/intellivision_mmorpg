@@ -323,9 +323,7 @@ The ROM draws the glyph one map card above the NPC. Heroes crossing that
 card draw in front. The same two-bit fields on scenery tiles carry the display
 state. On a linked double gate or quest gate, state 1 shows the open leaves.
 On a training dummy (`X`), state 1 shows the broken base for everyone in the
-room. On fishable water (object 8 over `~`), state 1 marks a tile with a
-bite bonus. The ROM reads these static bonuses on the first valid discovery
-reply per map and colors those ripples cyan. Older ROMs ignore water markers.
+room. Water tiles stay at state 0 regardless of their bite bonus.
 State 0 selects the authored terrain. The ROM redraws these tiles after
 discovery, including after an attack in a room with dummies. Gate tiles still
 use preview and confirmation for crossing. Older ROMs read only NPC positions.
@@ -432,7 +430,9 @@ The final active page at a `speak_to` target credits the selected quest once.
 If this is the only objective and its target is also the recipient, the
 NPC shows the turn-in dialogue and awards the reward on its final page.
 New item grants advance matching `collect` objectives up to their target
-quantity. A successful fishing cast also advances each active `catch` objective
+quantity. With `include_owned: true`, acceptance also credits items already
+in the hero's bag up to the target. Turn-in leaves those items in the bag.
+A successful fishing cast also advances each active `catch` objective
 for the landed species by one. Replaying a cast serial preserves its original
 credit. The journal displays the number caught, and the hero keeps the fish
 after turn-in.
@@ -451,9 +451,9 @@ take the standard player credential and operate on the caller's character.
 
 Both lists and details use zero-based pages. Entries are ordered by acceptance ID.
 Each active list row reserves the end of its 20-character label for current/required
-progress (for example, `The Wolf Problem 1/3`). For several objectives the list
+progress (for example, `The Wolf Problem 1/6`). For several objectives the list
 sums their capped counts. Detail pages show each objective’s individual counts,
-the turn-in NPC, and the authored reward. At 3/3,
+the turn-in NPC, and the authored reward. At 6/6,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.
@@ -672,7 +672,9 @@ fell and sends it as a spirit (0 health, class digit + 3) to the graveyard
 (area 6); `RELOAD` then shows it there. Wolves ignore spirits, spirits do not
 regenerate, and their attacks and casts only advance the serial. Moving onto
 the body's card in its area revives the hero at half health (50). The ROM waits for a validated room response before drawing
-wolves. Combat rooms use the living wolves in the response. A legacy roster
+wolves. Combat rooms use the living wolves in the response. In Grobers Lake
+(area 5), the single wolf's coordinate is the combat tile at the feet of its
+double-size sprite. A legacy roster
 enables the static figures from the objects layer.
 
 On the first room admission after the ten-second presence timeout, the realm
@@ -719,7 +721,7 @@ attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
 checks for a water tile next to the hero's accepted position on a map with
 a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
 The realm adds the targeted water tile's bonus to the map's base chance.
-At Grobers Lake this gives 75% on ordinary water and 85% on a cyan tile.
+At Grobers Lake this gives 75% on ordinary water and 85% on a bonus tile.
 Bait adds ten percentage points and the Fine Pole adds five, capped at
 100% overall. Only tackle changes the species roll. Each upgrade multiplies
 the relative weights for poor, common, rare, epic and legendary catches
@@ -728,7 +730,7 @@ by 1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts
 a three-second cooldown even on a miss. The ROM animates the float for
-240 frames before showing the result. Casting onto land, ordinary water or
+240 frames before showing the result. Casting onto land, non-fishable water or
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.

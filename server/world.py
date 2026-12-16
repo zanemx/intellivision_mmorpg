@@ -15,6 +15,7 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
+WOLF_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris"})
 
 
 @dataclass(frozen=True)
@@ -102,7 +103,6 @@ class Area:
 
 
 Areas = Mapping[int, Area]
-WOLF_IDS = frozenset({"forest_wolf", "fenris"})
 START_AREA_ID = 1  # Shared by saved positions and the original training room routes.
 
 # Cartridge figure codes, independent of terrain and collision.

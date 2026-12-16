@@ -161,7 +161,10 @@ the fountain and through the north doors to Village Exterior.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
-The lake has a walkable shore and no enemies. Use its west gate to return.
+A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
+It has 12 HP and bites for 4 damage once per second. It moves one tile every
+1.75 seconds. Aim at its feet to hit it.
+Use the west gate to return to Forest Entrance.
 Walking into any gate or door asks **ENTER?** in the bottom-left corner:
 press ENTER to go through, or CLEAR, a side button or the disc to stay. A spirit
 goes straight through. Going through plays a chime and keeps the room on screen
@@ -188,9 +191,9 @@ A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. Inventory uses the same colored icons.
 
-The water ripples as you fish. Aim at one of the four bright cyan tiles
-for an 85% bite chance instead of the usual 75%. At the end of the west
-trail, face north for a bonus spot or east for ordinary water.
+All water ripples in the same blue. Four unmarked tiles give an 85% bite
+chance instead of the usual 75%. At the end of the west trail, face north
+for a bonus spot or east for ordinary water.
 Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
@@ -405,7 +408,7 @@ After accepting *The Wolf Problem*, open the journal with keypad **1** to
 see the current and required counts beside each active quest. Select a quest
 to see each objective. A cast makes a rising tone as you fire, a confirmed hit
 makes a short impact sound, and a dying wolf gives a falling howl that nearby
-players in the room can hear. At **3/3**, speak to the Village Elder for **50 gold and
+players in the room can hear. At **6/6**, speak to the Village Elder for **50 gold and
 100 XP**. He remembers the turn-in on later visits.
 
 ## Android APK builds
