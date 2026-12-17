@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Lelia Online · Beta</title>
+<style>
+  :root { --ink:#efe6cf; --dim:#9c927c; --gold:#e8c25a; --red:#d4512d; --panel:#1b1712; --edge:#3a3126; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #0d0b08; color: var(--ink);
+    font: 15px/1.45 "Trebuchet MS", Verdana, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; }
+  header { width: 100%; max-width: 1120px; padding: 14px 18px 6px; display: flex;
+    align-items: baseline; gap: 14px; }
+  h1 { margin: 0; font: bold 26px/1 Georgia, serif; letter-spacing: .18em; color: var(--gold); }
+  header .tag { color: var(--dim); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+  header .who { margin-left: auto; font-size: 13px; color: var(--dim); }
+  header button.link { background: none; border: 0; color: var(--gold); cursor: pointer; font: inherit; padding: 0 0 0 8px; }
+  main { width: 100%; max-width: 1120px; padding: 8px 18px 24px; display: flex; gap: 22px;
+    align-items: flex-start; justify-content: center; flex-wrap: wrap; }
+
+  /* Sign-in */
+  #signin { margin-top: 8vh; width: 100%; max-width: 380px; background: var(--panel);
+    border: 1px solid var(--edge); border-radius: 10px; padding: 26px 26px 22px; }
+  #signin h2 { margin: 0 0 6px; font: bold 19px Georgia, serif; }
+  #signin p { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
+  #pin { width: 100%; font: bold 28px/1 "Courier New", monospace; letter-spacing: .3em; text-align: center;
+    padding: 12px 8px; background: #0d0b08; color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; }
+  #pin:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  #go { margin-top: 14px; width: 100%; padding: 12px; border: 0; border-radius: 6px; cursor: pointer;
+    background: var(--gold); color: #1b1408; font: bold 16px "Trebuchet MS", sans-serif; letter-spacing: .06em; }
+  #go:disabled { opacity: .5; cursor: default; }
+  #msg { min-height: 1.4em; margin-top: 12px; font-size: 14px; color: var(--red); }
+
+  /* Game */
+  #game { display: none; flex-direction: column; align-items: center; gap: 10px; }
+  #screen { position: relative; background: #000; border: 1px solid var(--edge); border-radius: 6px;
+    width: min(640px, 94vw); aspect-ratio: 4 / 3; overflow: hidden; }
+  #canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+  #status { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: var(--dim); font-size: 14px; text-align: center; padding: 20px; }
+  .keys { color: var(--dim); font-size: 13px; text-align: center; max-width: 640px; }
+  .keys b { color: var(--ink); font-weight: normal; background: #221d16; border: 1px solid var(--edge);
+    border-radius: 3px; padding: 0 5px; font-family: "Courier New", monospace; }
+
+  /* On-screen controller */
+  #pad { display: none; width: 236px; background: linear-gradient(#2a241c, #17130e); border: 1px solid var(--edge);
+    border-radius: 16px; padding: 16px 16px 18px; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #pad .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  #pad button { font: bold 16px "Trebuchet MS", sans-serif; color: #2b2116; background: #d9caa6;
+    border: 0; border-radius: 7px; height: 40px; cursor: pointer; box-shadow: 0 3px 0 #8f7f5c; touch-action: none; }
+  #pad button.small { font-size: 12px; letter-spacing: .04em; }
+  #pad button.down { transform: translateY(2px); box-shadow: 0 1px 0 #8f7f5c; background: #f2e3bd; }
+  #disc { position: relative; width: 168px; height: 168px; margin: 18px auto 4px; border-radius: 50%;
+    background: radial-gradient(circle at 50% 45%, #b8a57c, #6e5e40 70%, #4c402b); cursor: pointer; touch-action: none;
+    box-shadow: inset 0 0 0 6px #3a3022, 0 3px 0 #0005; }
+  #disc::after { content: ""; position: absolute; left: 50%; top: 50%; width: 26px; height: 26px; margin: -13px;
+    border-radius: 50%; background: #3a3022; }
+  #knob { position: absolute; left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px; border-radius: 50%;
+    background: var(--gold); opacity: 0; z-index: 1; pointer-events: none; }
+  #pad .sides { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  #pad .sides button { background: #5d5140; color: var(--ink); box-shadow: 0 3px 0 #2c251c; }
+  #pad .label { color: var(--dim); font-size: 11px; text-align: center; letter-spacing: .1em; margin: 12px 0 6px; }
+  @media (max-width: 920px) { #pad { width: min(340px, 94vw); } #disc { width: 190px; height: 190px; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>LELIA</h1><span class="tag">Online · Beta</span>
+  <span class="who" id="who" hidden>Signed in<button class="link" id="signout">Use another PIN</button></span>
+</header>
+<main>
+  <form id="signin" autocomplete="off">
+    <h2>Enter your beta PIN</h2>
+    <p>Your PIN is the eight digits we sent you. It keeps your heroes with you on any browser.</p>
+    <input id="pin" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Beta PIN" autofocus>
+    <button id="go" type="submit">Play</button>
+    <div id="msg" role="status"></div>
+  </form>
+
+  <section id="game">
+    <div id="screen">
+      <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+      <div id="status">Loading Lelia…</div>
+    </div>
+    <div class="keys">
+      Keyboard: <b>arrows</b> disc · <b>0</b>–<b>9</b> keypad · <b>Enter</b> ENTER · <b>Backspace</b> CLEAR ·
+      <b>Space</b> <b>Z</b> <b>X</b> side buttons
+    </div>
+  </section>
+
+  <section id="pad" aria-label="Controller">
+    <div class="grid" id="keypad"></div>
+    <div id="disc"><div id="knob"></div></div>
+    <div class="label">SIDE BUTTONS</div>
+    <div class="sides">
+      <button data-key="90">L</button><button data-key="32">TOP</button><button data-key="88">R</button>
+    </div>
+  </section>
+</main>
+
+<script>
+"use strict";
+// ---- Settings ---------------------------------------------------------------
+// The realm the players join, and its number in the realm list (FINKEEP is 1).
+const REALM = "https://paralellia.73-114-44-177.sslip.io";
+const REALM_ID = 1;
+// ---------------------------------------------------------------------------
+
+// The cartridge keeps a realm's token in FujiNet app key 16 + realm number.
+const TOKEN_KEY = "paralellia.fujinet.494d01" + (16 + REALM_ID).toString(16).padStart(2, "0");
+const $ = (id) => document.getElementById(id);
+
+function signedIn() { return /^[0-9a-f]{32}$/.test(localStorage.getItem(TOKEN_KEY) || ""); }
+
+$("pin").addEventListener("input", (e) => {
+  const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+  e.target.value = digits.length > 4 ? digits.slice(0, 4) + " " + digits.slice(4) : digits;
+});
+
+$("signin").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const pin = $("pin").value.replace(/\D/g, "");
+  if (pin.length !== 8) { $("msg").textContent = "A PIN has eight digits."; return; }
+  $("go").disabled = true; $("msg").textContent = "";
+  try {
+    const response = await fetch(`${REALM}/v1/pin/${pin}`, { method: "POST", cache: "no-store" });
+    const text = (await response.text()).trim();
+    if (response.ok && /^[0-9a-f]{32}$/.test(text)) {
+      localStorage.setItem(TOKEN_KEY, text);
+      start();
+      return;
+    }
+    $("msg").textContent = response.status === 429 ? "Too many tries. Wait a minute and try again."
+                                                    : "That PIN isn't on the list. Check the digits.";
+  } catch (err) {
+    $("msg").textContent = "Can't reach the realm right now. Try again in a moment.";
+  }
+  $("go").disabled = false;
+});
+
+$("signout").addEventListener("click", () => {
+  if (!confirm("Sign this browser out? You'll need your PIN to come back.")) return;
+  localStorage.removeItem(TOKEN_KEY);
+  location.reload();
+});
+
+// ---- Controller -------------------------------------------------------------
+// Buttons send the same keys as the keyboard (see paralellia.kbd).
+function sendKey(code, down) {
+  const event = new KeyboardEvent(down ? "keydown" : "keyup", { bubbles: true, cancelable: true });
+  Object.defineProperty(event, "keyCode", { get: () => code });
+  Object.defineProperty(event, "which", { get: () => code });
+  document.dispatchEvent(event);
+}
+
+function holdable(button, code) {
+  const press = (e) => { e.preventDefault(); button.setPointerCapture?.(e.pointerId); button.classList.add("down"); sendKey(code, true); resume(); };
+  const release = () => { if (!button.classList.contains("down")) return; button.classList.remove("down"); sendKey(code, false); };
+  button.addEventListener("pointerdown", press);
+  button.addEventListener("pointerup", release);
+  button.addEventListener("pointercancel", release);
+  button.addEventListener("lostpointercapture", release);
+}
+
+const KEYPAD = [["1", 49], ["2", 50], ["3", 51], ["4", 52], ["5", 53], ["6", 54],
+                ["7", 55], ["8", 56], ["9", 57], ["CLEAR", 8], ["0", 48], ["ENTER", 13]];
+for (const [label, code] of KEYPAD) {
+  const button = document.createElement("button");
+  button.textContent = label;
+  if (label.length > 1) button.className = "small";
+  $("keypad").appendChild(button);
+  holdable(button, code);
+}
+document.querySelectorAll("#pad .sides button").forEach((b) => holdable(b, Number(b.dataset.key)));
+
+// The disc: eight directions from where the pointer is, as arrow keys.
+const ARROWS = { up: 38, down: 40, left: 37, right: 39 };
+let held = new Set();
+function setDisc(dirs) {
+  for (const d of held) if (!dirs.has(d)) sendKey(ARROWS[d], false);
+  for (const d of dirs) if (!held.has(d)) sendKey(ARROWS[d], true);
+  held = dirs;
+}
+function discAt(e) {
+  const box = $("disc").getBoundingClientRect();
+  const x = e.clientX - (box.left + box.width / 2), y = e.clientY - (box.top + box.height / 2);
+  const knob = $("knob");
+  if (Math.hypot(x, y) < box.width * 0.12) { knob.style.opacity = 0; return setDisc(new Set()); }
+  const sector = Math.round(Math.atan2(-y, x) / (Math.PI / 4));      // 0 east, 2 north, ±4 west
+  const dirs = new Set();
+  if ([1, 2, 3].includes(sector)) dirs.add("up");
+  if ([-1, -2, -3].includes(sector)) dirs.add("down");
+  if ([3, 4, -4, -3].includes(sector)) dirs.add("left");
+  if ([1, 0, -1].includes(sector)) dirs.add("right");
+  const angle = sector * Math.PI / 4, r = box.width * 0.33;
+  knob.style.transform = `translate(${Math.cos(angle) * r}px, ${-Math.sin(angle) * r}px)`;
+  knob.style.opacity = 0.9;
+  setDisc(dirs);
+}
+let discPointer = null;
+$("disc").addEventListener("pointerdown", (e) => {
+  e.preventDefault(); discPointer = e.pointerId; $("disc").setPointerCapture(e.pointerId); discAt(e); resume();
+});
+$("disc").addEventListener("pointermove", (e) => { if (e.pointerId === discPointer) discAt(e); });
+for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+  $("disc").addEventListener(type, (e) => {
+    if (e.pointerId !== discPointer) return;
+    discPointer = null; $("knob").style.opacity = 0; setDisc(new Set());
+  });
+}
+
+// Browsers start sound only after a tap or key press.
+function resume() { try { if (window.SDL && SDL.audioContext && SDL.audioContext.state !== "running") SDL.audioContext.resume(); } catch (e) {} }
+document.addEventListener("keydown", resume);
+
+// ---- Emulator ---------------------------------------------------------------
+const FILES = { "paralellia.bin": "paralellia.bin", "paralellia.cfg": "paralellia.cfg",
+                "paralellia_exec.bin": "miniexec.bin", "paralellia_grom.bin": "minigrom.bin",
+                "paralellia.kbd": "paralellia.kbd" };
+
+async function start() {
+  $("signin").style.display = "none";
+  $("game").style.display = "flex";
+  $("pad").style.display = "block";
+  $("who").hidden = false;
+  const version = document.querySelector('meta[name="build"]')?.content || Date.now();
+  let files;
+  try {
+    files = await Promise.all(Object.entries(FILES).map(async ([name, url]) => {
+      const response = await fetch(`${url}?v=${version}`, { cache: "no-cache" });
+      if (!response.ok) throw new Error(url);
+      return [name, new Uint8Array(await response.arrayBuffer())];
+    }));
+  } catch (err) {
+    $("status").textContent = `Couldn't load ${err.message}. Check that every file was uploaded.`;
+    return;
+  }
+  window.Module = Object.assign(window.Module || {}, {
+    realmOrigin: REALM,
+    canvas: $("canvas"),
+    preRun: [() => { for (const [name, data] of files) FS.writeFile(name, data); }],
+    // jzIntv starts (and its sound) on the first click or tap.
+    onRuntimeInitialized: () => {
+      $("status").textContent = "Click or tap to start";
+      $("status").style.cursor = "pointer";
+      const go = () => { $("status").style.display = "none"; resume(); };
+      document.addEventListener("pointerdown", go, { once: true });
+    },
+    print: (t) => { if (!/^cycles ahead|^AVI/.test(t)) console.log(t); },
+    printErr: (t) => console.warn(t),
+  });
+  const script = document.createElement("script");
+  script.src = `jzintv.js?v=${version}`;
+  script.onerror = () => { $("status").textContent = "Couldn't load the emulator (jzintv.js)."; };
+  document.body.appendChild(script);
+}
+
+if (signedIn()) start();
+</script>
+<script src="fujinet.js"></script>
+</body>
+</html>

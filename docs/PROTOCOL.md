@@ -191,6 +191,20 @@ formulas are designed. The sheet also includes the last assigned `color_slot`
 name, quantity, and optional rarity of each carried stack. Name lookup is
 case-insensitive. An unknown character returns HTTP 404.
 
+### `POST /v1/pin/{pin}` (public)
+
+The web player's sign-in. `pin` is a beta tester's eight digits; the reply is
+that player's 32-character token (the same token every time, so a tester can
+use several browsers), which the page stores as the cartridge's realm
+credential. An unknown PIN is 404; after 20 wrong PINs in a minute across the
+realm every attempt gets 429 until the minute passes. `server/beta_pins.py`
+creates, lists and revokes PINs (revoking also replaces the player's token).
+
+The realm answers cross-site requests from the sites in `INTV_WEB_ORIGINS`
+(space separated; default leliaonline.com and www.leliaonline.com, http and
+https), so the web player can run on the project site. Requests carry no
+Content-Type, so browsers send them without a preflight.
+
 ### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated)
 
 The realm composes some cartridge screens so they can grow without ROM space.

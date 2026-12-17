@@ -1,0 +1,180 @@
+--- a/src/jzintv_em.c
++++ b/src/jzintv_em.c
+@@ -205,15 +205,18 @@
+ 
+ LOCAL char *fixed_argv[] =
+ {
++    /*  Paralellia's web build: the page writes these files into the       */
++    /*  in-memory filesystem before main() (see client/web/index.html).     */
+     "jzintv",
++    "--rom-path=/",                 /*  where the page put the files       */
+     "-z640x480x32",
+-    "-e", "miniexec.bin",
+-    "-g", "minigrom.bin",
+-    "-E", "fake_ecs.bin",
+-    "-s1",
++    "-e", "paralellia_exec.bin",
++    "-g", "paralellia_grom.bin",
+     "-r0",  /* Cannot use jzIntv's typical rate control */
+     "-a44100",
+-    "game.bin",
++    "--fujinet=web:1",              /*  answered by the page's fujinet.js  */
++    "--kbdhackfile=paralellia.kbd",
++    "paralellia.bin",
+     NULL
+ };
+ 
+@@ -260,8 +263,8 @@
+ 
+     jzintv_state = JZINTV_WAITCLICK;
+     saw_click = 0;
+-    emscripten_set_mousedown_callback(0, 0, 0, start_on_click_mouse);
+-    emscripten_set_touchstart_callback(0, 0, 0, start_on_click_touch);
++    emscripten_set_mousedown_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, 0, 0, start_on_click_mouse);
++    emscripten_set_touchstart_callback(EMSCRIPTEN_EVENT_TARGET_DOCUMENT, 0, 0, start_on_click_touch);
+     emscripten_set_main_loop(jzintv_state_machine, -60, 0);
+ 
+     return 0;
+@@ -422,13 +425,11 @@
+                 return;
+             }
+ 
+-            if (intv.chg_evt_map)
++            if (intv.do_evt_map_chgd)
+             {
+-                event_change_active_map(&intv.event,
+-                                        (ev_map_change_req)intv.chg_evt_map);
+                 pad_reset_inputs(&intv.pad0);
+                 pad_reset_inputs(&intv.pad1);
+-                intv.chg_evt_map = 0;
++                intv.do_evt_map_chgd = 0;
+             }
+ 
+             if (paused)
+--- a/src/plat/main_sdl.c
++++ b/src/plat/main_sdl.c
+@@ -2,7 +2,17 @@
+ #include "config.h"
+ #include "sdl_jzintv.h"
+ 
++#ifdef __EMSCRIPTEN__
++/* SDL 1.2 renames main, and this Emscripten only keeps an argument-free
++   main as the entry point; the web build takes no command line anyway. */
++#undef main
++int main(void)
++{
++    return jzintv_entry_point(0, NULL);
++}
++#else
+ int main(int argc, char *argv[])
+ {
+     return jzintv_entry_point(argc, argv);
+ }
++#endif
+--- a/src/gfx/gfx_sdl1.c
++++ b/src/gfx/gfx_sdl1.c
+@@ -25,6 +25,8 @@
+ #include "gfx/gfx.h"
+ #include "gfx/gfx_prescale.h"
+ #include "gfx/gfx_scale.h"
++
++int gfx_force_4_3 = 0;  /* --aspect-4-3 only affects the SDL2 renderer */
+ //#include "file/file.h"
+ #include "mvi/mvi.h"
+ #include "avi/avi.h"
+--- a/src/fujinet/fujinet.c
++++ b/src/fujinet/fujinet.c
+@@ -36,11 +36,51 @@
+ #include "file/file.h"
+ #include "bincfg/bincfg.h"
+ #include "bincfg/legacy.h"
++
+ #include "jlp/jlp.h"
+ #include "misc/jzprint.h"
+ #include "fujinet/fujibus.h"
+ #include "fujinet/fujinet.h"
+ 
++#ifdef __EMSCRIPTEN__
++/* ------------------------------------------------------------------------ */
++/*  Web transport.  A browser has no TCP sockets and no FujiNet adapter, so */
++/*  the page itself answers each mailbox transaction (see the game's        */
++/*  client/web/fujinet.js): fujinet_web_request() hands it the request and  */
++/*  the page calls fujinet_web_reply() when it is done, possibly frames     */
++/*  later (an HTTP request).  The mailbox handshake was asynchronous on     */
++/*  real hardware already, so the cartridge simply waits on ACKSEQ.         */
++/* ------------------------------------------------------------------------ */
++#include <emscripten.h>
++
++EM_JS(void, fujinet_web_request, (int device, int command, int nparam,
++                                   const uint32_t *params,
++                                   const uint8_t *payload, int len), {
++    Module.fujinetRequest(device, command,
++                          Array.from(HEAPU32.subarray(params >> 2, (params >> 2) + nparam)),
++                          HEAPU8.slice(payload, payload + len));
++});
++
++LOCAL fujinet_t *fujinet_web_owner;
++LOCAL void fujinet_finish_txn(fujinet_t *const fn, fb_status_t st,
++                              const fb_reply_t *const reply);
++
++/*  Called by the page: `ack` nonzero for FUJICMD_ACK, then the payload.    */
++EMSCRIPTEN_KEEPALIVE
++void fujinet_web_reply(int ack, const uint8_t *data, int len)
++{
++    fb_reply_t reply;
++
++    if (!fujinet_web_owner)
++        return;
++    reply.device   = 0;
++    reply.command  = ack ? FUJICMD_ACK : FUJICMD_NAK;
++    reply.data     = data;
++    reply.data_len = (uint16_t)len;
++    fujinet_finish_txn(fujinet_web_owner, FB_OK, &reply);
++}
++#endif
++
+ #if defined(_WIN32) || defined(WIN32)
+ #  include <direct.h>
+ #else
+@@ -289,6 +329,19 @@
+         jzp_printf("FUJINET: txn seq=%d dev=%.2X cmd=%.2X nparam=%d "
+                    "txlen=%d\n", seq, device, cmd, nparam, txlen);
+ 
++#ifdef __EMSCRIPTEN__
++    {
++        uint32_t values[8];
++        for (i = 0; i < nparam; i++)
++            values[i] = params[i].value;
++        fujinet_web_owner = fn;
++        fn->state    = FUJINET_ST_RXWAIT;
++        fn->deadline = per->now + FUJINET_MS(15000);
++        fujinet_web_request(device, cmd, (int)nparam, values, txpayload, txlen);
++        return;
++    }
++#endif
++
+     /*  Not connected right now?  Fail immediately -- there's no USB-       */
+     /*  enumeration race to wait out the way there is on real hardware.     */
+     if (fn->state != FUJINET_ST_IDLE || !fn_sock_connected(&fn->sock))
+@@ -1268,6 +1321,11 @@
+     {
+         case FUJINET_ST_DISCONNECTED:
+         {
++#ifdef __EMSCRIPTEN__
++            fn->ram[OFS(FUJI_MB_LINK)] = 1;   /*  The page is the adapter.     */
++            fn->state = FUJINET_ST_IDLE;
++            break;
++#endif
+             if (per->now < fn->reconnect_at)
+                 break;
+ 
+@@ -1352,6 +1410,9 @@
+                 fujinet_finish_txn(fn, FB_ETIMEOUT, NULL);
+                 break;
+             }
++#ifdef __EMSCRIPTEN__
++            break;   /*  The page replies through fujinet_web_reply().      */
++#endif
+ 
+             while (fn->seen_end < 2 && fn->rxlen < sizeof(fn->rxbuf))
+             {
