@@ -138,8 +138,6 @@ CONST SLOT_UP = 12
 CONST SLOT_DOWN = 13
 CONST SLOT_BUTTON = 14
 CONST HUD_ROW = 0
-' Frames per pixel while walking: 1 crosses a card in 8 frames.
-CONST WALK_FRAMES = 1
 CONST MAX_CARD_STEPS = 4  ' Realm limit for a single movement report.
 ' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
 CONST CLASS_CARD = $0850
@@ -1120,6 +1118,8 @@ room_frame: PROCEDURE
     END IF
     GOSUB effect_frame
     GOSUB sound_frame
+    ' Heroes walk three pixels every four frames, even across card boundaries.
+    walk_tick = (walk_tick + 1) AND 3
     GOSUB step_local
     GOSUB step_remotes
     ' Starting a step also lifts the hero into a sprite. Stage one row on
@@ -1138,9 +1138,7 @@ step_local: PROCEDURE
         IF moving THEN GOSUB place_me_sprite
         RETURN
     END IF
-    walk_tick = walk_tick + 1
-    IF walk_tick < WALK_FRAMES THEN RETURN
-    walk_tick = 0
+    IF walk_tick = 0 THEN RETURN
     IF me_x < me_col * 8 THEN me_x = me_x + 1
     IF me_x > me_col * 8 THEN me_x = me_x - 1
     IF me_y < me_row * 8 THEN me_y = me_y + 1
@@ -1254,7 +1252,7 @@ END
 step_one: PROCEDURE
     #queued_steps = #queued_steps + 1
     ' Leave the old card first, so whatever else stands there shows again.
-    moving = 1 : walk_tick = 0
+    moving = 1
     ecell = me_row * 20 + me_col
     me_col = try_col : me_row = try_row
     GOSUB draw_cell
@@ -4955,12 +4953,16 @@ peer_claim:
         END IF
     END IF
 peer_advance:
+    ' Match local walking unless a deep queue needs to catch up.
+    #pixels = 1
+    IF #depth(rh) > 5 THEN
+        IF #stride(rh) < 7 THEN #pixels = 2  ' Always land exactly on corners.
+    ELSEIF walk_tick = 0 THEN
+        RETURN
+    END IF
     IF ra AND #shown(rh) <> ABSENT THEN
         #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
     END IF
-    ' A deep queue catches up at two pixels/frame. Always land exactly on corners.
-    #pixels = 1
-    IF #depth(rh) > 5 AND #stride(rh) < 7 THEN #pixels = 2
     IF #direction(rh) = 1 THEN
         #px(rh) = #px(rh) + #pixels
     ELSEIF #direction(rh) = -1 THEN
