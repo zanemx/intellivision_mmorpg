@@ -34,7 +34,7 @@ something about 96% of the time, usually silver. Fenris always drops five
 silver and two wolf pelts, with chances for a fang, a potion and his
 exclusive Fenris Claw. In the [loot notice](docs/screenshots/wolf-loot.png),
 `+5S +WOLF FANG +2` means five silver, a fang and two other item stacks.
-Press **9** for the full inventory. Silver stacks separately from shop gold.
+Press **9** for your bag. Silver stacks separately from shop gold.
 
 In the Training Grounds, the southern drawbridge crosses the moat
 [during the day](docs/screenshots/training-bridge-day.png) and
@@ -94,7 +94,7 @@ otherwise you stop where you are.
 | **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |
 | **7** | Character screen: summary, attributes, combat, talents, moves, gear and inventory pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
-| **9** | Inventory |
+| **9** | Bag |
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or a side button) | Fish when facing water from shore |
 
@@ -104,18 +104,25 @@ speaker. The party screen lists your party and the heroes in the room: pick
 INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
 **JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
 
-In the inventory, browse stacks with **Up/Down**, then press **ENTER** (or a
-side button) to use or discard one item. Press **9** again to close it.
+The bag shows eight items as 16x16 icons in two rows of four, with how many
+you carry under each and silver in the title. The disc moves the arrow, and
+the selected item's name and use show below. **ENTER** opens it: choose
+**USE** (food and potions), **EQUIP** (gear) or **DESTROY**, which asks once
+(**DESTROY ALL 3?**: **ENTER** destroys, **CLEAR** keeps). More than eight
+kinds of item continue on a second bag page below the first. **CLEAR** goes
+back; at the bag, it closes it.
 
 At Grobers Lake, face the water from shore and press **ENTER** to fish.
 Most tiles give you a 75% chance to land a fish. Four unmarked spots
-raise that to 85%. Press **5** for **Professions** to see
-your fishing level and the species and rarity of your latest catch.
+raise that to 85%. For now the lake holds one fish, the Yellow Perch that
+Fisherman Reed's quest asks for; perch you catch before accepting it count,
+so with six in your bag you can hand them in right away. Press **5** for
+**Professions** to see your fishing level and your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.
 
 Visit Fisherman Reed's **Tackle shop** for bait and a Fine Pole. Together
 they raise the catch chance to 90% in ordinary water and 100% at a bonus
-spot. They also make rare fish more likely. Choose
+spot. Choose
 **Cook fish** at Reed to turn a catch into a meal. Eat it from your bag
 to restore health and boost Will for five minutes.
 

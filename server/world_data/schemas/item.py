@@ -14,6 +14,16 @@ RARITY_CODES = {"poor": 1, "common": 2, "uncommon": 6, "rare": 3, "epic": 4, "le
 class ItemDefinition(WorldDefinition):
     rarity: ItemRarity | None = None
     price: NonNegativeInt | None = None
+    # 16 rows of 16 characters, "#" for a lit pixel: the cartridge's 16x16
+    # icon on the gear page and in the bag.
+    icon: list[str] | None = None
+
+    @field_validator("icon")
+    @classmethod
+    def sixteen_by_sixteen(cls, rows):
+        if rows is not None and (len(rows) != 16 or any(len(r) != 16 or set(r) - set("#.") for r in rows)):
+            raise ValueError("icon must be 16 rows of 16 '#' or '.' characters")
+        return rows
 
     @property
     def rarity_code(self) -> int:
@@ -34,15 +44,6 @@ class GearDefinition(ItemDefinition):
     level: PositiveInt = 1
     durability: PositiveInt = 20
     bonuses: dict[GearStat, int] = {}
-    # 16 rows of 16 characters, "#" for a lit pixel: the cartridge's 16x16 icon.
-    icon: list[str] | None = None
-
-    @field_validator("icon")
-    @classmethod
-    def sixteen_by_sixteen(cls, rows):
-        if rows is not None and (len(rows) != 16 or any(len(r) != 16 or set(r) - set("#.") for r in rows)):
-            raise ValueError("icon must be 16 rows of 16 '#' or '.' characters")
-        return rows
 
 
 class WeaponDefinition(GearDefinition):

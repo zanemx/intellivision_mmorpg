@@ -1,9 +1,9 @@
 id: minnow_census
-name: Bash Counts Minnows
+name: Bash Counts Perch
 quest_id: minnow_census
 offer:
   lines:
-    - "Are the mud minnows"
+    - "Are the yellow perch"
     - "in Grobers Lake now?"
     - "Count two for me."
     - "Yours count too!"
@@ -13,11 +13,11 @@ offer:
 active:
   lines:
     - "Check your bag for"
-    - "two Mud Minnows."
+    - "two Yellow Perch."
     - "You can keep them."
 turn_in:
   lines:
-    - "Two Mud Minnows!"
+    - "Two Yellow Perch!"
     - "The lake is mending."
 completed:
   lines: ["Good fishing to you."]

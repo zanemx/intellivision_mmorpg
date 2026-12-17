@@ -1,9 +1,9 @@
 id: six_yellow_perch
 name: Six Yellow Perch
 repeatable: true
-description: Fish from the shore of Grobers Lake. Return to Fisherman Reed after landing six Yellow Perch.
+description: Bring Fisherman Reed six Yellow Perch from Grobers Lake. Perch already in your bag count.
 objectives:
-  - type: catch
+  - type: deliver
     item_id: yellow_perch
     count: 6
 turn_in_npc_id: lake_fisherman

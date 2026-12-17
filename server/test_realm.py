@@ -636,6 +636,37 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM character_talents").fetchone(), (0,))
             self.assertIn("POINTS 2", post("screen/8/0/0", fighter).decode())
 
+    def test_icon_bag_opens_uses_and_destroys_stacks(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/SATCHEL", token)
+            self.assertEqual(post("characters/SATCHEL/enter", token), b"OK")
+            cid = db.execute("SELECT character_id FROM characters WHERE name = 'SATCHEL'").fetchone()[0]
+            db.execute("DELETE FROM character_inventory WHERE character_id = %s", (cid,))
+            for item_id, quantity in (("fish_stew", 2), ("leather_cap", 1), ("silver", 40), ("wolf_fang", 3)):
+                db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,%s,%s)",
+                           (cid, item_id, quantity))
+            bag = post("screen/10/0/0", token).decode()
+            self.assertTrue(bag.startswith("Wd84"))  # a top-down 4-column grid of 8 slots, ENTER opens screen 4
+            self.assertIn("40 SILVER", bag)  # silver is money, not a slot
+            self.assertIn("FISH STEW", bag)
+            self.assertEqual(len(post("screen/1/4/0", token)), 128)
+            self.assertEqual(len(post("screen/1/5/0", token)), 128)
+            self.assertIn("LEATHER CAP", post("screen/10/0/1", token).decode())
+            # Slots sort by item id: fish_stew, leather_cap, wolf_fang.
+            stew = post("screen/4/0/0", token).decode()
+            self.assertTrue(stew.startswith("W12;"))  # USE (screen 11) highlighted, then DESTROY
+            self.assertIn(">USE", stew)
+            self.assertIn(">EQUIP", post("screen/4/1/0", token).decode())
+            fang = post("screen/4/2/0", token).decode()
+            self.assertTrue(fang.startswith("W11<"))  # only DESTROY (screen 12)
+            self.assertIn("DESTROY ALL 3", post("screen/12/2/0", token).decode())
+            self.assertIn("DESTROYED", post("screen/13/2/0", token).decode())
+            self.assertNotIn("WOLF FANG", post("screen/10/0/0", token).decode())
+            post("screen/11/0/0", token)  # eat a stew
+            self.assertEqual(db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
+                                        " AND item_id = 'fish_stew'", (cid,)).fetchone()[0], 1)
+
     def test_talent_points_ladder_and_bonuses(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
@@ -1332,7 +1363,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"20 gold / 60 XP", post(elder + "1?q=" + key, token))
             self.assertEqual(post("journal/0", token), b"L0")
 
-    def test_fisherman_counts_six_new_perch_and_pays_once(self):
+    def test_fisherman_takes_six_carried_perch_and_pays_once(self):
         with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             custom = self.fishing_world(100)
             loot = custom / "loot_tables/grobers_lake.yaml"
@@ -1361,32 +1392,33 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 menu = post(talk + "0?menu=1", token)
                 self.assertTrue(menu.startswith(b"CFisherman Reed"))
                 self.assertIn(b"See those reeds?", post(talk + "0?q=" + menu[81:93].decode(), token))
-                self.assertIn(b"The fish are yours", post(talk + "1", token))
+                self.assertIn(b"bag already count", post(talk + "1", token))
                 self.assertIn(b"Cast from the bank", post("accept/5/5/5", token))
+                # Perch caught before the quest count; other fish don't.
                 grant_item(db, initialize_world(custom), cid, "yellow_perch", 2)
                 self.assertEqual(post(cast + "1", token)[10:11], b"5")
-                self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/6"))
+                self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/6"))
                 self.assertEqual(marker(post, token), 2)
 
             stock_lake("yellow_perch")
             with server(custom) as (post, _):
-                for caught in range(1, 7):
+                for caught in range(1, 5):
                     db.execute("UPDATE characters SET fish_ready=0 WHERE character_id=%s", (cid,))
                     action = cast + str(caught + 1)
                     for reply in race([lambda: post(action, token)] * 2):
                         self.assertEqual(reply[10:11], b"5")
-                    self.assertTrue(post("journal/0", token).rstrip().endswith(f"{caught}/6".encode()))
-                    self.assertEqual(marker(post, token), 3 if caught == 6 else 2)
+                    self.assertTrue(post("journal/0", token).rstrip().endswith(f"{caught + 2}/6".encode()))
+                    self.assertEqual(marker(post, token), 3 if caught == 4 else 2)
                 entry = post("journal/0", token)[2:12].decode()
                 pages = post(f"quest/{entry}/0", token) + post(f"quest/{entry}/1", token)
-                self.assertIn(b"Catch Yellow Perch", pages)
-                self.assertIn(b"6/6 caught", pages)
+                self.assertIn(b"Deliver 6 Yellow", pages)
+                self.assertIn(b"6 in bag", pages)
                 post("play/5/40/48", token)
                 self.assertIn(b"Six yellow perch!", post(talk + "0", token))
                 rewards = race([lambda: post(talk + "1", token)] * 2)
                 self.assertEqual(sum(b"60 gold / 120 XP" in reply for reply in rewards), 1)
                 self.assertEqual(post("journal/0", token), b"L0")
-                self.assertIn(b"Yellow Perch x8", post("inventory/0", token))
+                self.assertNotIn(b"Yellow Perch", post("inventory/0", token))  # Reed kept all six.
                 self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
                                             (cid,)).fetchone(), (60, 120))
                 self.assertEqual(marker(post, token), 1)
@@ -1396,7 +1428,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             # A paid run from an earlier session becomes a new offer on page zero.
             with server(custom) as (post, _):
                 self.assertIn(b"See those reeds?", post(talk + "0", token))
-                self.assertIn(b"The fish are yours", post(talk + "1", token))
+                self.assertIn(b"bag already count", post(talk + "1", token))
                 accepts = race([lambda: post("accept/5/5/5", token)] * 2)
                 self.assertEqual(accepts[0], accepts[1])
                 second = post("journal/0", token)
@@ -1407,7 +1439,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(post(f"quest/{entry}/0", token), b"GONE")
                 for caught in range(1, 7):
                     db.execute("UPDATE characters SET fish_ready=0 WHERE character_id=%s", (cid,))
-                    self.assertEqual(post(cast + str(7 + caught), token)[10:11], b"5")
+                    reply = post(cast + str(5 + caught), token)
+                    self.assertEqual(reply[10:11], b"5", (caught, reply[:40]))
                 post("play/5/40/48", token)
                 self.assertIn(b"Six yellow perch!", post(talk + "0", token))
                 self.assertIn(b"60 gold / 120 XP", post(talk + "1", token))
@@ -1553,7 +1586,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 menu = post(talk + "?menu=1", token)
                 self.assertEqual(menu[:1], b"C")
                 self.assertIn(b"! Six Yellow Perch", menu[21:41])
-                self.assertIn(b"! A Minnow Census", menu[41:61])
+                self.assertIn(b"! A Perch Census", menu[41:61])
                 self.assertIn(b"See those reeds?", post(talk, token))
                 db.execute("UPDATE characters SET experience=0 WHERE character_id=%s", (cid,))
                 self.assertEqual(post(accept, token), b"BLOCKED")
@@ -1563,60 +1596,60 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 entry = post("journal/0", token)[2:12].decode()
                 db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
                 menu = "talk/3/10/5/0?menu=1"
-                self.assertIn(b"! A Minnow Census", post(menu, token))
+                self.assertIn(b"! A Perch Census", post(menu, token))
                 post("abandon/" + entry, token)
                 self.assertEqual(post("journal/0", token), b"L0")
-                self.assertIn(b"! A Minnow Census", post(menu, token))
+                self.assertIn(b"! A Perch Census", post(menu, token))
                 db.execute("UPDATE player_positions SET area_id=5,x=40,y=48 WHERE player_id=%s", (pid,))
                 self.assertEqual(post(accept, token), b"BLOCKED")
                 self.assertIn(b"See those reeds?", post(talk, token))
                 self.assertIn(b"Cast from the bank", post(accept, token))
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"0/6"))
 
-    def test_bash_counts_ten_owned_minnows_immediately_and_pays_once(self):
+    def test_bash_counts_ten_owned_perch_immediately_and_pays_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/0/0/TALLY", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
             db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
-            db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'mud_minnow',10)", (cid,))
+            db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',10)", (cid,))
             key = choice_key("minnow_census")
             talk = "talk/3/10/5/0?q=" + key
             post(talk, token)
             self.assertIn(b"Check your bag", post("accept/3/10/5?q=" + key, token))
-            self.assertIn(b"A Minnow Census 2/2", post("journal/0", token))
-            self.assertIn(b"? A Minnow Census", post("talk/3/10/5/0?menu=1", token))
-            self.assertIn(b"Two Mud Minnows!", post(talk, token))
+            self.assertIn(b"A Perch Census 2/2", post("journal/0", token))
+            self.assertIn(b"? A Perch Census", post("talk/3/10/5/0?menu=1", token))
+            self.assertIn(b"Two Yellow Perch!", post(talk, token))
             reward = "talk/3/10/5/1?q=" + key
             self.assertIn(b"35 gold / 70 XP", post(reward, token))
             post(reward, token)
             self.assertEqual(db.execute("SELECT gold,experience FROM characters").fetchone(), (35, 70))
-            self.assertIn(b"Mud Minnow x10", post("inventory/0", token))
+            self.assertIn(b"Yellow Perch x10", post("inventory/0", token))
 
-    def test_existing_minnow_census_gets_inventory_credit_without_reaccepting(self):
+    def test_existing_perch_census_gets_inventory_credit_without_reaccepting(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/0/0/ANGLER", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'minnow_census')", (cid,))
-            db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'mud_minnow',10)", (cid,))
-            self.assertIn(b"A Minnow Census 0/2", post("journal/0", token))
-            db.execute("DELETE FROM schema_migrations WHERE version='029_minnow_census.sql'")
+            db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',10)", (cid,))
+            self.assertIn(b"A Perch Census 0/2", post("journal/0", token))
+            db.execute("DELETE FROM schema_migrations WHERE version='032_perch_census.sql'")
             migrate()
-            self.assertIn(b"A Minnow Census 2/2", post("journal/0", token))
+            self.assertIn(b"A Perch Census 2/2", post("journal/0", token))
             key = choice_key("minnow_census")
-            self.assertIn(b"Two Mud Minnows!", post("talk/3/10/5/0?q=" + key, token))
+            self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
             self.assertIn(b"35 gold / 70 XP", post("talk/3/10/5/1?q=" + key, token))
-            self.assertIn(b"Mud Minnow x10", post("inventory/0", token))
+            self.assertIn(b"Yellow Perch x10", post("inventory/0", token))
 
     def test_collection_credits_owned_fish_and_new_catches_once(self):
         with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             custom = self.fishing_world(100)
             path = custom / "loot_tables/grobers_lake.yaml"
             table = yaml.safe_load(path.read_text())
-            table["entries"] = [{"item_id": "mud_minnow", "quantity": 1, "chance_percent": 100}]
+            table["entries"] = [{"item_id": "yellow_perch", "quantity": 1, "chance_percent": 100}]
             path.write_text(yaml.safe_dump(table))
             with server(custom) as (post, _):
                 token = post("players")
@@ -1624,9 +1657,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='CREEL'").fetchone()
                 db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
                 db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
-                db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'mud_minnow',1)", (cid,))
+                db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',1)", (cid,))
                 offer = post("talk/3/10/5/0?menu=1", token)
-                self.assertIn(b"! A Minnow Census", offer[41:61])
+                self.assertIn(b"! A Perch Census", offer[41:61])
                 key = offer[93:105].decode()
                 post("talk/3/10/5/0?q=" + key, token)
                 post("accept/3/10/5?q=" + key, token)
@@ -1636,9 +1669,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(post(cast, token), post(cast, token))
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/2"))
                 db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
-                self.assertIn(b"Two Mud Minnows!", post("talk/3/10/5/0?q=" + key, token))
+                self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
                 self.assertIn(b"35 gold / 70 XP", post("talk/3/10/5/1?q=" + key, token))
-                self.assertIn(b"Mud Minnow x2", post("inventory/0", token))
+                self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
 
     def test_chain_checks_all_saved_completions_and_level_when_opening_and_accepting(self):
         with TemporaryDirectory() as temp, psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

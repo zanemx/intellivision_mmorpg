@@ -172,10 +172,11 @@ in from the gate's side (from the top when heading north), pushing the old one
 out, and heroes and wolves appear once it is in place. The screen has one
 ground color, so the outgoing room takes the new room's ground while it slides.
 Fisherman Reed stands just north of the west trail. Push the disc toward him
-and accept **Six Yellow Perch**. Press **1** to check your tally, then return
-to Reed after the sixth perch for 60 gold and 120 XP. You keep the fish.
-Speak to him again to accept another round. Each round needs six fresh catches
-and pays the same reward. When you finish your first round, Reed also offers
+and accept **Six Yellow Perch**. Perch already in your bag count, so with six
+you can turn it in at once. Press **1** to check your tally, then speak to Reed
+with six perch for 60 gold and 120 XP; he keeps the fish. Speak to him again to
+accept another round. Each round pays the same reward. Grobers Lake holds only
+Yellow Perch for now. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
@@ -187,7 +188,8 @@ you landed in its rarity color.
 A skill gain also flashes **FISHING LEVEL UP!**. Press **5** to open
 **Professions** and see your fishing level and last catch. Press **5** again
 or a side button to close it. Each successful catch has a 20% chance to raise
-fishing by one level. Inventory uses the same colored icons.
+fishing by one level. The bag (keypad **9**) shows each item as a 16x16 icon
+in its rarity color.
 
 All water ripples in the same blue. Four unmarked tiles give an 85% bite
 chance instead of the usual 75%. At the end of the west trail, face north
@@ -196,7 +198,8 @@ Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
 percentage points. Each cast uses one bait if available, even on a miss.
-Both upgrades also shift the odds toward rarer species.
+Both upgrades also shift the odds toward rarer species when a lake has more
+than one.
 
 | Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |

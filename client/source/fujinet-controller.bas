@@ -778,6 +778,8 @@ open_map_menu:
         #scr_id = 0 : GOSUB screen_view
     ELSEIF menu_key = MENU_PARTY THEN
         #scr_id = 6 : GOSUB screen_view
+    ELSEIF menu_key = MENU_BAG THEN
+        #scr_id = 10 : GOSUB screen_view
     ELSE
         GOSUB browse_list
     END IF
@@ -1730,9 +1732,10 @@ screen_fetch:
         END IF
     END IF
     CLS
-    #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45 : #scr_cols = 0
+    #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45 : #scr_cols = 0 : #scr_down = 0
     IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
         #scr_pages = (PEEK(FN_RX + 1) AND 255) - 48
+        IF #scr_pages > 48 THEN #scr_cols = #scr_pages - 48 : #scr_pages = 1 : #scr_down = 1  ' "a" on: a top-down grid
         IF #scr_pages > 16 THEN #scr_cols = #scr_pages - 16 : #scr_pages = 1  ' "A" on: a grid
         #scr_items = (PEEK(FN_RX + 2) AND 255) - 48
         #scr_target = (PEEK(FN_RX + 3) AND 255) - 48
@@ -1772,12 +1775,15 @@ screen_fetch:
     END IF
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
-    IF #scr_target < 0 OR #scr_target > 9 THEN #scr_target = 0
+    IF #scr_target < 0 OR #scr_target > 13 THEN #scr_target = 0
     ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
-    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3.
+    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
+    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
+    IF #scr_art <> 45 AND #scr_art < 65 THEN #scr_art = #scr_art + (#scr_sel / 8) * 256
     IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN
         #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
         #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
+        IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
         FOR #art_pick = 0 TO 1
             #scr_page = #art_base + #art_pick
             request_kind = LOAD_SCREEN : GOSUB api_post
@@ -1802,13 +1808,25 @@ screen_wait:
         FOR #qi = 1 TO 30 : IF CONT.KEY = KEY_CLEAR THEN WAIT
         NEXT #qi  ' let go of the key (at most half a second)
         IF #scr_id = #scr_home THEN GOTO screen_done
+        IF #scr_id >= 11 THEN #art_loaded = 0  ' the bag may have changed
         #scr_id = #scr_home : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
     END IF
     IF input_code = IN_CLOSE_MENU THEN GOTO screen_done
     IF #scr_cols THEN
         ' A grid: the disc moves the selection (Up adds a row, as the realm
-        ' numbers boxes from the bottom), ENTER fetches page 1 once.
-        IF input_code = IN_BUTTON THEN #scr_page = 1 : #scr_act = 1 : GOTO screen_fetch
+        ' numbers boxes from the bottom, unless it is a top-down grid). ENTER
+        ' opens the target screen, or without one fetches page 1 once.
+        IF input_code = IN_BUTTON THEN
+            IF #scr_target THEN GOTO screen_enter
+            #scr_page = 1 : #scr_act = 1 : GOTO screen_fetch
+        END IF
+        IF #scr_down THEN
+            IF input_code = IN_UP THEN
+                input_code = IN_DOWN
+            ELSEIF input_code = IN_DOWN THEN
+                input_code = IN_UP
+            END IF
+        END IF
         IF input_code = IN_LEFT AND #scr_sel % #scr_cols > 0 THEN #scr_sel = #scr_sel - 1 : GOTO screen_fetch
         IF input_code = IN_RIGHT AND #scr_sel % #scr_cols < #scr_cols - 1 AND #scr_sel + 1 < #scr_items THEN #scr_sel = #scr_sel + 1 : GOTO screen_fetch
         IF input_code = IN_UP AND #scr_sel + #scr_cols < #scr_items THEN #scr_sel = #scr_sel + #scr_cols : GOTO screen_fetch
@@ -1820,6 +1838,7 @@ screen_wait:
             IF #scr_id = #scr_home THEN GOTO screen_done
             #scr_id = #scr_home : #scr_page = #scr_back_page : #scr_sel = #scr_back_sel : GOTO screen_fetch
         END IF
+screen_enter:
         IF #scr_id = #scr_home THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
         #scr_id = #scr_target : #scr_sel = 0 : GOTO screen_fetch
     END IF
@@ -2985,6 +3004,16 @@ append_coord: PROCEDURE
 END
 
 ' Append /d for one creation choice.
+append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
+    IF url_coord < 10 THEN
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
+    ELSE
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
+        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
+    END IF
+    RETURN
+END
+
 append_choice: PROCEDURE
     POKE (FN_TX + fn_payload),47
     POKE (FN_TX + fn_payload + 1),48 + url_coord
@@ -3017,15 +3046,9 @@ api_post: PROCEDURE
     ELSEIF request_kind = LOAD_SAY OR request_kind = LOAD_PARTY THEN
         url_coord = #chat_arg : GOSUB append_choice
     ELSEIF request_kind = LOAD_SCREEN THEN
-        url_coord = #scr_id : GOSUB append_choice
-        url_coord = #scr_page : GOSUB append_choice
-        url_coord = #scr_sel
-        IF url_coord >= 10 THEN
-            POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
-            POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
-        ELSE
-            GOSUB append_choice
-        END IF
+        url_coord = #scr_id : GOSUB append_number
+        url_coord = #scr_page : GOSUB append_number
+        url_coord = #scr_sel : GOSUB append_number
     ELSEIF request_kind = LOAD_SHEET THEN
         url_coord = #sheet_page : GOSUB append_choice
         FOR fn_i = 0 TO 4

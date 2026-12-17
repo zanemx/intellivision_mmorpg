@@ -1,3 +1,4 @@
+from types import SimpleNamespace
 from math import prod
 import unittest
 from unittest.mock import Mock, patch
@@ -61,8 +62,7 @@ class ForestTest(unittest.TestCase):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
         entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
         weights = [entry.chance_percent for entry in entries]
-        self.assertEqual({self.world.items[e.item_id].rarity for e in entries},
-                         {"poor", "common", "rare", "epic", "legendary"})
+        self.assertEqual([e.item_id for e in entries], ["yellow_perch"])  # one fish for now
         for entry in entries:
             for roll, gain in ((0.19, True), (0.20, False)):
                 with (
@@ -82,7 +82,11 @@ class ForestTest(unittest.TestCase):
 
     def test_tackle_improves_bite_and_rarity_and_uses_bait_on_a_miss(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
-        entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
+        # A lake stocked across the rarities, as Grobers Lake was before it
+        # held only perch.
+        species = {"mud_minnow": 32, "yellow_perch": 18, "silver_pike": 9,
+                   "moonfin_char": 3.5, "gilded_sturgeon": 0.5}
+        entries = [SimpleNamespace(item_id=key, chance_percent=chance) for key, chance in species.items()]
         previous = 0
         for upgrades in range(3):
             weights = fishing_weights(self.world, entries, upgrades)

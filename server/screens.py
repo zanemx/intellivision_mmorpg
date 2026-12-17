@@ -24,6 +24,7 @@ import time
 
 import chapters
 import gear
+import inventory
 import social
 import talents
 
@@ -175,9 +176,143 @@ def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
 
 
 def bag(db, character_id: int):
+    """The bag's slots in order: every stack but silver (shown as money)."""
     return db.execute("SELECT item_id, quantity FROM character_inventory"
-                      " WHERE character_id = %s"
+                      " WHERE character_id = %s AND item_id <> 'silver'"
                       " ORDER BY item_id", (character_id,)).fetchall()
+
+
+BAG_SLOTS = 8          # one page of icons; bag upgrades will start heroes at 4
+BAG_COLS = (1, 6, 11, 16)
+SCREEN_USE, SCREEN_DESTROY_ASK, SCREEN_DESTROY = 11, 12, 13
+BLANK_ICON = ["." * 16] * 16
+
+
+def silver_of(db, character_id: int) -> int:
+    row = db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
+                     " AND item_id = 'silver'", (character_id,)).fetchone()
+    return row[0] if row else 0
+
+
+def item_summary(world, item) -> str:
+    """One short line under the bag grid: what the item is for."""
+    if hasattr(item, "attack"):
+        return f"WEAPON  ATTACK {item.attack}"
+    if hasattr(item, "defense"):
+        return f"{item.slot.upper()} ARMOR"
+    if getattr(item, "heal_amount", 0):
+        will = f" +{item.will_bonus}WIL" if getattr(item, "will_bonus", 0) else ""
+        return f"HEALS {item.heal_amount}{will}"
+    if item.id == "fishing_bait":
+        return "USED AS YOU CAST"
+    if item.id == "fine_pole":
+        return "A BETTER FISHING POLE"
+    return "MATERIAL"
+
+
+def bag_art(world, stacks, selected: int, part: int) -> bytes:
+    """Screen 1 pages 4-5: icons for slots 0-3 / 4-7 of the bag page holding
+    the selection (the cartridge sends its selection with the request)."""
+    first = (selected // BAG_SLOTS) * BAG_SLOTS + part * 4
+    art = b""
+    for index in range(first, first + 4):
+        item = world.items.get(stacks[index][0]) if index < len(stacks) else None
+        art += gear.icon_art((item.icon if item else None) or BLANK_ICON)
+    return art
+
+
+def bag_screen(db, world, player: int, selected: int) -> str | None:
+    """Screen 10 (keypad 9): a page of eight 16x16 icons in two rows of four
+    with their counts, the selected item described below. Up to two pages
+    (sixteen kinds of item); ENTER opens the item (screen 4)."""
+    row = active_hero(db, player)
+    if row is None:
+        return None
+    character_id = row[0]
+    stacks = bag(db, character_id)
+    pages = 2 if len(stacks) > BAG_SLOTS else 1
+    selected = min(selected, pages * BAG_SLOTS - 1)
+    first = (selected // BAG_SLOTS) * BAG_SLOTS
+    cells = {}
+    for i in range(BAG_SLOTS):
+        index = first + i
+        r, c = (2 if i < 4 else 6), BAG_COLS[i % 4]
+        if index < len(stacks):
+            item_id, quantity = stacks[index]
+            item = world.items.get(item_id)
+            color = gear.RARITY_COLOR[item.rarity] if item else WHITE
+            for q, (dr, dc) in enumerate(((0, 0), (0, 1), (1, 0), (1, 1))):
+                cells[(r + dr, c + dc)] = (f"^{chr(65 + i * 4 + q)}", color)
+            put(cells, r + 2, c - 1, f"x{min(quantity, 999)}", WHITE)
+        if index == selected:
+            cells[(r, c - 1)] = (">", YELLOW)
+    if selected < len(stacks):
+        item_id, quantity = stacks[selected]
+        item = world.items.get(item_id)
+        name = clean(item.name if item else item_id)
+        put(cells, 9, 0, name[:20], min(gear.RARITY_COLOR[item.rarity], WHITE) if item else WHITE)
+        put(cells, 10, 0, item_summary(world, item) if item else "", GREEN)
+    else:
+        put(cells, 9, 0, "EMPTY", WHITE)
+    silver = silver_of(db, character_id)
+    right = f"PAGE {first // BAG_SLOTS + 1}/2" if pages > 1 else (f"{silver} SILVER" if silver else "")
+    title = f"~{YELLOW}BAG~{WHITE}{right:>17}"
+    page_ids = "|".join(item_id for item_id, _ in stacks[first:first + BAG_SLOTS])
+    version = chr(48 + (sum(map(ord, page_ids)) + first) % 17)  # "0"-"@": bag art
+    header = f"Wd{chr(48 + pages * BAG_SLOTS)}4{version}"
+    return pack(header, [title] + grid_rows(cells) + [f"~{RED}ENTER:OPEN CLR:BACK"])
+
+
+def options_page(title: str, lines: list[tuple[str, int]], options: list[tuple[str, str]],
+                 selected: int, footer: str) -> str:
+    """A detail page whose last rows are choices; ENTER goes to the selected
+    choice's screen (each choice names its own target)."""
+    selected = min(selected, len(options) - 1)
+    rows = [f"~{YELLOW}{clean(title)[:20]}", ""] + [f"~{color}{clean(text)[:20]}" for text, color in lines][:6]
+    rows += [""] * (8 - len(rows))
+    for i, (label, _) in enumerate(options[:3]):
+        rows.append(f"~{YELLOW}>{label}" if i == selected else f"~{WHITE} {label}")
+    rows += [""] * (11 - len(rows))
+    return pack(f"W1{len(options)}{options[selected][1]}-", rows + [f"~{RED}{footer}"])
+
+
+def bag_item(db, world, character_id: int, stacks, slot: int, selected: int) -> str:
+    """Screen 4: one bag item with USE, EQUIP and DESTROY as they apply."""
+    item_id, quantity = stacks[slot]
+    item = world.items.get(item_id)
+    if item is None:
+        return detail_page("BAG", [(clean(item_id), WHITE)], "CLEAR:BACK")
+    wearable = gear.gear_item(world, item_id)
+    if wearable is not None:
+        lines = describe(world, wearable)[:5]
+        options = [("EQUIP", "5")]
+    else:
+        lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
+        lines += [((item.rarity or "common").upper(), WHITE), (item_summary(world, item), GREEN)]
+        options = [("USE", chr(48 + SCREEN_USE))] if getattr(item, "heal_amount", 0) else []
+    lines.append((f"YOU HAVE {quantity}", WHITE))
+    options.append(("DESTROY", chr(48 + SCREEN_DESTROY_ASK)))
+    return options_page("BAG", lines, options, selected, "ENTER:OK CLR:BACK")
+
+
+def bag_action(db, world, player: int, character_id: int, stacks, screen: int, slot: int) -> str:
+    """Screens 11-13 for bag slot `slot`: use one, ask before destroying, destroy."""
+    item_id, quantity = stacks[slot]
+    item = world.items.get(item_id)
+    name = clean(item.name if item else item_id)
+    if screen == SCREEN_DESTROY_ASK:
+        count = f"ALL {quantity} " if quantity > 1 else ""
+        return options_page("DESTROY", [(f"DESTROY {count}", WHITE), (name[:19] + "?", WHITE), ("", WHITE),
+                                        ("IT CANNOT BE UNDONE.", WHITE)],
+                            [("DESTROY", chr(48 + SCREEN_DESTROY))], 0, "ENTER:YES CLR:NO")
+    if screen == SCREEN_DESTROY:
+        db.execute("DELETE FROM character_inventory WHERE character_id = %s AND item_id = %s",
+                   (character_id, item_id))
+        return detail_page("BAG", [("DESTROYED", WHITE), (name, WHITE)], "CLEAR:BACK")
+    handle = db.execute("SELECT handle FROM character_inventory WHERE character_id = %s AND item_id = %s",
+                        (character_id, item_id)).fetchone()[0]
+    message = inventory.act_on_stack(db, world, player, handle, True)
+    return detail_page("BAG", [(name, WHITE), ("", WHITE), (message.upper()[:20], GREEN)], "CLEAR:BACK")
 
 
 def active_hero(db, player: int):
@@ -280,13 +415,15 @@ def describe(world, item, durability=None) -> list[tuple[str, int]]:
     return lines
 
 
-def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes | None:
+def item_screen(db, world, player: int, screen: int, page: int, selected: int = 0) -> str | bytes | None:
     """Screens 1-5: icon art, a worn item (and removing it), a bag item (and equipping it)."""
     row = active_hero(db, player)
     if row is None:
         return None
     character_id = row[0]
     equipped = gear.worn(db, character_id)
+    if screen == 1 and page >= 4:
+        return bag_art(world, bag(db, character_id), selected, page - 4)
     if screen == 1 and page >= 2:
         return talents.art(page)
     if screen == 1:
@@ -310,6 +447,10 @@ def item_screen(db, world, player: int, screen: int, page: int) -> str | bytes |
     stacks = bag(db, character_id)
     if page >= len(stacks):
         return detail_page("BAG", [("THAT SPACE IS EMPTY", WHITE)], "CLEAR:BACK")
+    if screen in (SCREEN_USE, SCREEN_DESTROY_ASK, SCREEN_DESTROY):
+        return bag_action(db, world, player, character_id, stacks, screen, page)
+    if screen == 4:
+        return bag_item(db, world, character_id, stacks, page, selected)
     item_id, quantity = stacks[page]
     item = world.items.get(item_id)
     wearable = gear.gear_item(world, item_id)
