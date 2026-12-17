@@ -176,6 +176,31 @@ npm ci
 npm run build
 ```
 
+## Beta keys
+
+Open `/dashboard#beta-keys` over HTTPS. The administrator password is a
+random secret generated separately from the eight-digit tester keys. Generate
+one in a private terminal with:
+
+```sh
+python -c 'import hashlib,secrets; s=secrets.token_urlsafe(32); print(s); print(hashlib.sha256(s.encode()).hexdigest())'
+```
+
+Store the first line privately. Set only the second line as
+`INTV_BETA_ADMIN_SHA256` in the realm environment and restart the API.
+Repeat to rotate access. Without this setting, administration is disabled.
+The dashboard holds credentials in memory and locks after 15 minutes of
+inactivity or when leaving the tab. Key values appear only after creation or
+regeneration. Check the tester list before retrying an interrupted request.
+Use `beta_keys.py --help` for the server CLI.
+
+To host the [web player](../client/web/README.md) on the realm, build it
+with `python3 tools/build_web.py --realm https://your-realm.example`.
+Publish only the contents of `build/lelia-play/` to a dedicated directory
+readable by the API. Set `INTV_WEB_PLAYER_DIR` to its absolute path and
+restart. The player is served at `/v1/web/`. Update the static files separately
+when the cartridge or web client changes.
+
 ## Allendrial operations
 
 Caddy accepts public HTTPS on TCP 443 and forwards game and dashboard requests

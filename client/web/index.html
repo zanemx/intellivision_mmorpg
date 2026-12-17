@@ -19,14 +19,16 @@
   main { width: 100%; max-width: 1120px; padding: 8px 18px 24px; display: flex; gap: 22px;
     align-items: flex-start; justify-content: center; flex-wrap: wrap; }
 
+  @media (max-width: 520px) { header { flex-wrap: wrap; gap: 8px 14px; } header .who { width: 100%; } }
+
   /* Sign-in */
   #signin { margin-top: 8vh; width: 100%; max-width: 380px; background: var(--panel);
     border: 1px solid var(--edge); border-radius: 10px; padding: 26px 26px 22px; }
   #signin h2 { margin: 0 0 6px; font: bold 19px Georgia, serif; }
   #signin p { margin: 0 0 18px; color: var(--dim); font-size: 14px; }
-  #pin { width: 100%; font: bold 28px/1 "Courier New", monospace; letter-spacing: .3em; text-align: center;
+  #betaKey { width: 100%; font: bold 28px/1 "Courier New", monospace; letter-spacing: .3em; text-align: center;
     padding: 12px 8px; background: #0d0b08; color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; }
-  #pin:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  #betaKey:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
   #go { margin-top: 14px; width: 100%; padding: 12px; border: 0; border-radius: 6px; cursor: pointer;
     background: var(--gold); color: #1b1408; font: bold 16px "Trebuchet MS", sans-serif; letter-spacing: .06em; }
   #go:disabled { opacity: .5; cursor: default; }
@@ -67,13 +69,13 @@
 <body>
 <header>
   <h1>LELIA</h1><span class="tag">Online · Beta</span>
-  <span class="who" id="who" hidden>Signed in<button class="link" id="signout">Use another PIN</button></span>
+  <span class="who" id="who" hidden>Signed in<button class="link" id="signout">Use another beta key</button></span>
 </header>
 <main>
   <form id="signin" autocomplete="off">
-    <h2>Enter your beta PIN</h2>
-    <p>Your PIN is the eight digits we sent you. It keeps your heroes with you on any browser.</p>
-    <input id="pin" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Beta PIN" autofocus>
+    <h2>Enter your beta key</h2>
+    <p>Use the eight digits we sent you to play with your heroes in any browser.</p>
+    <input id="betaKey" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Beta key" autofocus>
     <button id="go" type="submit">Play</button>
     <div id="msg" role="status"></div>
   </form>
@@ -113,26 +115,27 @@ const $ = (id) => document.getElementById(id);
 
 function signedIn() { return /^[0-9a-f]{32}$/.test(localStorage.getItem(TOKEN_KEY) || ""); }
 
-$("pin").addEventListener("input", (e) => {
+$("betaKey").addEventListener("input", (e) => {
   const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
   e.target.value = digits.length > 4 ? digits.slice(0, 4) + " " + digits.slice(4) : digits;
 });
 
 $("signin").addEventListener("submit", async (e) => {
   e.preventDefault();
-  const pin = $("pin").value.replace(/\D/g, "");
-  if (pin.length !== 8) { $("msg").textContent = "A PIN has eight digits."; return; }
+  const betaKey = $("betaKey").value.replace(/\D/g, "");
+  if (betaKey.length !== 8) { $("msg").textContent = "A beta key has eight digits."; return; }
   $("go").disabled = true; $("msg").textContent = "";
   try {
-    const response = await fetch(`${REALM}/v1/pin/${pin}`, { method: "POST", cache: "no-store" });
+    const response = await fetch(`${REALM}/v1/beta-key`, { method: "POST", body: betaKey, cache: "no-store" });
     const text = (await response.text()).trim();
     if (response.ok && /^[0-9a-f]{32}$/.test(text)) {
+      $("betaKey").value = "";
       localStorage.setItem(TOKEN_KEY, text);
       start();
       return;
     }
     $("msg").textContent = response.status === 429 ? "Too many tries. Wait a minute and try again."
-                                                    : "That PIN isn't on the list. Check the digits.";
+                                                    : "That beta key isn't on the list. Check the digits.";
   } catch (err) {
     $("msg").textContent = "Can't reach the realm right now. Try again in a moment.";
   }
@@ -140,7 +143,7 @@ $("signin").addEventListener("submit", async (e) => {
 });
 
 $("signout").addEventListener("click", () => {
-  if (!confirm("Sign this browser out? You'll need your PIN to come back.")) return;
+  if (!confirm("Sign this browser out? You'll need your beta key to come back.")) return;
   localStorage.removeItem(TOKEN_KEY);
   location.reload();
 });

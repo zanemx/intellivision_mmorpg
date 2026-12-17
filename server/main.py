@@ -14,10 +14,12 @@ from threading import Lock
 
 from typing import Annotated, Literal
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import Response, FileResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
@@ -756,16 +758,68 @@ def corpse(player: int = Depends(player_id)) -> str:
     return "NONE" if row is None else f"{row[0]:02d}{row[1]:03d}{row[2]:03d}"
 
 
-@router.post("/v1/pin/{pin}", response_class=PlainTextResponse)
-def redeem_pin(pin: Annotated[str, PathParam(pattern=r"^[0-9]{8}$")]) -> PlainTextResponse:
-    """A beta tester's PIN signs the web player in: the reply is the token."""
+@router.post("/v1/pin/{key}", response_class=PlainTextResponse, include_in_schema=False)
+def redeem_key(key: Annotated[str, PathParam(pattern=r"^[0-9]{8}$")]) -> PlainTextResponse:
+    """Retain sign-in for previously published web players."""
     if beta.throttled():
         raise HTTPException(status_code=429, detail="Too many tries")
     with open_db() as connection:
-        token = beta.redeem(connection, pin)
+        token = beta.redeem(connection, key)
     if token is None:
-        raise HTTPException(status_code=404, detail="Unknown PIN")
+        raise HTTPException(status_code=404, detail="Unknown beta key")
     return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/v1/beta-key", response_class=PlainTextResponse)
+async def sign_in(request: Request) -> PlainTextResponse:
+    """Keep the beta key out of URLs and access logs."""
+    body = await request.body()
+    if not re.fullmatch(rb"[0-9]{8}", body):
+        raise HTTPException(status_code=422, detail="Expected eight digits")
+    return await run_in_threadpool(redeem_key, body.decode("ascii"))
+
+
+def require_admin(request: Request, response: Response):
+    # Generated high-entropy bearer secret, explicitly supplied on every request.
+    # No cookie authentication, including on cross-origin web player requests.
+    expected = os.getenv("INTV_BETA_ADMIN_SHA256", "")
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise HTTPException(503, "Beta key management is disabled.")
+    scheme, _, password = request.headers.get("Authorization", "").partition(" ")
+    if scheme != "Bearer" or not password or not secrets.compare_digest(
+            sha256(password.encode()).hexdigest(), expected):
+        raise HTTPException(401, "Incorrect administrator password.")
+    response.headers["Cache-Control"] = "no-store"
+
+
+class CreateKeys(BaseModel, extra="forbid"):
+    labels: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=100)
+
+
+class ChangeKey(BaseModel, extra="forbid"):
+    label: str
+    revision: int = Field(ge=1)
+    action: Literal["regenerate", "revoke"]
+
+
+@router.get("/v1/admin/beta-keys", dependencies=[Depends(require_admin)])
+def list_keys():
+    with open_db() as db:
+        return {"testers": beta.testers(db)}
+
+
+@router.post("/v1/admin/beta-keys", dependencies=[Depends(require_admin)])
+def manage_keys(command: CreateKeys | ChangeKey):
+    try:
+        with open_db() as db:
+            if isinstance(command, CreateKeys):
+                keys = beta.issue(db, command.labels)
+            else:
+                keys = beta.change(db, command.label, regenerate=command.action == "regenerate",
+                                   revision=command.revision)
+            return {"keys": keys, "testers": beta.testers(db)}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
 
 
 @router.post("/v1/realms", response_class=PlainTextResponse)
@@ -1247,6 +1301,9 @@ def create_app(world_path: str | Path | None = None) -> FastAPI:
     application.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
                                allow_headers=["Content-Type"])
     application.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
+    # Optional, separately built static web player. Only publish its public files.
+    if directory := os.environ.get("INTV_WEB_PLAYER_DIR"):
+        application.mount("/v1/web", StaticFiles(directory=directory, html=True), name="web-player")
     return application
 
 

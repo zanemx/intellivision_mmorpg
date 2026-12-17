@@ -2,6 +2,7 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 import json
+from hashlib import sha256
 import os
 from pathlib import Path
 from shutil import copytree
@@ -42,11 +43,11 @@ def server(world_path=None, json_base="/v1/dashboard"):
             with urlopen(base + "/readyz", timeout=8) as response:
                 assert json.load(response) == {"status": "ready"}
 
-            def post(path, body=b""):
-                with urlopen(Request(base + "/v1/" + path, data=body), timeout=8) as r:
+            def post(path, body=b"", headers=None):
+                with urlopen(Request(base + "/v1/" + path, data=body, headers=headers or {}), timeout=8) as r:
                     return r.read()
-            def get_json(suffix=""):
-                with urlopen(base + json_base + suffix, timeout=8) as response:
+            def get_json(suffix="", headers=None):
+                with urlopen(Request(base + json_base + suffix, headers=headers or {}), timeout=8) as response:
                     return json.load(response)
             yield post, get_json
         finally:
@@ -667,7 +668,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
                                         " AND item_id = 'fish_stew'", (cid,)).fetchone()[0], 1)
 
-    def test_beta_pin_signs_in_as_its_player(self):
+    def test_beta_key_signs_in_as_its_player(self):
         import beta
         from urllib.error import HTTPError
 
@@ -679,16 +680,71 @@ class QuestAndRecoveryTest(unittest.TestCase):
             return 200
 
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
-            pin = beta.create(db, "TESTER")
-            token = post("pin/" + pin)
+            key = beta.issue(db, ["TESTER"])["TESTER"]
+            token = post("beta-key", key.encode())
             self.assertRegex(token.decode(), "^[0-9a-f]{32}$")
-            self.assertEqual(post("pin/" + pin), token)  # any browser gets the same token
+            self.assertEqual(post("pin/" + key), token)  # any browser gets the same token
             post("characters/0/0/0/0/PINNED", token)
             self.assertEqual(post("characters/PINNED/enter", token), b"OK")
             self.assertEqual(status(lambda: post("pin/1234567")), 422)  # eight digits
-            self.assertTrue(beta.revoke(db, "TESTER"))
-            self.assertEqual(status(lambda: post("pin/" + pin)), 404)
+            beta.change(db, "TESTER", regenerate=False)
+            self.assertEqual(status(lambda: post("pin/" + key)), 404)
             self.assertEqual(status(lambda: post("characters/PINNED/enter", token)), 401)
+
+    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256="")
+    def test_beta_admin_disabled_by_default(self):
+        with server(json_base="/v1/admin/beta-keys") as (_, get):
+            with self.assertRaises(HTTPError) as error:
+                get()
+            self.assertEqual(error.exception.code, 503)
+
+    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
+    def test_beta_key_admin(self):
+        headers = {"Authorization": "Bearer preview-admin", "Content-Type": "application/json"}
+        with server(json_base="/v1/admin/beta-keys") as (post, get):
+            def manage(command, auth=headers):
+                return json.loads(post("admin/beta-keys", json.dumps(command).encode(), auth))
+
+            def denied(code, call, *args):
+                with self.assertRaises(HTTPError) as error:
+                    call(*args)
+                self.assertEqual(error.exception.code, code)
+
+            denied(401, get)
+            denied(401, manage, {"labels": ["FORBIDDEN"]}, {**headers, "Authorization": "Bearer wrong"})
+            labels = [f"TESTER{i:02d}" for i in range(1, 31)]
+            keys = manage({"labels": labels})["keys"]
+            self.assertEqual(set(keys), set(labels))
+            self.assertEqual(len(set(keys.values())), 30)
+            for key in keys.values():
+                self.assertRegex(key, r"^[0-9]{8}$")
+            denied(409, manage, {"labels": ["ROLLBACK", "tester01"]})
+            denied(409, manage, {"labels": ["BAD/NAME"]})
+            denied(422, post, "beta-key", b"1234567")
+            key = keys["TESTER01"].encode()
+            token = post("beta-key", key)
+            post("characters/0/0/0/0/DAWN", token)
+            listing = get(headers=headers)
+            self.assertEqual(len(listing["testers"]), 30)
+            row = listing["testers"][0]
+            self.assertEqual(set(row), {"label", "last_used", "heroes", "revision", "revoked_at"})
+            self.assertTrue(row["last_used"])
+            self.assertEqual(row["heroes"], ["DAWN"])
+            change = {"label": "TESTER01", "revision": 1, "action": "regenerate"}
+            fresh = manage(change)["keys"]["TESTER01"].encode()
+            denied(409, manage, change)
+            denied(401, post, "characters", token)
+            denied(404, post, "beta-key", key)
+            replacement = post("beta-key", fresh)
+            self.assertIn(b"DAWN", post("characters", replacement))
+            revoked = manage({**change, "action": "revoke", "revision": 2})
+            self.assertTrue(revoked["testers"][0]["revoked_at"])
+            self.assertEqual(revoked["keys"], {})
+            denied(401, post, "characters", replacement)
+            denied(404, post, "beta-key", fresh)
+            restored = manage({**change, "revision": 3})["keys"]["TESTER01"].encode()
+            self.assertIn(b"DAWN", post("characters", post("beta-key", restored)))
+            self.assertEqual(len(post("beta-key", keys["TESTER30"].encode())), 32)
 
     def test_talent_points_ladder_and_bonuses(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
