@@ -385,15 +385,10 @@ cc source/gromfix.c -o gromfix
 
 ## Fighting wolves
 
-From Village Exterior, take the north gate to Forest Entrance. Face a wolf
-with the disc or arrow keys and attack with keypad **2** (up), **4** (left),
-**6** (right) or **8** (down); your hero turns to face the attack. The side
-button only fishes, when you face water from shore. Warriors attack only with
-**8**; their 2, 4 and 6 do nothing until special moves arrive. A warrior's **8**
-engages: it picks the dummy or wolf beside the hero (the way it last faced
-first, then clockwise) and swings every 40 frames while the hero stands still.
-Touching the disc cancels it; when the target falls, the next one clockwise takes
-over, and with none left it stops. Priests and Mages shoot up to
+From Village Exterior, take the north gate to Forest Entrance. Attack with
+keypad **2** (up), **4** (left), **6** (right) or **8** (down). The hero faces
+the chosen direction. Press once for each attack and allow half a second
+between hits. Warriors swing at the adjacent tile. Priests and mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 

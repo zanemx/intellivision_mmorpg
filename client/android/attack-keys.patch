@@ -1,0 +1,55 @@
+--- a/input/IntvKeyMapper.kt
++++ b/input/IntvKeyMapper.kt
+@@ -43,3 +43,3 @@
+         KeyEvent.KEYCODE_NUMPAD_7 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_1)
+-        KeyEvent.KEYCODE_NUMPAD_8 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_2)
++        KeyEvent.KEYCODE_NUMPAD_8 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_8)
+         KeyEvent.KEYCODE_NUMPAD_9 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_3)
+@@ -49,3 +49,3 @@
+         KeyEvent.KEYCODE_NUMPAD_1 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_7)
+-        KeyEvent.KEYCODE_NUMPAD_2 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_8)
++        KeyEvent.KEYCODE_NUMPAD_2 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_2)
+         KeyEvent.KEYCODE_NUMPAD_3 -> Mapping.PadKey(Intv.PAD_LEFT, Intv.KEY_9)
+--- a/SessionController.kt
++++ b/SessionController.kt
+@@ -3,2 +3,5 @@
+ import android.content.Context
++import android.os.Handler
++import android.os.Looper
++import android.os.SystemClock
+ import android.util.Log
+@@ -126,3 +129,33 @@
+     // --- controller (disc + keypad + action buttons; see ui/ControllerPad.kt) --
+-    fun padKey(side: Int, key: Int, pressed: Boolean) = EmulatorNative.nativePadKey(side, key, pressed)
++    // The cartridge samples CONT.KEY over three frames. A quick tap needs
++    // a minimum duration, but a held attack must still produce only one press.
++    private val keypad = Handler(Looper.getMainLooper())
++    private val releaseAt = mutableMapOf<Pair<Int, Int>, Long>()
++    private val pending = mutableMapOf<Pair<Int, Int>, Runnable>()
++
++    fun padKey(side: Int, key: Int, pressed: Boolean) {
++        val button = side to key
++        if (pressed) {
++            // Finish a short tap before sending another key on the same pad.
++            pending.filterKeys { it.first == side }.values.forEach {
++                keypad.removeCallbacks(it)
++                it.run()
++            }
++            if (key == 2 || key == 4 || key == 6 || key == 8) {
++                releaseAt[button] = SystemClock.uptimeMillis() + 100
++            }
++        } else {
++            val until = releaseAt.remove(button)
++            if (until != null && until > SystemClock.uptimeMillis()) {
++                val release = Runnable {
++                    pending.remove(button)
++                    EmulatorNative.nativePadKey(side, key, false)
++                }
++                pending[button] = release
++                keypad.postAtTime(release, until)
++                return
++            }
++        }
++        EmulatorNative.nativePadKey(side, key, pressed)
++    }
+     fun padDisc(side: Int, direction: Int) = EmulatorNative.nativePadDisc(side, direction)

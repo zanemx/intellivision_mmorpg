@@ -86,6 +86,7 @@
       <div id="status">Loading Lelia…</div>
     </div>
     <div class="keys">
+      Attack once per press · <b>2</b> up · <b>4</b> left · <b>6</b> right · <b>8</b> down<br>
       Keyboard: <b>arrows</b> disc · <b>0</b>–<b>9</b> keypad · <b>Enter</b> ENTER · <b>Backspace</b> CLEAR ·
       <b>Space</b> <b>Z</b> <b>X</b> side buttons
     </div>
@@ -157,6 +158,52 @@ function sendKey(code, down) {
   document.dispatchEvent(event);
 }
 
+// CONT.KEY needs three matching samples. Give a quick attack tap time to
+// reach the cartridge, even if the emulator is rendering slowly.
+function enableAttackKeys() {
+  const presses = new Map();
+  function release(code) {
+    const press = presses.get(code);
+    cancelAnimationFrame(press.frame);
+    presses.delete(code);
+    sendKey(code, false);
+  }
+  function handle(e) {
+    // Use the printed digit even when Num Lock turns Numpad8 into ArrowUp.
+    const digit = /^(?:Digit|Numpad)([2468])$/.exec(e.code);
+    if (digit) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!e.repeat) sendKey(digit[1].charCodeAt(0), e.type === "keydown");
+      return;
+    }
+    // The on-screen keypad and sendKey both emit numeric keyCodes.
+    const code = e.keyCode;
+    if (e.type === "keydown") {
+      if (e.repeat) return;
+      for (const [key, press] of presses) if (press.released) release(key);
+      if (![50, 52, 54, 56].includes(code) || presses.has(code)) return;
+      const press = { start: performance.now(), frames: 0 };
+      presses.set(code, press);
+      function sample(now) {
+        if (++press.frames < 5 || now - press.start < 100) {
+          press.frame = requestAnimationFrame(sample);
+        } else if (press.released) release(code);
+        else presses.delete(code);
+      }
+      press.frame = requestAnimationFrame(sample);
+    } else if (presses.has(code)) {
+      e.stopImmediatePropagation();
+      presses.get(code).released = true;
+    }
+  }
+  document.addEventListener("keydown", handle);
+  document.addEventListener("keyup", handle);
+  window.addEventListener("blur", () => {
+    for (const code of presses.keys()) release(code);
+  });
+}
+
 function holdable(button, code) {
   const press = (e) => { e.preventDefault(); button.setPointerCapture?.(e.pointerId); button.classList.add("down"); sendKey(code, true); resume(); };
   const release = () => { if (!button.classList.contains("down")) return; button.classList.remove("down"); sendKey(code, false); };
@@ -223,6 +270,7 @@ const FILES = { "paralellia.bin": "paralellia.bin", "paralellia.cfg": "paralelli
                 "paralellia.kbd": "paralellia.kbd" };
 
 async function start() {
+  enableAttackKeys();
   $("signin").style.display = "none";
   $("game").style.display = "flex";
   $("pad").style.display = "block";

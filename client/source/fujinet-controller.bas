@@ -105,8 +105,7 @@ CONST LOAD_PARTY = 29      ' /v1/party/{choice}
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
 ' side buttons are ignored for PAD_QUIET frames after any keypad contact.
-' Menus are named by their key. 2/4/6/8 shoot up/left/right/down (casters;
-' a warrior's 8 engages and 2/4/6 are reserved for special moves).
+' Menus are named by their key. 2/4/6/8 attack up/left/right/down.
 CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
@@ -1081,14 +1080,10 @@ read_map_keys: PROCEDURE
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
-    ' Casters shoot with 2/4/6/8. For warriors only 8 (engage) acts; 2, 4 and
-    ' 6 are kept for special moves.
+    IF #pad_key = 2 THEN #shoot_dir = IN_UP
+    IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
+    IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
     IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
-    IF hero_cls THEN
-        IF #pad_key = 2 THEN #shoot_dir = IN_UP
-        IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
-        IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
-    END IF
     RETURN
 END
 
@@ -1112,7 +1107,6 @@ room_frame: PROCEDURE
     END IF
     GOSUB read_map_keys
     IF #combat AND local_ready THEN
-        GOSUB warrior_auto
         IF #has_fishing THEN GOSUB fishing_frame
         GOSUB attack_input
     END IF
@@ -2179,12 +2173,10 @@ combat_roster:
     RETURN
 END
 
-' Keypad 2/4/6/8 attack up/left/right/down for casters, turning the hero to
-' face the shot (warriors engage with 8 in warrior_auto).
+' One swing or shot per press. All classes face the chosen direction.
 ' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
     IF #held_menu OR #spirit THEN RETURN  ' A spirit can neither fight nor fish.
-    IF hero_cls = 0 AND (#pad_key = 2 OR #pad_key = 4 OR #pad_key = 6) THEN #button_held = 1 : RETURN
     IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
@@ -3227,70 +3219,6 @@ start_door: PROCEDURE
 END
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
-' Warrior auto-attack. Keypad 8 engages the dummy or wolf beside the hero,
-' trying the way it last faced first, then clockwise. Standing still, the
-' warrior swings at it every 40 frames (the realm allows one per half second).
-' The disc or a step cancels it; coming back needs 8 again. When the target
-' dies, or a dummy misses twice (broken), the next one clockwise takes over.
-warrior_auto: PROCEDURE
-    IF hero_cls THEN RETURN
-    IF #pad_key = 8 THEN
-        #shoot_dir = 0
-        IF #auto_dir = 0 THEN
-            #auto_turn = #facing : #auto_n = 4 : #auto_miss = 0
-            IF #auto_turn = 0 OR #auto_turn > 4 THEN #auto_turn = IN_UP
-            GOSUB find_target
-        END IF
-    END IF
-    IF moving OR (#pad_now AND $1F) THEN #auto_dir = 0
-    IF #auto_dir = 0 OR #shot THEN RETURN
-    IF #auto_sent THEN
-        #auto_sent = 0
-        IF #result >= 6 THEN #auto_miss = 0 ELSE #auto_miss = #auto_miss + 1
-    END IF
-    #auto_turn = #auto_dir : GOSUB target_at
-    IF #auto_hit = 0 OR #auto_miss >= 2 THEN
-        #auto_turn = auto_clockwise(#auto_dir) : #auto_n = 3 : #auto_dir = 0 : #auto_miss = 0
-        GOSUB find_target
-        IF #auto_dir = 0 THEN RETURN
-    END IF
-    IF #auto_wait THEN #auto_wait = #auto_wait - 1 : RETURN
-    #shoot_dir = #auto_dir : #button_held = 0 : #auto_wait = 40 : #auto_sent = 1
-    RETURN
-END
-
-' Sets #auto_dir to the first of #auto_n directions, clockwise from
-' #auto_turn, with a target beside the hero.
-find_target: PROCEDURE
-    FOR #auto_k = 1 TO #auto_n
-        GOSUB target_at
-        IF #auto_hit THEN #auto_dir = #auto_turn : RETURN
-        #auto_turn = auto_clockwise(#auto_turn)
-    NEXT #auto_k
-    RETURN
-END
-
-' #auto_hit = 1 when the card beside the hero toward #auto_turn holds a
-' training dummy or a living wolf.
-target_at: PROCEDURE
-    #auto_hit = 0 : #acell = me_row * 20 + me_col
-    IF #auto_turn = IN_UP THEN #acell = #acell - 20
-    IF #auto_turn = IN_DOWN THEN #acell = #acell + 20
-    IF #auto_turn = IN_LEFT THEN #acell = #acell - 1
-    IF #auto_turn = IN_RIGHT THEN #acell = #acell + 1
-    IF #acell >= 220 THEN RETURN
-    IF #area_tiles(#acell) = 8 THEN #auto_hit = 1 : RETURN
-    FOR #auto_k2 = 0 TO #wolf_count
-        IF #wolves(#auto_k2) = #acell AND #auto_k2 < #wolf_count THEN #auto_hit = 1
-    NEXT #auto_k2
-    RETURN
-END
-
-' Clockwise from each direction (by IN_ code): up to right, right to down,
-' down to left, left to up.
-auto_clockwise:
-    DATA 0,4,3,1,2
-
     ASM DATA_RETURN:
     ASM ORG $F000
 

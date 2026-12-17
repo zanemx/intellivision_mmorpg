@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Compiled into the SDL2 desktop emulator. Coordinates use a 220 x 426 face.
 #include "handset.h"
+#include "stic/stic_timings.h"
 #ifdef __linux__
 #include "SDL_syswm.h"
 #endif
@@ -31,6 +32,33 @@ static const unsigned contacts[] = {
     0x81, 0x41, 0x21, 0x82, 0x42, 0x22, 0x84, 0x44, 0x24,
     0x88, 0x48, 0x28, 0xa0, 0x60, 0xa0, 0xc0
 };
+
+static unsigned pending_click;
+
+static int is_attack(unsigned bits)
+{
+    return bits == contacts[1] || bits == contacts[3] ||
+           bits == contacts[5] || bits == contacts[7];
+}
+
+// CONT.KEY requires three matching samples. Count emulated cycles from
+// the first read so a slow window redraw cannot consume a brief click.
+static unsigned stretch_attack(int side, unsigned bits, Uint64 cycles)
+{
+    static unsigned key[2];
+    static Uint64 started[2];
+    if (side == 1 && pending_click) {
+        if (!bits) bits = pending_click;
+        pending_click = 0;
+    }
+    if (bits != key[side]) {
+        if (!bits && key[side] && cycles - started[side] < 6 * NTSC_FRAMCLKS)
+            return key[side];
+        key[side] = is_attack(bits) ? bits : 0;
+        started[side] = cycles;
+    }
+    return bits;
+}
 
 static SDL_Rect key_rect(int i)
 {
@@ -124,6 +152,8 @@ static void select_contact(int next, int direction)
     pressed = next;
     sector = direction;
     handset_buttons = next >= 0 && next < DISC ? contacts[next] : 0;
+    // A mouse down and up can arrive between two reads of the left pad.
+    if (is_attack(handset_buttons)) pending_click = handset_buttons;
     handset_direction = 0;
     if (direction >= 0) {
         // jzIntv merges the eight compass bits and their adjacent pairs.
@@ -264,14 +294,17 @@ error:
     handset_close();
 }
 
-void handset_seen(int side, unsigned bits)
+unsigned handset_input(int side, unsigned bits, Uint64 cycles)
 {
-    if (side < 0 || side > 1 || seen[side] == bits) return;
+    bits = stretch_attack(side, bits, cycles);
+    if (seen[side] == bits) return bits;
     seen[side] = bits;
     const unsigned now = seen[0] | seen[1];
-    if (now == shown) return;
-    shown = now;
-    draw_handset();
+    if (now != shown) {
+        shown = now;
+        draw_handset();
+    }
+    return bits;
 }
 
 // Name raw USB controller inputs in the terminal, to check a key map.
