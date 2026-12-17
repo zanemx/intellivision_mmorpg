@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
 import { Armory } from "./armory";
+import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
 import { Features } from "./features";
 
@@ -208,12 +209,13 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory"];
+const tabs = ["Overview", "Database", "Features", "Armory", "Beta keys"];
+const tabHash = tab => "#" + tab.toLowerCase().replaceAll(" ", "-");
 
 function currentRoute() {
   const hash = window.location.hash;
   if (hash.startsWith("#armory/")) return { view: "Armory", name: hash.slice(8).toUpperCase() };
-  return { view: tabs.find((tab) => hash === "#" + tab.toLowerCase()) ?? "Overview" };
+  return { view: tabs.find((tab) => hash === tabHash(tab)) ?? "Overview" };
 }
 
 function App() {
@@ -242,7 +244,7 @@ function App() {
           </div>
           <nav className="dashboard-tabs" aria-label="Dashboard views">
             {tabs.map((tab) => (
-              <a key={tab} href={"#" + tab.toLowerCase()} aria-current={view === tab ? "page" : undefined}>
+              <a key={tab} href={tabHash(tab)} aria-current={view === tab ? "page" : undefined}>
                 {tab}
               </a>
             ))}
@@ -255,7 +257,9 @@ function App() {
       </header>
       <RealmNotifications data={data} />
       <main>
-        {view === "Armory" ? (
+        {view === "Beta keys" ? (
+          <BetaKeys />
+        ) : view === "Armory" ? (
           <Armory name={name} realm={data} presenceAvailable={!!data && !failed} />
         ) : view === "Features" ? (
           <Features />

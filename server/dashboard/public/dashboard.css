@@ -882,8 +882,49 @@ footer i {
   .armory-identity { padding-block: clamp(24px, 3.5vw, 44px); }
   .armory-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 740px) {
+@media (max-width: 880px) {
   .bar { height: auto; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
-  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; height: 44px; }
+  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(5, auto); gap: 0; height: 44px; }
   .dashboard-tabs a { justify-content: center; }
+}
+
+.beta { padding-bottom: 48px; }
+.beta-login, .beta-issued { padding: 24px; }
+.beta-login { max-width: 430px; margin: 4vh auto; }
+.beta label { display: grid; gap: 6px; flex: 1 1 240px; min-width: 0; font-size: 14px; }
+.beta-login label { margin: 22px 0 14px; }
+.beta input, .beta textarea, .beta button {
+  background: var(--bg); color: var(--ink); font: inherit;
+  border: 1px solid #526363; border-radius: 4px; padding: 10px 12px; min-width: 0;
+}
+.beta textarea { resize: vertical; }
+.beta button { cursor: pointer; font-size: 14px; font-weight: 600; }
+.beta button:enabled:hover { border-color: var(--gold); }
+.beta button:disabled { opacity: .55; cursor: default; }
+.beta .primary { background: var(--gold); color: var(--bg); border-color: var(--gold); }
+.beta-login .primary { width: 100%; }
+.beta-controls, .beta-issued > div, .beta-row > div {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+}
+.beta-controls { align-items: flex-end; padding: 18px; gap: 14px; }
+.beta-issued { margin-top: 16px; border-color: var(--gold); }
+.beta-issued > div { padding: 6px 0; }
+.beta-issued strong { flex: 1; overflow-wrap: anywhere; }
+.beta-issued code { font-size: 18px; color: var(--gold); user-select: all; }
+.beta [role=status] { color: var(--mint); margin: 16px 0; }
+.beta [role=alert], .beta .danger, .beta-row small { color: #ffb182; }
+.beta [role=alert] { margin: 12px 0; }
+.beta-row { display: grid; grid-template-columns: 1fr 1.2fr 1fr 212px; align-items: center;
+  padding: 12px 18px; border-top: 1px solid var(--line); gap: 14px; overflow-wrap: anywhere; }
+.beta-row strong { color: var(--gold); }
+.beta-row small { display: block; }
+.beta-row span { color: var(--muted); }
+@media (max-width: 760px) {
+  .beta-row { grid-template-columns: 1fr; gap: 5px; }
+  .beta-row.label { display: none; }
+  .beta-row > div { margin-top: 6px; }
+  .beta-row span:first-of-type::before { content: "Last sign-in · "; }
+}
+@media (max-width: 430px) {
+  .dashboard-tabs a { font-size: 12px; }
 }

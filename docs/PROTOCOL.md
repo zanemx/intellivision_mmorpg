@@ -191,14 +191,15 @@ formulas are designed. The sheet also includes the last assigned `color_slot`
 name, quantity, and optional rarity of each carried stack. Name lookup is
 case-insensitive. An unknown character returns HTTP 404.
 
-### `POST /v1/pin/{pin}` (public)
+### `POST /v1/beta-key` (public)
 
-The web player's sign-in. `pin` is a beta tester's eight digits; the reply is
-that player's 32-character token (the same token every time, so a tester can
-use several browsers), which the page stores as the cartridge's realm
-credential. An unknown PIN is 404; after 20 wrong PINs in a minute across the
-realm every attempt gets 429 until the minute passes. `server/beta_pins.py`
-creates, lists and revokes PINs (revoking also replaces the player's token).
+Send the eight ASCII digits of the beta key as the request body. The reply is
+a 32-character player token, shared across the tester's browsers until an
+administrator revokes or regenerates the key. The web player saves this token
+as its realm credential. Invalid format returns 422, unknown or retired keys
+return 404, and 20 failed attempts in a minute trigger 429 on the realm worker.
+Previously published players can still use `POST /v1/pin/{key}`. Use the body
+form for new clients so credentials stay out of URL logs.
 
 The realm answers cross-site requests from the sites in `INTV_WEB_ORIGINS`
 (space separated; default leliaonline.com and www.leliaonline.com, http and
@@ -656,6 +657,21 @@ uses gates on the map edges to align neighboring rooms. A two-way connection app
 in both areas. The top-level `map` still
 contains the training grounds layout. The roster uses the same ten-second
 presence window as the realm. Valid gate activity refreshes active presence.
+
+## Beta key administration
+
+`GET /v1/admin/beta-keys` requires `Authorization: Bearer <admin password>`.
+It returns `testers` with label, last_used, heroes, revoked_at and revision.
+`POST` to the same path with the same authorization and JSON body
+`{"labels":["TESTER01","TESTER02"]}` creates up to 100 accounts atomically.
+For existing testers send `{"label":"TESTER01","revision":1,"action":"regenerate"}`
+or use action `revoke`. Both rotate the player token and preserve heroes.
+The response includes updated testers and a one-time `keys` object mapping
+labels to new keys. Revocation returns an empty keys object. Responses are
+non-cacheable. Missing or wrong credentials return 401, disabled administration
+returns 503 and conflicting names or outdated revisions return 409.
+
+When configured, `GET /v1/web/` serves the static web player and its assets.
 
 ## Server probes
 

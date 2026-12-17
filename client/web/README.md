@@ -18,15 +18,22 @@ static files; any web host works, with nothing to run on it.
 The page plays the FINKEEP realm. `--realm URL --realm-id N` builds it for
 another realm.
 
-## Beta PINs
+## Beta keys
+
+Use **Beta keys** in the realm dashboard with the administrator password.
+Create a batch by pasting one tester name per line. Save the keys immediately.
+Regenerating a key signs out every browser and keeps the same heroes.
+The optional FINKEEP-hosted build is at
+[Play in a browser](https://paralellia.73-114-44-177.sslip.io/v1/web/).
 
 On the realm's server, from `server/` with its `INTV_DATABASE_URL`:
 
-    python beta_pins.py create TESTER1 TESTER2   # prints each PIN once
-    python beta_pins.py list                     # last use and heroes
-    python beta_pins.py revoke TESTER1           # signs its browsers out
+    python beta_keys.py create TESTER1 TESTER2   # prints each beta key once
+    python beta_keys.py list                     # last use and heroes
+    python beta_keys.py regenerate TESTER1     # replacement for the same heroes
+    python beta_keys.py revoke TESTER1           # signs its browsers out
 
-A tester enters the PIN once per browser. **Use another PIN** at the top of
+A tester enters the beta key once per browser. **Use another beta key** at the top of
 the page signs that browser out.
 
 ## Controls
