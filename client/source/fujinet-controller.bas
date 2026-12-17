@@ -30,8 +30,9 @@
     CONST FAR_DARK = 1024
     CONST STACK_EDGE = $2000
     CONST EDGE_PLANE = 256
+    CONST DIM_PLANE = 1536   ' night's dim ring: the lit art on black, see show_card
     CONST MAP_BACKTAB = $0214
-    DIM #cell_style(440), #room_art(1500)
+    DIM #cell_style(440), #room_art(2012)
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(80)
     DIM #pad_q(2), #corpse_d(8)
@@ -1042,6 +1043,12 @@ show_card: PROCEDURE
     #room_art(EDGE_PLANE + ecell) = #room_art(ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + NEAR_DARK + ecell) = #room_art(NEAR_DARK + ecell) OR STACK_EDGE
     #room_art(EDGE_PLANE + FAR_DARK + ecell) = #room_art(FAR_DARK + ecell) OR STACK_EDGE
+    ' The dim ring shows the lit art on black, where ink turned black for the
+    ' ground's own color would vanish (gray walls in the Graveyard): give it
+    ' back the ground color there.
+    #gcard = #room_art(ecell)
+    IF (#gcard AND $0800) THEN IF (#gcard AND $1007) = 0 THEN #gcard = #gcard OR #ground_fg
+    #room_art(DIM_PLANE + ecell) = #gcard : #room_art(EDGE_PLANE + DIM_PLANE + ecell) = #gcard OR STACK_EDGE
     IF #to_buffer THEN #new_map(ecell) = PEEK(PEEK(#active_styles + ecell)) : RETURN
     PRINT AT ecell + 20,PEEK(PEEK(#active_styles + ecell))
     RETURN
@@ -1558,7 +1565,8 @@ END
 lake_wolf_sprite: PROCEDURE
     IF #wolf_count = 0 THEN SPRITE 5,0 : RETURN
     #wolf_cell = #wolves(0)
-    IF PEEK(#active_styles + #wolf_cell) >= VARPTR #room_art(NEAR_DARK) THEN SPRITE 5,0 : RETURN
+    #gcard = PEEK(#active_styles + #wolf_cell)  ' hidden in the dark, not the dim ring
+    IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN SPRITE 5,0 : RETURN
     #wolf_art = figure_words(2) OR $2000
     IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
     SPRITE 5,$0604 + (#wolf_cell % 20) * 8,$0208 + (#wolf_cell / 20) * 8,#wolf_art
@@ -4465,7 +4473,7 @@ build_light_field: PROCEDURE
             #distance = #fx * #fx + #fy * #fy
             #style = FAR_DARK
             IF #distance <= NIGHT_SIGHT THEN #style = NEAR_DARK
-            IF #distance <= LIGHT_DIM THEN #style = 0
+            IF #distance <= LIGHT_DIM THEN #style = DIM_PLANE
             IF #distance <= LIGHT_LIT THEN #style = EDGE_PLANE
             #light_field(#fy * 39 + 19 - #fx) = #style
             #light_field(#fy * 39 + 19 + #fx) = #style
