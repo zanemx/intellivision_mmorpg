@@ -164,7 +164,7 @@ Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
-It has 12 HP and bites for 4 damage once per second. It moves one tile every
+It has 12 HP and bites for 20 damage once per second. It moves one tile every
 1.75 seconds. Aim at its feet to hit it.
 Use the west gate to return to Forest Entrance.
 Walking into any gate or door goes straight through; let go of the disc
@@ -400,12 +400,13 @@ cc source/gromfix.c -o gromfix
 From Village Exterior, take the north gate to Forest Entrance. Attack with
 keypad **2** (up), **4** (left), **6** (right) or **8** (down). The hero faces
 the chosen direction. Press once for each attack and allow half a second
-between hits. Warriors swing at the adjacent tile. Priests and mages shoot up to
+between hits. Warriors swing at the adjacent tile. A swing through empty space
+makes a short whoosh. Priests and mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 
 Health appears on the left beneath your name and energy on the far right of
-the same row. Every 10 Will restores 1 health point per second out of combat.
+the same row. Every 10 Will restores 3 health points per 10 seconds out of combat.
 When you return, the realm also adds health for time spent offline, starting
 when your ten-second room presence expires. Energy restores 5 points per
 second while online, including during combat. Both cap at 100. Basic attacks are free.

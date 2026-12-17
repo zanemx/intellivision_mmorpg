@@ -3,6 +3,6 @@ name: Grobers Wolf
 sprite: assets/sprites/monsters/forest_wolf.png
 level: 3
 max_health: 12
-attack: 4
+attack: 20
 move_seconds: 1.75
 loot_table_id: forest_wolf

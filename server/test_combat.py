@@ -31,11 +31,18 @@ class ForestTest(unittest.TestCase):
         lake.heroes[2] = Hero((17, 5), 1, 100, 18)
         lake.advance(0.25)
         self.assertEqual(wolf.target, 2)
-        self.assertEqual(lake.heroes[2].health, 96)
+        self.assertEqual(lake.heroes[2].health, 80)
         lake.advance(1.24)
-        self.assertEqual(lake.heroes[2].health, 96)
+        self.assertEqual(lake.heroes[2].health, 80)
         lake.advance(1.25)
-        self.assertEqual(lake.heroes[2].health, 92)
+        self.assertEqual(lake.heroes[2].health, 60)
+        for tick, hp in ((2.25, 40), (3.25, 20)):
+            lake.advance(tick)
+            self.assertEqual(lake.heroes[2].health, hp)
+        lake.advance(4.25)
+        self.assertNotIn(2, lake.heroes)
+        self.assertEqual(lake.defeated_players, {18})
+        self.assertEqual(lake.heroes[1].health, 100)
 
     def test_big_lake_wolf_moves_faster_and_respawns_at_full_strength(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
@@ -124,9 +131,19 @@ class ForestTest(unittest.TestCase):
                 caught.assert_called_once_with(9, 2, bait + pole)
 
     def test_meal_recovery_only_counts_active_time(self):
-        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (30, 500))
-        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 306000), (30, 500))
-        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 0, 0), (20, 500))
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (16, 500))
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 306000), (16, 500))
+        self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 0, 0), (13, 500))
+
+    def test_health_recovery_preserves_fraction_across_short_polls(self):
+        # 15 Will gives 4.5 HP in ten seconds, even over many uneven intervals.
+        hp, fraction = 40, 6000
+        for start in range(7, 10007, 127):
+            hp, fraction = recover_health(hp, fraction, start, min(start + 127, 10007), 15, 0, 0)
+        self.assertEqual((hp, fraction), (45, 1000))
+        self.assertEqual(recover_health(40, 6000, 7, 10007, 15, 0, 0), (hp, fraction))
+        self.assertEqual(recover_health(40, 6000, 500, 400, 15, 0, 0), (40, 6000))
+        self.assertEqual(recover_health(99, 6000, 0, 10000, 15, 0, 0), (100, 0))
 
     def test_wolf_experience_scales_with_level(self):
         self.assertEqual([kill_experience(level, 3) for level in range(1, 10)],

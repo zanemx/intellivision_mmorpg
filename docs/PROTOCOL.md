@@ -723,7 +723,7 @@ Retrying the same serial returns its result without dealing damage again.
 The local ROM animates the returned path and impact. Clear shots also return
 their travel distance in rooms without wolves. Hero movement may cross a wolf
 tile. Wolf pathfinding treats heroes as solid. Wolves move before a request's new hero card is saved; a wolf that ends up on that card gives way as a hero would, carrying on to the card beyond if free or stepping back (a wolf the hero walked into moves along the hero's path or to a free neighbouring card). Combat snapshots include online
-recovery up to 100 points. Health recovers at Will divided by 10 per second
+recovery up to 100 points. Health recovers at 0.03 HP per point of Will per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. A lethal bite leaves the hero's body where it
 fell and sends it as a spirit (0 health, class digit + 3) to the graveyard

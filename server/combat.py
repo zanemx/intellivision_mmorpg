@@ -16,6 +16,7 @@ FISHING_LEVEL_CHANCE = 0.20
 FISHING_COOLDOWN = 3.0
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
+HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
 
@@ -85,11 +86,16 @@ def recover_meter(value, fraction, elapsed_ms, points_per_ten_seconds):
 
 
 def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_until):
+    # Scale the clock endpoints, not each poll's duration. Adjacent intervals
+    # then add up exactly and saved fractions still mean 1/10,000 of an HP.
+    def health_clock(ms):
+        return ms * HEALTH_RECOVERY_PERCENT // 100
+
     # A delayed poll or logout can straddle the start or end of a meal.
-    bonus_ms = max(0, min(now_ms, meal_until) - max(start_ms, meal_until - MEAL_DURATION_MS))
-    if bonus_ms:
+    bonus_ms = health_clock(min(now_ms, meal_until)) - health_clock(max(start_ms, meal_until - MEAL_DURATION_MS))
+    if bonus_ms > 0 and meal_will:
         health, fraction = recover_meter(health, fraction, bonus_ms, meal_will)
-    return recover_meter(health, fraction, now_ms - start_ms, will)
+    return recover_meter(health, fraction, health_clock(now_ms) - health_clock(start_ms), will)
 
 
 class Forest:

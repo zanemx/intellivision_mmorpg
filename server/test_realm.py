@@ -508,16 +508,16 @@ class RealmTest(unittest.TestCase):
             def check_recovery(route, *, in_combat=False):
                 health, energy = db.execute("SELECT health,energy FROM characters WHERE player_id=%s",
                                             (pid,)).fetchone()
-                # Simulate two seconds in this state, plus however long the request really takes.
+                # Simulate five seconds so 15 Will restores at least two HP outside combat.
                 start, = db.execute("""UPDATE room_presence
-                    SET vitals_ms=floor(extract(epoch from now())*1000)-2000,
+                    SET vitals_ms=floor(extract(epoch from now())*1000)-5000,
                         health_after_ms=0,health_fraction=0,energy_fraction=0
                     WHERE player_id=%s RETURNING vitals_ms""", (pid,)).fetchone()
                 packet = play(route)
                 seen, = db.execute("SELECT last_seen FROM room_presence WHERE player_id=%s", (pid,)).fetchone()
                 elapsed = int(seen * 1000) - start
-                self.assertGreaterEqual(elapsed, 2000)
-                expected_hp = health if in_combat else min(100, health + elapsed * 15 // 10000)
+                self.assertGreaterEqual(elapsed, 5000)
+                expected_hp = health if in_combat else min(100, health + elapsed * 45 // 100000)
                 expected_energy = min(100, energy + elapsed // 200)
                 self.assertEqual(packet[1:7], f"{expected_hp:03}{expected_energy:03}".encode())
 
@@ -2035,13 +2035,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                              "RETURNING player_id").fetchone()[0]
             poll = "play/1?fight=1"
             self.assertEqual(post(poll, owner)[1:7], b"040011")
-            # 10 seconds of presence timeout plus 4 seconds actually offline.
-            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-14.1,"
+            # 10 seconds of presence timeout plus 5 seconds offline at 0.45 HP/s.
+            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-15.1,"
                        "health_fraction=0 WHERE player_id=%s", (pid,))
             post(poll, other)
             self.assertIsNone(db.execute("SELECT 1 FROM room_presence WHERE player_id=%s", (pid,)).fetchone())
             for reply in race([lambda: post(poll, owner), lambda: post(poll, owner)]):
-                self.assertEqual(reply[1:7], b"046011")
+                self.assertEqual(reply[1:7], b"042011")
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
 
