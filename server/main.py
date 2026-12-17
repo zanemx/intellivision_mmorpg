@@ -16,10 +16,12 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import Response, FileResponse, PlainTextResponse
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
+import beta
 import gear
 import screens
 import chapters
@@ -754,6 +756,18 @@ def corpse(player: int = Depends(player_id)) -> str:
     return "NONE" if row is None else f"{row[0]:02d}{row[1]:03d}{row[2]:03d}"
 
 
+@router.post("/v1/pin/{pin}", response_class=PlainTextResponse)
+def redeem_pin(pin: Annotated[str, PathParam(pattern=r"^[0-9]{8}$")]) -> PlainTextResponse:
+    """A beta tester's PIN signs the web player in: the reply is the token."""
+    if beta.throttled():
+        raise HTTPException(status_code=429, detail="Too many tries")
+    with open_db() as connection:
+        token = beta.redeem(connection, pin)
+    if token is None:
+        raise HTTPException(status_code=404, detail="Unknown PIN")
+    return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
+
+
 @router.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
@@ -1203,6 +1217,11 @@ def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=21
             "total": total, "rows": rows}
 
 
+# Sites allowed to run the web player against this realm (INTV_WEB_ORIGINS
+# replaces the list, space separated).
+WEB_ORIGINS = "https://leliaonline.com https://www.leliaonline.com http://leliaonline.com http://www.leliaonline.com"
+
+
 def create_app(world_path: str | Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(application: FastAPI):
@@ -1223,6 +1242,10 @@ def create_app(world_path: str | Path | None = None) -> FastAPI:
     application.state.dashboard_snapshot = None
     application.state.dashboard_expires = 0.0
     application.include_router(router)
+    # The web player (client/web) runs on the project site and calls the realm.
+    origins = os.environ.get("INTV_WEB_ORIGINS", WEB_ORIGINS).split()
+    application.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
+                               allow_headers=["Content-Type"])
     application.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
     return application
 

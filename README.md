@@ -126,6 +126,8 @@ spot. Choose
 **Cook fish** at Reed to turn a catch into a meal. Eat it from your bag
 to restore health and boost Will for five minutes.
 
+Beta testers can play in a browser: see the [web player](client/web/README.md).
+
 The [protocol guide](docs/PROTOCOL.md) describes how the client and server talk.
 
 ## Add game content

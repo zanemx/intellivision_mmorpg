@@ -9,13 +9,15 @@
 //     $DC open (creator lo, creator hi, app, key, mode 0 read / 1 write)
 //     $DD read -> length (2 bytes, little-endian) then the key's bytes
 //     $DE write the key, $DB close
-//   $71 network device: one HTTP POST at a time to this page's own realm.
+//   $71 network device: one HTTP POST at a time to the realm.
 //     $4F open "N:<origin><path>"; $4D channel mode; $57 write the body;
 //     $4D (0, 0) sends the request; $53 status -> bytes waiting (2 bytes),
 //     connected, error (1 = OK); $52 read; $43 close
 //
-// The realm serves this page, so requests go to the page's own origin: the
-// origin the cartridge asks for (its key $02) is replaced by location.origin.
+// The page sets Module.realmOrigin (for example the FINKEEP realm). The
+// cartridge's master-list address (key $02) is always that origin, so the
+// browser only talks to that realm; the realm must allow the page's site
+// (the server's INTV_WEB_ORIGINS).
 "use strict";
 
 (function () {
@@ -35,10 +37,9 @@
     Module._free(ptr);
   }
 
-  // The server origin the cartridge reads before registering (key 494d0102)
-  // must be the page's own, so a fresh browser starts on this realm.
+  // The server origin the cartridge reads before choosing a realm (key 494d0102).
   function originKey() {
-    return new TextEncoder().encode(location.origin);
+    return new TextEncoder().encode(Module.realmOrigin || location.origin);
   }
 
   function readKey(name) {
@@ -75,10 +76,10 @@
 
   async function send(request) {
     try {
-      const response = await fetch(request.path, {
+      // No Content-Type: a plain cross-site POST needs no CORS preflight.
+      const response = await fetch(request.url, {
         method: "POST",
         body: new Uint8Array(request.body),
-        headers: { "Content-Type": "application/octet-stream" },
         cache: "no-store",
       });
       request.reply = new Uint8Array(await response.arrayBuffer());
@@ -93,10 +94,8 @@
     switch (command) {
       case 0x4F: { // open "N:http://host:port/v1/..."
         const url = new TextDecoder().decode(payload).replace(/^N:/i, "");
-        let path;
-        try { path = new URL(url).pathname + new URL(url).search; }
-        catch (e) { return reply(NAK); }
-        net = { path, body: [], reply: null, pos: 0, error: 1 };
+        try { new URL(url); } catch (e) { return reply(NAK); }
+        net = { url, body: [], reply: null, pos: 0, error: 1 };
         return reply(ACK);
       }
       case 0x4D:   // channel mode; (0, 0) after the body sends the request

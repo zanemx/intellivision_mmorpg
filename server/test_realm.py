@@ -667,6 +667,29 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
                                         " AND item_id = 'fish_stew'", (cid,)).fetchone()[0], 1)
 
+    def test_beta_pin_signs_in_as_its_player(self):
+        import beta
+        from urllib.error import HTTPError
+
+        def status(call):
+            try:
+                call()
+            except HTTPError as error:
+                return error.code
+            return 200
+
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            pin = beta.create(db, "TESTER")
+            token = post("pin/" + pin)
+            self.assertRegex(token.decode(), "^[0-9a-f]{32}$")
+            self.assertEqual(post("pin/" + pin), token)  # any browser gets the same token
+            post("characters/0/0/0/0/PINNED", token)
+            self.assertEqual(post("characters/PINNED/enter", token), b"OK")
+            self.assertEqual(status(lambda: post("pin/1234567")), 422)  # eight digits
+            self.assertTrue(beta.revoke(db, "TESTER"))
+            self.assertEqual(status(lambda: post("pin/" + pin)), 404)
+            self.assertEqual(status(lambda: post("characters/PINNED/enter", token)), 401)
+
     def test_talent_points_ladder_and_bonuses(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
