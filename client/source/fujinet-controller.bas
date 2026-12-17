@@ -144,6 +144,9 @@ CONST CLASS_CARD = $0850
 ' In the world the moth stays loaded, but 41-46 hold wall, gate and path edges.
 CONST MOTH_CARD = $1800 + 39 * 8 + 2   ' orange MOB card (the loading moth too)
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
+' GRAM 47-49 borrow three menu letters for light green tufts on dark green.
+CONST GRASS_CARD = $0800 + 47 * 8 + 5
+CONST LAST_GRASS = GRASS_CARD + 16
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
 CONST EYES_CARD = $0800 + 53 * 8 + 6
 CONST CORPSE_CARD = $0800 + 63 * 8   ' a spirit's body, black: nothing a spirit walks on is black
@@ -890,7 +893,7 @@ END
 
 draw_map: PROCEDURE
     ' The status row starts on black. Lit spans advance onto the room color.
-    IF area_id < 10 THEN #ground = area_ground(area_id) ELSE #ground = 4
+    #ground = #room_ground
     IF #spirit THEN #ground = 8  ' Spirits see the world in grays.
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
@@ -898,7 +901,7 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
-    DEFINE 41,6,edge_bitmaps
+    DEFINE 41,9,edge_bitmaps
     WAIT
     DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
@@ -974,18 +977,6 @@ hero_card: PROCEDURE
     RETURN
 END
 
-' A spirit sees in grays: the ground is gray, and each card's color becomes
-' black or white by how dark it is (gray itself turns black, so it shows on
-' the gray ground). The stack-advance bit is kept.
-spirit_gray: PROCEDURE
-    #gcard = (#gcard AND $EFF8) + gray_tone((#gcard AND 7) + (#gcard AND $1000) / $0200)
-    RETURN
-END
-
-gray_tone:
-    ' black blue red tan dkgrn green yellow white gray cyan orange brown pink ltblue yelgrn purple
-    DATA 0,0,7,7,0,0,7,7,0,7,7,0,7,7,7,0
-
 ' Show the stride pose through the middle four pixels of each eight-pixel step.
 walking_hero_card: PROCEDURE
     GOSUB hero_card
@@ -1045,6 +1036,8 @@ show_card: PROCEDURE
     ' ground's own color would vanish (gray walls in the Graveyard): give it
     ' back the ground color there.
     #gcard = #room_art(ecell)
+    ' Keep the grass out of the dim ring, where green on black would glow.
+    IF #gcard >= GRASS_CARD AND #gcard <= LAST_GRASS THEN #gcard = 0
     IF (#gcard AND $0800) THEN IF (#gcard AND $1007) = 0 THEN #gcard = #gcard OR #ground_fg
     #room_art(DIM_PLANE + ecell) = #gcard : #room_art(EDGE_PLANE + DIM_PLANE + ecell) = #gcard OR STACK_EDGE
     IF #to_buffer THEN #new_map(ecell) = PEEK(PEEK(#active_styles + ecell)) : RETURN
@@ -1058,6 +1051,8 @@ terrain_art: PROCEDURE
     IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #ltile <> NPC_TILE THEN #ecard = tile_words(#ltile)
     #shadow = #ecard
     IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
+        #shadow = 0
+    ELSEIF #ecard >= GRASS_CARD AND #ecard <= LAST_GRASS THEN
         #shadow = 0
     ELSEIF #shadow AND $0800 THEN
         #shadow = (#shadow AND $EFF8) OR 1
@@ -1529,9 +1524,24 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+' A spirit sees in grays: the ground is gray, and each card's color becomes
+' black or white by how dark it is (gray itself turns black, so it shows on
+' the gray ground). The stack-advance bit is kept.
+spirit_gray: PROCEDURE
+    ' Leave the gray ground bare instead of turning light grass into black dots.
+    IF #gcard >= GRASS_CARD AND #gcard <= LAST_GRASS THEN #gcard = 0 : RETURN
+    #gcard = (#gcard AND $EFF8) + gray_tone((#gcard AND 7) + (#gcard AND $1000) / $0200)
+    RETURN
+END
+
+gray_tone:
+    ' black blue red tan dkgrn green yellow white gray cyan orange brown pink ltblue yelgrn purple
+    DATA 0,0,7,7,0,0,7,7,0,7,7,0,7,7,7,0
+
 ' Pick one BACKTAB word per terrain cell before the object layer replaces
 ' paths under NPCs and drawbridges. The terrain codes still drive movement.
 prepare_terrain: PROCEDURE
+    IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -1548,8 +1558,21 @@ prepare_terrain: PROCEDURE
         #base_cards(ecell) = #ecard
         #quest_cards(ecell) = 0
     NEXT ecell
+    ' Scatter once per room, before the object layer. Leave paths, stone and
+    ' water alone. Turn the pattern around in even rooms to vary the spacing.
+    IF #room_ground = 4 THEN
+        FOR #tuft = 0 TO 10
+            ecell = grass_spots(#tuft)
+            IF (area_id AND 1) = 0 THEN ecell = 219 - ecell
+            IF #area_tiles(ecell) = 0 THEN #base_cards(ecell) = GRASS_CARD + ((#tuft + area_id) % 3) * 8
+        NEXT #tuft
+    END IF
     RETURN
 END
+
+' Eleven possible spots on the 20 by 11 map, staggered across the open areas.
+grass_spots:
+    DATA 26,41,51,77,84,121,134,147,171,185,177
 
 ' Walls and doors share a seam. At the right border only seven pixels of
 ' the last card are visible, so both side walls end at pixel 6.
@@ -1620,7 +1643,7 @@ joins_wall:
 joins_path:
     DATA 0,1,0,0,0,0,1,1,0
 
-' GRAM 41-46 replace menu art only while on the map. Both rooms use the
+' GRAM 41-49 replace menu art only while on the map. Both rooms use the
 ' same definitions throughout a slide. Byte pairs pack the top row first.
 edge_bitmaps:
     DATA $01FF,$FF01,$1111,$FF11   ' Wall ending flush against the energy gauge
@@ -1629,6 +1652,10 @@ edge_bitmaps:
     DATA $FEFC,$FFFB,$FFBF,$FCFE   ' East
     DATA $7E3C,$FDFF,$BFFF,$FBFF   ' North
     DATA $DFFF,$FDFF,$BFFF,$3C7E   ' South
+    ' Three small grass clumps, each at a different height in the card.
+    DATA $0000,$0000,$2808,$0010
+    DATA $0000,$0A08,$0004,$0000
+    DATA $0000,$5410,$0028,$0000
 
 ' Show the elite while alive, then restore the normal player count.
 room_status: PROCEDURE

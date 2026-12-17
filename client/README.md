@@ -312,8 +312,10 @@ For room terrain, `prepare_terrain` in the [cartridge source](source/fujinet-con
 checks neighboring tiles before it draws the NPCs and bridges. Gates and doors
 connect both walls and paths. Only paths with one connection get a rounded end.
 Wall patterns use GRAM 1–9 and 16. On the map, GRAM 41–46 hold the last wall
-pattern, the side gate and four path ends. Character Select reuses those cards
-for vines and lettering.
+pattern, the side gate and four path ends. GRAM 47–49 hold three grass tufts.
+On green ground, `grass_spots` marks up to eleven open tiles per room. The
+tufts stay in place and disappear outside the light at night. Character Select
+reuses GRAM 41–49 for vines and lettering.
 
 To move a figure or reuse one of the cartridge's existing designs, edit its
 world placement or `sprite` path, restart the realm, and re-enter the map
