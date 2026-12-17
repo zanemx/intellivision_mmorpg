@@ -1,11 +1,11 @@
 id: minnow_census
-name: A Minnow Census
-description: Bash wants a tally of two Mud Minnows from Grobers Lake. Minnows already in your bag count, and you keep them.
+name: A Perch Census
+description: Bash wants a tally of two Yellow Perch from Grobers Lake. Perch already in your bag count, and you keep them.
 requirements:
   completed_quest_ids: [village_request]
 objectives:
   - type: collect
-    item_id: mud_minnow
+    item_id: yellow_perch
     include_owned: true
     count: 2
 turn_in_npc_id: bash

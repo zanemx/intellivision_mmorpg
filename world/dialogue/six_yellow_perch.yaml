@@ -5,9 +5,9 @@ offer:
   lines:
     - "See those reeds?"
     - "Perch school there."
-    - "Land six yellow"
-    - "perch and tell me."
-    - "The fish are yours."
+    - "Bring me six yellow"
+    - "perch. Any in your"
+    - "bag already count."
   choices:
     accept: "I'll cast a line."
     decline: "Another time."
