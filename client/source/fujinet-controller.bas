@@ -141,7 +141,7 @@ CONST MAX_CARD_STEPS = 4  ' Realm limit for a single movement report.
 ' BACKTAB base for the three stand/step pairs beginning at GRAM 10.
 CONST CLASS_CARD = $0850
 ' GRAM 39-40: the moth's two wing frames; 41-42: vine tiles (leaf, tendril).
-' The world redefines 26-38 (gauges, bolt, float, catch), so menu art starts at 39.
+' In the world the moth stays loaded, but 41-46 hold wall, gate and path edges.
 CONST MOTH_CARD = $1800 + 39 * 8 + 2   ' orange MOB card (the loading moth too)
 CONST VINE_CARD = $0800 + 41 * 8 + 5   ' green background card
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
@@ -163,11 +163,11 @@ CONST STORY_PAGES = 5
     ASM MVO R0,$7FFF
     MODE 0,0,0,0,0
     CLS
-    ' GRAM 0-9 generic hero, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
+    ' GRAM 0 fallback hero, 1-9 masonry, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
     ' 26-33 gauges and 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
     ' (defined by show_splash), 53 eyes in the dark, 54-55 quest markers.
-    DEFINE 0,10,avatar_bitmap
+    DEFINE 0,10,hero_wall_bitmaps
     WAIT
     DEFINE 10,6,class_bitmaps
     WAIT
@@ -619,12 +619,7 @@ show_area:
         #area_tiles(cell * 2) = #pending_pairs(cell) / 9
         #area_tiles(cell * 2 + 1) = #pending_pairs(cell) % 9
     NEXT cell
-    #has_water = 0
-    FOR cell = 0 TO 219
-        IF #area_tiles(cell) = 4 THEN #has_water = 1
-        #base_cards(cell) = tile_words(#area_tiles(cell))
-        #quest_cards(cell) = 0
-    NEXT cell
+    GOSUB prepare_terrain
     ' Object cards carry a solid NPC bit independently of their artwork.
 fetch_area_objects:
     #has_fishing = 0 : #has_dummies = 0 : #discovery_count = 0 : #bridge_phase = 0
@@ -656,7 +651,7 @@ fetch_area_objects:
                 ' Earlier rows are already decoded. Cache NPCs with a free marker card.
                 IF ecell >= 20 THEN
                     #above = ecell - 20
-                    IF #area_tiles(#above) <> NPC_TILE AND #above >= 4 AND (#above < 16 OR #above >= 20) THEN
+                    IF #area_tiles(#above) <> NPC_TILE AND (#above = 0 OR (#above >= 5 AND #above < 15) OR #above >= 19) THEN
                         #discovery_cells(#discovery_count) = ecell : #discovery_count = #discovery_count + 1
                     END IF
                 END IF
@@ -903,6 +898,8 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
+    DEFINE 41,6,edge_bitmaps
+    WAIT
     DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
     DEFINE 59,4,bridge_bitmaps
@@ -915,7 +912,8 @@ draw_map: PROCEDURE
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            IF ecell = 4 OR ecell = 16 OR ecell = 20 THEN #style = EDGE_PLANE
+            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
+            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
         END IF
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
         GOSUB terrain_art
@@ -999,7 +997,7 @@ END
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
-    IF #combat AND (ecell < 4 OR (ecell >= 16 AND ecell < 20)) THEN RETURN
+    IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
     #ecard = 0
@@ -1531,6 +1529,107 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+' Pick one BACKTAB word per terrain cell before the object layer replaces
+' paths under NPCs and drawbridges. The terrain codes still drive movement.
+prepare_terrain: PROCEDURE
+    #has_water = 0
+    FOR ecell = 0 TO 219
+        #ltile = #area_tiles(ecell)
+        #ecard = tile_words(#ltile)
+        IF #ltile = 1 THEN
+            GOSUB path_card
+        ELSEIF #ltile = 2 THEN
+            GOSUB wall_card
+        ELSEIF #ltile = 4 THEN
+            #has_water = 1
+        ELSEIF #ltile = 7 THEN
+            GOSUB gate_card
+        END IF
+        #base_cards(ecell) = #ecard
+        #quest_cards(ecell) = 0
+    NEXT ecell
+    RETURN
+END
+
+' Walls and doors share a seam. At the right border only seven pixels of
+' the last card are visible, so both side walls end at pixel 6.
+wall_card: PROCEDURE
+    #col = ecell % 20
+    IF #col = 0 OR #col = 19 THEN
+        IF ecell < 20 OR ecell >= 200 THEN
+            IF #col = 0 THEN #ecard = $1800 + 7 * 8
+        ELSE
+            #ecard = $1800 + 8 * 8
+            IF ecell >= 180 OR #area_tiles(ecell + 20) = 7 THEN #ecard = $1800 + 9 * 8
+        END IF
+        RETURN
+    END IF
+    #west = joins_wall(#area_tiles(ecell - 1))
+    #east = joins_wall(#area_tiles(ecell + 1))
+    IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
+    ' Close the runs beside the inset gauges as well as freestanding blocks.
+    IF ecell = 5 THEN #west = 0
+    IF ecell = 14 THEN #ecard = $1800 + 41 * 8 : RETURN
+    #ecard = $1800 + 2 * 8
+    IF #west = 0 THEN #ecard = $1800 + 1 * 8
+    IF #east = 0 THEN #ecard = $1800 + 3 * 8
+    ' The next course supplies the bottom line. Avoid a double-width seam.
+    IF ecell < 200 THEN IF #area_tiles(ecell + 20) = 2 THEN #ecard = #ecard + 3 * 8
+    RETURN
+END
+
+gate_card: PROCEDURE
+    #col = ecell % 20
+    IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
+    RETURN
+END
+
+' Discovery can close a gate again. Restore the same orientation as on entry.
+scenery_state: PROCEDURE
+    #ltile = #area_tiles(ecell)
+    IF #qstate = 1 THEN
+        IF #ltile = 8 THEN #qcard = $09D3 : RETURN
+        #qcard = $09C3
+        IF ecell % 20 THEN IF #area_tiles(ecell - 1) = #ltile THEN #qcard = $09CB
+    ELSE
+        #ecard = tile_words(#ltile)
+        IF #ltile = 7 THEN GOSUB gate_card
+        #qcard = #ecard
+    END IF
+    RETURN
+END
+
+' Only a single connection earns a rounded cap. Gates and doors count as
+' connections, so turns, crossings and paths meeting an exit stay full width.
+path_card: PROCEDURE
+    #col = ecell % 20 : #links = 0
+    IF #col > 0 THEN #links = joins_path(#area_tiles(ecell - 1))
+    IF #col < 19 THEN #links = #links + joins_path(#area_tiles(ecell + 1)) * 2
+    IF ecell >= 20 THEN #links = #links + joins_path(#area_tiles(ecell - 20)) * 4
+    IF ecell < 200 THEN #links = #links + joins_path(#area_tiles(ecell + 20)) * 8
+    IF #links = 2 THEN #ecard = $0800 + 43 * 8 + 3
+    IF #links = 1 THEN #ecard = $0800 + 44 * 8 + 3
+    IF #links = 8 THEN #ecard = $0800 + 45 * 8 + 3
+    IF #links = 4 THEN #ecard = $0800 + 46 * 8 + 3
+    RETURN
+END
+
+' Terrain order: ground, path, wall, tree, water, fountain, door, gate, dummy.
+joins_wall:
+    DATA 0,0,1,0,0,0,1,1,0
+joins_path:
+    DATA 0,1,0,0,0,0,1,1,0
+
+' GRAM 41-46 replace menu art only while on the map. Both rooms use the
+' same definitions throughout a slide. Byte pairs pack the top row first.
+edge_bitmaps:
+    DATA $01FF,$FF01,$1111,$FF11   ' Wall ending flush against the energy gauge
+    DATA $92FE,$92FE,$FE92,$FE92   ' Side gate with horizontal bars
+    DATA $7F3F,$FFDF,$FFFD,$3F7F   ' Road ends west
+    DATA $FEFC,$FFFB,$FFBF,$FCFE   ' East
+    DATA $7E3C,$FDFF,$BFFF,$FBFF   ' North
+    DATA $DFFF,$FDFF,$BFFF,$3C7E   ' South
+
 ' Show the elite while alive, then restore the normal player count.
 room_status: PROCEDURE
     IF #fenris <> ABSENT AND #spirit = 0 THEN
@@ -1873,8 +1972,9 @@ END
 death_moths: PROCEDURE
     FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
     FOR #pk = 0 TO 219
-        #gcard = tile_words(#area_tiles(#pk)) AND $DFFF
+        #gcard = #base_cards(#pk)
         IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
+        IF #gcard = figure_words(2) THEN #gcard = tile_words(#area_tiles(#pk))
         GOSUB spirit_gray
         POKE MAP_BACKTAB + #pk,#gcard
     NEXT #pk
@@ -2370,9 +2470,9 @@ draw_gauges: PROCEDURE
             IF #fill > 8 THEN #fill = 8
         END IF
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
-        #gauge_pos = 20 + #g
-        IF #g >= 4 THEN #gauge_pos = #gauge_pos + 12
-        ecell = #gauge_pos - 20 : #ecard = $0800 + (26 + #g) * 8 + #ink
+        ecell = 1 + #g
+        IF #g >= 4 THEN ecell = ecell + 10
+        #ecard = $0800 + (26 + #g) * 8 + #ink
         GOSUB overlay_art : GOSUB show_card
     NEXT #g
     DEFINE 26,8,#gauge
@@ -3859,18 +3959,19 @@ fx_deltas:
 fill_bits:
     DATA 0,128,192,224,240,248,252,254,255
 gauge_chars:
-    DATA 20592,20560,112
-    DATA 24608,8224,112
-    DATA 4208,16416,112
-    DATA 4208,4128,112
-    DATA 20560,4208,16
-    DATA 16496,4192,112
-    DATA 16496,20576,112
-    DATA 4208,8224,32
-    DATA 20592,20592,112
-    DATA 20592,4208,112
-    DATA 20560,20592,80
-    DATA 16496,16480,112
+    ' Blank top row, then five rows of digits 0-9, H, E or space.
+    DATA $7000,$5050,$7050
+    DATA $2000,$2060,$7020
+    DATA $7000,$2010,$7040
+    DATA $7000,$2010,$7010
+    DATA $5000,$7050,$1010
+    DATA $7000,$6040,$7010
+    DATA $7000,$6040,$7050
+    DATA $7000,$2010,$2020
+    DATA $7000,$7050,$7050
+    DATA $7000,$7050,$7010
+    DATA $5000,$7050,$5050
+    DATA $7000,$6040,$7040
     DATA 0,0,0
 
 xp_query:
@@ -4008,7 +4109,8 @@ bridge_bitmaps:
 bridge_words:
     DATA 0,0,$09E3,$09DB,$09F3,$09EB
 
-avatar_bitmap:
+hero_wall_bitmaps:
+    ' The fallback hero uses only card 0. Class figures start at card 10.
     BITMAP "01110000"
     BITMAP "01110000"
     BITMAP "00100000"
@@ -4017,22 +4119,19 @@ avatar_bitmap:
     BITMAP "01010000"
     BITMAP "01010000"
     BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00000000"
-    BITMAP "00100000"
-    BITMAP "11111000"
-    BITMAP "10101000"
-    BITMAP "01010000"
-    BITMAP "01010000"
-    BITMAP "00000000"
-    DATA $0707,$0F02,$050A,$0005
-    DATA $0000,$8000,$0080,$0000
-    DATA $0000,$0000,$7070,$F820
-    DATA $50A8,$0050,$0000,$0000
-    DATA $0000,$0000,$0707,$0F02
-    DATA $0000,$0000,$0000,$8000
-    DATA $050A,$0005,$0000,$0000
-    DATA $0080,$0000,$0000,$0000
+
+    ' GRAM 1-3: capped left, middle and capped right. 4-6: their upper
+    ' courses. Rows are packed low byte first, two per word.
+    DATA $81FF,$FF81,$9090,$FF90
+    DATA $01FF,$FF01,$1010,$FF10
+    DATA $02FE,$FE02,$1212,$FE12
+    DATA $81FF,$8181,$90FF,$9090
+    DATA $01FF,$0101,$10FF,$1010
+    DATA $02FE,$0202,$12FE,$1212
+    ' GRAM 7-9: left corner, side wall, side wall above a gate or corner.
+    DATA $82FF,$FF82,$9292,$FF92
+    DATA $8282,$FE82,$9292,$FE92
+    DATA $8282,$FE82,$9292,$9292
 
 ' GRAM 10-15 in character-menu order. Each standing pose is followed by its stride.
 class_bitmaps:
@@ -4045,14 +4144,15 @@ class_bitmaps:
 
 ' GRAM 16-23: wall, tree, water, fountain, door, gate, path, training dummy.
 tile_bitmaps:
-    BITMAP "11111111"
-    BITMAP "10001000"
-    BITMAP "10001000"
-    BITMAP "11111111"
-    BITMAP "00100010"
-    BITMAP "00100010"
-    BITMAP "11111111"
-    BITMAP "10001000"
+    ' A single stone also closes the right corners in the last visible column.
+    BITMAP "11111110"
+    BITMAP "10000010"
+    BITMAP "10000010"
+    BITMAP "11111110"
+    BITMAP "10010010"
+    BITMAP "10010010"
+    BITMAP "10010010"
+    BITMAP "11111110"
 
     BITMAP "00111100"
     BITMAP "01111110"
@@ -4081,23 +4181,24 @@ tile_bitmaps:
     BITMAP "10000001"
     BITMAP "11111111"
 
-    BITMAP "00111100"
-    BITMAP "01100110"
-    BITMAP "11011011"
+    ' Arched doors with a square frame against the masonry.
+    BITMAP "11111111"
+    BITMAP "10111101"
+    BITMAP "11000011"
     BITMAP "11011011"
     BITMAP "11011011"
     BITMAP "11011111"
     BITMAP "11011011"
-    BITMAP "11011011"
+    BITMAP "11111111"
 
     BITMAP "11111111"
-    BITMAP "01010101"
-    BITMAP "01010101"
+    BITMAP "10100101"
+    BITMAP "10100101"
     BITMAP "11111111"
-    BITMAP "01010101"
-    BITMAP "01010101"
+    BITMAP "10100101"
+    BITMAP "10100101"
+    BITMAP "10100101"
     BITMAP "11111111"
-    BITMAP "01010101"
 
     BITMAP "11111111"
     BITMAP "11011111"
@@ -4475,16 +4576,18 @@ stage_light_row: PROCEDURE
         #field_ptr = VARPTR #light_field(#fy * 39 + 19 - me_col)
     END IF
     IF #light_row = 0 THEN
-        ' The four gauge cards at each end sit on black. Clear their lit bit
-        ' before deriving the edges across this row.
+        ' The gauges are inset one card from each corner. Clear only their
+        ' lit bits before deriving the color stack edges across this row.
         ASM MVI var_&FIELD_PTR,R4
         ASM MVII #array_&TOP_FIELD,R5
+        ASM MVI@ R4,R0
+        ASM MVO@ R0,R5
         ASM REPEAT 4
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
         ASM ENDR
-        ASM REPEAT 12
+        ASM REPEAT 10
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
         ASM ENDR
@@ -4493,6 +4596,8 @@ stage_light_row: PROCEDURE
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
         ASM ENDR
+        ASM MVI@ R4,R0
+        ASM MVO@ R0,R5
         #field_ptr = VARPTR #top_field(0)
     END IF
     ' R4 reads the field, R2 reads active pointers, R5 fills the next page.
@@ -4589,23 +4694,24 @@ eyes_bitmap:
     BITMAP "00011000"
     BITMAP "00000000"
 
-    ' GRAM 56-57: swung-back gate leaves. 58: broken straw and base.
-    BITMAP "11000000"
+    ' GRAM 56-57: open leaves keep the closed gate's rails on rows 0, 3 and 7.
     BITMAP "11100000"
+    BITMAP "10100000"
     BITMAP "10100000"
     BITMAP "11100000"
     BITMAP "10100000"
+    BITMAP "10100000"
+    BITMAP "10100000"
     BITMAP "11100000"
-    BITMAP "11000000"
-    BITMAP "10000000"
-    BITMAP "00000011"
     BITMAP "00000111"
+    BITMAP "00000101"
     BITMAP "00000101"
     BITMAP "00000111"
     BITMAP "00000101"
+    BITMAP "00000101"
+    BITMAP "00000101"
     BITMAP "00000111"
-    BITMAP "00000011"
-    BITMAP "00000001"
+    ' GRAM 58: broken straw and base.
     BITMAP "00000000"
     BITMAP "00000000"
     BITMAP "00000000"
@@ -4680,17 +4786,7 @@ fetch_discovery: PROCEDURE
                     #quest_cards(ecell) = #qcard : GOSUB draw_cell
                 END IF
             ELSE
-                ecell = #qcell : #qcard = tile_words(#area_tiles(ecell))
-                IF #qstate = 1 THEN
-                    IF #area_tiles(ecell) = 8 THEN
-                        #qcard = $09D3
-                    ELSE
-                        #qcard = $09C3
-                        IF ecell % 20 THEN
-                            IF #area_tiles(ecell - 1) = #area_tiles(ecell) THEN #qcard = $09CB
-                        END IF
-                    END IF
-                END IF
+                ecell = #qcell : GOSUB scenery_state
                 IF #base_cards(ecell) <> #qcard THEN
                     #base_cards(ecell) = #qcard : GOSUB draw_cell
                 END IF

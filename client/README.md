@@ -157,6 +157,9 @@ and access to the north gate. Talk to Vale again for **Meet the Elder**.
 The south drawbridge opens by day and closes at night. Walk north through
 the gate to enter Finkeep Courtyard. Go around
 the fountain and through the north doors to Village Exterior.
+See the village [by day](../docs/screenshots/village-joins.png) and
+[at night](../docs/screenshots/village-joins-night.png). The health and energy
+bars sit one tile in from each corner so you can see where the walls meet.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
@@ -304,6 +307,13 @@ is no longer read, so an existing profile registers again on first launch.
 Use separate SD storage for each profile and server on an external adapter.
 
 ## Add or update sprite artwork
+
+For room terrain, `prepare_terrain` in the [cartridge source](source/fujinet-controller.bas)
+checks neighboring tiles before it draws the NPCs and bridges. Gates and doors
+connect both walls and paths. Only paths with one connection get a rounded end.
+Wall patterns use GRAM 1–9 and 16. On the map, GRAM 41–46 hold the last wall
+pattern, the side gate and four path ends. Character Select reuses those cards
+for vines and lettering.
 
 To move a figure or reuse one of the cartridge's existing designs, edit its
 world placement or `sprite` path, restart the realm, and re-enter the map
