@@ -111,11 +111,13 @@ the selected item's name and use show below. **ENTER** opens it: choose
 kinds of item continue on a second bag page below the first. **CLEAR** goes
 back; at the bag, it closes it.
 
-At Grobers Lake, face the water from shore and press **ENTER** to fish.
-Most tiles give you a 75% chance to land a fish. Four unmarked spots
-raise that to 85%. For now the lake holds one fish, the Yellow Perch that
-Fisherman Reed's quest asks for; perch you catch before accepting it count,
-so with six in your bag you can hand them in right away. Press **5** for
+Face any water from shore and press **ENTER** to fish. Try the courtyard
+pool or the Training Grounds moat. Bigger bodies of water give you better
+odds of catching rarer fish. Most tiles give you a 75% chance to land a
+fish. Four unmarked spots at Grobers Lake raise that to 85%.
+Fisherman Reed accepts Yellow Perch from any water. Perch you caught before
+accepting his quest count, so with six in your bag you can hand them in
+right away. Press **5** for
 **Professions** to see your fishing level and your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.
 

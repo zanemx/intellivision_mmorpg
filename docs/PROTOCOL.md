@@ -723,7 +723,7 @@ Retrying the same serial returns its result without dealing damage again.
 The local ROM animates the returned path and impact. Clear shots also return
 their travel distance in rooms without wolves. Hero movement may cross a wolf
 tile. Wolf pathfinding treats heroes as solid. Wolves move before a request's new hero card is saved; a wolf that ends up on that card gives way as a hero would, carrying on to the card beyond if free or stepping back (a wolf the hero walked into moves along the hero's path or to a free neighbouring card). Combat snapshots include online
-recovery up to 100 points. Health recovers at Will divided by 10 per second
+recovery up to 100 points. Health recovers at 0.03 HP per point of Will per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. A lethal bite leaves the hero's body where it
 fell and sends it as a spirit (0 health, class digit + 3) to the graveyard
@@ -776,19 +776,22 @@ the ROM matches the returned coordinates to its outstanding request.
 
 A shoreline cast uses the movement route and the same action serial as an
 attack. Directions 5, 6, 7 and 8 cast north, south, west and east. The realm
-checks for a water tile next to the hero's accepted position on a map with
-a fishing loot table or the legacy `fishable_water` flag. Result 5 confirms one saved fish.
+checks for a water tile next to the hero's accepted position in the current
+bridge phase. All water tiles qualify. Result 5 confirms one saved fish.
 The realm adds the targeted water tile's bonus to the map's base chance.
 At Grobers Lake this gives 75% on ordinary water and 85% on a bonus tile.
 Bait adds ten percentage points and the Fine Pole adds five, capped at
-100% overall. Only tackle changes the species roll. Each upgrade multiplies
+100% overall. Water size affects only the species roll. For a body of N
+water tiles connected north, south, east or west, each weight is multiplied
+by `(N / 53) ^ (r / 3)`, where r runs from 0 for poor to 5 for legendary.
+Maps without a custom table use the Grobers Lake species. Each upgrade multiplies
 the relative weights for poor, common, uncommon, rare, epic and legendary
 catches by 1, 1.1, 1.1, 1.5, 1.75 and 2 respectively before the species roll.
 
 A miss returns 0 (`NO BITE`) and leaves the last catch, skill and quest
 progress unchanged. A valid cast consumes one available bait and starts
 a three-second cooldown even on a miss. The ROM animates the float for
-240 frames before showing the result. Casting onto land, non-fishable water or
+240 frames before showing the result. Casting onto land, onto a lowered bridge or
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.

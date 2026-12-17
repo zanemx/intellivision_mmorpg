@@ -882,7 +882,7 @@ reset_world: PROCEDURE
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
-    #cast_frames = 0 : #hit_frames = 0 : #howl_frames = 0
+    #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
     #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
     SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
@@ -1523,6 +1523,26 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' Channel B normally mixes tone and noise for impacts. Sweep noise alone
+' past the blade, then restore the impact mix without touching A or C.
+whoosh_frame: PROCEDURE
+    #whoosh_frames = #whoosh_frames - 1
+    IF #whoosh_frames THEN
+        SOUND 4,whoosh_noise(#whoosh_frames),$2A
+        SOUND 1,,whoosh_volume(#whoosh_frames)
+    ELSE
+        SOUND 1,,0
+        SOUND 4,9,$28
+    END IF
+    RETURN
+END
+
+' Read from 9 down to 1. Short rise, softer falling tail.
+whoosh_noise:
+    DATA 0,22,17,12,8,5,3,5,9,15
+whoosh_volume:
+    DATA 0,3,5,7,8,10,11,10,8,5
 
 ' A spirit sees in grays: the ground is gray, and each card's color becomes
 ' black or white by how dark it is (gray itself turns black, so it shows on
@@ -2407,6 +2427,8 @@ start_effect: PROCEDURE
         #bolt_x = reply_x : #bolt_y = reply_y : #bolt_pixels = #fx_steps * 8
         GOSUB place_bolt
     ELSE
+        ' Only an accepted adjacent swing into empty space returns 1.
+        IF #result = 1 THEN #whoosh_frames = 10
         #fx_cell = reply_y / 8 * 20 + reply_x / 8 + fx_deltas(#bolt_dir - 1)
         #fx_art = (47-32)*8+7 : #fx_ticks = 5
         ecell = #fx_cell : GOSUB draw_cell
@@ -2458,8 +2480,11 @@ sound_frame: PROCEDURE
         SOUND 0,70 + #cast_frames * 18,#cast_frames
     END IF
     IF #hit_frames THEN
+        IF #whoosh_frames THEN #whoosh_frames = 0 : SOUND 4,9,$28
         #hit_frames = #hit_frames - 1
         SOUND 1,720 - #hit_frames * 95,#hit_frames * 2
+    ELSEIF #whoosh_frames THEN
+        GOSUB whoosh_frame
     END IF
     IF #deaths_waiting AND (#howl_frames = 0) THEN
         IF #fx_hit = 0 AND #hit_frames < 3 THEN
@@ -3404,7 +3429,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.1.3"
+    ASM @@version: STRING "v0.1.4"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

@@ -88,10 +88,10 @@ class WorldValidator:
 
     def _map(self, area: MapDefinition) -> Findings:
         yield from _reference("zone_id", area.zone_id, self.world.zones, "Zone")
-        if area.fishing_loot_table_id:
-            table = self.world.loot_tables.get(area.fishing_loot_table_id)
+        if table_id := area.fishing_table_id:
+            table = self.world.loot_tables.get(table_id)
             if table is None:
-                yield "fishing_loot_table_id", f"Loot table {area.fishing_loot_table_id!r} does not exist."
+                yield "fishing_loot_table_id", f"Loot table {table_id!r} does not exist."
             elif any(entry.quantity != 1 for entry in table.entries) or not isclose(
                 sum(entry.chance_percent for entry in table.entries), 100
             ):

@@ -52,7 +52,7 @@ class MapDefinition(WorldDefinition):
     fishing_loot_table_id: WorldId | None = None
     fishing_chance_percent: Annotated[int, Field(ge=0, le=100)] = 75
     fishing_spots: WorldSequence[FishingSpot] = ()
-    fishable_water: bool = False
+    fishable_water: bool = True  # Accepted for older maps. All water is now fishable.
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
     monster_spawns: WorldSequence[MonsterSpawn] = ()
@@ -61,8 +61,15 @@ class MapDefinition(WorldDefinition):
         return self.terrain[position.y][position.x] in WALKABLE
 
     def is_fishable(self, x: int, y: int) -> bool:
-        enabled = self.fishing_loot_table_id is not None or self.fishable_water
-        return enabled and 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
+        return 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
+
+    @property
+    def fishing_table_id(self) -> str | None:
+        if self.fishing_loot_table_id:
+            return self.fishing_loot_table_id
+        if any("~" in row or "B" in row for row in self.terrain):
+            return "grobers_lake"
+        return None
 
     @model_validator(mode="after")
     def validate_placements(self):

@@ -164,7 +164,7 @@ Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
-It has 12 HP and bites for 4 damage once per second. It moves one tile every
+It has 12 HP and bites for 20 damage once per second. It moves one tile every
 1.75 seconds. Aim at its feet to hit it.
 Use the west gate to return to Forest Entrance.
 Walking into any gate or door goes straight through; let go of the disc
@@ -178,12 +178,12 @@ Fisherman Reed stands just north of the west trail. Push the disc toward him
 and accept **Six Yellow Perch**. Perch already in your bag count, so with six
 you can turn it in at once. Press **1** to check your tally, then speak to Reed
 with six perch for 60 gold and 120 XP; he keeps the fish. Speak to him again to
-accept another round. Each round pays the same reward. Grobers Lake holds only
-Yellow Perch for now. When you finish your first round, Reed also offers
+accept another round. Each round pays the same reward. You can bring perch
+from any water. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
-To fish, stand at the water's edge and face the lake. At **ENTER TO FISH**,
+To fish, stand beside any water tile and face it. At **ENTER TO FISH**,
 press ENTER (or a side button). The red float, a sprite over the water card,
 bobs for 240 frames
 (about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
@@ -194,15 +194,20 @@ or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. The bag (keypad **9**) shows each item as a 16x16 icon
 in its rarity color.
 
-All water ripples in the same blue. Four unmarked tiles give an 85% bite
+All water ripples in the same blue. Four unmarked tiles at Grobers Lake give an 85% bite
 chance instead of the usual 75%. At the end of the west trail, face north
 for a bonus spot or east for ordinary water.
 Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
 percentage points. Each cast uses one bait if available, even on a miss.
-Both upgrades also shift the odds toward rarer species when a lake has more
-than one.
+Both upgrades also shift the odds toward rarer species.
+
+Larger bodies of water favor rarer fish. Without tackle, the chance that
+a landed fish is rare or better is about 0.6% in the courtyard pool and
+4.1% on either side of the Training Grounds bridge. When the bridge rises
+at night, the two pools connect and the chance rises to 8.8%. Grobers Lake
+offers the best odds at 13%.
 
 | Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |
@@ -400,12 +405,13 @@ cc source/gromfix.c -o gromfix
 From Village Exterior, take the north gate to Forest Entrance. Attack with
 keypad **2** (up), **4** (left), **6** (right) or **8** (down). The hero faces
 the chosen direction. Press once for each attack and allow half a second
-between hits. Warriors swing at the adjacent tile. Priests and mages shoot up to
+between hits. Warriors swing at the adjacent tile. A swing through empty space
+makes a short whoosh. Priests and mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 
 Health appears on the left beneath your name and energy on the far right of
-the same row. Every 10 Will restores 1 health point per second out of combat.
+the same row. Every 10 Will restores 3 health points per 10 seconds out of combat.
 When you return, the realm also adds health for time spent offline, starting
 when your ten-second room presence expires. Energy restores 5 points per
 second while online, including during combat. Both cap at 100. Basic attacks are free.

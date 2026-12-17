@@ -508,16 +508,16 @@ class RealmTest(unittest.TestCase):
             def check_recovery(route, *, in_combat=False):
                 health, energy = db.execute("SELECT health,energy FROM characters WHERE player_id=%s",
                                             (pid,)).fetchone()
-                # Simulate two seconds in this state, plus however long the request really takes.
+                # Simulate five seconds so 15 Will restores at least two HP outside combat.
                 start, = db.execute("""UPDATE room_presence
-                    SET vitals_ms=floor(extract(epoch from now())*1000)-2000,
+                    SET vitals_ms=floor(extract(epoch from now())*1000)-5000,
                         health_after_ms=0,health_fraction=0,energy_fraction=0
                     WHERE player_id=%s RETURNING vitals_ms""", (pid,)).fetchone()
                 packet = play(route)
                 seen, = db.execute("SELECT last_seen FROM room_presence WHERE player_id=%s", (pid,)).fetchone()
                 elapsed = int(seen * 1000) - start
-                self.assertGreaterEqual(elapsed, 2000)
-                expected_hp = health if in_combat else min(100, health + elapsed * 15 // 10000)
+                self.assertGreaterEqual(elapsed, 5000)
+                expected_hp = health if in_combat else min(100, health + elapsed * 45 // 100000)
                 expected_energy = min(100, energy + elapsed // 200)
                 self.assertEqual(packet[1:7], f"{expected_hp:03}{expected_energy:03}".encode())
 
@@ -822,7 +822,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             hero = post("players")
             post("characters/0/0/0/0/BRIDGE", hero)
             self.assertEqual(cards(post("map", hero))[168:172], [4, 1, 1, 4])
-            self.assertEqual(cards(post("objects/1", hero))[168:172], [0, 8, 8, 0])
+            self.assertEqual(cards(post("objects/1", hero))[168:172], [8, 8, 8, 8])
             self.assertEqual(dashboard()["map"][8][8:12], "~::~")
             post("play/1", hero)
             self.assertEqual(post("play/1/72/56", hero)[1:7], b"072056")
@@ -832,7 +832,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
         with patch.dict(os.environ, INTV_DAY_SECONDS="0"), server() as (post, dashboard):
             self.assertEqual(cards(post("map", hero))[169:171], [4, 4])
             self.assertEqual(cards(post("map", hero))[209:211], [2, 2])
-            self.assertEqual(cards(post("objects/1", hero))[169:171], [0, 0])
+            self.assertEqual(cards(post("objects/1", hero))[169:171], [8, 8])
             self.assertEqual(cards(post("objects/1", hero))[209:211], [8, 8])
             self.assertEqual(dashboard()["map"][8][8:12], "~~~~")
             query = "?fight=1&order=1&h=BRIDGE"
@@ -1159,6 +1159,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
 
     def test_shoreline_casts_use_fishable_water_and_credit_once(self):
         custom = self.fishing_world(100)
+        court = custom / "maps/finkeep_courtyard.yaml"
+        court.write_text(court.read_text() + "\nfishing_chance_percent: 100\n")
         with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             self.assertEqual(post("professions", token), b"NOCHR")
@@ -1171,7 +1173,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             cards = [code for pair in objects[2:] for code in divmod(pair - 33, 9)]
             self.assertEqual(cards[126:128], [0, 8])  # Shore and the water to its east.
             objects = post("objects/2", token)
-            self.assertNotIn(8, [code for pair in objects[2:] for code in divmod(pair - 33, 9)])
+            cards = [code for pair in objects[2:] for code in divmod(pair - 33, 9)]
+            self.assertEqual(cards[129:131], [8, 8])  # Both tiles in the fountain pool.
 
             cast = "play/5/48/48?fight=1&audio=1"
             self.assertEqual(post(cast + "&d=7&s=1", token)[10:11], b"0")  # Facing land.
@@ -1207,13 +1210,14 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(second[2:22].rstrip(), f"Fishing Lv{level + int(second[1:2])}".encode())
             db.execute("UPDATE player_positions SET area_id=2,x=64,y=48 WHERE player_id=%s", (pid,))
             db.execute("UPDATE characters SET fish_ready=0 WHERE player_id=%s", (pid,))
-            self.assertEqual(post("play/2/64/48?fight=1&d=8&s=5", token)[10:11], b"0")  # Courtyard water.
+            courtyard = "play/2/64/48?fight=1&d=8&s=5"
+            self.assertEqual(post(courtyard, token)[10:11], b"5")
+            self.assertEqual(post(courtyard, token)[10:11], b"5")  # No duplicate fish on retry.
             self.assertEqual(db.execute("SELECT fish_caught FROM characters WHERE player_id=%s", (pid,)).fetchone(),
-                             (2,))
-            self.assertEqual(post("professions", token), second)
+                             (3,))
             self.assertEqual(db.execute("""
                 SELECT sum(quantity) FROM character_inventory JOIN characters USING (character_id)
-                WHERE player_id=%s""", (pid,)).fetchone(), (2,))
+                WHERE player_id=%s""", (pid,)).fetchone(), (3,))
 
     def test_public_armory_lists_saved_slots_with_separate_inventories(self):
         with server(json_base="/v1/armory") as (post, armory):
@@ -2035,13 +2039,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                              "RETURNING player_id").fetchone()[0]
             poll = "play/1?fight=1"
             self.assertEqual(post(poll, owner)[1:7], b"040011")
-            # 10 seconds of presence timeout plus 4 seconds actually offline.
-            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-14.1,"
+            # 10 seconds of presence timeout plus 5 seconds offline at 0.45 HP/s.
+            db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-15.1,"
                        "health_fraction=0 WHERE player_id=%s", (pid,))
             post(poll, other)
             self.assertIsNone(db.execute("SELECT 1 FROM room_presence WHERE player_id=%s", (pid,)).fetchone())
             for reply in race([lambda: post(poll, owner), lambda: post(poll, owner)]):
-                self.assertEqual(reply[1:7], b"046011")
+                self.assertEqual(reply[1:7], b"042011")
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
 
