@@ -223,7 +223,7 @@ a quest saves it for that character and switches the NPC to the active text.
 When one class needs different words, give the section `class_lines` keyed by
 `warrior`, `priest` or `mage`. Heroes of that class see those lines instead of
 `lines`; everyone else sees `lines`. [The Drillmaster's Trial](dialogue/gate_trial.yaml)
-tells warriors to press **8** while priests and mages still aim with 2/4/6/8.
+reminds warriors to stand beside a dummy and shows the four attack directions.
 
 [The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
 `defeat` objective names the monster, a combat-enabled zone, and the

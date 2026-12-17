@@ -876,9 +876,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("talk/1/10/5/0", token).startswith(b"ODrillmaster Vale"))
                 post("accept/1/10/5", token)
                 self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
-                # The warrior is told to press 8; the mage still aims with 2/4/6/8.
                 active = post("talk/1/10/5/0", token)
-                self.assertIn(b"press 8 to attack" if token == hero else b"Use 2/4/6/8 to hit", active)
+                if token == hero:
+                    self.assertIn(b"Stand by a dummy.", active)
+                    self.assertIn(b"2 up, 4 left,", active)
+                    self.assertIn(b"6 right, 8 down.", active)
+                else:
+                    self.assertIn(b"Use 2/4/6/8 to hit", active)
             check_gate(hero, False)
 
             post("play/1/64/16", hero)  # Immediately east of the dummy.

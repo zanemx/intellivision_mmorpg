@@ -16,6 +16,10 @@
 
 MAP 0
 
+; Bind the two vertical attack keys by digit. jzIntv swaps these by default.
+KP_2 PD0L_KP2
+KP_8 PD0L_KP8
+
 ; Left controller (interface port A, USB joystick 0)
 JS0_BTN_00 PD0L_A_T
 JS0_BTN_01 PD0L_A_L

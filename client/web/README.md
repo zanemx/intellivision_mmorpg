@@ -7,6 +7,10 @@ static files; any web host works, with nothing to run on it.
 
 ## Put it online
 
+When the cartridge or web files change, rebuild and publish the player.
+The realm's deployment timer watches server and world content and does
+not publish this folder. Server-only changes need no new web build.
+
 1. `python3 tools/build_web.py` writes `build/lelia-play/` and
    `build/lelia-play.zip` with the current cartridge.
 2. Upload the folder's files (for example by FTP) to a folder on the site,
@@ -42,6 +46,10 @@ The on-screen disc, keypad and side buttons work with a mouse or touch. On a
 keyboard: arrows for the disc, 0-9 for the keypad, Enter for ENTER,
 Backspace for CLEAR, Space, Z and X for the side buttons (`paralellia.kbd`).
 jzIntv starts, with sound, on the first click or tap.
+
+Attack with **2** up, **4** left, **6** right or **8** down. Each press
+attacks once. To break a dummy as a warrior, stand directly below it and
+press **2** three times, leaving at least half a second between hits.
 
 ## Rebuilding the emulator
 
