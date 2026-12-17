@@ -27,6 +27,8 @@ import beta
 import gear
 import screens
 import chapters
+import inn
+import service_orders
 import social
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue
@@ -447,12 +449,17 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold, c.class
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold, c.class,
+                   c.home_map_id, c.corpse_area
             FROM characters c JOIN player_positions p USING (player_id)
             WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
+        if npc.role == "innkeeper":
+            if hero[8] is not None:
+                return "BLOCKED"
+            return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept)
         if selected in npc_services.KEYS and npc.role:
             return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept)
         if not npc.dialogue_ids:  # a vendor or trainer: just the services menu
@@ -509,6 +516,13 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
 
 
 QuestSelection = Annotated[str | None, Query(pattern=r"^[0-9A-F]{12}$")]
+
+
+@router.post("/v1/home/{source}", response_class=PlainTextResponse)
+def return_home(areas: LiveAreas, world: LiveWorld, source: int, h: str,
+                player: int = Depends(player_id), q: QuestSelection = None) -> str:
+    with open_db() as db:
+        return inn.return_home(db, world, areas, player, h, source, q)
 
 
 @router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
@@ -677,8 +691,10 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
                            AND f.quest_id=%s))
         """, (player, link.required_quest_id, link.required_quest_id)).fetchone():
             return "BLOCKED"
-        # A confirmation can be retried after the first acknowledgement was lost.
-        arrived = saved and destination == saved[2] and saved[:2] == link.arrival
+        # A retry must preserve the actual landing tile. At an inn door,
+        # another guest may already have been standing at the named arrival.
+        inn_door = area.innkeeper is not None or areas[link.area].innkeeper is not None
+        arrived = saved and destination == saved[2] and (saved[:2] == link.arrival or inn_door)
         if not arrived and (not saved or source != saved[2] or not (
                 is_one_step(saved[:2], (x, y)) or is_card_step(saved[:2], (x, y)))):
             return "BLOCKED"
@@ -689,12 +705,20 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
         if destination is None:
             return areas[link.area].for_phase(daylight(now)[0]).packet
         if not arrived:
+            arrival = link.arrival
+            if inn_door:
+                arrival = inn.free_arrival(connection, player, areas[link.area], link.area, arrival)
+                if arrival is None:
+                    return "BLOCKED"
+            # A previous offer must not become valid again on returning to the same door.
+            connection.execute("""DELETE FROM lakeside_orders WHERE character_id IN
+                                  (SELECT character_id FROM characters WHERE player_id=%s AND active)""", (player,))
             released = connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
                                           "(SELECT character_id FROM characters WHERE player_id=%s AND active)", (player,))
             if released.rowcount:
                 connection.execute("UPDATE room_presence SET health_after_ms=%s,health_fraction=0 WHERE player_id=%s",
                                    (int(now * 1000), player))
-            write_position(connection, player, *link.arrival, link.area)
+            write_position(connection, player, *arrival, link.area)
     return "OK"
 
 
@@ -951,7 +975,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
     ).fetchone()
     if current:
         connection.execute("DELETE FROM npc_conversations WHERE character_id = %s", current)
-        connection.execute("DELETE FROM lakeside_orders WHERE character_id = %s", current)
+        service_orders.clear(connection, current[0])
         connection.execute("UPDATE forest_wolves SET target = NULL WHERE target = %s", current)
         connection.execute("""
             UPDATE characters SET active = false, saved_x = %s, saved_y = %s, saved_area = %s,
@@ -1228,6 +1252,8 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": areas[START_AREA_ID].for_phase(phase).layout.rows,
                     "areas": [{"id": area_id, "name": area.name, "map": area.for_phase(phase).layout.rows,
+                               "innkeeper": ({"x": keeper.position.x, "y": keeper.position.y, "name": keeper.name}
+                                             if (keeper := area.innkeeper) else None),
                                "connections": sorted({link.area for link in area.exits.values()}),
                                "exits": [{"x": x, "y": y, "to": link.area}
                                          for (x, y), link in area.exits.items()]}

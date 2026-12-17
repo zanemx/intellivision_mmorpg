@@ -161,6 +161,24 @@ See the village [by day](../docs/screenshots/village-joins.png) and
 [at night](../docs/screenshots/village-joins-night.png). The health and energy
 bars sit one tile in from each corner so you can see where the walls meet.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
+
+Take the east road in Village Exterior and turn north at the
+[door under the bell](../docs/screenshots/copper-bell-door.png). Walk up the
+center aisle of [The Copper Bell Inn](../docs/screenshots/copper-bell-inn.png)
+to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
+
+- **Set as Home** saves this inn for your hero across chapters. Confirm
+  **Yes** to replace a previous Home. On later visits, choose **Your Home**
+  for Branst's welcome.
+- **Sell goods** lets you sell one item or the available stack. Check the
+  payout and how many you'll keep before choosing **Sell**. Branst pays
+  1 gold per Yellow Perch, 2 per Wolf Pelt, 3 per Health Potion, 5 per
+  Wolf Fang and 25 per Fenris Claw. He sets aside active quest deliveries.
+
+Walk out the south door to return to the village. The
+[dashboard atlas](../docs/screenshots/copper-bell-atlas.png) connects the
+two doors with a gold line.
+
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
@@ -287,9 +305,12 @@ After you pick a hero who has reached level 11 or more, **CHOOSE A CHAPTER**
 lists the chapters you've reached, newest first. Disc Up/Down picks one,
 **ENTER** plays it, and **CLEAR** plays the newest.
 
-In the world, keypad **3** opens the menu; pick **CHARACTER SELECT** to leave. Each hero returns to
-the spot where you last played it, and a new hero starts in the training
-grounds.
+In the world, press **3** and choose **RETURN HOME** to travel to your inn.
+Press **ENTER** on the [inn's name](../docs/screenshots/copper-bell-home.png)
+to confirm or **CLEAR** to cancel. Travel is free with no cooldown while
+alive and out of combat. Spirits still need to recover their bodies.
+Choose **CHARACTER SELECT** to leave the world. Each hero returns to the
+spot where you last played it, and a new hero starts in the training grounds.
 
 Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).

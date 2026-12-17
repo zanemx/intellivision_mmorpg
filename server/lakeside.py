@@ -1,6 +1,8 @@
 """Reed's tackle counter and cooking fire use the cartridge's NPC menus."""
 from inventory import grant_item, remove_from_stack
-from quest_dialogue import choice_key, choice_menu, menu_field
+from quest_dialogue import choice_key, choice_menu
+import service_orders
+from service_orders import dialogue
 
 SHOP = choice_key("service/tackle")
 COOK = choice_key("service/cook")
@@ -14,13 +16,6 @@ def services(npc):
     if npc.recipe_ids:
         options.append(("Cook fish", COOK))
     return options
-
-
-def dialogue(title, lines, confirm=None):
-    kind = "O" if confirm else "A"
-    body = "".join(menu_field(line) for line in lines).ljust(60)
-    choices = menu_field(confirm) + menu_field("Leave") if confirm else " " * 40
-    return kind + menu_field(title) + body + choices
 
 
 def offer_key(revision, item, stacks):
@@ -43,10 +38,7 @@ def service_menu(db, world, npc, cid, gold, stacks, service, page):
         return "BLOCKED"
     if page * 3 >= len(items):
         return "BLOCKED"
-    revision, = db.execute("""
-        INSERT INTO lakeside_orders(character_id,npc_id) VALUES (%s,%s)
-        ON CONFLICT (character_id) DO UPDATE SET revision=DEFAULT,npc_id=excluded.npc_id,
-            selection=NULL,receipt=NULL RETURNING revision""", (cid, npc.id)).fetchone()
+    revision = service_orders.begin(db, cid, npc.id)
     options = []
     for key in items:
         item = world.items[key]
@@ -98,8 +90,7 @@ def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
         WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
     if selected in (SHOP, COOK) and not accept:
         return service_menu(db, world, npc, cid, gold, stacks, selected, page)
-    order = db.execute("""SELECT revision,selection,receipt FROM lakeside_orders
-                          WHERE character_id=%s AND npc_id=%s""", (cid, npc.id)).fetchone()
+    order = service_orders.current(db, cid, npc.id)
     if not order or page:
         return "BLOCKED"
     revision, selection, receipt = order
@@ -117,7 +108,6 @@ def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
         else:
             reply = cook(db, world, cid, item, stacks, accept)
         # A receipt makes the last confirmation safe to replay after a lost reply.
-        db.execute("UPDATE lakeside_orders SET selection=%s,receipt=%s WHERE character_id=%s",
-                   (selected, reply if reply.startswith("A") else None, cid))
+        service_orders.remember(db, cid, selected, reply if reply.startswith("A") else None)
         return reply
     return "BLOCKED"

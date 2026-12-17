@@ -124,16 +124,19 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
                 (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4, 6, 10]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
+                (3, "Village Exterior", [2, 4, 6, 10, 12]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
                 (6, "Graveyard", [3]), (7, "Pine Hollow", [4, 9]),
                 (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
-                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]),
+                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
                 self.assertEqual([len(row) for row in areas[area_id]["map"]], [20] * 11)
             self.assertIn({"x": 19, "y": 6, "to": 5}, areas[4]["exits"])
             self.assertIn({"x": 0, "y": 6, "to": 4}, areas[5]["exits"])
+            self.assertIn({"x": 14, "y": 3, "to": 12}, areas[3]["exits"])
+            self.assertEqual(areas[12]["exits"], [{"x": 9, "y": 10, "to": 3}])
+            self.assertEqual(areas[12]["innkeeper"], {"name": "Innkeeper Branst", "x": 9, "y": 2})
             self.assertNotEqual(areas[2]["map"], areas[1]["map"])
             self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))
@@ -549,6 +552,183 @@ class QuestAndRecoveryTest(unittest.TestCase):
         dsn = psycopg.conninfo.make_conninfo(os.environ["INTV_DATABASE_URL"], options=f"-c search_path={schema}")
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
+
+    def inn_choice(self, packet, label):
+        self.assertEqual((packet[:1], len(packet)), (b"C", 121), packet)
+        for index in range(3):
+            if label in packet[21 + 20*index:41 + 20*index]:
+                return packet[81 + 12*index:93 + 12*index].decode()
+        self.fail(f"{label!r} missing from {packet!r}")
+
+    def test_copper_bell_door_home_and_travel(self):
+        pick = self.inn_choice
+        with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/BELL", token)
+            cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,112,32,3)", (pid,))
+            self.assertIn(b"No Home set", post("home/3?h=BELL", token))
+            self.assertEqual(post("gate/3/112/24", token)[:2], b"12")
+            self.assertEqual(post("map", token)[:2], b"03")
+            self.assertEqual(post("cross/3/112/24/12?h=BELL", token), b"OK")
+            self.assertEqual(post("play/12", token)[1:7], b"072072")
+            talk = "talk/12/9/2/0?"
+            self.assertEqual(post(talk + "menu=1", token), b"BLOCKED")
+            post("play/12/72/40", token)
+            post("play/12/72/24", token)
+            menu = post(talk + "menu=1", token)
+            self.assertIn(b"Innkeeper Branst", menu)
+            key = pick(menu, b"Set as Home")
+            accept = "accept/12/9/2?q=" + key
+            self.assertEqual(post(accept, token), b"BLOCKED")
+            self.assertIn(b"your new Home?", post(talk + "q=" + key, token))
+            self.assertIsNone(db.execute("SELECT home_map_id FROM characters").fetchone()[0])
+            receipts = race([lambda: post(accept, token)] * 2)
+            self.assertEqual(receipts[0], receipts[1])
+            self.assertIn(b"is now your Home.", receipts[0])
+            self.assertIn(b"Your Home", post(talk + "menu=1", token))
+            self.assertEqual(db.execute("SELECT home_map_id FROM characters").fetchone(), ("copper_bell_inn",))
+            self.assertIn(b"Already home", post("home/12?h=BELL", token))
+            self.assertEqual(dashboard()["players"][0]["area_id"], 12)
+            post("play/12/72/56", token)
+            post("play/12/72/72", token)
+            self.assertEqual(post("cross/12/72/80/3", token), b"OK")
+            self.assertEqual(post("play/3", token)[1:7], b"112032")
+            post("characters/0/0/0/0/OTHER", token)
+            post("characters/OTHER/enter", token)
+            post("play/1", token)
+            self.assertIn(b"No Home set", post("home/1?h=OTHER", token))
+            self.assertEqual(post("home/1?h=BELL", token), b"RESELECT")
+            post("characters/BELL/enter", token)
+            db.execute("UPDATE characters SET chapter=2 WHERE character_id=%s", (cid,))
+
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            self.assertEqual(post("map", token)[:2], b"03")
+            travel = "home/3?h=BELL"
+            stale = pick(post(travel, token), b"The Copper Bell Inn")
+            post("play/3/112/40", token)
+            self.assertIn(b"expired", post(travel + "&q=" + stale, token))
+            preview = pick(post(travel, token), b"The Copper Bell Inn")
+            db.execute("UPDATE characters SET corpse_area=4 WHERE active")
+            self.assertIn(b"Spirits", post(travel + "&q=" + preview, token))
+            db.execute("UPDATE characters SET corpse_area=NULL WHERE active")
+            db.execute("INSERT INTO forest_wolves(area_id,home_x,home_y,x,y,health,target,next_step) "
+                       "VALUES (1003,1,1,1,1,12,%s,0)", (cid,))
+            self.assertIn(b"In combat", post(travel + "&q=" + preview, token))
+            db.execute("DELETE FROM forest_wolves")
+            self.assertEqual(post("map", token)[:2], b"03")
+            key = pick(post(travel, token), b"The Copper Bell Inn")
+            self.assertIn(b"expired", post(travel + "&q=" + preview, token))
+            self.assertEqual(race([lambda: post(travel + "&q=" + key, token)] * 2), [b"RELOAD"] * 2)
+            self.assertEqual(post("play/3/112/32", token), b"RELOAD")
+            self.assertEqual(post("play/12", token)[1:7], b"072064")
+            post("play/12/72/72", token)
+            post("cross/12/72/80/3", token)
+            self.assertIn(b"expired", post(travel + "&q=" + key, token))
+            self.assertEqual(post("map", token)[:2], b"03")
+
+    def test_inn_door_arrivals_are_distinct_and_safe_to_retry(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            tokens = [post("players") for _ in range(3)]
+            for i, token in enumerate(tokens):
+                post(f"characters/0/0/0/0/GUEST{i}", token)
+            db.execute("INSERT INTO player_positions SELECT player_id,112,32,3 FROM characters")
+            for token in tokens:
+                post("play/3", token)
+            cross = "cross/3/112/24/12"
+            self.assertEqual(race([lambda t=t: post(cross, t) for t in tokens]), [b"OK"] * 3)
+            positions = dict(db.execute("SELECT player_id,(x,y) FROM player_positions WHERE area_id=12"))
+            self.assertEqual(len(set(positions.values())), 3)
+            for token in tokens:
+                self.assertEqual(post(cross, token), b"OK")
+                self.assertEqual(len(post("play/12", token)), 24)
+            self.assertEqual(dict(db.execute("SELECT player_id,(x,y) FROM player_positions")), positions)
+
+    def test_inn_home_replacement_and_shared_arrivals(self):
+        # Another inn is a world definition, not a second Home slot.
+        root = Path(self.enterContext(TemporaryDirectory())) / "world"
+        copytree(Path(__file__).resolve().parents[1] / "world", root)
+        for directory, source, dest in (("maps", "copper_bell_inn", "pine_inn"),
+                                        ("npcs", "innkeeper_branst", "pine_keeper")):
+            data = (root / directory / f"{source}.yaml").read_text()
+            data = data.replace("copper_bell_inn", "pine_inn").replace("innkeeper_branst", "pine_keeper")
+            data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 13")
+            (root / directory / f"{dest}.yaml").write_text(data)
+        with server(root) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            tokens = [post("players") for _ in range(3)]
+            for i, token in enumerate(tokens):
+                post(f"characters/0/0/0/0/HERO{i}", token)
+            db.execute("INSERT INTO player_positions SELECT player_id,72,24,12 FROM characters")
+            for area in (12, 13):
+                db.execute("UPDATE player_positions SET area_id=%s", (area,))
+                for token in tokens:
+                    talk = f"talk/{area}/9/2/0?"
+                    key = self.inn_choice(post(talk + "menu=1", token), b"Set as Home")
+                    self.assertIn(b"new Home?", post(talk + "q=" + key, token))
+                    self.assertIn(b"is now your Home", post(f"accept/{area}/9/2?q=" + key, token))
+            db.execute("UPDATE player_positions SET area_id=3")
+            jobs = []
+            for i, token in enumerate(tokens):
+                post("play/3", token)
+                path = f"home/3?h=HERO{i}"
+                key = self.inn_choice(post(path, token), b"Pine Inn")
+                jobs.append(lambda t=token, path=path, k=key: post(path + "&q=" + k, t))
+            self.assertEqual(race(jobs), [b"RELOAD"] * 3)
+            for token in tokens:
+                roster = post("play/13", token)
+                self.assertEqual(len({roster[i+1:i+7] for i in range(0, len(roster), 8)}), 3)
+
+    def test_inn_sales_reserve_deliveries_and_pay_once(self):
+        pick = self.inn_choice
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/SELLER", token)
+            cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,24,12)", (pid,))
+            talk, accept = "talk/12/9/2/0?q=", "accept/12/9/2?q="
+            sell = pick(post("talk/12/9/2/0?menu=1", token), b"Sell goods")
+            world = initialize_world()
+            db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
+            for key, count in (("silver", 100), ("iron_sword", 1), ("fine_pole", 1), ("yellow_perch", 6)):
+                grant_item(db, world, cid, key, count)
+            self.assertIn(b"Nothing to sell", post(talk + sell, token))
+            for key, count in (("yellow_perch", 2), ("wolf_pelt", 4), ("fenris_claw", 1),
+                               ("wolf_fang", 2), ("health_potion", 1)):
+                grant_item(db, world, cid, key, count)
+            first = post(talk + sell, token)
+            self.assertEqual(first[117:118], b"1")
+            fang = pick(first, b"Wolf Fang x2")
+            one = pick(post(talk + fang, token), b"Sell one  5g")
+            self.assertEqual(post(accept + one, token), b"BLOCKED")
+            self.assertIn(b"5 gold?", post(talk + one, token))
+            post("play/12/72/32", token)
+            self.assertEqual(post(accept + one, token), b"BLOCKED")
+            post("play/12/72/24", token)
+            replies = race([lambda: post(accept + one, token)] * 2)
+            self.assertEqual(replies[0], replies[1])
+            self.assertIn(b"+5 gold", replies[0])
+            last_page = "talk/12/9/2/1?q=" + sell
+            pelt = pick(post(last_page, token), b"Wolf Pelt x4")
+            stack = pick(post(talk + pelt, token), b"Sell 4  8g")
+            self.assertIn(b"8 gold?", post(talk + stack, token))
+            grant_item(db, world, cid, "wolf_pelt", 1)
+            self.assertIn(b"changed", post(accept + stack, token))
+            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (5,))
+            perch = pick(post(last_page, token), b"Yellow Perch x2")
+            spare = pick(post(talk + perch, token), b"Sell 2  2g")
+            self.assertIn(b"Keep 6", post(talk + spare, token))
+            self.assertIn(b"7 gold total", post(accept + spare, token))
+            pelt = pick(post(last_page, token), b"Wolf Pelt x5")
+            stack = pick(post(talk + pelt, token), b"Sell 5  10g")
+            self.assertIn(b"Sell 5 for", post(talk + stack, token))
+            self.assertIn(b"17 gold total", post(accept + stack, token))
+            claw = pick(post(talk + sell, token), b"Fenris Claw")
+            self.assertIn(b"25 gold?", post(talk + claw, token))
+            self.assertIn(b"42 gold total", post(accept + claw, token))
+            self.assertEqual(dict(db.execute("SELECT item_id,quantity FROM character_inventory")),
+                             {"silver": 100, "iron_sword": 1, "fine_pole": 1, "yellow_perch": 6,
+                              "wolf_fang": 1, "health_potion": 1})
+            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (42,))
 
     def test_all_slots_start_in_training_grounds(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

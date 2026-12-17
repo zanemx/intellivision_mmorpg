@@ -90,6 +90,10 @@ class Area:
     def for_phase(self, phase: str) -> "Area":
         return self.night if phase == "N" and self.night else self
 
+    @property
+    def innkeeper(self) -> NpcDefinition | None:
+        return next((npc for npc in self.npcs.values() if npc.role == "innkeeper"), None)
+
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
             return None

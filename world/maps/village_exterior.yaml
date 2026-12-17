@@ -9,8 +9,8 @@ terrain:
   - "#########g##########"
   - "#........:.........#"
   - "#..###...:...###...#"
-  - "#..###...:...###...#"
-  - "#........:.........#"
+  - "#..###...:...#d#...#"
+  - "#........:....:....#"
   - "g....::::::::::::::g"
   - "#........:.........#"
   - "#........S.........#"
@@ -24,7 +24,11 @@ spawn_points:
   from_courtyard: {x: 9, y: 9}
   from_graveyard: {x: 1, y: 5}
   from_market: {x: 18, y: 5}
+  from_inn: {x: 14, y: 4}
 transitions:
+  - at: {x: 14, y: 3}
+    to_map_id: copper_bell_inn
+    to_spawn_id: from_village
   - at: {x: 9, y: 0}
     to_map_id: forest_entrance
     to_spawn_id: from_village

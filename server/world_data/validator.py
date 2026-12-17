@@ -120,6 +120,8 @@ class WorldValidator:
             yield "map_id", f"Map {npc.map_id!r} does not exist."
         elif not area.is_walkable(npc.position):
             yield "position", f"Tile ({npc.position.x}, {npc.position.y}) on map {area.id!r} is blocked."
+        if area and npc.role == "innkeeper" and (area.area_id is None or "home" not in area.spawn_points):
+            yield "map_id", "An innkeeper requires a numbered map with a home spawn point."
 
         if npc.fishing_shop:
             for item_id in ("fishing_bait", "fine_pole"):

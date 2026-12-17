@@ -1,5 +1,6 @@
 id: wolf_fang
 name: Wolf Fang
+sell_price: 5
 rarity: rare
 icon:
   - "................"

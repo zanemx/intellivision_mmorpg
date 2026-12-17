@@ -89,6 +89,9 @@ The village's west gate leads to the **Graveyard** (area 6), where defeated
 heroes rise as spirits. Its east gate leads to the **Village Market**
 (area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
 (area 11), with the warrior, priest and mage trainers.
+The door under the bell in Village Exterior leads into
+[The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
+Its south door returns to the road outside.
 
 The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
 and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood
@@ -164,7 +167,17 @@ When changing a published route, update the expected connections in
 [the realm tests](../server/test_realm.py) and the affected
 [gate and arrival checks](../server/test_world_areas.py).
 
+For a detached interior, place the entrance transition on a door inside
+the parent map and give the room an exit back to the parent. The dashboard
+keeps the outdoor gates aligned and draws a single line between the doors.
+The Copper Bell Inn uses separate arrivals for walking in (`from_village`)
+and traveling home (`home`). The cartridge draws custom furnishings for area 12.
+
 ### Place an NPC or monster
+
+Use `role: innkeeper` on a numbered map with a walkable spawn named `home`.
+See [Innkeeper Branst](npcs/innkeeper_branst.yaml). The realm supplies the
+Home and Sell goods choices. Each hero saves one inn map ID across chapters.
 
 A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer
 needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
@@ -377,8 +390,11 @@ name `world_data` keeps these models independent of the live realm's
 Use the model for the file's category. For example, `WeaponDefinition`,
 `ArmorDefinition`, and `ConsumableDefinition` correspond to the three
 populated item directories. The directory determines the item type.
-An optional `price` is a nonnegative whole amount in gold. Omit it when
-an item has no listed price. Loot chances may include fractional percentages
+An optional `price` is a nonnegative whole amount in gold. Set `sell_price`
+to the positive number of gold an innkeeper pays per unit. Omit it to keep
+an item out of the sale menu. Silver, the Fine Pole and quest items cannot
+have a `sell_price`. The realm also reserves units due for active deliveries.
+Loot chances may include fractional percentages
 from 0 through 100, inclusive.
 
 Each model accepts its declared fields and checks their types. Names and

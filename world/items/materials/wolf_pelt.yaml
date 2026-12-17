@@ -1,5 +1,6 @@
 id: wolf_pelt
 name: Wolf Pelt
+sell_price: 2
 rarity: common
 icon:
   - "................"

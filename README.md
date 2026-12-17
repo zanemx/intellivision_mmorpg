@@ -37,6 +37,14 @@ exclusive Fenris Claw. In the [loot notice](docs/screenshots/wolf-loot.png),
 `+5S +WOLF FANG +2` means five silver, a fang and two other item stacks.
 Press **9** for your bag. Silver stacks separately from shop gold.
 
+In Village Exterior, walk north through the [door under the copper bell](docs/screenshots/copper-bell-door.png)
+on the right. Inside [The Copper Bell Inn](docs/screenshots/copper-bell-inn.png),
+walk up to Innkeeper Branst to **Sell goods** for gold or **Set as Home**.
+Each hero can have one Home across all chapters. Setting another replaces it.
+While alive and out of combat, press **3**, choose **RETURN HOME** and
+confirm the inn's name with **ENTER**. Travel is free. Logging in still
+restores your last position, and defeated heroes still go to the graveyard.
+
 In the Training Grounds, the southern drawbridge crosses the moat
 [during the day](docs/screenshots/training-bridge-day.png) and
 [rises at night](docs/screenshots/training-bridge-night.png).
@@ -89,7 +97,7 @@ otherwise you stop where you are.
 | --- | --- |
 | **2** / **4** / **6** / **8** | Attack up / left / right / down once per press. Warriors hit the adjacent tile. Priests and mages shoot up to four tiles. |
 | **1** | Quest journal |
-| **3** | Menu: **RESUME** or **CHARACTER SELECT** (**CLEAR** or **3** closes it) |
+| **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
 | **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |
 | **7** | Character screen: summary, attributes, combat, talents, moves, gear and inventory pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
