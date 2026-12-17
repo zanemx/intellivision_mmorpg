@@ -11,7 +11,7 @@ the Training Grounds and enter Finkeep Courtyard through the north gate.
 Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
 to accept **The Gate Trial**. Stand beside any straw dummy and attack toward
 it with **2**, **4**, **6**, or **8** (a warrior presses **8** once and keeps
-swinging). Three hits break a fresh dummy. When
+swinging; a warrior's 2, 4 and 6 are saved for special moves). Three hits break a fresh dummy. When
 Vale's marker turns into a gold **?**, walk into Vale again to collect
 **10 gold and 20 XP** and open both leaves of the north gate for your hero.
 Speak to Vale again for **Meet the Elder**. Go north through the courtyard
@@ -88,7 +88,7 @@ otherwise you stop where you are.
 | --- | --- |
 | **2** / **4** / **6** / **8** | Attack up / left / right / down (mage, priest) |
 | **8** (warrior) | Engage the dummy or wolf beside you and keep attacking while standing still; moving stops it |
-| **2** / **4** / **6** (warrior) | Attack up / left / right (to become special moves) |
+| **2** / **4** / **6** (warrior) | Nothing yet: kept for special moves |
 | **1** | Quest journal |
 | **3** | Menu: **RESUME** or **CHARACTER SELECT** (**CLEAR** or **3** closes it) |
 | **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |

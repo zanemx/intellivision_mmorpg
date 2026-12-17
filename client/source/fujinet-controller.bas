@@ -105,7 +105,8 @@ CONST LOAD_PARTY = 29      ' /v1/party/{choice}
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
 ' side buttons are ignored for PAD_QUIET frames after any keypad contact.
-' Menus are named by their key. 2/4/6/8 shoot up/left/right/down.
+' Menus are named by their key. 2/4/6/8 shoot up/left/right/down (casters;
+' a warrior's 8 engages and 2/4/6 are reserved for special moves).
 CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
@@ -1082,10 +1083,14 @@ read_map_keys: PROCEDURE
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
-    IF #pad_key = 2 THEN #shoot_dir = IN_UP
+    ' Casters shoot with 2/4/6/8. For warriors only 8 (engage) acts; 2, 4 and
+    ' 6 are kept for special moves.
     IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
-    IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
-    IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
+    IF hero_cls THEN
+        IF #pad_key = 2 THEN #shoot_dir = IN_UP
+        IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
+        IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
+    END IF
     RETURN
 END
 
@@ -2176,10 +2181,12 @@ combat_roster:
     RETURN
 END
 
-' Keypad 2/4/6/8 attack up/left/right/down, turning the hero to face the shot.
+' Keypad 2/4/6/8 attack up/left/right/down for casters, turning the hero to
+' face the shot (warriors engage with 8 in warrior_auto).
 ' The side button casts a line when the hero faces fishable water.
 attack_input: PROCEDURE
     IF #held_menu OR #spirit THEN RETURN  ' A spirit can neither fight nor fish.
+    IF hero_cls = 0 AND (#pad_key = 2 OR #pad_key = 4 OR #pad_key = 6) THEN #button_held = 1 : RETURN
     IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
