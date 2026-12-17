@@ -19,13 +19,21 @@ FULL_HEALTH = 100
 HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
+REFERENCE_WATER_TILES = 53  # The authored species weights describe Grobers Lake.
 
 
-def fishing_weights(world, entries, upgrades):
+def fishing_weights(world, entries, upgrades, water_tiles):
     # Keep the catch odds independent of the cartridge's color codes.
     multipliers = {"common": 1.1, "uncommon": 1.1, "rare": 1.5, "epic": 1.75, "legendary": 2}
-    return [entry.chance_percent * multipliers.get(world.items[entry.item_id].rarity, 1) ** upgrades
-            for entry in entries]
+    # Rare is three ranks above poor. Its relative weight scales directly
+    # with the size of the water body. Higher ranks scale more steeply.
+    per_rank = (water_tiles / REFERENCE_WATER_TILES) ** (1 / 3)
+    weights = []
+    for entry in entries:
+        item = world.items[entry.item_id]
+        size_factor = per_rank ** max(0, item.rarity_rank - 1)
+        weights.append(entry.chance_percent * size_factor * multipliers.get(item.rarity, 1) ** upgrades)
+    return weights
 
 
 @dataclass
@@ -111,6 +119,7 @@ class Forest:
         self.wolves = []
         self.dummy_tiles = area.dummy_tiles
         self.fishing_bonuses = area.fishing_bonuses
+        self.water_sizes = area.layout.water_sizes
         self.quests_to_complete = []
         self.heroes = {}
         self.bystanders = set()
@@ -316,15 +325,13 @@ class Forest:
         if random.random() * 100 >= min(chance, 100):
             self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + FISHING_COOLDOWN, cid))
             return 0
-        self.catch_fish(cid, now, int(bool(bait)) + int(pole))
+        self.catch_fish(cid, now, self.water_sizes[target], int(bool(bait)) + int(pole))
         return FISH_CAUGHT
 
-    def catch_fish(self, cid, now, upgrades=0):
-        item_id = "lake_fish"  # Older maps can mark fishable water without a table.
-        if self.room.fishing_loot_table_id:
-            entries = self.world.loot_tables[self.room.fishing_loot_table_id].entries
-            catch, = random.choices(entries, weights=fishing_weights(self.world, entries, upgrades))
-            item_id = catch.item_id
+    def catch_fish(self, cid, now, water_tiles, upgrades=0):
+        entries = self.world.loot_tables[self.room.fishing_table_id].entries
+        catch, = random.choices(entries, weights=fishing_weights(self.world, entries, upgrades, water_tiles))
+        item_id = catch.item_id
         gained = random.random() < FISHING_LEVEL_CHANCE
         self.db.execute("""
             UPDATE characters SET fish_caught = fish_caught + 1, fish_ready = %s,
@@ -366,7 +373,7 @@ class Forest:
             elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 target = pos[0] + dx, pos[1] + dy
-                if now >= fish_ready and self.room.is_fishable(*target):
+                if now >= fish_ready and target in self.water_sizes:
                     result = self.cast_line(cid, now, target)
             elif direction and now >= ready:
                 result = self.attack(pos, cid, cls, level, direction, now)

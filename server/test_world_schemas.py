@@ -27,10 +27,12 @@ class WorldSchemaTest(unittest.TestCase):
         fields = map_fields()
         fields["terrain"][1] = "#T.~" + "." * 16
         spot = {"at": {"x": 3, "y": 1}, "bonus_percent": 10}
-        with self.assertRaisesRegex(ValidationError, "fishable water"):
-            MapDefinition(**fields, fishing_spots=[spot])
-        fields["fishable_water"] = True
-        MapDefinition(**fields, fishing_spots=[spot])
+        for legacy in ({}, {"fishable_water": True}, {"fishable_water": False}):
+            room = MapDefinition(**fields, **legacy, fishing_spots=[spot])
+            self.assertTrue(room.is_fishable(3, 1))
+            self.assertFalse(room.is_fishable(2, 1))
+            self.assertFalse(room.is_fishable(-1, 1))
+            self.assertEqual(room.fishing_table_id, "grobers_lake")
         for spots in ([spot, spot], [dict(spot, at={"x": 2, "y": 1})],
                       [dict(spot, bonus_percent=0)], [dict(spot, bonus_percent=101)]):
             with self.subTest(spots=spots), self.assertRaises(ValidationError):

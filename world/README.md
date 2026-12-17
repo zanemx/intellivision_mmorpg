@@ -105,12 +105,17 @@ use two columns starting at an odd x coordinate so the rails face outward.
 In daylight the deck is walkable. At night the south end rises and the
 remaining tiles become water. Keep spawn points and NPCs off the deck.
 
-Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
+All water tiles (`~`) are fishable, including water exposed by a raised bridge.
+Maps default to the [Grobers Lake table](loot_tables/grobers_lake.yaml).
+Set `fishing_loot_table_id` to stock a map with a different mix of fish.
 Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
 one entry. Set the fish item's `rarity` to `poor`, `common`, `uncommon`, `rare`, `epic` or
-`legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
-Maps using the older `fishable_water: true` flag alone award Lake Fish on a catch.
+`legendary` for its inventory color. The older `fishable_water` flag is ignored.
+The server counts water tiles connected by shared edges, separately for
+day and night. Grobers Lake's 53 tiles give the listed weights. For each
+rarity step above poor, multiply the weight by the cube root of
+`(connected water tiles / 53)`. Even a single water tile can yield a legendary fish.
 Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
 default 75). The loot table describes species odds after a bite. Bait and
 the Fine Pole improve both the bite chance and the relative weight of rarer fish.

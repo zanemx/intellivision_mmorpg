@@ -70,9 +70,21 @@ class RomAreasTest(unittest.TestCase):
                          [("grobers_wolf", 18, 5)])
         self.assertTrue(areas[5].layout.walkable(48, 48))  # Shore at the end of the trail.
         self.assertFalse(areas[5].layout.walkable(56, 48))  # First water tile.
-        for map_id in ("grobers_lake", "finkeep_courtyard"):
-            room = world.maps[map_id]
-            for y, row in enumerate(room.terrain):
-                for x, tile in enumerate(row):
-                    self.assertEqual(room.is_fishable(x, y),
-                                     map_id == "grobers_lake" and tile == "~")
+
+    def test_water_sizes_follow_the_live_terrain_and_bridge(self):
+        areas = build_areas(initialize_world())
+        for area in areas.values():
+            for phase in ("D", "N"):
+                room = area.for_phase(phase)
+                objects = [code for pair in room.objects_packet[2:] for code in divmod(ord(pair) - 33, 9)]
+                water = {(x, y) for y, row in enumerate(room.layout.rows) for x, tile in enumerate(row)
+                         if tile == "~"}
+                self.assertEqual(set(room.layout.water_sizes), water)
+                self.assertTrue(all(objects[y * 20 + x] == 8 for x, y in water))
+        self.assertEqual(set(areas[1].layout.water_sizes.values()), {15})
+        self.assertEqual(set(areas[1].night.layout.water_sizes.values()), {34})
+        self.assertNotIn((9, 8), areas[1].layout.water_sizes)
+        self.assertEqual(areas[1].night.layout.water_sizes[9, 8], 34)
+        self.assertNotIn((9, 10), areas[1].night.layout.water_sizes)
+        self.assertEqual(GameMap(("~~..", "..~.", "~.~~")).water_sizes,
+                         {(0, 0): 2, (1, 0): 2, (2, 1): 3, (2, 2): 3, (3, 2): 3, (0, 2): 1})

@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 from math import prod
 import unittest
 from unittest.mock import Mock, patch
@@ -69,7 +68,11 @@ class ForestTest(unittest.TestCase):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
         entries = self.world.loot_tables[lake.room.fishing_loot_table_id].entries
         weights = [entry.chance_percent for entry in entries]
-        self.assertEqual([e.item_id for e in entries], ["yellow_perch"])  # one fish for now
+        self.assertEqual([e.item_id for e in entries], [
+            "mud_minnow", "reed_darter", "yellow_perch", "lake_trout",
+            "silver_pike", "moonfin_char", "gilded_sturgeon",
+        ])
+        self.assertEqual(weights, [32, 23, 18, 14, 9, 3.5, 0.5])
         for entry in entries:
             for roll, gain in ((0.19, True), (0.20, False)):
                 with (
@@ -79,7 +82,7 @@ class ForestTest(unittest.TestCase):
                     patch("inventory.credit_objective") as credit,
                     patch("combat.credit_objective") as catch_credit,
                 ):
-                    lake.catch_fish(9, 1.0)
+                    lake.catch_fish(9, 1.0, lake.water_sizes[7, 6])
                     choose.assert_called_once_with(entries, weights=weights)
                     update, stack = self.db.execute.call_args_list[-2:]
                     self.assertEqual(update.args[1], (4.0, int(gain), entry.item_id, gain, 9))
@@ -87,16 +90,34 @@ class ForestTest(unittest.TestCase):
                     credit.assert_called_once_with(self.db, self.world, 9, f"collect/{entry.item_id}", 1)
                     catch_credit.assert_called_once_with(self.db, self.world, 9, f"catch/{entry.item_id}")
 
+    def test_water_size_changes_species_odds_but_not_bite_chance(self):
+        areas = build_areas(self.world)
+        entries = self.world.loot_tables["grobers_lake"].entries
+        for upgrades in range(3):
+            previous = [0] * 5
+            for size in (1, 2, 15, 34, 53, 80):
+                weights = fishing_weights(self.world, entries, upgrades, size)
+                # Each higher rarity threshold becomes more likely, even with tackle.
+                for i, rank in enumerate(range(2, 7)):
+                    chance = sum(w for w, e in zip(weights, entries)
+                                 if self.world.items[e.item_id].rarity_rank >= rank) / sum(weights)
+                    self.assertGreater(chance, previous[i])
+                    previous[i] = chance
+        for area_id, phase, target, size in ((2, "D", (9, 6), 2), (1, "D", (5, 8), 15),
+                                             (1, "N", (9, 8), 34), (5, "D", (7, 6), 53)):
+            room = Forest(self.db, self.world, areas[area_id].for_phase(phase), area_id, 0)
+            with (self.subTest(area=area_id, phase=phase), patch.object(room, "catch_fish") as caught,
+                  patch("combat.random.random", side_effect=[.75, .749])):
+                self.assertEqual(room.cast_line(9, 1, target), 0)
+                self.assertEqual(room.cast_line(9, 5, target), 5)
+                caught.assert_called_once_with(9, 5, size, 0)
+
     def test_tackle_improves_bite_and_rarity_and_uses_bait_on_a_miss(self):
         lake = Forest(self.db, self.world, build_areas(self.world)[5], 5, 0)
-        # A lake stocked across the rarities, as Grobers Lake was before it
-        # held only perch.
-        species = {"mud_minnow": 32, "yellow_perch": 18, "silver_pike": 9,
-                   "moonfin_char": 3.5, "gilded_sturgeon": 0.5}
-        entries = [SimpleNamespace(item_id=key, chance_percent=chance) for key, chance in species.items()]
+        entries = self.world.loot_tables[lake.room.fishing_table_id].entries
         previous = 0
         for upgrades in range(3):
-            weights = fishing_weights(self.world, entries, upgrades)
+            weights = fishing_weights(self.world, entries, upgrades, lake.water_sizes[7, 6])
             rare = sum(w for w, e in zip(weights, entries) if self.world.items[e.item_id].rarity_rank >= 4)
             self.assertGreater(rare / sum(weights), previous)
             previous = rare / sum(weights)
@@ -110,7 +131,7 @@ class ForestTest(unittest.TestCase):
                 caught.assert_not_called()
                 self.assertEqual(consume.call_count, int(bool(bait)))
                 self.assertEqual(lake.cast_line(9, 2, (7, 6)), 5)
-                caught.assert_called_once_with(9, 2, int(bool(bait)) + pole)
+                caught.assert_called_once_with(9, 2, 53, int(bool(bait)) + pole)
                 if bait:
                     consume.assert_called_with(self.db, 9, "fishing_bait", bait, 1)
                 else:
@@ -128,7 +149,7 @@ class ForestTest(unittest.TestCase):
                 self.assertEqual(lake.cast_line(9, 2, (6, 5)), 5)
                 if threshold < 1:
                     self.assertEqual(lake.cast_line(9, 3, (6, 5)), 0)
-                caught.assert_called_once_with(9, 2, bait + pole)
+                caught.assert_called_once_with(9, 2, 53, bait + pole)
 
     def test_meal_recovery_only_counts_active_time(self):
         self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (16, 500))

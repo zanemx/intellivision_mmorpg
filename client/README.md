@@ -178,12 +178,12 @@ Fisherman Reed stands just north of the west trail. Push the disc toward him
 and accept **Six Yellow Perch**. Perch already in your bag count, so with six
 you can turn it in at once. Press **1** to check your tally, then speak to Reed
 with six perch for 60 gold and 120 XP; he keeps the fish. Speak to him again to
-accept another round. Each round pays the same reward. Grobers Lake holds only
-Yellow Perch for now. When you finish your first round, Reed also offers
+accept another round. Each round pays the same reward. You can bring perch
+from any water. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
-To fish, stand at the water's edge and face the lake. At **ENTER TO FISH**,
+To fish, stand beside any water tile and face it. At **ENTER TO FISH**,
 press ENTER (or a side button). The red float, a sprite over the water card,
 bobs for 240 frames
 (about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
@@ -194,15 +194,20 @@ or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. The bag (keypad **9**) shows each item as a 16x16 icon
 in its rarity color.
 
-All water ripples in the same blue. Four unmarked tiles give an 85% bite
+All water ripples in the same blue. Four unmarked tiles at Grobers Lake give an 85% bite
 chance instead of the usual 75%. At the end of the west trail, face north
 for a bonus spot or east for ordinary water.
 Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
 percentage points. Each cast uses one bait if available, even on a miss.
-Both upgrades also shift the odds toward rarer species when a lake has more
-than one.
+Both upgrades also shift the odds toward rarer species.
+
+Larger bodies of water favor rarer fish. Without tackle, the chance that
+a landed fish is rare or better is about 0.6% in the courtyard pool and
+4.1% on either side of the Training Grounds bridge. When the bridge rises
+at night, the two pools connect and the chance rises to 8.8%. Grobers Lake
+offers the best odds at 13%.
 
 | Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |
