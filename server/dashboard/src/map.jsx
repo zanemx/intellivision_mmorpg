@@ -19,7 +19,76 @@ export const colors = [
 ];
 const tile = 16;
 
-function paint(ctx, rows, innkeeper) {
+// A 56 x 32 pixel facade, anchored on the same card as the atlas door line.
+// Each map card spans eight pixels of the building.
+function copperBell(ctx, door) {
+  ctx.save();
+  ctx.translate((door.x - 3) * tile, (door.y - 2) * tile);
+  ctx.scale(tile / 8, tile / 8);
+  function box(x, y, w, h, color) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x, y, w, h);
+  }
+  const trim = "#422124", wood = "#864127", brass = "#ffbe43";
+  // Fieldstone base, plaster and cross-braced timber bays.
+  box(8, 14, 40, 18, trim);
+  box(9, 17, 38, 9, "#e8b878");
+  for (const x of [9, 17, 31, 39]) {
+    box(x, 26, 7, 2, "#aba389");
+    box(x, 29, 7, 2, "#827e71");
+  }
+  for (const x of [16, 34]) {
+    box(x, 17, 1, 9, trim);
+    box(x + 5, 17, 1, 9, trim);
+    for (let i = 0; i < 6; i++) {
+      box(x + i, 19 + i, 1, 2, wood);
+      box(x + i, 24 - i, 1, 2, wood);
+    }
+  }
+  for (const x of [9, 40]) {
+    box(x, 17, 7, 8, trim);
+    box(x + 1, 18, 5, 6, brass);
+    box(x + 1, 18, 5, 3, "#fff3a2");
+    box(x + 3, 18, 1, 6, wood);
+    box(x + 1, 21, 5, 1, wood);
+    box(x, 25, 7, 1, "#b46835");
+  }
+  // Arched door, lit threshold and steps.
+  box(23, 18, 10, 9, trim);
+  box(25, 16, 6, 10, trim);
+  box(25, 19, 6, 8, "#a5592e");
+  box(26, 18, 4, 1, "#d48645");
+  box(29, 22, 1, 1, "#ffec85");
+  for (let i = 0; i < 3; i++) box(24 - i, 26 + i * 2, 8 + 2 * i, 1, "#dac79a");
+
+  // A stepped copper roof, with a short chimney above the ridge.
+  box(35, 1, 4, 6, trim);
+  box(34, 0, 6, 2, "#a95b3a");
+  box(36, 2, 2, 4, "#dc8b48");
+  for (let y = 3; y < 16; y++) {
+    const inset = Math.floor((15 - y) * 1.25);
+    box(inset, y, 56 - 2 * inset, 1, trim);
+    box(inset + 2, y, 52 - 2 * inset, 1, ["#ad4428", "#f29250", "#d36333"][y % 3]);
+  }
+  box(15, 3, 26, 1, "#ffc16a");
+  box(0, 16, 56, 1, trim);
+  for (const x of [2, 50]) {
+    box(x, 17, 4, 5, "#932d26");
+    box(x + 1, 22, 2, 1, "#932d26");
+    box(x, 18, 4, 1, brass);
+  }
+  // The bell sits in a recessed gable directly over the door.
+  for (let y = 0; y < 6; y++) box(27 - y, 7 + y, 2 + y * 2, 1, trim);
+  box(22, 13, 12, 4, trim);
+  box(27, 9, 2, 7, brass);
+  box(26, 10, 4, 4, brass);
+  box(25, 14, 6, 1, "#fff09b");
+  box(26, 11, 1, 2, "#ffec85");
+  ctx.restore();
+}
+
+function paint(ctx, { map: rows, innkeeper, exits, id }) {
+  const door = id === 3 && exits?.find(exit => exit.to === 12);
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
@@ -68,6 +137,7 @@ function paint(ctx, rows, innkeeper) {
             ["#799151", "#536e44", "#8e9b54"][rnd(3)],
           );
       }
+      if (door && Math.abs(i - door.x) <= 3 && j >= door.y - 2 && j <= door.y + 1) return;
       if (kind === ":" || kind === "S" || kind === "g") {
         box(0, 0, 16, 16, "#ad986e");
         for (let k = 0; k < 4; k++) {
@@ -145,12 +215,13 @@ function paint(ctx, rows, innkeeper) {
       }
     }),
   );
+  if (door) copperBell(ctx, door);
 }
 
 export function RealmMap({ area, players, selected }) {
   const canvas = useRef(null);
   useEffect(() => {
-    paint(canvas.current.getContext("2d"), area.map, area.innkeeper);
+    paint(canvas.current.getContext("2d"), area);
   }, [area]);
   return (
     <div className="atlas-terrain" role="img"

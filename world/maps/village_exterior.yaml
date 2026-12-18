@@ -5,12 +5,14 @@ area_id: 3
 
 # The road joins Finkeep Courtyard to the south and Wolf Forest to the north;
 # the west gate leads to the graveyard and the east gate to the market.
+# Copper Bell Inn (columns 11-17): ridge, eaves, front, stone step.
+# The step between the low walls stays walkable from the road.
 terrain:
   - "#########g##########"
-  - "#........:.........#"
-  - "#..###...:...###...#"
-  - "#..###...:...#d#...#"
-  - "#........:....:....#"
+  - "#........:..#####..#"
+  - "#..###...:.#######.#"
+  - "#..###...:.###d###.#"
+  - "#........:..##:##..#"
   - "g....::::::::::::::g"
   - "#........:.........#"
   - "#........S.........#"

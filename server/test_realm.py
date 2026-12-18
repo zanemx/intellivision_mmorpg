@@ -627,6 +627,17 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"expired", post(travel + "&q=" + key, token))
             self.assertEqual(post("map", token)[:2], b"03")
 
+    def test_inn_expansion_recovers_an_old_village_position(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/GUEST", token)
+            # Previously open grass at (12, 2) is now under the eaves.
+            db.execute("INSERT INTO player_positions SELECT player_id,96,16,3 FROM characters")
+            self.assertEqual(post("play/3?fight=1&order=1&h=GUEST", token), b"RELOAD")
+            self.assertEqual(post("map", token)[:2], b"03")
+            self.assertEqual(post("play/3", token)[1:7], b"072056")
+            self.assertEqual(post("play/3/72/48", token)[1:7], b"072048")
+
     def test_inn_door_arrivals_are_distinct_and_safe_to_retry(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             tokens = [post("players") for _ in range(3)]

@@ -162,8 +162,9 @@ See the village [by day](../docs/screenshots/village-joins.png) and
 bars sit one tile in from each corner so you can see where the walls meet.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
 
-Take the east road in Village Exterior and turn north at the
-[door under the bell](../docs/screenshots/copper-bell-door.png). Walk up the
+Take the east road in Village Exterior. Look for a copper roof and two
+banners. At night the windows and the bell stay lit. Walk north up the
+[steps under the bell](../docs/screenshots/copper-bell-door.png), then up the
 center aisle of [The Copper Bell Inn](../docs/screenshots/copper-bell-inn.png)
 to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
 

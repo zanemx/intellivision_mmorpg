@@ -308,6 +308,10 @@ h2 {
     line-height: 11px;
   }
 }
+/* Keep the village roof and bell clear when an atlas cell is narrow. */
+@container (max-width: 200px) {
+  .village-suffix { display: none; }
+}
 .realm-atlas:is(:fullscreen, [open]) {
   display: flex;
   flex-direction: column;
