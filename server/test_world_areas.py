@@ -16,6 +16,14 @@ class RomAreasTest(unittest.TestCase):
         self.assertFalse(world.zones[room.zone_id].rules.combat_allowed)
         self.assertEqual(inn.innkeeper.id, "innkeeper_branst")
         self.assertEqual(inn.npcs[9, 2], inn.innkeeper)
+        # The cartridge draws a five-card ridge and stoop, with wider eaves.
+        village = areas[3]
+        self.assertEqual([row[11:18] for row in village.layout.rows[1:5]],
+                         [".#####.", "#######", "###d###", ".##:##."])
+        self.assertTrue(village.layout.walkable(14 * CARD, 4 * CARD))
+        self.assertTrue(all(village.layout.walkable(x * CARD, 5 * CARD) for x in range(11, 19)))
+        village_floor = {(x // CARD, y // CARD) for x, y in village.spawns}
+        self.assertEqual(set(paths((14, 4), village_floor, set())), village_floor)
         for source, gate, destination, arrival in (
             (3, (14, 3), 12, (9, 9)),
             (12, (9, 10), 3, (14, 4)),

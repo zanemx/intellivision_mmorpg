@@ -792,6 +792,7 @@ paint_room:
         ' Arriving through a gate: draw the room off-screen, then push it in.
         #to_buffer = 1 : GOSUB draw_map : #to_buffer = 0
         GOSUB push_rooms
+        IF #old_inn_front THEN GOSUB map_patterns
         #door_pending = 0
         GOTO restore_avatar
     END IF
@@ -902,22 +903,8 @@ draw_map: PROCEDURE
     #ground_fg = (#ground AND 7) + (#ground AND 8) * $0200
     ' Stack black, ground, black, ground: each advance toggles lit and dark.
     MODE 0,0,#ground,0,#ground
-    ' Restore the bolt and the two bobber poses when returning to the map.
-    DEFINE 34,5,bolt_bitmap
-    WAIT
-    DEFINE 41,12,edge_bitmaps
-    WAIT
-    DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
-    WAIT
-    ' Hold the same tiles through both directions of the inn door slide.
-    IF area_id = COPPER_BELL OR area_id = VILLAGE THEN
-        DEFINE 59,4,inn_bitmaps
-    ELSE
-        DEFINE 59,4,bridge_bitmaps
-    END IF
-    WAIT
-    DEFINE 63,1,corpse_bitmap
-    WAIT
+    ' Keep the outgoing inn intact until the last row has slid away.
+    IF #door_pending = 0 OR #old_inn_front = 0 THEN GOSUB map_patterns
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
     FOR ecell = 0 TO 219
@@ -927,6 +914,7 @@ draw_map: PROCEDURE
             ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
             IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
         END IF
+        IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
         GOSUB terrain_art
         GOSUB show_card
@@ -1570,6 +1558,7 @@ gray_tone:
 ' Pick one BACKTAB word per terrain cell before the object layer replaces
 ' paths under NPCs and drawbridges. The terrain codes still drive movement.
 prepare_terrain: PROCEDURE
+    #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     IF area_id = COPPER_BELL THEN #room_ground = 0
     #has_water = 0
@@ -1605,12 +1594,59 @@ prepare_terrain: PROCEDURE
             IF #area_tiles(ecell) = 0 THEN #base_cards(ecell) = GRASS_CARD + ((#tuft + area_id) % 3) * 8
         NEXT #tuft
     END IF
+    ' Older realms still have the six-card building. Only decorate the new footprint.
+    IF area_id = VILLAGE AND #area_tiles(74) = 6 AND #area_tiles(32) = 2 AND #area_tiles(96) = 2 THEN GOSUB inn_front
     RETURN
 END
 
 ' Eleven possible spots on the 20 by 11 map, staggered across the open areas.
 grass_spots:
     DATA 26,41,51,77,84,121,134,147,171,185,177
+
+' The stone stoop lines up with the original door at (14,3). Only artwork
+' changes here. The village terrain packet owns the solid cards and stairs.
+inn_front: PROCEDURE
+    #inn_exterior = 1
+    ' Close the boundary seam where the roof meets the north wall.
+    #base_cards(12) = $1810 : #base_cards(13) = $1810
+    FOR #col = 0 TO 4
+        #base_cards(32 + #col) = ridge(#col)
+        #base_cards(92 + #col) = foundation(#col)
+    NEXT #col
+    FOR #col = 0 TO 6
+        #base_cards(51 + #col) = eaves(#col)
+        #base_cards(71 + #col) = frontage(#col)
+    NEXT #col
+    RETURN
+END
+
+ridge:
+    DATA $0922,$0932,$0932,$0962,$092A
+eaves:
+    DATA $09C2,$096A,$096A,$0996,$096A,$096A,$09CA
+frontage:
+    DATA $08BA,$09D6,$1972,$08A3,$1972,$09D6,$08BA
+foundation:
+    DATA $1808,$1818,$19E0,$1808,$1818
+
+' Black behind the eaves, windows and plinth. The hearth keeps the windows
+' and sign lit even if the hero is all the way across the village at night.
+facade_style: PROCEDURE
+    IF #night THEN
+        IF ecell = 54 OR (ecell >= 71 AND ecell <= 77) OR (ecell >= 92 AND ecell <= 96) THEN #style = DIM_PLANE
+        RETURN
+    END IF
+    IF ecell < 52 OR ecell > 97 THEN RETURN
+    #col = ecell % 20
+    IF #col < 12 OR #col > 17 THEN RETURN
+    IF #col = 17 THEN
+        #style = EDGE_PLANE
+    ELSE
+        #style = DIM_PLANE
+        IF #col = 12 THEN #style = DIM_PLANE + EDGE_PLANE
+    END IF
+    RETURN
+END
 
 ' The outer walls are stone. Interior runs are oak counters and trestle
 ' tables except for the three stones of the hearth just under the north wall.
@@ -3447,6 +3483,92 @@ start_door: PROCEDURE
     RETURN
 END
 
+' The character sheet borrows these patterns. The inn front uses the
+' dummy (23), float and fish (36-38), three road caps (44-46) and broken
+' dummy (58). The two open gate leaves (56-57) leave the courtyard on
+' the first frame of the northbound slide.
+map_patterns: PROCEDURE
+    DEFINE 34,5,bolt_bitmap
+    WAIT
+    DEFINE 41,12,edge_bitmaps
+    WAIT
+    DEFINE 53,6,eyes_bitmap
+    WAIT
+    IF area_id = COPPER_BELL OR area_id = VILLAGE THEN
+        DEFINE 59,4,inn_bitmaps
+    ELSE
+        DEFINE 59,4,bridge_bitmaps
+    END IF
+    WAIT
+    DEFINE 63,1,corpse_bitmap
+    WAIT
+    IF #inn_exterior THEN
+        DEFINE 23,1,porch_banner
+        WAIT
+        DEFINE 36,3,roof_tiles
+        WAIT
+        DEFINE 44,3,timber_tiles
+        WAIT
+        DEFINE 58,1,window_tile
+        WAIT
+        IF #door_pending = 0 THEN DEFINE 56,2,roof_ends : WAIT
+    ELSEIF #old_inn_front THEN
+        DEFINE 23,1,dummy_bitmap
+        WAIT
+    END IF
+    RETURN
+END
+
+roof_tiles:
+    DATA $0000,$0100,$0F03,$FF3F   ' Left pitch
+    DATA $0000,$8000,$F0C0,$FFFC   ' Right pitch
+    DATA $0000,$FF00,$FFFF,$FFFF   ' Ridge
+timber_tiles:
+    DATA $3C00,$FF18,$FFFF,$FFFF   ' Chimney
+    DATA $FFF3,$FFFF,$FF3F,$FF00   ' Copper eaves
+    DATA $C3FF,$BDE7,$E7BD,$FFC3   ' Timber cross
+roof_ends:
+    DATA $0301,$0F07,$3F1F,$FF7F
+    DATA $C080,$F0E0,$FCF8,$FFFE
+porch_banner:
+    DATA $7E18,$7E7E,$7E7E,$4266
+window_tile:
+    DATA $6600,$6666,$6600,$0066
+
+' Preserve the color stack boundaries on the rest of the row as the
+' player's light moves. DIM_PLANE selects the original ink on black.
+facade_field: PROCEDURE
+    IF #light_row < 1 OR #light_row > 4 THEN RETURN
+    IF #light_row = 1 AND #night = 0 THEN RETURN
+    ' The roof stays in moonlight while the sign and windows glow.
+    #shade = DIM_PLANE
+    IF #night THEN IF #light_row <= 2 THEN #shade = FAR_DARK
+    ASM MVI var_&FIELD_PTR,R4
+    ASM MVII #array_&TOP_FIELD,R5
+    ASM REPEAT 12
+    ASM MVI@ R4,R0
+    ASM MVO@ R0,R5
+    ASM ENDR
+    ASM MVI var_&SHADE,R0
+    ASM REPEAT 5
+    ASM MVO@ R0,R5
+    ASM ENDR
+    ASM ADDI #5,R4
+    ASM REPEAT 3
+    ASM MVI@ R4,R0
+    ASM MVO@ R0,R5
+    ASM ENDR
+    IF #night THEN
+        IF #light_row = 2 THEN
+            #top_field(11) = FAR_DARK : #top_field(14) = DIM_PLANE : #top_field(17) = FAR_DARK
+        ELSEIF #light_row = 3 THEN
+            #top_field(11) = DIM_PLANE : #top_field(17) = DIM_PLANE
+        END IF
+    END IF
+    #field_ptr = VARPTR #top_field(0)
+    RETURN
+END
+
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
     ASM DATA_RETURN:
     ASM ORG $F000
@@ -3506,7 +3628,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.1.4"
+    ASM @@version: STRING "v0.2.0"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -4339,6 +4461,7 @@ tile_bitmaps:
     BITMAP "11111111"
     BITMAP "11111011"
 
+dummy_bitmap:
     BITMAP "00011000"
     BITMAP "00011000"
     BITMAP "01111110"
@@ -4384,6 +4507,7 @@ push_rooms: PROCEDURE
                 #psrc = VARPTR #new_map(#prow) : #plen = #pk * 2 : GOSUB push_copy
             END IF
         NEXT #pr
+        IF #inn_exterior AND #pk = 1 THEN DEFINE 56,2,roof_ends
         WAIT
         ASM MVII #array_&MIX_MAP,R4
         ASM MVII #$214,R5
@@ -4703,6 +4827,7 @@ stage_light_row: PROCEDURE
     ELSE
         #field_ptr = VARPTR #light_field(#fy * 39 + 19 - me_col)
     END IF
+    IF #inn_exterior THEN GOSUB facade_field
     IF #light_row = 0 THEN
         ' The gauges are inset one card from each corner. Clear only their
         ' lit bits before deriving the color stack edges across this row.

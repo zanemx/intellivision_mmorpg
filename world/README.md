@@ -91,7 +91,9 @@ heroes rise as spirits. Its east gate leads to the **Village Market**
 (area 11), with the warrior, priest and mage trainers.
 The door under the bell in Village Exterior leads into
 [The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
-Its south door returns to the road outside.
+Its south door returns to the steps outside. The cartridge and dashboard
+draw the inn over 24 village tiles, including the walkable step at (14, 4).
+Keep the facade art aligned with the terrain when changing that footprint.
 
 The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
 and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood

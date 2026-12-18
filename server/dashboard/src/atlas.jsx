@@ -41,7 +41,7 @@ export function RealmAtlas({ areas, players, selected }) {
                 style={{ gridColumn: x - group.left + 1, gridRow: y - group.top + 1 }}>
                 <RealmMap area={area} players={occupants} selected={selected} />
                 <figcaption title={area.name} data-short={area.innkeeper ? area.name.replace(/^The /, "") : undefined}>
-                  {area.name}
+                  {area.name === "Village Exterior" ? <>Village<span className="village-suffix"> Exterior</span></> : area.name}
                 </figcaption>
               </figure>
             );
