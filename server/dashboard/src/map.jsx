@@ -19,7 +19,7 @@ export const colors = [
 ];
 const tile = 16;
 
-function paint(ctx, rows) {
+function paint(ctx, rows, innkeeper) {
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
     ctx.fillRect(x, y, w, h);
@@ -34,15 +34,40 @@ function paint(ctx, rows) {
         seed = (1664525 * seed + 1013904223) >>> 0;
         return Math.floor((seed / 4294967296) * n);
       };
-      box(0, 0, 16, 16, ["#637c47", "#657e49", "#69814a"][rnd(3)]);
-      for (let k = 0; k < 13; k++)
-        box(
-          rnd(15),
-          rnd(16),
-          1 + rnd(2),
-          1,
-          ["#799151", "#536e44", "#8e9b54"][rnd(3)],
-        );
+      if (innkeeper) {
+        box(0, 0, 16, 16, "#69412c");
+        for (let n = 0; n < 3; n++) {
+          box(0, n * 5, 16, 4, ["#98603b", "#a16a44", "#955837"][rnd(3)]);
+          box((i + n + j) % 2 * 8, n * 5, 1, 4, "#774626");
+        }
+        if (i === innkeeper.x && j === innkeeper.y) {
+          box(4, 2, 8, 5, "#f5c38b");
+          box(2, 7, 12, 7, "#582c24");
+          box(5, 7, 6, 7, "#fff4d2");
+        }
+        if (kind === "#" && i && i < row.length - 1 && j && j < rows.length - 1) {
+          box(0, 5, 16, 10, "#52281c");
+          box(0, 2, 16, 9, "#de9c54");
+          box(0, 3, 16, 2, "#ffca75");
+          if (j === 1 && row[i-1] === "#" && row[i+1] === "#") {
+            box(0, 0, 16, 14, "#3a1f17");
+            box(2, 6, 12, 7, "#ff632e");
+            box(6, 3, 4, 9, "#ffe256");
+          }
+          return;
+        }
+        if (kind !== "#" && kind !== "d") return;
+      } else {
+        box(0, 0, 16, 16, ["#637c47", "#657e49", "#69814a"][rnd(3)]);
+        for (let k = 0; k < 13; k++)
+          box(
+            rnd(15),
+            rnd(16),
+            1 + rnd(2),
+            1,
+            ["#799151", "#536e44", "#8e9b54"][rnd(3)],
+          );
+      }
       if (kind === ":" || kind === "S" || kind === "g") {
         box(0, 0, 16, 16, "#ad986e");
         for (let k = 0; k < 4; k++) {
@@ -102,7 +127,13 @@ function paint(ctx, rows) {
         box(0, 2, 16, 12, "#5c9aa0");
         for (let k = 0; k < 7; k++)
           box(rnd(13), rnd(12) + 2, 3, 1, k % 2 ? "#8dc4b5" : "#4c9195");
-      } else if (kind === "X" || kind === "d") {
+      } else if (kind === "d") {
+        box(0, 0, 16, 16, "#adab94");
+        box(2, 5, 12, 11, "#482d25");
+        box(4, 2, 8, 4, "#482d25");
+        box(4, 6, 8, 10, "#a5592e");
+        box(10, 10, 2, 2, "#ffdc73");
+      } else if (kind === "X") {
         box(3, 12, 11, 2, "#435e3c");
         box(6, 3, 4, 10, "#71604a");
         box(4, 2, 8, 8, "#aa8f63");
@@ -119,7 +150,7 @@ function paint(ctx, rows) {
 export function RealmMap({ area, players, selected }) {
   const canvas = useRef(null);
   useEffect(() => {
-    paint(canvas.current.getContext("2d"), area.map);
+    paint(canvas.current.getContext("2d"), area.map, area.innkeeper);
   }, [area]);
   return (
     <div className="atlas-terrain" role="img"

@@ -104,6 +104,13 @@ class WorldLoaderTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             zones[paths[0]] = zones[paths[1]]
 
+    def test_sell_prices_protect_quest_goods_currency_and_auto_equipment(self):
+        for kind, key in (("quest_items/story", "letter"), ("materials", "silver"), ("accessories", "fine_pole")):
+            path = self.write(f"items/{kind}/{key}.yaml", f"id: {key}\nname: Example\nsell_price: 1\n")
+            with self.assertRaisesRegex(WorldLoadError, "cannot have a sell_price"):
+                self.loader.load()
+            path.unlink()
+
     def test_paths_are_independent_of_working_directory(self):
         path = self.write("zones/village.yml", ZONE)
         # Use a repository-relative path to the temporary fixture, even outside the checkout.

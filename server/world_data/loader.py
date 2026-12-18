@@ -139,6 +139,8 @@ class WorldLoader:
             if len(parts) < 3 or parts[1] not in _ITEM_SCHEMAS:
                 raise WorldLoadError(path, f"unsupported item location; expected one of {', '.join(_ITEM_SCHEMAS)}")
             items[path] = _read_definition(path, _ITEM_SCHEMAS[parts[1]])
+            if items[path].sell_price and (parts[1] == "quest_items" or items[path].id in ("silver", "fine_pole")):
+                raise WorldLoadError(path, "currency, quest items and auto-equipped gear cannot have a sell_price")
 
         return LoadedContent(
             zones=group("zones", ZoneDefinition),

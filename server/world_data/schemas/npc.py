@@ -17,7 +17,7 @@ class NpcDefinition(WorldDefinition):
     recipe_ids: IdList = ()
     # Services in the NPC's menu: a vendor's wares (coming once Lelia has
     # coin) or a class trainer (new moves, and resetting talents).
-    role: Literal["weapon_vendor", "armor_vendor", "trainer"] | None = None
+    role: Literal["weapon_vendor", "armor_vendor", "trainer", "innkeeper"] | None = None
     trainer_class: HeroClass | None = None
     # What a vendor or trainer says when there is nothing to offer yet.
     greeting: DialogueLines | None = None

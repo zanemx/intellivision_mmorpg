@@ -1,0 +1,26 @@
+id: copper_bell_inn
+name: The Copper Bell Inn
+zone_id: starting_village
+area_id: 12
+
+# The bar opens at column 9 so guests can walk up to Branst. The hearth
+# sits against the north wall. Leave the center aisle clear for arrivals.
+terrain:
+  - "####################"
+  - "#..............###.#"
+  - "#..................#"
+  - "#....####.####.....#"
+  - "#..................#"
+  - "#..###........###..#"
+  - "#..................#"
+  - "#..###........###..#"
+  - "#........S.........#"
+  - "#........:.........#"
+  - "#########d##########"
+spawn_points:
+  from_village: {x: 9, y: 9}
+  home: {x: 9, y: 8}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: village_exterior
+    to_spawn_id: from_inn

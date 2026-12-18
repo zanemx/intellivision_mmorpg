@@ -1,7 +1,7 @@
 ' Intellivision MMORPG client.
 ' Flow: title -> server list (master list) -> connect -> three character slots
 ' (create, delete or pick a hero) -> the training grounds outside Finkeep,
-' shared with other players. Keypad 3 in the world returns to the slots.
+' shared with other players. Keypad 3 opens the game menu, including Home.
 ' The server assigns the same palette slot to a hero on every client.
 ' Code stays in $5000-$6FFF; menus and data go to $A000 (below). $7000 is
 ' probed by the EXEC at boot and $9C00-$9F3F is the FujiNet mailbox.
@@ -101,13 +101,14 @@ CONST LOAD_CORPSE = 26
 CONST LOAD_SCREEN = 27     ' /v1/screen/{screen}/{page}/{selection}
 CONST LOAD_SAY = 28        ' /v1/say/{phrase}
 CONST LOAD_PARTY = 29      ' /v1/party/{choice}
+CONST LOAD_HOME = 30       ' /v1/home/{area}?menu=1&h=... or ?q=...&h=...
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
 ' side buttons are ignored for PAD_QUIET frames after any keypad contact.
 ' Menus are named by their key. 2/4/6/8 attack up/left/right/down.
 CONST MENU_JOURNAL = 1
-CONST MENU_EXIT = 3        ' the game menu (leave for the character slots)
+CONST MENU_EXIT = 3        ' resume, return Home or change heroes
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
 CONST MENU_PARTY = 21      ' PARTY... on the chat strip: the party screen
 CONST RELEASE_FRAMES = 30  ' longest wait for the disc to be let go after a menu
@@ -121,6 +122,8 @@ CONST PAD_QUIET = 6
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
 CONST GROBERS_LAKE = 5
+CONST VILLAGE = 3
+CONST COPPER_BELL = 12
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -674,7 +677,7 @@ fetch_area_objects:
                     #base_cards(ecell) = bridge_words(#bridge_phase * 2 + (ecell AND 1))
                 END IF
             END IF
-            IF etile > 0 AND etile <= 3 THEN #base_cards(ecell) = figure_words(etile)
+            IF etile > 0 AND etile <= 3 THEN GOSUB set_figure
         NEXT ecell
     END IF
     GOSUB reset_world
@@ -769,7 +772,8 @@ open_map_menu:
     GOSUB reset_world
     IF menu_key = MENU_EXIT THEN
         GOSUB game_menu
-        IF #menu_pick THEN menu_key = 0 : GOTO characters
+        IF #menu_pick = 2 THEN menu_key = 0 : GOTO characters
+        IF #menu_pick = 1 THEN GOSUB npc_screen
     ELSEIF menu_key = MENU_STATS THEN
         #scr_id = 0 : GOSUB screen_view
     ELSEIF menu_key = MENU_PARTY THEN
@@ -901,11 +905,16 @@ draw_map: PROCEDURE
     ' Restore the bolt and the two bobber poses when returning to the map.
     DEFINE 34,5,bolt_bitmap
     WAIT
-    DEFINE 41,9,edge_bitmaps
+    DEFINE 41,12,edge_bitmaps
     WAIT
     DEFINE 53,6,eyes_bitmap  ' The character sheet borrows these GRAM cards.
     WAIT
-    DEFINE 59,4,bridge_bitmaps
+    ' Hold the same tiles through both directions of the inn door slide.
+    IF area_id = COPPER_BELL OR area_id = VILLAGE THEN
+        DEFINE 59,4,inn_bitmaps
+    ELSE
+        DEFINE 59,4,bridge_bitmaps
+    END IF
     WAIT
     DEFINE 63,1,corpse_bitmap
     WAIT
@@ -1562,14 +1571,23 @@ gray_tone:
 ' paths under NPCs and drawbridges. The terrain codes still drive movement.
 prepare_terrain: PROCEDURE
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
+    IF area_id = COPPER_BELL THEN #room_ground = 0
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
         #ecard = tile_words(#ltile)
         IF #ltile = 1 THEN
             GOSUB path_card
+            IF area_id = COPPER_BELL THEN #ecard = 0  ' Break in the trim at the door.
+        ELSEIF #ltile = 0 AND area_id = COPPER_BELL THEN
+            ' Keep the aisle and the spaces around the tables clear.
+            IF ecell < 40 OR ecell > 180 THEN #ecard = $0800 + 51 * 8 + 2
+            IF ecell = 29 THEN #ecard = $0800 + 50 * 8 + 6  ' Inn sign over the bar.
         ELSEIF #ltile = 2 THEN
             GOSUB wall_card
+            IF area_id = COPPER_BELL THEN GOSUB inn_card
+            ' Copper bell above the front door. Keep the silhouette inside the masonry.
+            IF area_id = VILLAGE AND ecell = 54 THEN #ecard = $1800 + 50 * 8 + 2
         ELSEIF #ltile = 4 THEN
             #has_water = 1
         ELSEIF #ltile = 7 THEN
@@ -1593,6 +1611,48 @@ END
 ' Eleven possible spots on the 20 by 11 map, staggered across the open areas.
 grass_spots:
     DATA 26,41,51,77,84,121,134,147,171,185,177
+
+' The outer walls are stone. Interior runs are oak counters and trestle
+' tables except for the three stones of the hearth just under the north wall.
+inn_card: PROCEDURE
+    IF ecell < 20 OR ecell >= 200 OR #col = 0 OR #col = 19 THEN RETURN
+    IF ecell < 40 THEN
+        IF #west AND #east THEN #ecard = $1800 + 52 * 8 + 2
+    ELSE
+        #ecard = $1800 + 60 * 8 + 2
+        IF #west = 0 THEN #ecard = $1800 + 59 * 8 + 2
+        IF #east = 0 THEN #ecard = $1800 + 61 * 8 + 2
+    END IF
+    RETURN
+END
+
+picker_prompt: PROCEDURE
+    IF menu_key = MENU_EXIT THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 220, 2
+        ASM STRING "ENTER: GO  CLR: BACK"
+        ASM DECLE 0
+    ELSE
+        ASM CALL say_text
+        ASM DECLE $200 + 220, 2
+        ASM STRING "ENTER: OPEN"
+        ASM DECLE 0
+    END IF
+    RETURN
+END
+
+set_figure: PROCEDURE
+    #base_cards(ecell) = figure_words(etile)
+    IF area_id = COPPER_BELL AND etile = 1 THEN #base_cards(ecell) = $0800 + 62 * 8 + 7
+    RETURN
+END
+
+' GRAM 59-62. Trestle ends, planked top and Branst in a white apron.
+inn_bitmaps:
+    DATA $3F00,$7F7F,$3F00,$3030
+    DATA $FF00,$FFFF,$FF00,$0000
+    DATA $FC00,$FEFE,$FC00,$0C0C
+    DATA $7E3C,$3C24,$BD5A,$243C
 
 ' Walls and doors share a seam. At the right border only seven pixels of
 ' the last card are visible, so both side walls end at pixel 6.
@@ -1663,7 +1723,7 @@ joins_wall:
 joins_path:
     DATA 0,1,0,0,0,0,1,1,0
 
-' GRAM 41-49 replace menu art only while on the map. Both rooms use the
+' GRAM 41-52 replace menu art only while on the map. Both rooms use the
 ' same definitions throughout a slide. Byte pairs pack the top row first.
 edge_bitmaps:
     DATA $01FF,$FF01,$1111,$FF11   ' Wall ending flush against the energy gauge
@@ -1676,6 +1736,10 @@ edge_bitmaps:
     DATA $0000,$0000,$2808,$0010
     DATA $0000,$0A08,$0004,$0000
     DATA $0000,$5410,$0028,$0000
+    ' Hanging bell, woven trim and a flame on the grate.
+    DATA $18FF,$663C,$7E66,$18FF
+    DATA $0000,$18FF,$FF24,$0000
+    DATA $08FF,$2C0A,$767E,$FF3C
 
 ' Show the elite while alive, then restore the normal player count.
 room_status: PROCEDURE
@@ -2559,8 +2623,7 @@ back_prompt: PROCEDURE
     RETURN
 END
 
-' Keypad 3: a small menu over the paused world. #menu_pick 1 leaves for the
-' character slots; 0 (or CLEAR, or 3 again) goes back to the map.
+' Keypad 3: resume, confirm the trip Home, or leave for Character Select.
 game_menu: PROCEDURE
     #menu_pick = 0
     CLS
@@ -2578,11 +2641,15 @@ game_menu: PROCEDURE
     ASM DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 61, 7
+    ASM STRING "RETURN HOME"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 81, 7
     ASM STRING "CHARACTER SELECT"
     ASM DECLE 0
 game_menu_draw:
     ' The picked row is yellow with the marker, the other white.
-    FOR #pk = 40 TO 76
+    FOR #pk = 40 TO 96
         #pr = PEEK($200 + #pk) AND $FFF8
         IF #pk / 20 = #menu_pick + 2 THEN #pr = #pr + 6 ELSE #pr = #pr + 7
         IF #pk % 20 = 0 THEN #pr = 0
@@ -2593,8 +2660,8 @@ game_menu_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #menu_pick = 0 : RETURN
     IF input_code = IN_BUTTON THEN RETURN
-    IF input_code = IN_UP AND #menu_pick = 1 THEN #menu_pick = 0 : GOTO game_menu_draw
-    IF input_code = IN_DOWN AND #menu_pick = 0 THEN #menu_pick = 1 : GOTO game_menu_draw
+    IF input_code = IN_UP AND #menu_pick > 0 THEN #menu_pick = #menu_pick - 1 : GOTO game_menu_draw
+    IF input_code = IN_DOWN AND #menu_pick < 2 THEN #menu_pick = #menu_pick + 1 : GOTO game_menu_draw
     GOTO game_menu_wait
 END
 
@@ -2822,9 +2889,11 @@ npc_screen: PROCEDURE
     request_kind = TALK_NPC
 fetch_dialog:
     target_x = #npc_col : target_y = #npc_row
+    IF menu_key = MENU_EXIT THEN request_kind = LOAD_HOME
     GOSUB api_post
     #dialog_kind = 0
     IF fn_ok THEN
+        IF request_kind = LOAD_HOME THEN GOSUB check_reload
         IF reply_len = 121 THEN
             #dialog_kind = PEEK(FN_RX) AND 255
             FOR cell = 0 TO 119
@@ -2836,6 +2905,9 @@ fetch_dialog:
         END IF
         GOSUB api_close
     END IF
+    IF reload_area THEN RETURN
+    ' A lost confirmation may already have moved us. Read the saved area.
+    IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
     CLS
     #dialog_pick = 0
     IF #dialog_kind = 67 THEN
@@ -2880,7 +2952,7 @@ fetch_dialog:
     #menu_release = 1 : idle_frames = 0
 dialog_wait:
     GOSUB modal_input
-    IF reload_area THEN RETURN
+    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN RETURN
     IF #dialog_kind = 79 THEN
         IF input_code = IN_UP THEN #dialog_pick = 0 : GOSUB draw_choices
         IF input_code = IN_DOWN THEN #dialog_pick = 1 : GOSUB draw_choices
@@ -3177,9 +3249,9 @@ api_post: PROCEDURE
         POKE (FN_TX + 2 + fn_i),#origin(fn_i)
     NEXT fn_i
     fn_payload = origin_len + 2
-    record_offset = path_start(request_kind)
+    #path_offset = path_start(request_kind)  ' path_text now spans more than 256 bytes
     FOR fn_i = 0 TO path_len(request_kind) - 1
-        POKE (FN_TX + fn_payload + fn_i),path_text(record_offset + fn_i)
+        POKE (FN_TX + fn_payload + fn_i),path_text(#path_offset + fn_i)
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
     IF request_kind = LOAD_DISCOVERY THEN GOSUB append_discovery
@@ -3192,6 +3264,11 @@ api_post: PROCEDURE
         IF request_kind = TALK_NPC THEN url_coord = #dialog_page : GOSUB append_coord
         IF request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN GOSUB append_npc_query
         IF request_kind = CROSS_GATE THEN url_coord = pending_area : GOSUB append_coord
+    ELSEIF request_kind = LOAD_HOME THEN
+        url_coord = area_id : GOSUB append_coord
+        GOSUB append_npc_query
+        POKE FN_TX + fn_payload,38 : fn_payload = fn_payload + 1
+        GOSUB append_hero_query
     ELSEIF request_kind = LOAD_SAY OR request_kind = LOAD_PARTY THEN
         url_coord = #chat_arg : GOSUB append_choice
     ELSEIF request_kind = LOAD_SCREEN THEN
@@ -4066,10 +4143,11 @@ path_text:
     DATA 47,118,49,47,115,99,114,101,101,110   ' /v1/screen
     DATA 47,118,49,47,115,97,121               ' /v1/say
     DATA 47,118,49,47,112,97,114,116,121       ' /v1/party
+    DATA 47,118,49,47,104,111,109,101           ' /v1/home
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235,245,252
+    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235,245,252,261
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10,7,9
+    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10,7,9,8
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -4529,10 +4607,7 @@ quest_picker: PROCEDURE
         ASM STRING "LEFT/RIGHT: PAGE"
         ASM DECLE 0
     END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "ENTER: OPEN "
-    ASM DECLE 0
+    GOSUB picker_prompt
 quest_picker_draw:
     FOR cell = 0 TO 79
         text_pos = cell : text_color = 6
@@ -4546,6 +4621,7 @@ quest_picker_draw:
 quest_picker_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
+    IF input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #npc_query = 0 : RETURN
     IF input_code = IN_UP AND #dialog_pick > 0 THEN #dialog_pick = #dialog_pick - 1 : GOTO quest_picker_draw
     IF input_code = IN_DOWN AND #dialog_pick < #npc_rows THEN #dialog_pick = #dialog_pick + 1 : GOTO quest_picker_draw
     IF input_code = IN_LEFT AND #dialog_page > 0 THEN #dialog_page = #dialog_page - 1 : RETURN
@@ -4571,7 +4647,7 @@ fetch_clock: PROCEDURE
         GOSUB api_close
     END IF
     IF #clock_night THEN #clock_night = 1
-    IF #spirit THEN #clock_night = 0  ' Spirits see as if by day.
+    IF #spirit OR area_id = COPPER_BELL THEN #clock_night = 0  ' Hearth light indoors.
     IF #clock_night <> #night THEN
         #night = #clock_night
         IF in_world AND local_ready THEN GOSUB relight

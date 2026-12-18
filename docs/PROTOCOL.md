@@ -325,6 +325,13 @@ the bridge state disagrees with the clock.
 | `/v1/play/{area}` or `/v1/play/{area}/{x}/{y}` | Same movement and eight-byte roster records as below, limited to heroes in the caller's area. A stale area ID returns `RELOAD`. |
 | `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
+| `/v1/home/{source}?h={hero}` | Preview Return Home. Send the chosen destination selector in `q` to confirm. |
+
+The door at card (14, 3) in Village Exterior (03) leads to The Copper Bell
+Inn (12). The south door at (9, 10) leads back outside. Both use the usual
+gate and crossing routes. If another online hero in the same chapter occupies
+an inn arrival, the realm picks the nearest free floor card. Retrying a
+crossing after arrival leaves the actual position intact.
 
 The training grounds' two north gate tiles require the active hero's saved
 turn-in of The Gate Trial. Both preview and confirmation check it, including
@@ -336,6 +343,22 @@ player draws over a figure. Earlier cartridges use terrain for local movement an
 Rooms on servers that lack the figure route remain playable. The ROM also uses
 terrain for unrecognized figure codes or a missing, malformed, or wrong-area
 figure packet. Older cartridges continue fetching the original terrain packets.
+
+### Return Home
+
+Keypad **3** opens the game menu. **RETURN HOME** posts the usual credential
+to `/v1/home/{source}?menu=1&h={hero}`. The realm returns a `C` menu with the
+saved inn's name and one selector. Cancel locally or send
+`/v1/home/{source}?q={selector}&h={hero}` to travel. The realm rechecks the
+active hero, Home, chapter, source area, position, attack serial and current
+service selection before moving the hero to the inn's `home` spawn or the
+nearest free card. Travel costs nothing and has no cooldown.
+
+Success returns `RELOAD`. A stale source, including a retry after travel,
+also returns `RELOAD` so the client can fetch the saved position. A different
+active hero returns `RESELECT`. An `A` dialogue explains a missing Home,
+an expired choice, a full inn, being home already, being a spirit or being
+targeted by a wolf. Travel leaves login and graveyard rules unchanged.
 
 ### NPCs and dialogue
 
@@ -406,7 +429,7 @@ supplied an objects packet, the ROM retries a failed load before entering the ro
 | Authenticated POST | Reply |
 | --- | --- |
 | `/v1/talk/{area}/{col}/{row}/{page}` | Dialogue for the NPC on that map card. Pages start at zero. |
-| `/v1/accept/{area}/{col}/{row}` | Accept a quest or confirm a purchase or recipe for the caller’s character. A retry returns the same state. |
+| `/v1/accept/{area}/{col}/{row}` | Accept a quest or confirm a service for the caller’s character. A retry returns the same state. |
 
 Both routes require the hero’s saved position to be one cardinal step from
 the NPC in the same area. Coordinates are **card indices** (0–19, 0–10).
@@ -465,6 +488,21 @@ Each new service page invalidates older orders. The realm checks the hero,
 NPC, price or ingredient stack revision, and available funds or ingredients.
 It saves the exchange and receipt together. Retrying the last confirmation
 returns the receipt without charging or cooking twice.
+
+Innkeeper Branst at (9, 2) in area 12 uses the same `talk` and `accept`
+packets. A living hero can choose **Set as Home** and confirm the `O`
+offer. The realm stores a single map ID per hero across chapters. Confirming
+another inn replaces the previous one. **Your Home** returns an `A` greeting
+if this inn is already Home.
+
+**Sell goods** opens a paged `C` list of available bag stacks. Select an
+item, then one or all available units for a stack larger than one. The `O`
+offer shows quantity, gold and remaining units. Use the final selector on
+`accept`. The realm checks the service revision, item handle, eligible
+quantity and unit price again. Active quest deliveries stay in the bag.
+It removes the sold units, credits gold and records the `A` receipt in one
+transaction. Retrying that confirmation returns the receipt. Opening a
+new service, crossing a gate or switching heroes invalidates old selections.
 
 The final active page at a `speak_to` target credits the selected quest once.
 If this is the only objective and its target is also the recipient, the
@@ -654,7 +692,10 @@ is an online hero with a numeric `area_id` and coordinates local to that area.
 destination area IDs reachable through its exits. Each entry in `exits` gives the gate's
 zero-based tile coordinates (`x`, `y`) and destination area ID (`to`). The dashboard
 uses gates on the map edges to align neighboring rooms. A two-way connection appears
-in both areas. The top-level `map` still
+in both areas. A door inside a map places its destination in a separate
+atlas space with a single line connecting the two doors. Each area's
+`innkeeper` is null or an object with `name` and card coordinates `x`, `y`.
+The top-level `map` still
 contains the training grounds layout. The roster uses the same ten-second
 presence window as the realm. Valid gate activity refreshes active presence.
 

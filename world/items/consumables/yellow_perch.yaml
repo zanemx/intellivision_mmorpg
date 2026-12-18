@@ -1,5 +1,6 @@
 id: yellow_perch
 name: Yellow Perch
+sell_price: 1
 rarity: common
 heal_amount: 5
 icon:

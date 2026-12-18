@@ -4,7 +4,8 @@ Vendors have nothing to sell until Lelia has coin. A trainer will teach new
 moves as heroes reach their levels, and resets talents for its own class
 (free while there is no money).
 """
-from lakeside import dialogue, services as lakeside_services
+from lakeside import services as lakeside_services
+from service_orders import dialogue
 from quest_dialogue import choice_key
 
 WARES = choice_key("service/wares")

@@ -14,6 +14,8 @@ RARITY_CODES = {"poor": 1, "common": 2, "uncommon": 6, "rare": 3, "epic": 4, "le
 class ItemDefinition(WorldDefinition):
     rarity: ItemRarity | None = None
     price: NonNegativeInt | None = None
+    # Gold per unit paid by innkeepers. Omitted items cannot be sold.
+    sell_price: PositiveInt | None = None
     # 16 rows of 16 characters, "#" for a lit pixel: the cartridge's 16x16
     # icon on the gear page and in the bag.
     icon: list[str] | None = None

@@ -68,6 +68,16 @@ class WorldValidatorTest(unittest.TestCase):
         self.assertTrue(world.quests)
         self.assertIsNone(WorldValidator(world).validate())
 
+    def test_innkeeper_requires_a_playable_home_spawn(self):
+        self.write("zones/woods.yaml", rules={"combat_allowed": False})
+        self.write("npcs/host.yaml", role="innkeeper", map_id="clearing", position={"x": 1, "y": 0})
+        self.write_map("clearing")
+        with self.assertRaisesRegex(WorldValidationError, "numbered map with a home spawn"):
+            self.validate()
+        self.write_map("clearing", area_id=2, terrain=["#S" + "." * 18] * 11,
+                       spawn_points={"home": {"x": 2, "y": 1}})
+        self.validate()
+
     def test_additional_dialogues_bind_distinct_offered_quests(self):
         self.write_hunt()
         self.write_quest("second")
