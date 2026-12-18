@@ -87,7 +87,79 @@ function copperBell(ctx, door) {
   ctx.restore();
 }
 
+function steps(box, down) {
+  box(0, 0, 16, 16, "#291d20");
+  for (let n = 0; n < 4; n++) {
+    const y = (down ? n : 3 - n) * 4;
+    box(n, y, 16 - n * 2, 3, ["#eedcac", "#c0a682", "#988364", "#75604d"][n]);
+    box(n, y, 16 - n * 2, 1, "#ffe8ae");
+  }
+}
+
+function hearth(box, frame) {
+  box(0, 0, 16, 16, "#351e1b");
+  box(0, 13, 16, 3, "#856453");
+  box(2, 9, 12, 4, "#f44d1e");
+  for (let n = 0; n < 3; n++) {
+    const height = [8, 10, 7, 11, 6, 9][(frame + n * 2) % 6];
+    box(2 + 4 * n, 13 - height, 2, height, "#ff752e");
+    box(4 + 4 * n, 16 - height, 2, height - 3, "#ffad26");
+  }
+  box(5, 9 - frame % 3, 5, 4 + frame % 3, "#fff271");
+}
+
+function basement(box, i, j, row, rnd) {
+  const wall = !i || i === row.length - 1 || !j || j === 10;
+  if (row[i] === "d") return steps(box, false);
+  if (wall) {
+    box(0, 0, 16, 16, "#242831");
+    for (let k = 0; k < 3; k++) {
+      box(0, k * 5, 16, 4, ["#858071", "#60616a", "#494c57"][k]);
+      box(k % 2 ? 10 : 3, k * 5, 1, 4, "#323640");
+    }
+    if ((i === 0 && j === 4) || (i === 19 && j === 6)) {
+      box(4, 1, 8, 10, "#55332a");
+      box(5, 2, 6, 7, "#fa7325");
+      box(7, 3, 3, 6, "#fff389");
+      box(7, 10, 2, 5, "#ad692b");
+    }
+    return;
+  }
+  box(0, 0, 16, 16, "#292932");
+  for (let k = 0; k < 2; k++) {
+    box(0, k * 8, 16, 7, ["#373842", "#42414a", "#393b48"][rnd(3)]);
+    box(k ? 12 : 4, k * 8, 1, 7, "#2c2e38");
+  }
+  if (row[i] !== "#") return;
+  box(1, 12, 15, 4, "#23222b");
+  if (row[i - 1] !== "#" && row[i + 1] !== "#") {
+    // Stone pier.
+    box(3, 2, 10, 12, "#706e71");
+    box(5, 2, 3, 12, "#9a9893");
+    for (const y of [0, 11]) {
+      box(1, y, 14, 4, "#858487");
+      box(1, y, 14, 1, "#bbb4a2");
+    }
+  } else if (i > 14 || (j === 1 && i >= 7)) {
+    // Cross-braced timber crates.
+    box(1, 1, 14, 13, "#a3693e");
+    box(3, 3, 10, 9, "#6e412d");
+    for (let n = 0; n < 10; n++) {
+      box(n + 3, 2 + n, 1, 2, "#c58b53");
+      box(n + 3, 11 - n, 1, 2, "#b27e49");
+    }
+  } else {
+    // Iron hoops and staves.
+    box(3, 1, 10, 13, "#995334");
+    box(2, 3, 12, 9, "#bc7544");
+    box(8, 1, 2, 13, "#87482c");
+    for (const y of [3, 10]) box(2, y, 12, 2, "#c0b39a");
+  }
+}
+
 function paint(ctx, { map: rows, innkeeper, exits, id }) {
+  let drawFire;
+  const stairs = id === 12 && exits?.find(exit => exit.to === 13);
   const door = id === 3 && exits?.find(exit => exit.to === 12);
   function rect(x, y, w, h, color) {
     ctx.fillStyle = color;
@@ -103,26 +175,31 @@ function paint(ctx, { map: rows, innkeeper, exits, id }) {
         seed = (1664525 * seed + 1013904223) >>> 0;
         return Math.floor((seed / 4294967296) * n);
       };
+      if (id === 13) return basement(box, i, j, row, rnd);
       if (innkeeper) {
-        box(0, 0, 16, 16, "#69412c");
-        for (let n = 0; n < 3; n++) {
-          box(0, n * 5, 16, 4, ["#98603b", "#a16a44", "#955837"][rnd(3)]);
-          box((i + n + j) % 2 * 8, n * 5, 1, 4, "#774626");
+        if (stairs && j === stairs.y && i === stairs.x) return steps(box, true);
+        box(0, 0, 16, 16, "#643826");
+        for (let n = 0; n < 2; n++) {
+          box(0, n * 8, 16, 7, ["#995933", "#a7673c", "#8e5234"][rnd(3)]);
+          box(rnd(10), n * 8 + 4, 6, 1, "#80472d");
+          if (i % 2 === n) box(0, n * 8, 1, 7, "#683a24");
         }
         if (i === innkeeper.x && j === innkeeper.y) {
-          box(4, 2, 8, 5, "#f5c38b");
-          box(2, 7, 12, 7, "#582c24");
+          box(4, 1, 8, 6, "#f5c38b");
+          box(3, 0, 10, 3, "#542321");
+          box(2, 7, 12, 8, "#582c24");
           box(5, 7, 6, 7, "#fff4d2");
         }
-        if (kind === "#" && i && i < row.length - 1 && j && j < rows.length - 1) {
+        if (kind === "#" && i && i < row.length - 1 && j && j < rows.length - 1 &&
+            (!stairs || j !== stairs.y) && j !== 1) {
           box(0, 5, 16, 10, "#52281c");
           box(0, 2, 16, 9, "#de9c54");
           box(0, 3, 16, 2, "#ffca75");
-          if (j === 1 && row[i-1] === "#" && row[i+1] === "#") {
-            box(0, 0, 16, 14, "#3a1f17");
-            box(2, 6, 12, 7, "#ff632e");
-            box(6, 3, 4, 9, "#ffe256");
-          }
+          return;
+        }
+        if (kind === "#" && j === 1 && row[i-1] === "#" && row[i+1] === "#") {
+          drawFire = frame => hearth(box, frame);
+          drawFire(0);
           return;
         }
         if (kind !== "#" && kind !== "d") return;
@@ -216,12 +293,17 @@ function paint(ctx, { map: rows, innkeeper, exits, id }) {
     }),
   );
   if (door) copperBell(ctx, door);
+  return drawFire;
 }
 
 export function RealmMap({ area, players, selected }) {
   const canvas = useRef(null);
   useEffect(() => {
-    paint(canvas.current.getContext("2d"), area);
+    const drawFire = paint(canvas.current.getContext("2d"), area);
+    if (!drawFire || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let frame = 0;
+    const timer = setInterval(() => drawFire(++frame), 250);
+    return () => clearInterval(timer);
   }, [area]);
   return (
     <div className="atlas-terrain" role="img"

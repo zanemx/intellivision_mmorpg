@@ -1,6 +1,6 @@
 id: innkeeper_branst
 name: Innkeeper Branst
 map_id: copper_bell_inn
-position: {x: 9, y: 2}
+position: {x: 9, y: 5}
 sprite: assets/sprites/npcs/village_elder.png
 role: innkeeper

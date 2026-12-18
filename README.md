@@ -39,11 +39,14 @@ Press **9** for your bag. Silver stacks separately from shop gold.
 
 In Village Exterior, walk north through the [door under the copper bell](docs/screenshots/copper-bell-door.png)
 on the right. Inside [The Copper Bell Inn](docs/screenshots/copper-bell-inn.png),
-walk up to Innkeeper Branst to **Sell goods** for gold or **Set as Home**.
+walk up to Innkeeper Branst in the center aisle to **Sell goods** for gold
+or **Set as Home**. Stairs in the southeast corner lead to the
+[Copper Bell Basement](docs/screenshots/copper-bell-basement.png).
 Each hero can have one Home across all chapters. Setting another replaces it.
 While alive and out of combat, press **3**, choose **RETURN HOME** and
-confirm the inn's name with **ENTER**. Travel is free. Logging in still
-restores your last position, and defeated heroes still go to the graveyard.
+confirm the inn's name with **ENTER**. Each hero can teleport home for free
+once every 20 minutes. Logging in still restores your last position, and
+defeated heroes still go to the graveyard.
 
 In the Training Grounds, the southern drawbridge crosses the moat
 [during the day](docs/screenshots/training-bridge-day.png) and

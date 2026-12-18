@@ -14,7 +14,7 @@ function DoorLines({ rooms, portals, left, top, columns, rows }) {
         const path = points.map(p => p.join(",")).join(" ");
         return (
           <g key={portal.child.area.id}>
-            <title>{portal.parent.area.name} door to {portal.child.area.name}</title>
+            <title>{portal.parent.area.name} {portal.parent.interior ? "stairs" : "door"} to {portal.child.area.name}</title>
             <polyline points={path} className="portal-shadow" />
             <polyline points={path} />
             {[points[0], points.at(-1)].map(([x, y], i) =>
@@ -41,7 +41,9 @@ export function RealmAtlas({ areas, players, selected }) {
                 style={{ gridColumn: x - group.left + 1, gridRow: y - group.top + 1 }}>
                 <RealmMap area={area} players={occupants} selected={selected} />
                 <figcaption title={area.name} data-short={area.innkeeper ? area.name.replace(/^The /, "") : undefined}>
-                  {area.name === "Village Exterior" ? <>Village<span className="village-suffix"> Exterior</span></> : area.name}
+                  {area.name === "Village Exterior" ? <>Village<span className="village-suffix"> Exterior</span></> :
+                    area.name === "Copper Bell Basement" ? <><span className="basement-prefix">Copper Bell </span>Basement</> :
+                    area.name}
                 </figcaption>
               </figure>
             );

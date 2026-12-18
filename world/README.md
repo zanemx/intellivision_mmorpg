@@ -91,7 +91,9 @@ heroes rise as spirits. Its east gate leads to the **Village Market**
 (area 11), with the warrior, priest and mage trainers.
 The door under the bell in Village Exterior leads into
 [The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
-Its south door returns to the steps outside. The cartridge and dashboard
+Its south door returns to the steps outside. The southeast stairs lead down
+to the [Copper Bell Basement](maps/copper_bell_basement.yaml) (area 13).
+Both floors belong to the noncombat starting village. The cartridge and dashboard
 draw the inn over 24 village tiles, including the walkable step at (14, 4).
 Keep the facade art aligned with the terrain when changing that footprint.
 
@@ -177,14 +179,17 @@ When changing a published route, update the expected connections in
 For a detached interior, place the entrance transition on a door inside
 the parent map and give the room an exit back to the parent. The dashboard
 keeps the outdoor gates aligned and draws a single line between the doors.
-The Copper Bell Inn uses separate arrivals for walking in (`from_village`)
-and traveling home (`home`). The cartridge draws custom furnishings for area 12.
+The Copper Bell Inn has separate arrivals for the front door (`from_village`),
+Return Home (`home`) and stairs (`from_basement`). The basement uses the same
+detached layout, with the inn as its parent. The cartridge draws the hearth,
+planks and tables in area 12 and the crates, casks and piers in area 13.
 
 ### Place an NPC or monster
 
 Use `role: innkeeper` on a numbered map with a walkable spawn named `home`.
 See [Innkeeper Branst](npcs/innkeeper_branst.yaml). The realm supplies the
 Home and Sell goods choices. Each hero saves one inn map ID across chapters.
+Changing inns preserves the hero's 20-minute Return Home cooldown.
 
 A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer
 needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`

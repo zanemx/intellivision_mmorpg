@@ -127,7 +127,8 @@ class RealmTest(unittest.TestCase):
                 (3, "Village Exterior", [2, 4, 6, 10, 12]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
                 (6, "Graveyard", [3]), (7, "Pine Hollow", [4, 9]),
                 (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
-                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3]),
+                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3, 13]),
+                (13, "Copper Bell Basement", [12]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -135,8 +136,9 @@ class RealmTest(unittest.TestCase):
             self.assertIn({"x": 19, "y": 6, "to": 5}, areas[4]["exits"])
             self.assertIn({"x": 0, "y": 6, "to": 4}, areas[5]["exits"])
             self.assertIn({"x": 14, "y": 3, "to": 12}, areas[3]["exits"])
-            self.assertEqual(areas[12]["exits"], [{"x": 9, "y": 10, "to": 3}])
-            self.assertEqual(areas[12]["innkeeper"], {"name": "Innkeeper Branst", "x": 9, "y": 2})
+            self.assertCountEqual(areas[12]["exits"], [{"x": 9, "y": 10, "to": 3}, {"x": 17, "y": 9, "to": 13}])
+            self.assertEqual(areas[13]["exits"], [{"x": 14, "y": 0, "to": 12}])
+            self.assertEqual(areas[12]["innkeeper"], {"name": "Innkeeper Branst", "x": 9, "y": 5})
             self.assertNotEqual(areas[2]["map"], areas[1]["map"])
             self.assertTrue(all(set(p) == {"name", "class", "level", "slot", "x", "y", "area_id"}
                                 for p in snapshot["players"]))
@@ -572,14 +574,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("map", token)[:2], b"03")
             self.assertEqual(post("cross/3/112/24/12?h=BELL", token), b"OK")
             self.assertEqual(post("play/12", token)[1:7], b"072072")
-            talk = "talk/12/9/2/0?"
+            talk = "talk/12/9/5/0?"
             self.assertEqual(post(talk + "menu=1", token), b"BLOCKED")
-            post("play/12/72/40", token)
-            post("play/12/72/24", token)
+            post("play/12/72/48", token)
             menu = post(talk + "menu=1", token)
             self.assertIn(b"Innkeeper Branst", menu)
             key = pick(menu, b"Set as Home")
-            accept = "accept/12/9/2?q=" + key
+            accept = "accept/12/9/5?q=" + key
             self.assertEqual(post(accept, token), b"BLOCKED")
             self.assertIn(b"your new Home?", post(talk + "q=" + key, token))
             self.assertIsNone(db.execute("SELECT home_map_id FROM characters").fetchone()[0])
@@ -619,13 +620,51 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("map", token)[:2], b"03")
             key = pick(post(travel, token), b"The Copper Bell Inn")
             self.assertIn(b"expired", post(travel + "&q=" + preview, token))
+            self.assertIsNone(db.execute("SELECT home_ready_at FROM characters WHERE active").fetchone()[0])
             self.assertEqual(race([lambda: post(travel + "&q=" + key, token)] * 2), [b"RELOAD"] * 2)
             self.assertEqual(post("play/3/112/32", token), b"RELOAD")
             self.assertEqual(post("play/12", token)[1:7], b"072064")
             post("play/12/72/72", token)
             post("cross/12/72/80/3", token)
-            self.assertIn(b"expired", post(travel + "&q=" + key, token))
+            self.assertIn(b"Ready in", post(travel + "&q=" + key, token))
             self.assertEqual(post("map", token)[:2], b"03")
+            deadline, left = db.execute(
+                "SELECT home_ready_at,extract(epoch FROM home_ready_at-clock_timestamp()) FROM characters WHERE active"
+            ).fetchone()
+            self.assertTrue(1190 < left <= 1200)
+
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            self.assertRegex(post(travel, token), rb"Ready in [0-9]+:[0-5][0-9]")
+            self.assertEqual(db.execute("SELECT home_ready_at FROM characters WHERE active").fetchone(), (deadline,))
+            post("characters/OTHER/enter", token)
+            db.execute("UPDATE characters SET home_map_id='copper_bell_inn' WHERE active")
+            pick(post("home/1?h=OTHER", token), b"The Copper Bell Inn")
+            post("characters/BELL/enter", token)
+            self.assertIn(b"20 min cooldown", post(travel, token))
+            db.execute("UPDATE characters SET home_ready_at=clock_timestamp()-interval '1 second' WHERE active")
+            self.assertIn(b"expired", post(travel + "&q=" + key, token))
+            new_key = pick(post(travel, token), b"The Copper Bell Inn")
+            self.assertEqual(post(travel + "&q=" + new_key, token), b"RELOAD")
+
+    def test_basement_stairs_both_ways_during_home_cooldown(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/CASK", token)
+            db.execute("INSERT INTO player_positions SELECT player_id,136,64,12 FROM characters")
+            deadline, = db.execute("""
+                UPDATE characters SET home_map_id='copper_bell_inn', home_ready_at=clock_timestamp()+interval '4 minutes'
+                RETURNING home_ready_at
+            """).fetchone()
+            self.assertEqual(post("gate/12/136/72", token)[:2], b"13")
+            self.assertEqual(post("map", token)[:2], b"12")
+            for _ in range(2):
+                self.assertEqual(post("cross/12/136/72/13?h=CASK", token), b"OK")
+            self.assertEqual(post("play/13", token)[1:7], b"112008")
+            self.assertIn(b"Ready in", post("home/13?h=CASK", token))
+            self.assertEqual(post("gate/13/112/0", token)[:2], b"12")
+            self.assertEqual(post("cross/13/112/0/12?h=CASK", token), b"OK")
+            self.assertEqual(post("play/12", token)[1:7], b"136064")
+            self.assertEqual(db.execute("SELECT home_ready_at FROM characters").fetchone(), (deadline,))
 
     def test_inn_expansion_recovers_an_old_village_position(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -663,21 +702,26 @@ class QuestAndRecoveryTest(unittest.TestCase):
                                         ("npcs", "innkeeper_branst", "pine_keeper")):
             data = (root / directory / f"{source}.yaml").read_text()
             data = data.replace("copper_bell_inn", "pine_inn").replace("innkeeper_branst", "pine_keeper")
-            data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 13")
+            data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 14")
             (root / directory / f"{dest}.yaml").write_text(data)
         with server(root) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             tokens = [post("players") for _ in range(3)]
             for i, token in enumerate(tokens):
                 post(f"characters/0/0/0/0/HERO{i}", token)
-            db.execute("INSERT INTO player_positions SELECT player_id,72,24,12 FROM characters")
-            for area in (12, 13):
+            db.execute("INSERT INTO player_positions SELECT player_id,72,48,12 FROM characters")
+            for area in (12, 14):
                 db.execute("UPDATE player_positions SET area_id=%s", (area,))
+                if area == 14:
+                    db.execute("UPDATE characters SET home_ready_at=clock_timestamp()+interval '5 minutes' "
+                               "WHERE name='HERO0'")
                 for token in tokens:
-                    talk = f"talk/{area}/9/2/0?"
+                    talk = f"talk/{area}/9/5/0?"
                     key = self.inn_choice(post(talk + "menu=1", token), b"Set as Home")
                     self.assertIn(b"new Home?", post(talk + "q=" + key, token))
-                    self.assertIn(b"is now your Home", post(f"accept/{area}/9/2?q=" + key, token))
+                    self.assertIn(b"is now your Home", post(f"accept/{area}/9/5?q=" + key, token))
             db.execute("UPDATE player_positions SET area_id=3")
+            self.assertIn(b"Ready in", post("home/3?h=HERO0", tokens[0]))
+            db.execute("UPDATE characters SET home_ready_at=NULL WHERE name='HERO0'")
             jobs = []
             for i, token in enumerate(tokens):
                 post("play/3", token)
@@ -686,7 +730,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 jobs.append(lambda t=token, path=path, k=key: post(path + "&q=" + k, t))
             self.assertEqual(race(jobs), [b"RELOAD"] * 3)
             for token in tokens:
-                roster = post("play/13", token)
+                roster = post("play/14", token)
                 self.assertEqual(len({roster[i+1:i+7] for i in range(0, len(roster), 8)}), 3)
 
     def test_inn_sales_reserve_deliveries_and_pay_once(self):
@@ -695,9 +739,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/SELLER", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,24,12)", (pid,))
-            talk, accept = "talk/12/9/2/0?q=", "accept/12/9/2?q="
-            sell = pick(post("talk/12/9/2/0?menu=1", token), b"Sell goods")
+            db.execute("INSERT INTO player_positions VALUES (%s,72,48,12)", (pid,))
+            talk, accept = "talk/12/9/5/0?q=", "accept/12/9/5?q="
+            sell = pick(post("talk/12/9/5/0?menu=1", token), b"Sell goods")
             world = initialize_world()
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
             for key, count in (("silver", 100), ("iron_sword", 1), ("fine_pole", 1), ("yellow_perch", 6)):
@@ -712,13 +756,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             one = pick(post(talk + fang, token), b"Sell one  5g")
             self.assertEqual(post(accept + one, token), b"BLOCKED")
             self.assertIn(b"5 gold?", post(talk + one, token))
-            post("play/12/72/32", token)
+            post("play/12/72/56", token)
             self.assertEqual(post(accept + one, token), b"BLOCKED")
-            post("play/12/72/24", token)
+            post("play/12/72/48", token)
             replies = race([lambda: post(accept + one, token)] * 2)
             self.assertEqual(replies[0], replies[1])
             self.assertIn(b"+5 gold", replies[0])
-            last_page = "talk/12/9/2/1?q=" + sell
+            last_page = "talk/12/9/5/1?q=" + sell
             pelt = pick(post(last_page, token), b"Wolf Pelt x4")
             stack = pick(post(talk + pelt, token), b"Sell 4  8g")
             self.assertIn(b"8 gold?", post(talk + stack, token))

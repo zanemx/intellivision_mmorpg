@@ -124,6 +124,7 @@ CONST FISHING_TILE = 10
 CONST GROBERS_LAKE = 5
 CONST VILLAGE = 3
 CONST COPPER_BELL = 12
+CONST BASEMENT = 13
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -617,6 +618,8 @@ load_current_area:
 show_area:
     in_world = 0
     area_id = pending_area
+    #from_inn = #inside_inn
+    #inside_inn = (area_id = COPPER_BELL OR area_id = BASEMENT)
     ' A spirit sees the room in grays and daylight from the first frame.
     GOSUB fetch_corpse
     IF #corpse_ok THEN #spirit = #corpse_found
@@ -905,6 +908,7 @@ draw_map: PROCEDURE
     MODE 0,0,#ground,0,#ground
     ' Keep the outgoing inn intact until the last row has slid away.
     IF #door_pending = 0 OR #old_inn_front = 0 THEN GOSUB map_patterns
+    GOSUB floor_patterns
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
     FOR ecell = 0 TO 219
@@ -1089,7 +1093,7 @@ room_frame: PROCEDURE
     IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
-    IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB ripple_water
+    IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
     IF #notice_frames THEN GOSUB notice_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
@@ -1560,21 +1564,19 @@ gray_tone:
 prepare_terrain: PROCEDURE
     #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
-    IF area_id = COPPER_BELL THEN #room_ground = 0
+    IF #inside_inn THEN #room_ground = 0
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
         #ecard = tile_words(#ltile)
-        IF #ltile = 1 THEN
+        IF area_id = COPPER_BELL THEN
+            GOSUB inn_card
+        ELSEIF area_id = BASEMENT THEN
+            GOSUB basement_card
+        ELSEIF #ltile = 1 THEN
             GOSUB path_card
-            IF area_id = COPPER_BELL THEN #ecard = 0  ' Break in the trim at the door.
-        ELSEIF #ltile = 0 AND area_id = COPPER_BELL THEN
-            ' Keep the aisle and the spaces around the tables clear.
-            IF ecell < 40 OR ecell > 180 THEN #ecard = $0800 + 51 * 8 + 2
-            IF ecell = 29 THEN #ecard = $0800 + 50 * 8 + 6  ' Inn sign over the bar.
         ELSEIF #ltile = 2 THEN
             GOSUB wall_card
-            IF area_id = COPPER_BELL THEN GOSUB inn_card
             ' Copper bell above the front door. Keep the silhouette inside the masonry.
             IF area_id = VILLAGE AND ecell = 54 THEN #ecard = $1800 + 50 * 8 + 2
         ELSEIF #ltile = 4 THEN
@@ -1587,11 +1589,15 @@ prepare_terrain: PROCEDURE
     NEXT ecell
     ' Scatter once per room, before the object layer. Leave paths, stone and
     ' water alone. Turn the pattern around in even rooms to vary the spacing.
-    IF #room_ground = 4 THEN
+    IF #room_ground = 4 OR area_id = BASEMENT THEN
         FOR #tuft = 0 TO 10
             ecell = grass_spots(#tuft)
             IF (area_id AND 1) = 0 THEN ecell = 219 - ecell
-            IF #area_tiles(ecell) = 0 THEN #base_cards(ecell) = GRASS_CARD + ((#tuft + area_id) % 3) * 8
+            IF #area_tiles(ecell) = 0 THEN
+                #ecard = GRASS_CARD + ((#tuft + area_id) % 3) * 8
+                IF area_id = BASEMENT THEN #ecard = $1800 + 47 * 8  ' Chips of stone
+                #base_cards(ecell) = #ecard
+            END IF
         NEXT #tuft
     END IF
     ' Older realms still have the six-card building. Only decorate the new footprint.
@@ -1648,22 +1654,12 @@ facade_style: PROCEDURE
     RETURN
 END
 
-' The outer walls are stone. Interior runs are oak counters and trestle
-' tables except for the three stones of the hearth just under the north wall.
-inn_card: PROCEDURE
-    IF ecell < 20 OR ecell >= 200 OR #col = 0 OR #col = 19 THEN RETURN
-    IF ecell < 40 THEN
-        IF #west AND #east THEN #ecard = $1800 + 52 * 8 + 2
-    ELSE
-        #ecard = $1800 + 60 * 8 + 2
-        IF #west = 0 THEN #ecard = $1800 + 59 * 8 + 2
-        IF #east = 0 THEN #ecard = $1800 + 61 * 8 + 2
-    END IF
-    RETURN
-END
-
 picker_prompt: PROCEDURE
     IF menu_key = MENU_EXIT THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 20, 7
+        ASM STRING "20 MIN COOLDOWN"
+        ASM DECLE 0
         ASM CALL say_text
         ASM DECLE $200 + 220, 2
         ASM STRING "ENTER: GO  CLR: BACK"
@@ -1726,6 +1722,8 @@ END
 ' Discovery can close a gate again. Restore the same orientation as on entry.
 scenery_state: PROCEDURE
     #ltile = #area_tiles(ecell)
+    ' The stairs are permanent doors. Keep their hand-drawn treads.
+    IF #ltile = 6 AND #inside_inn THEN #qcard = #base_cards(ecell) : RETURN
     IF #qstate = 1 THEN
         IF #ltile = 8 THEN #qcard = $09D3 : RETURN
         #qcard = $09C3
@@ -1772,10 +1770,10 @@ edge_bitmaps:
     DATA $0000,$0000,$2808,$0010
     DATA $0000,$0A08,$0004,$0000
     DATA $0000,$5410,$0028,$0000
-    ' Hanging bell, woven trim and a flame on the grate.
+    ' Hanging bell, long floorboard and a flame on the grate.
     DATA $18FF,$663C,$7E66,$18FF
-    DATA $0000,$18FF,$FF24,$0000
-    DATA $08FF,$2C0A,$767E,$FF3C
+    DATA $00FF,$0000,$0000,$0000
+    DATA $0800,$2C0A,$767E,$7E3C
 
 ' Show the elite while alive, then restore the normal player count.
 room_status: PROCEDURE
@@ -1818,12 +1816,15 @@ lake_wolf_sprite: PROCEDURE
     RETURN
 END
 
-' One shared water card, four updates per second. Use the second GRAM queue
-' so a same-frame gauge update can still use the first one.
-ripple_water: PROCEDURE
-    IF #has_water = 0 THEN RETURN
-    #wave_offset = (#wave_offset + 4) AND 28
-    DEFINE ALTERNATE 18,1,VARPTR wave_frames(#wave_offset)
+' Four frames per second. Leave the first GRAM queue free for the gauges.
+animate_terrain: PROCEDURE
+    IF #has_water = 0 AND area_id <> COPPER_BELL THEN RETURN
+    #anim_offset = (#anim_offset + 4) AND 28
+    IF area_id = COPPER_BELL THEN
+        DEFINE ALTERNATE 52,1,VARPTR fire_frames(#anim_offset)
+    ELSE
+        DEFINE ALTERNATE 18,1,VARPTR wave_frames(#anim_offset)
+    END IF
     RETURN
 END
 
@@ -2647,6 +2648,21 @@ invalid_sheet:
     RETURN
 END
 
+
+basement_card: PROCEDURE
+    IF #ltile = 6 THEN #ecard = $0800 + 46 * 8 + 6 : RETURN
+    IF #ltile <> 2 THEN #ecard = 0 : RETURN
+    GOSUB wall_card
+    IF ecell < 20 OR ecell >= 200 OR #col = 0 OR #col = 19 THEN
+        IF ecell = 80 OR ecell = 139 THEN #ecard = $1800 + 48 * 8 + 2
+        RETURN
+    END IF
+    ' Paired stone piers, banded casks and stacks of braced crates.
+    #ecard = $0800 + 43 * 8 + 2
+    IF #col > 14 OR (ecell >= 27 AND ecell <= 30) THEN #ecard = $1800 + 44 * 8 + 2
+    IF (#west OR #east) = 0 THEN #ecard = $1800 + 45 * 8
+    RETURN
+END
 
     ASM ORG $A000
 
@@ -3476,7 +3492,7 @@ start_door: PROCEDURE
     #psrc = $214 : #pdst = VARPTR #old_map(0) : GOSUB save_parity
     ' The next room comes in from the gate's side: north from the top.
     #push_dir = IN_UP
-    IF gate_row = 10 THEN #push_dir = IN_DOWN
+    IF gate_row = 10 OR (area_id = COPPER_BELL AND gate_row = 9) THEN #push_dir = IN_DOWN
     IF gate_col = 0 THEN #push_dir = IN_LEFT
     IF gate_col = 19 THEN #push_dir = IN_RIGHT
     #door_pending = 1 : #push_wait = 0
@@ -3494,7 +3510,10 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 53,6,eyes_bitmap
     WAIT
-    IF area_id = COPPER_BELL OR area_id = VILLAGE THEN
+    IF #inside_inn OR area_id = VILLAGE THEN
+        ' Keep the runner on the way out, and the wolf eyes on the way
+        ' into the village from the forest at night.
+        IF #inside_inn OR #from_inn THEN DEFINE 53,1,runner_trim : WAIT
         DEFINE 59,4,inn_bitmaps
     ELSE
         DEFINE 59,4,bridge_bitmaps
@@ -3502,6 +3521,11 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 63,1,corpse_bitmap
     WAIT
+    IF #inside_inn THEN
+        ' Both floors stay visible during the stair transition.
+        DEFINE 43,6,cellar_bitmaps
+        WAIT
+    END IF
     IF #inn_exterior THEN
         DEFINE 23,1,porch_banner
         WAIT
@@ -3568,6 +3592,71 @@ facade_field: PROCEDURE
     #field_ptr = VARPTR #top_field(0)
     RETURN
 END
+
+' The village uses neither water nor fountain. Keep the planks and steps
+' in those slots throughout the front-door slide, in either direction.
+floor_patterns: PROCEDURE
+    IF #inside_inn THEN
+        DEFINE 18,2,inn_floor
+        WAIT
+        ' When leaving the village its other patterns remain in place
+        ' until after the slide. The runner is already visible on entry.
+        IF #old_inn_front AND #door_pending THEN DEFINE 53,1,runner_trim : WAIT
+    ELSEIF area_id <> VILLAGE THEN
+        DEFINE 18,2,water_tiles
+        WAIT
+    END IF
+    RETURN
+END
+
+inn_card: PROCEDURE
+    IF #ltile = 6 THEN
+        IF ecell = 197 THEN #ecard = $0800 + 19 * 8 + 7  ' Stairs down
+        RETURN
+    END IF
+    IF #ltile <> 2 THEN
+        ' Stagger the joints by half a plank on alternate rows.
+        #ecard = $0800 + 51 * 8 + 2
+        IF ((ecell + (ecell / 20) * 2) AND 3) = 0 THEN #ecard = $0800 + 18 * 8 + 2
+        IF ecell = 29 THEN #ecard = $0800 + 50 * 8 + 6  ' Bell over the bar
+        #col = ecell % 20
+        IF #col = 9 AND ecell > 60 THEN #ecard = 0
+        IF ecell >= 80 AND (#col = 8 OR #col = 10) THEN #ecard = $0800 + 53 * 8 + 2
+        RETURN
+    END IF
+    GOSUB wall_card
+    IF ecell < 20 OR ecell >= 180 OR #col = 0 OR #col = 19 THEN RETURN
+    IF ecell < 40 THEN
+        IF #west AND #east THEN #ecard = $1800 + 52 * 8 + 2
+    ELSE
+        #ecard = $1800 + 60 * 8 + 2
+        IF #west = 0 THEN #ecard = $1800 + 59 * 8 + 2
+        IF #east = 0 THEN #ecard = $1800 + 61 * 8 + 2
+    END IF
+    RETURN
+END
+
+runner_trim:
+    DATA $1010,$4428,$2844,$1010
+inn_floor:
+    DATA $80FF,$80A0,$8080,$80A0   ' End of plank
+    DATA $00FF,$007E,$007E,$003C   ' Descending treads
+cellar_bitmaps:
+    DATA $423C,$527E,$7E52,$3C42   ' Cask
+    DATA $8EFE,$B29A,$C2E2,$00FE   ' Crate
+    DATA $7EFF,$2424,$2424,$FF7E   ' Pier
+    DATA $003C,$007E,$007E,$00FF   ' Ascending treads
+    DATA $0000,$0018,$6000,$0000   ' Chipped stone
+    DATA $3810,$7C34,$387C,$1010   ' Sconce
+fire_frames:
+    DATA $0800,$2C0A,$767E,$7E3C
+    DATA $0400,$0C00,$3E5C,$7E3C
+    DATA $0000,$5420,$6E78,$7E3C
+    DATA $1000,$3850,$7A3A,$7E3C
+    DATA $2010,$3420,$6E76,$7E3C
+    DATA $2000,$1444,$2E3C,$7E3C
+    DATA $0000,$0800,$761C,$7E3C
+    DATA $0200,$0C28,$763E,$7E3C
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
     ASM DATA_RETURN:
@@ -4415,6 +4504,7 @@ tile_bitmaps:
     BITMAP "00011000"
     BITMAP "00011000"
 
+water_tiles:
     BITMAP "11111111"
     BITMAP "11000111"
     BITMAP "11111011"
@@ -4771,7 +4861,7 @@ fetch_clock: PROCEDURE
         GOSUB api_close
     END IF
     IF #clock_night THEN #clock_night = 1
-    IF #spirit OR area_id = COPPER_BELL THEN #clock_night = 0  ' Hearth light indoors.
+    IF #spirit OR #inside_inn THEN #clock_night = 0  ' Indoor lighting.
     IF #clock_night <> #night THEN
         #night = #clock_night
         IF in_world AND local_ready THEN GOSUB relight

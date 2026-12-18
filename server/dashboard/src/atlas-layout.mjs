@@ -105,6 +105,10 @@ export function portalPoints({ parent, door, child, back }, left, top) {
   const pad = (1 - interiorScale) / 2;
   const end = back ? [x + w/2 + (back.x + 0.5 - w/2)*interiorScale, y + h/2 + (back.y + 0.5 - h/2)*interiorScale]
                    : [x + w/2, y + (1 - pad)*h];
+  // Stairs connecting stacked interiors turn in the gap between floors.
+  if (parent.interior && parent.x === child.x && parent.y + 1 === child.y && back?.y === 0) {
+    return [start, [start[0], y], [end[0], y], end];
+  }
   const side = x + w * (start[0] < x + w/2 ? pad/2 : 1 - pad/2);
   const edge = y + h * (end[1] < y + h/2 ? pad/2 : 1 - pad/2);
   const near = y + h * (start[1] < y + h/2 ? pad/2 : 1 - pad/2);

@@ -9,6 +9,7 @@ from world import CARD, HERO_HEIGHT, HERO_WIDTH
 
 SELL = choice_key("service/sell")
 TRAVEL = "@home"  # Outside the world NPC ID alphabet.
+HOME_COOLDOWN_MINUTES = 20
 
 
 def sale_stacks(db, world, cid):
@@ -122,13 +123,14 @@ def return_home(db, world, areas, player, name, source, selected):
     """Preview a named destination and recheck the same hero and position on confirm."""
     db.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
     row = db.execute("""
-        SELECT c.character_id,c.home_map_id,c.corpse_area,c.chapter,c.attack_serial,p.area_id,p.x,p.y
+        SELECT c.character_id,c.home_map_id,c.corpse_area,c.chapter,c.attack_serial,p.area_id,p.x,p.y,
+               ceil(extract(epoch FROM c.home_ready_at - clock_timestamp()))::int
         FROM characters c JOIN player_positions p USING (player_id)
         WHERE c.player_id=%s AND c.active AND c.name=%s FOR UPDATE OF c,p
     """, (player, name)).fetchone()
     if not row:
         return "RESELECT"
-    cid, home, corpse, chapter, serial, area_id, x, y = row
+    cid, home, corpse, chapter, serial, area_id, x, y, remaining = row
     if source != area_id:
         return "RELOAD"
     title = "Return Home"
@@ -137,6 +139,9 @@ def return_home(db, world, areas, player, name, source, selected):
         return dialogue(title, ["No Home set.", "Speak to an", "innkeeper first."])
     if corpse is not None:
         return dialogue(title, ["Spirits must first", "find their bodies."])
+    if remaining is not None and remaining > 0:
+        minutes, seconds = divmod(remaining, 60)
+        return dialogue(title, [f"Ready in {minutes}:{seconds:02d}", f"{HOME_COOLDOWN_MINUTES} min cooldown."])
     if area_id == room.area_id:
         return dialogue(title, ["Already home!", room.name])
     if db.execute("SELECT 1 FROM forest_wolves WHERE target=%s", (cid,)).fetchone():
@@ -158,5 +163,7 @@ def return_home(db, world, areas, player, name, source, selected):
         return dialogue(title, ["The inn is full."])
     db.execute("UPDATE player_positions SET x=%s,y=%s,area_id=%s WHERE player_id=%s",
                (*arrival, room.area_id, player))
+    db.execute("UPDATE characters SET home_ready_at=clock_timestamp() + make_interval(mins => %s) "
+               "WHERE character_id=%s", (HOME_COOLDOWN_MINUTES, cid))
     service_orders.clear(db, cid)
     return "RELOAD"

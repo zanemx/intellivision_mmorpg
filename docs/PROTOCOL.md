@@ -328,9 +328,11 @@ the bridge state disagrees with the clock.
 | `/v1/home/{source}?h={hero}` | Preview Return Home. Send the chosen destination selector in `q` to confirm. |
 
 The door at card (14, 3) in Village Exterior (03) leads to The Copper Bell
-Inn (12). The south door at (9, 10) leads back outside. Both use the usual
-gate and crossing routes. If another online hero in the same chapter occupies
-an inn arrival, the realm picks the nearest free floor card. Retrying a
+Inn (12). The south door at (9, 10) leads back outside. The stairs at (17, 9)
+lead to (14, 1) in Copper Bell Basement (13). Its north stairs at (14, 0)
+return to (17, 8) in the inn. All use the usual gate and crossing routes.
+If another online hero in the same chapter occupies an arrival, the realm
+picks the nearest free floor card. Retrying a
 crossing after arrival leaves the actual position intact.
 
 The training grounds' two north gate tiles require the active hero's saved
@@ -352,7 +354,15 @@ saved inn's name and one selector. Cancel locally or send
 `/v1/home/{source}?q={selector}&h={hero}` to travel. The realm rechecks the
 active hero, Home, chapter, source area, position, attack serial and current
 service selection before moving the hero to the inn's `home` spawn or the
-nearest free card. Travel costs nothing and has no cooldown.
+nearest free card. Travel costs no gold.
+
+A successful teleport sets the hero's `home_ready_at` to the server time
+plus 20 minutes in the same transaction as the move. Both preview and
+confirmation check this deadline. While it is active, an `A` dialogue shows
+the time remaining in minutes and seconds, rounded up to the next second.
+The timer runs while offline and survives changing chapters or inns.
+Previews, cancellations, failed attempts and walking through doors or
+stairs leave the deadline unchanged.
 
 Success returns `RELOAD`. A stale source, including a retry after travel,
 also returns `RELOAD` so the client can fetch the saved position. A different
@@ -489,7 +499,7 @@ NPC, price or ingredient stack revision, and available funds or ingredients.
 It saves the exchange and receipt together. Retrying the last confirmation
 returns the receipt without charging or cooking twice.
 
-Innkeeper Branst at (9, 2) in area 12 uses the same `talk` and `accept`
+Innkeeper Branst at (9, 5) in area 12 uses the same `talk` and `accept`
 packets. A living hero can choose **Set as Home** and confirm the `O`
 offer. The realm stores a single map ID per hero across chapters. Confirming
 another inn replaces the previous one. **Your Home** returns an `A` greeting
@@ -693,7 +703,8 @@ destination area IDs reachable through its exits. Each entry in `exits` gives th
 zero-based tile coordinates (`x`, `y`) and destination area ID (`to`). The dashboard
 uses gates on the map edges to align neighboring rooms. A two-way connection appears
 in both areas. A door inside a map places its destination in a separate
-atlas space with a single line connecting the two doors. Each area's
+atlas space with a single line connecting the two doors. The inn and basement
+are both detached, with a second line linking the two stair tiles. Each area's
 `innkeeper` is null or an object with `name` and card coordinates `x`, `y`.
 The top-level `map` still
 contains the training grounds layout. The roster uses the same ten-second

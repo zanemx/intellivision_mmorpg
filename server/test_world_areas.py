@@ -15,7 +15,7 @@ class RomAreasTest(unittest.TestCase):
         self.assertEqual(inn.map_id, room.id)
         self.assertFalse(world.zones[room.zone_id].rules.combat_allowed)
         self.assertEqual(inn.innkeeper.id, "innkeeper_branst")
-        self.assertEqual(inn.npcs[9, 2], inn.innkeeper)
+        self.assertEqual(inn.npcs[9, 5], inn.innkeeper)
         # The cartridge draws a five-card ridge and stoop, with wider eaves.
         village = areas[3]
         self.assertEqual([row[11:18] for row in village.layout.rows[1:5]],
@@ -27,15 +27,24 @@ class RomAreasTest(unittest.TestCase):
         for source, gate, destination, arrival in (
             (3, (14, 3), 12, (9, 9)),
             (12, (9, 10), 3, (14, 4)),
+            (12, (17, 9), 13, (14, 1)),
+            (13, (14, 0), 12, (17, 8)),
         ):
             link = areas[source].exit_at(*(v * CARD for v in gate))
             self.assertEqual((link.area, link.arrival), (destination, tuple(v * CARD for v in arrival)))
         floor = {(x // CARD, y // CARD) for x, y in inn.spawns}
-        self.assertNotIn((9, 2), floor)
+        self.assertNotIn((9, 5), floor)
         home = room.spawn_points["home"]
         self.assertIn((home.x, home.y), floor)
-        self.assertIn((9, 3), floor)  # Speak from the opening in the counter.
+        self.assertIn((9, 6), floor)  # Speak to Branst from the center aisle.
+        self.assertIn((17, 8), floor)
         self.assertEqual(set(paths((9, 9), floor, set())), floor)
+        cellar = areas[13]
+        self.assertEqual(cellar.map_id, "copper_bell_basement")
+        self.assertEqual(world.maps[cellar.map_id].zone_id, room.zone_id)
+        self.assertIsNone(cellar.innkeeper)
+        floor = {(x // CARD, y // CARD) for x, y in cellar.spawns}
+        self.assertEqual(set(paths((14, 1), floor, set())), floor)
 
     def test_npc_blocks_intermediate_steps_and_spawns(self):
         # The only route between these open cards goes through the NPC.

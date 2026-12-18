@@ -58,3 +58,29 @@ test("two interiors of one village get separate slots even in a full grid", () =
   assert.equal(group.portals.length, 2);
   assert.equal(new Set(group.rooms.map(r => [r.x,r.y].join(","))).size, 3);
 });
+
+test("basement stairs connect two inset rooms without changing the outdoor grid", () => {
+  const village = { id: 3, map, exits: [
+    { x: 14, y: 3, to: 12 }, { x: 9, y: 0, to: 4 }, { x: 19, y: 5, to: 10 },
+    { x: 9, y: 10, to: 2 }, { x: 0, y: 5, to: 6 }
+  ] };
+  const inn = { id: 12, map, exits: [{ x: 9, y: 10, to: 3 }, { x: 17, y: 9, to: 13 }] };
+  const cellar = { id: 13, map, exits: [{ x: 14, y: 0, to: 12 }] };
+  const forest = { id: 4, map, exits: [{ x: 19, y: 5, to: 5 }] };
+  const court = { id: 2, map, exits: [{ x: 9, y: 10, to: 1 }] };
+  const rest = [1,5,6,10].map(id => ({ id, map, exits: [] }));
+  const rooms = [village, forest, court, ...rest, inn, cellar];
+  for (const areas of [rooms, [...rooms].reverse()]) {
+    const groups = layoutAtlas(areas);
+    assert.equal(groups.length, 1);
+    const { portals, left, top, columns, rows } = groups[0];
+    assert.deepEqual([columns, rows], [3,4]);
+    assert.deepEqual(portals.map(p => [p.parent.area.id, p.child.area.id]), [[3,12], [12,13]]);
+    const stairs = portals[1];
+    assert.ok(stairs.parent.interior && stairs.child.interior);
+    const x1 = 50 + 7.5 * interiorScale, x2 = 50 + 4.5 * interiorScale;
+    assert.deepEqual(portalPoints(stairs, left, top), [
+      [x1, 27.5 + 4 * interiorScale], [x1, 33], [x2, 33], [x2, 38.5 - 5 * interiorScale],
+    ]);
+  }
+});

@@ -176,9 +176,13 @@ to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
   1 gold per Yellow Perch, 2 per Wolf Pelt, 3 per Health Potion, 5 per
   Wolf Fang and 25 per Fenris Claw. He sets aside active quest deliveries.
 
-Walk out the south door to return to the village. The
-[dashboard atlas](../docs/screenshots/copper-bell-atlas.png) connects the
-two doors with a gold line.
+Look for the flickering hearth on the north wall. Follow the floorboards
+to the southeast corner and walk **Down** onto the white stairs to enter
+the [Copper Bell Basement](../docs/screenshots/copper-bell-basement.png).
+Walk **Up** into the yellow stairs on the north wall to return to the inn.
+The south door still leads outside. The
+[dashboard atlas](../docs/screenshots/copper-bell-atlas.png) shows a gold
+line for the front door and another for the stairs.
 
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
@@ -313,8 +317,12 @@ lists the chapters you've reached, newest first. Disc Up/Down picks one,
 
 In the world, press **3** and choose **RETURN HOME** to travel to your inn.
 Press **ENTER** on the [inn's name](../docs/screenshots/copper-bell-home.png)
-to confirm or **CLEAR** to cancel. Travel is free with no cooldown while
-alive and out of combat. Spirits still need to recover their bodies.
+to confirm or **CLEAR** to cancel. Travel is free while alive and out of
+combat. Each successful teleport starts a **20-minute cooldown** for that
+hero. Open **RETURN HOME** again to check the
+[remaining time](../docs/screenshots/copper-bell-cooldown.png). It keeps
+running while you are offline. You can still use the door and stairs.
+Spirits still need to recover their bodies.
 Choose **CHARACTER SELECT** to leave the world. Each hero returns to the
 spot where you last played it, and a new hero starts in the training grounds.
 

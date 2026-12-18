@@ -308,9 +308,9 @@ h2 {
     line-height: 11px;
   }
 }
-/* Keep the village roof and bell clear when an atlas cell is narrow. */
+/* Keep labels away from the village roof and the basement stair marker. */
 @container (max-width: 200px) {
-  .village-suffix { display: none; }
+  .village-suffix, .basement-prefix { display: none; }
 }
 .realm-atlas:is(:fullscreen, [open]) {
   display: flex;

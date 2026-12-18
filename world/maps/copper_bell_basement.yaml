@@ -1,0 +1,25 @@
+id: copper_bell_basement
+name: Copper Bell Basement
+zone_id: starting_village
+area_id: 13
+
+# Casks and crates line the walls. Stone piers flank the open aisle.
+# The stairs are just left of the energy gauge on the north wall.
+terrain:
+  - "##############d#####"
+  - "#.###..####...S....#"
+  - "#................###"
+  - "#....#......#......#"
+  - "#..................#"
+  - "###..............###"
+  - "#..................#"
+  - "#....#......#......#"
+  - "#..............##..#"
+  - "#.###..###.....###.#"
+  - "####################"
+spawn_points:
+  from_inn: {x: 14, y: 1}
+transitions:
+  - at: {x: 14, y: 0}
+    to_map_id: copper_bell_inn
+    to_spawn_id: from_basement
