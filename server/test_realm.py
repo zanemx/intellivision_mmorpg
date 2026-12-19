@@ -1123,6 +1123,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("discovery/4/0?h=GATHER", token)[13:33].rstrip(), b"LEARN SKINNING")
             db.execute("UPDATE forest_wolves SET body_until=0")
             self.assertNotIn("W", spots(post(poll + "&n=1", token)))
+            # The hero is still within aggro range of the live wolf beside the body.
+            # Hold its AI tick so each poll sees the target we set, even on slow runs.
+            db.execute("""UPDATE forest_wolves SET target=NULL, next_step=extract(epoch FROM now()) + 60
+                          WHERE area_id=4""")
             # k=1 adds the combat flag: "~1" while a wolf is after the hero.
             reply = post(poll + "&n=1&k=1", token).decode()
             self.assertIn("~0", reply[reply.index("^"):])
