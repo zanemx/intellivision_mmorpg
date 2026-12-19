@@ -23,6 +23,7 @@ from starlette.concurrency import run_in_threadpool
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
+import analytics
 import beta
 import gear
 import screens
@@ -846,6 +847,18 @@ def manage_keys(command: CreateKeys | ChangeKey):
         raise HTTPException(409, str(exc)) from None
 
 
+@router.get("/v1/admin/analytics", dependencies=[Depends(require_admin)])
+def analytics_report(areas: LiveAreas, world: LiveWorld,
+                     days: Annotated[int, Query(ge=1, le=365)] = 30):
+    """The dashboard's Analytics tab: players, sessions, retention and play."""
+    names = {"classes": list(CLASSES), "races": list(RACES), "specializations": list(SPECIALIZATIONS),
+             "areas": {str(area_id): area.name for area_id, area in areas.items()},
+             "quests": {quest_id: quest.name for quest_id, quest in world.quests.items()}}
+    with open_db() as db:
+        analytics.prune(db)
+        return analytics.report(db, days, names)
+
+
 @router.post("/v1/realms", response_class=PlainTextResponse)
 def list_realms() -> str:
     # Public: the ROM asks before it has a credential for any realm.
@@ -996,7 +1009,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
 
 
 @router.post("/v1/characters/{name}/enter", response_class=PlainTextResponse)
-def enter_character(name: str, player: int = Depends(player_id)) -> str:
+def enter_character(request: Request, name: str, player: int = Depends(player_id)) -> str:
     if not CHARACTER_NAME.fullmatch(name):
         return "BADNM"
     with open_db() as connection:
@@ -1006,6 +1019,8 @@ def enter_character(name: str, player: int = Depends(player_id)) -> str:
             return "GONE"
         activate(connection, player, chosen)
         chapters.choose(connection, chosen)  # the latest; the chapter screen can pick another
+        # Browsers send Origin with the web player's cross-site requests; FujiNet doesn't.
+        analytics.record_client(connection, player, "web" if request.headers.get("origin") else "desktop")
     return "OK"
 
 

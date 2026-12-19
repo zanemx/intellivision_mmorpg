@@ -5,6 +5,7 @@ import { RealmAtlas } from "./atlas";
 import { Armory } from "./armory";
 import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
+import { Analytics } from "./analytics";
 import { Features } from "./features";
 import { Playtesting } from "./playtesting";
 
@@ -210,7 +211,7 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Beta keys"];
+const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Analytics", "Beta keys"];
 const tabHash = tab => "#" + tab.toLowerCase().replaceAll(" ", "-");
 
 function currentRoute() {
@@ -261,6 +262,8 @@ function App() {
       <main>
         {view === "Beta keys" ? (
           <BetaKeys />
+        ) : view === "Analytics" ? (
+          <Analytics />
         ) : view === "Playtesting" ? (
           <Playtesting route={name} />
         ) : view === "Armory" ? (

@@ -232,6 +232,10 @@ Open **Armory** at `/dashboard#armory` to see a hero’s cartridge sprite, level
 progress, attributes, combat stats, and inventory. Choose **Find character** to
 browse saved heroes or search by name. Each character has a shareable profile link.
 
+Open **Analytics** at `/dashboard#analytics` (administrator password, as for
+Beta keys) to see who plays and for how long, who comes back, where new players
+stop, and how classes, rooms, quests and the economy are used.
+
 Open **Playtesting** at `/dashboard#playtesting` for the latest field report,
 emulator screenshots, scorecards, reproducible findings and a comparison with
 vanilla World of Warcraft starting zones. The [playtesting guide](playtesting/README.md)

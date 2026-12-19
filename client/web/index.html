@@ -32,6 +32,7 @@
   #go { margin-top: 14px; width: 100%; padding: 12px; border: 0; border-radius: 6px; cursor: pointer;
     background: var(--gold); color: #1b1408; font: bold 16px "Trebuchet MS", sans-serif; letter-spacing: .06em; }
   #go:disabled { opacity: .5; cursor: default; }
+  #signin p.note { margin: 14px 0 0; font-size: 12px; }
   #msg { min-height: 1.4em; margin-top: 12px; font-size: 14px; color: var(--red); }
 
   /* Game */
@@ -78,6 +79,7 @@
     <input id="betaKey" inputmode="numeric" maxlength="9" placeholder="0000 0000" aria-label="Beta key" autofocus>
     <button id="go" type="submit">Play</button>
     <div id="msg" role="status"></div>
+    <p class="note">Lelia records what you do in the game, like play time, quests and levels, so we can make it better. Nothing outside the game is collected.</p>
   </form>
 
   <section id="game">
