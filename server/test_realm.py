@@ -975,7 +975,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/ANGLER", token)
             post("characters/ANGLER/enter", token)
-            cid, pid = db.execute("UPDATE characters SET copper = 25 RETURNING character_id, player_id").fetchone()
+            cid, pid = db.execute("UPDATE characters SET copper = 35 RETURNING character_id, player_id").fetchone()
             db.execute("DELETE FROM character_inventory WHERE character_id = %s", (cid,))
             db.execute("INSERT INTO player_positions VALUES (%s,48,48,5)", (pid,))  # shore by Reed
 
@@ -993,13 +993,25 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(notice(), b"TRAIN WITH REED")
             # Reed (5,5) teaches fishing.
             db.execute("UPDATE player_positions SET x=48,y=40 WHERE player_id=%s", (pid,))  # beside Reed
+            def reed_menu():
+                pages, page = b"", 0
+                while True:
+                    packet = post(f"talk/5/5/5/{page}?menu=1", token)
+                    pages += packet
+                    if packet[:1] != b"C" or packet[117:118] != b"1":
+                        return pages
+                    page += 1
+
+            self.assertNotIn(b"Six Yellow Perch", reed_menu())  # quests wait for the training
             menu = post("talk/5/5/5/0?menu=1", token)
             while b"Learn fishing" not in menu:
                 menu = post(f"talk/5/5/5/{int(menu[117:118]) and 1}?menu=1", token)
             train = pick(menu, b"Learn fishing")
-            self.assertIn(b"need", post("talk/5/5/5/0?q=" + train, token))
-            self.assertIn(b"side button", post("accept/5/5/5?q=" + train, token))
+            self.assertIn(b"for 10c. Then buy", post("talk/5/5/5/0?q=" + train, token))
+            self.assertIn(b"ENTER", post("accept/5/5/5?q=" + train, token))
             self.assertIn(b"already", post("talk/5/5/5/0?q=" + train, token))
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (25,))
+            self.assertIn(b"Six Yellow Perch", reed_menu())
             db.execute("UPDATE player_positions SET x=48,y=48 WHERE player_id=%s", (pid,))
             db.execute("UPDATE characters SET fish_ready = 0")
             self.assertEqual(post(cast + str(serial + 1), token)[10:11], b"0")
@@ -1011,7 +1023,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             rods = post("talk/5/14/9/0?q=" + pick(menu, b"Browse wares"), token)
             rod = pick(rods, b"Used Fishing Rod 20c")
             self.assertIn(b"Buy 20c", post("talk/5/14/9/0?q=" + rod, token))
-            self.assertIn(b"5c left", post("accept/5/14/9?q=" + rod, token))
+            self.assertIn(b"5c left", post("accept/5/14/9?q=" + rod, token))  # 35 - 10 - 20
             db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'lake_trout',2)", (cid,))
             fish = post("talk/5/14/9/0?q=" + pick(menu, b"Sell fish"), token)
             self.assertNotIn(b"Rod", fish)  # only fish
@@ -2002,6 +2014,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("characters/0/0/0/0/COURIER", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='COURIER'").fetchone()
                 db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
+                fishers(db)  # fishing quests need Reed's training
                 world = initialize_world("world")
                 grant_item(db, world, cid, "yellow_perch", 3)
                 audio = "discovery/5/0?h=COURIER&audio=1"
@@ -2045,7 +2058,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 audio = "discovery/3/0?h=COURIER&audio=1"
                 self.assertEqual(post(audio, token)[107:], b"#")
                 self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
-                handle = post("inventory/0", token)[2:12].decode()
+                handle = "%010d" % db.execute("SELECT handle FROM character_inventory WHERE item_id='yellow_perch'"
+                                               " AND character_id=%s", (cid,)).fetchone()[0]
                 post("item/discard/" + handle, token)
                 self.assertEqual(post(elder + "1" + select, token), b"BLOCKED")
                 self.assertEqual(elder_marker(), 2)
@@ -2059,7 +2073,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(elder_marker(), 3)
                 self.assertEqual(post(audio, token)[107:], b"$")
                 self.assertIn(b"Hand over 3 perch", post(elder + "0" + select, token))
-                handle = post("inventory/0", token)[2:12].decode()
+                handle = "%010d" % db.execute("SELECT handle FROM character_inventory WHERE item_id='yellow_perch'"
+                                               " AND character_id=%s", (cid,)).fetchone()[0]
                 rewards = race([lambda: post(elder + "1" + select, token)] * 2)
                 self.assertCountEqual([reply[21:41].strip() for reply in rewards],
                                       [b"1s 50c / 50 XP", b"Supper is served!"])
@@ -2156,6 +2171,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/TALLY", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            fishers(db)  # fishing quests need Reed's training
             db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
             db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',10)", (cid,))
             key = choice_key("minnow_census")
@@ -2200,6 +2216,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("characters/0/0/0/0/CREEL", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='CREEL'").fetchone()
                 db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+                fishers(db)  # fishing quests need Reed's training
                 db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
                 db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',1)", (cid,))
                 offer = post("talk/3/10/5/0?menu=1", token)

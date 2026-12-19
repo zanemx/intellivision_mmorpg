@@ -2,6 +2,7 @@ id: minnow_census
 name: A Perch Census
 description: Bash wants a tally of two Yellow Perch from Grobers Lake. Perch already in your bag count, and you keep them.
 requirements:
+  trained: [fishing]
   completed_quest_ids: [village_request]
 objectives:
   - type: collect

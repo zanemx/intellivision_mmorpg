@@ -144,7 +144,8 @@ percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
 Heroes must learn fishing from an NPC with `fishing_trainer: true` (**Learn
-fishing**) and carry a `fishing_rod` or the `fine_pole` to cast. An NPC with
+fishing**, 10 copper). A quest with `requirements: {trained: [fishing]}` is
+offered only to heroes who have trained. Heroes carry a `fishing_rod` or the `fine_pole` to cast. An NPC with
 `buys_fish: true` (**Sell fish**) pays each fish's `sell_price`; the
 `fishmonger` role can also sell `wares`, such as the used rod.
 Set `fishing_shop: true` on an NPC to sell packs of five Fishing Bait and

@@ -113,6 +113,7 @@ CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' resume, return Home or change heroes
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
 CONST MENU_PARTY = 21      ' PARTY... on the chat strip: the party screen
+CONST FIRE_FRAMES = 31     ' frames between attacks while the disc is held (the realm allows one per 0.5 s)
 CONST RELEASE_FRAMES = 30  ' longest wait for the disc to be let go after a menu
 CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
 CONST MENU_STATS = 7
@@ -619,21 +620,19 @@ wolf_art: PROCEDURE
 END
 
 
-' One swing or shot per side-button press. Pressing arms it and letting go
-' fires: the way the disc is pushed (up, down, left or right) when the button
-' is let go, or else the last way it was pushed while held, or else at the
-' enemy in reach (aim_target). Holding the button keeps the hero in place.
+' The side button aims, the disc fires: while a side button is held, pushing
+' the disc up, down, left or right attacks that way, again at the attack speed
+' (FIRE_FRAMES) as long as both are held. A press with the disc centered
+' strikes an enemy in reach (aim_target); a Holy priest's goes the way he faces.
+' Letting go never attacks. Holding the button keeps the hero in place.
 ' Facing fishable water from shore, a side button or ENTER casts a line instead.
 attack_input: PROCEDURE
+    IF #fire_wait THEN #fire_wait = #fire_wait - 1
     IF #held_menu OR #spirit THEN #button_held = 1 : RETURN  ' A spirit can neither fight nor fish.
-    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN
-        IF #button_held = 2 THEN GOSUB release_attack
-        #button_held = 0 : RETURN
-    END IF
+    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held = 2 THEN
-        ' Armed: the disc turns the hero without walking.
         GOSUB disc_way
-        IF #aim THEN #facing = #aim : #aim_dir = #aim
+        IF #aim THEN #facing = #aim : IF #fire_wait = 0 THEN GOSUB fire_now
         RETURN
     END IF
     IF #button_held THEN RETURN
@@ -646,10 +645,17 @@ attack_input: PROCEDURE
         RETURN
     END IF
     IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
-    #button_held = 2 : #aim_dir = 0  ' fires when the button is let go
+    #button_held = 2
+    GOSUB disc_way
+    IF #aim THEN
+        #facing = #aim
+    ELSEIF hero_cls <> 1 OR #stance <> 1 THEN
+        #aim_hit = 0 : GOSUB aim_target
+        IF #aim_hit = 0 THEN RETURN  ' nothing in reach: wait for the disc
+    END IF
+    GOSUB fire_now
     RETURN
 END
-
 
 ' Up, down, left or right from the disc (#pad_now), or 0.
 disc_way: PROCEDURE
@@ -661,18 +667,10 @@ disc_way: PROCEDURE
     RETURN
 END
 
-
-release_attack: PROCEDURE
+' Attack the way the hero faces.
+fire_now: PROCEDURE
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #fish_cell <> ABSENT THEN RETURN
-    GOSUB disc_way
-    IF #aim = 0 THEN #aim = #aim_dir
-    IF #aim THEN
-        ' Aimed by hand. Don't walk off that way until the disc is let go.
-        #facing = #aim : #after_shot = RELEASE_FRAMES
-    ELSE
-        GOSUB aim_target
-    END IF
-    #shot = #facing
+    #shot = #facing : #fire_wait = FIRE_FRAMES : #after_shot = RELEASE_FRAMES
     IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
         ' Show the cast immediately, including a tap made midway through a step.
@@ -1364,8 +1362,8 @@ prepare_terrain: PROCEDURE
     #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     IF #inside_inn THEN #room_ground = 0
-    IF area_id = COPPER_BELL THEN #room_ground = 3  ' tan boards under the orange plank lines
-    IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor (orange: the palette has no true brown)
+    IF area_id = COPPER_BELL THEN #room_ground = 10  ' orange boards
+    IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -3820,8 +3818,9 @@ inn_card: PROCEDURE
     END IF
     IF #ltile <> 2 THEN
         ' Stagger the joints by half a plank on alternate rows.
-        #ecard = $0800 + 51 * 8 + 2
-        IF ((ecell + (ecell / 20) * 2) AND 3) = 0 THEN #ecard = $0800 + 18 * 8 + 2
+        ' Black plank lines on the orange floor.
+        #ecard = $0800 + 51 * 8
+        IF ((ecell + (ecell / 20) * 2) AND 3) = 0 THEN #ecard = $0800 + 18 * 8
         IF ecell = 29 THEN #ecard = $0800 + 50 * 8 + 6  ' Bell over the bar
         #col = ecell % 20
         IF #col = 9 AND ecell > 60 THEN #ecard = 0
@@ -3831,11 +3830,11 @@ inn_card: PROCEDURE
     GOSUB wall_card
     IF ecell < 20 OR ecell >= 180 OR #col = 0 OR #col = 19 THEN RETURN
     IF ecell < 40 THEN
-        IF #west AND #east THEN #ecard = $1800 + 52 * 8 + 2
+        IF #west AND #east THEN #ecard = $0800 + 52 * 8 + 2  ' red tables
     ELSE
-        #ecard = $1800 + 60 * 8 + 2
-        IF #west = 0 THEN #ecard = $1800 + 59 * 8 + 2
-        IF #east = 0 THEN #ecard = $1800 + 61 * 8 + 2
+        #ecard = $0800 + 60 * 8 + 2
+        IF #west = 0 THEN #ecard = $0800 + 59 * 8 + 2
+        IF #east = 0 THEN #ecard = $0800 + 61 * 8 + 2
     END IF
     RETURN
 END
@@ -4010,7 +4009,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.5"
+    ASM @@version: STRING "v0.2.6"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

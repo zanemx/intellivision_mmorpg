@@ -2,6 +2,8 @@ id: six_yellow_perch
 name: Six Yellow Perch
 repeatable: true
 description: Bring Fisherman Reed six Yellow Perch from Grobers Lake. Perch already in your bag count.
+requirements:
+  trained: [fishing]
 objectives:
   - type: deliver
     item_id: yellow_perch
