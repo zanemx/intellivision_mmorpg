@@ -1,6 +1,6 @@
 """Menus for vendors and class trainers (world NPCs with a `role`).
 
-Vendors have nothing to sell until Lelia has coin. A trainer will teach new
+Vendors with `wares` sell them for coin (shop.py); the rest only greet. A trainer will teach new
 moves as heroes reach their levels, and resets talents for its own class
 (free while there is no money).
 """
@@ -16,11 +16,12 @@ REVIVE = choice_key("service/revive")
 KEYS = {WARES, MOVES, RESET, REVIVE}
 REVIVE_HEALTH = FULL_HEALTH // 2  # as when a spirit reaches its body
 CLASS_IDS = ("warrior", "priest", "mage")
+VENDORS = ("weapon_vendor", "armor_vendor", "potion_vendor")
 
 
 def services(npc):
     options = lakeside_services(npc)
-    if npc.role in ("weapon_vendor", "armor_vendor"):
+    if npc.role in VENDORS:
         options.append(("Browse wares", WARES))
     elif npc.role == "trainer":
         options += [("Learn new moves", MOVES), ("Reset talents", RESET)]
@@ -35,7 +36,7 @@ def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: 
     greeting = list(npc.greeting or ())
     if selected == REVIVE and npc.role == "spirit_healer":
         return revive(db, npc, character_id, accept, spirit)
-    if selected == WARES and npc.role in ("weapon_vendor", "armor_vendor"):
+    if selected == WARES and npc.role in VENDORS:
         return dialogue(npc.name, (greeting or ["Nothing for sale yet."])[:3])
     if npc.role != "trainer" or selected not in (MOVES, RESET):
         return "BLOCKED"

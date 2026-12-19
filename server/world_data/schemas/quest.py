@@ -67,7 +67,7 @@ Objective = Annotated[
 
 
 class QuestRewards(ContentModel):
-    gold: NonNegativeInt
+    copper: NonNegativeInt  # 100 copper = 1 silver, 100 silver = 1 gold
     experience: NonNegativeInt
     items: WorldSequence[RewardItem] = ()
 

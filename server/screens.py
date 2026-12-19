@@ -24,6 +24,7 @@ import time
 
 import chapters
 import gear
+from coins import coins
 import inventory
 import social
 import talents
@@ -176,10 +177,9 @@ def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
 
 
 def bag(db, character_id: int):
-    """The bag's slots in order: every stack but silver (shown as money)."""
+    """The bag's slots in order (money is shown in the title, not as a stack)."""
     return db.execute("SELECT item_id, quantity FROM character_inventory"
-                      " WHERE character_id = %s AND item_id <> 'silver'"
-                      " ORDER BY item_id", (character_id,)).fetchall()
+                      " WHERE character_id = %s ORDER BY item_id", (character_id,)).fetchall()
 
 
 BAG_SLOTS = 8          # one page of icons; bag upgrades will start heroes at 4
@@ -188,10 +188,19 @@ SCREEN_USE, SCREEN_DESTROY_ASK, SCREEN_DESTROY = 11, 12, 13
 BLANK_ICON = ["." * 16] * 16
 
 
-def silver_of(db, character_id: int) -> int:
-    row = db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
-                     " AND item_id = 'silver'", (character_id,)).fetchone()
+def copper_of(db, character_id: int) -> int:
+    row = db.execute("SELECT copper FROM characters WHERE character_id = %s", (character_id,)).fetchone()
     return row[0] if row else 0
+
+
+def restores(item) -> str:
+    """'HEALS 25', 'ENERGY 25' or both, for a consumable."""
+    parts = []
+    if getattr(item, "heal_amount", 0):
+        parts.append(f"HEALS {item.heal_amount}")
+    if getattr(item, "energy_amount", 0):
+        parts.append(f"ENERGY {item.energy_amount}")
+    return " ".join(parts)
 
 
 def item_summary(world, item) -> str:
@@ -200,9 +209,9 @@ def item_summary(world, item) -> str:
         return f"WEAPON  ATTACK {item.attack}"
     if hasattr(item, "defense"):
         return f"{item.slot.upper()} ARMOR"
-    if getattr(item, "heal_amount", 0):
+    if restores(item):
         will = f" +{item.will_bonus}WIL" if getattr(item, "will_bonus", 0) else ""
-        return f"HEALS {item.heal_amount}{will}"
+        return f"{restores(item)}{will}"[:20]
     if item.id == "fishing_bait":
         return "USED AS YOU CAST"
     if item.id == "fine_pole":
@@ -254,8 +263,7 @@ def bag_screen(db, world, player: int, selected: int) -> str | None:
         put(cells, 10, 0, item_summary(world, item) if item else "", GREEN)
     else:
         put(cells, 9, 0, "EMPTY", WHITE)
-    silver = silver_of(db, character_id)
-    right = f"PAGE {first // BAG_SLOTS + 1}/2" if pages > 1 else (f"{silver} SILVER" if silver else "")
+    right = f"PAGE {first // BAG_SLOTS + 1}/2" if pages > 1 else coins(copper_of(db, character_id)).upper()
     title = f"~{YELLOW}BAG~{WHITE}{right:>17}"
     page_ids = "|".join(item_id for item_id, _ in stacks[first:first + BAG_SLOTS])
     version = chr(48 + (sum(map(ord, page_ids)) + first) % 17)  # "0"-"@": bag art
@@ -289,7 +297,7 @@ def bag_item(db, world, character_id: int, stacks, slot: int, selected: int) -> 
     else:
         lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
         lines += [((item.rarity or "common").upper(), WHITE), (item_summary(world, item), GREEN)]
-        options = [("USE", chr(48 + SCREEN_USE))] if getattr(item, "heal_amount", 0) else []
+        options = [("USE", chr(48 + SCREEN_USE))] if restores(item) else []
     lines.append((f"YOU HAVE {quantity}", WHITE))
     options.append(("DESTROY", chr(48 + SCREEN_DESTROY_ASK)))
     return options_page("BAG", lines, options, selected, "ENTER:OK CLR:BACK")
@@ -465,8 +473,8 @@ def item_screen(db, world, player: int, screen: int, page: int, selected: int = 
                            + [("", WHITE), (f"YOU HAVE {quantity}", WHITE)], "ENTER:EQUIP CLR:BACK", "5")
     lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
     lines += [((item.rarity or "common").upper(), WHITE), ("", WHITE), (f"YOU HAVE {quantity}", WHITE)]
-    if hasattr(item, "heal_amount"):
-        lines.append((f"HEALS {item.heal_amount}", GREEN))
+    if restores(item):
+        lines.append((restores(item), GREEN))
     return detail_page("BAG", lines, "USE IT FROM KEY 9")
 
 

@@ -257,7 +257,7 @@ reminds warriors to stand beside a dummy and shows the four attack directions.
 [The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
 `defeat` objective names the monster, a combat-enabled zone, and the
 required count. The quest names its turn-in NPC and sets the reward to
-50 gold and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
+250 copper (2s 50c) and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
 supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages.
 Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
 His quest also shows how to award items using `rewards.items`. Each entry names
@@ -267,8 +267,8 @@ toward both goals. The Elder needs six kills and Bash needs eight.
 
 After turning in The Mountain Expedition, a hero at level 5 or above can take
 [Hunt for Fenris](quests/hunt_for_fenris.yaml) from Bash. Only Fenris counts.
-Bash pays 500 XP, two silver coins and one pair of [Gray Pants](items/armor/gray_pants.yaml)
-on turn-in. Silver stacks in the bag separately from gold.
+Bash pays 500 XP, 2 silver and one pair of [Gray Pants](items/armor/gray_pants.yaml)
+on turn-in.
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |
@@ -281,7 +281,7 @@ on turn-in. Silver stacks in the bag separately from gold.
 
 [The Gate Trial](quests/gate_trial.yaml) uses a `break_dummy` objective and
 the standard NPC turn-in. At 1/1, Vale shows a gold question mark. Turning in
-the quest pays 10 gold and 20 XP and satisfies both north gate tiles'
+the quest pays 50 copper and 20 XP and satisfies both north gate tiles'
 `required_quest_id`. Emulator views show the
 [barred gate after the kill](../docs/screenshots/training-gate-closed.png),
 [Vale’s reward](../docs/screenshots/training-gate-reward.png), and the
@@ -351,7 +351,7 @@ objectives:
     count: 6
 turn_in_npc_id: bash
 rewards:
-  gold: 50
+  copper: 250
   experience: 100
 ```
 
@@ -406,10 +406,15 @@ name `world_data` keeps these models independent of the live realm's
 Use the model for the file's category. For example, `WeaponDefinition`,
 `ArmorDefinition`, and `ConsumableDefinition` correspond to the three
 populated item directories. The directory determines the item type.
-An optional `price` is a nonnegative whole amount in gold. Set `sell_price`
-to the positive number of gold an innkeeper pays per unit. Omit it to keep
-an item out of the sale menu. Silver, the Fine Pole and quest items cannot
-have a `sell_price`. The realm also reserves units due for active deliveries.
+All money in world files is copper (100 copper = 1 silver, 100 silver = 1
+gold). An optional `price` is what a vendor or the fishing shop charges. Set
+`sell_price` to the copper an innkeeper pays per unit. Omit it to keep an item
+out of the sale menu. The Fine Pole and quest items cannot have a
+`sell_price`. A consumable restores `heal_amount` health, `energy_amount`
+energy or both (at least one is required). A loot table's `copper_min` and
+`copper_max` set the coin every kill drops; its `entries` are optional extra
+items. A vendor NPC (`role: weapon_vendor`, `armor_vendor` or `potion_vendor`)
+lists the item IDs it sells under `wares`; each needs a positive `price`. The realm also reserves units due for active deliveries.
 Loot chances may include fractional percentages
 from 0 through 100, inclusive.
 
@@ -538,7 +543,7 @@ PY
 
 Map ownership comes from `map.zone_id`. Coordinate bounds and local spawn
 placement are already enforced when the loader validates individual files.
-The current schemas express quest rewards as gold, experience and optional items.
+The current schemas express quest rewards as copper, experience and optional items.
 
 On failure, `WorldValidationError.issues` is a tuple of issues, each with
 `category`, `definition_id`, `source`, `field`, and `message`. Printing the

@@ -3,6 +3,7 @@ from inventory import grant_item, remove_from_stack
 from quest_dialogue import choice_key, choice_menu
 import service_orders
 from service_orders import dialogue
+from coins import coins
 
 SHOP = choice_key("service/tackle")
 COOK = choice_key("service/cook")
@@ -27,9 +28,9 @@ def offer_key(revision, item, stacks):
     return choice_key(f"order/{revision}/{item.id}/{terms}")
 
 
-def service_menu(db, world, npc, cid, gold, stacks, service, page):
+def service_menu(db, world, npc, cid, copper, stacks, service, page):
     if service == SHOP and npc.fishing_shop:
-        title = f"Tackle   {gold} gold"
+        title = f"Tackle  {coins(copper)}"[:20]
         items = list(STOCK)
     elif service == COOK and npc.recipe_ids:
         title = "Cook fish"
@@ -43,7 +44,8 @@ def service_menu(db, world, npc, cid, gold, stacks, service, page):
     for key in items:
         item = world.items[key]
         if service == SHOP:
-            label = f"Bait x{STOCK[key]}   {item.price} gold" if key == "fishing_bait" else f"Fine Pole   {item.price} gold"
+            price = coins(item.price, short=True)
+            label = f"Bait x{STOCK[key]}   {price}" if key == "fishing_bait" else f"Fine Pole   {price}"
             if key == "fine_pole" and key in stacks:
                 label = "Fine Pole   Equipped"
         else:
@@ -53,21 +55,21 @@ def service_menu(db, world, npc, cid, gold, stacks, service, page):
     return choice_menu(title, options, page)
 
 
-def tackle(db, world, cid, gold, item, stacks, accept):
+def tackle(db, world, cid, copper, item, stacks, accept):
     bait = item.id == "fishing_bait"
     quantity = STOCK[item.id]
     title = f"{item.name} x{quantity}" if bait else item.name
     if not bait and item.id in stacks:
         return dialogue(title, ["Already equipped.", "Better bite odds", "and rarer fish."])
     effect = "One used per cast." if bait else "Auto-equipped."
-    if gold < item.price:
-        return dialogue(title, [effect, "Better bites & fish", "Need more gold."])
+    if copper < item.price:
+        return dialogue(title, [effect, "Better bites & fish", "Need more coin."])
     if not accept:
-        return dialogue(title, [effect, "More bites and", "better fish."], f"Buy for {item.price} gold")
-    db.execute("UPDATE characters SET gold=gold-%s WHERE character_id=%s", (item.price, cid))
+        return dialogue(title, [effect, "More bites and", "better fish."], f"Buy {coins(item.price, short=True)}")
+    db.execute("UPDATE characters SET copper=copper-%s WHERE character_id=%s", (item.price, cid))
     grant_item(db, world, cid, item.id, quantity)
     status = f"Bait left: {stacks.get(item.id, (0, 0))[1] + quantity}" if bait else "Pole equipped."
-    return dialogue(title, [status, f"{gold - item.price} gold left.", "Good fishing!"])
+    return dialogue(title, [status, f"{coins(copper - item.price)} left.", "Good fishing!"])
 
 
 def cook(db, world, cid, dish, stacks, accept):
@@ -83,13 +85,13 @@ def cook(db, world, cid, dish, stacks, accept):
     return dialogue(dish.name, ["Cooked! Eat from bag", *stats])
 
 
-def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
+def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
     """The caller has locked the room and hero and verified NPC adjacency."""
     stacks = {key: (handle, quantity) for key, handle, quantity in db.execute("""
         SELECT item_id,handle,quantity FROM character_inventory
         WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
     if selected in (SHOP, COOK) and not accept:
-        return service_menu(db, world, npc, cid, gold, stacks, selected, page)
+        return service_menu(db, world, npc, cid, copper, stacks, selected, page)
     order = service_orders.current(db, cid, npc.id)
     if not order or page:
         return "BLOCKED"
@@ -104,7 +106,7 @@ def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
         if offer_key(revision, item, stacks) != selected:
             continue
         if key in products:
-            reply = tackle(db, world, cid, gold, item, stacks, accept)
+            reply = tackle(db, world, cid, copper, item, stacks, accept)
         else:
             reply = cook(db, world, cid, item, stacks, accept)
         # A receipt makes the last confirmation safe to replay after a lost reply.

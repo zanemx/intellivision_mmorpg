@@ -8,7 +8,7 @@ offer:
     - "followed us home."
     - "It's Fenris. Kill"
     - "him in his den for"
-    - "two silver coins."
+    - "two silver."
   choices:
     accept: "I'll hunt him."
     decline: "Not yet."

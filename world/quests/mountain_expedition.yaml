@@ -10,5 +10,5 @@ objectives:
     count: 12
 turn_in_npc_id: bash
 rewards:
-  gold: 80
+  copper: 400
   experience: 160

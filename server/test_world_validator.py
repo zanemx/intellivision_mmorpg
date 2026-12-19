@@ -45,7 +45,7 @@ class WorldValidatorTest(unittest.TestCase):
                    active=section, turn_in=section, completed=section)
 
     def write_quest(self, name="hunt", **fields):
-        data = {"turn_in_npc_id": "warden", "rewards": {"gold": 1, "experience": 1},
+        data = {"turn_in_npc_id": "warden", "rewards": {"copper": 1, "experience": 1},
                 "objectives": [{"type": "defeat", "monster_id": "wolf", "zone_id": "woods", "count": 1}]}
         self.write(f"quests/{name}.yaml", **{**data, **fields})
 
@@ -163,7 +163,7 @@ class WorldValidatorTest(unittest.TestCase):
         self.write_hunt()
         self.write_npc("elder", map_id="absent", dialogue_id="absent", quest_ids=["lost"])
         self.write_dialogue("lost")
-        self.write_quest(turn_in_npc_id="absent", rewards={"gold": 0, "experience": 0,
+        self.write_quest(turn_in_npc_id="absent", rewards={"copper": 0, "experience": 0,
                         "items": [{"item_id": "lost", "quantity": 1}]}, objectives=[
             {"type": "defeat", "count": 1, "monster_id": "cub", "zone_id": "grove"}])
         self.write("monsters/wolf.yaml", max_health=1, attack=1, loot_table_id="absent")

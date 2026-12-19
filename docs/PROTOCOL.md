@@ -221,12 +221,12 @@ without a character receives `NOCHR`.
 | 1 | 2-3 | Talent art: page 2 is the fifteen boxed 8x8 talent icons and the ladder arrow (GRAM 26-41), page 3 is blank (128 bytes each) |
 | 2 | slot 0-7 | The item worn in that slot (head, chest, legs, feet, hands, neck, weapon 1, weapon 2) |
 | 3 | slot 0-7 | Removes that item to the bag, then confirms |
-| 4 | bag 0-15 | The bag item at that position (bag order is by item ID; silver is money, not a slot) with its choices as the last rows: USE (food and potions, screen 11), EQUIP (gear, screen 5), DESTROY (screen 12). `selection` picks the choice, and the header's target is the selected choice's screen |
+| 4 | bag 0-15 | The bag item at that position (bag order is by item ID; money is not a slot) with its choices as the last rows: USE (food and potions, screen 11), EQUIP (gear, screen 5), DESTROY (screen 12). `selection` picks the choice, and the header's target is the selected choice's screen |
 | 5 | bag 0-15 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
 | 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
 | 9 | 0-1 | Chapter choice after entering a hero: the chapters reached, newest first, with the level the hero plays at in each; `page` 1 plays the selected chapter and replies `OK`. The target `*` marks a pick list: ENTER sends page 1 and the cartridge goes into the world, CLEAR keeps the latest chapter, and with one chapter the cartridge skips the screen |
 | 8 | 0-1 | Talent tree: the class's three paths as a five-tier ladder (tier 1 at the bottom) on the left, the selected box's name, path, rank, per-rank bonus and status on the right; `page` 1 first spends a point on the selected box. Boxes are numbered (tier − 1) × 3 + path |
-| 10 | 0 | Bag (keypad **9**): eight 16x16 icons in two rows of four with their counts, the selected item's name and use below, silver in the title. A top-down grid (`Wd`) of 8 slots, or 16 (two bag pages) when there are more than eight kinds of item; ENTER opens screen 4 for the selected slot. The art version `0`-`@` loads screen 1 pages 4-5 |
+| 10 | 0 | Bag (keypad **9**): eight 16x16 icons in two rows of four with their counts, the selected item's name and use below, the hero's coin in the title (`40S 50C`). A top-down grid (`Wd`) of 8 slots, or 16 (two bag pages) when there are more than eight kinds of item; ENTER opens screen 4 for the selected slot. The art version `0`-`@` loads screen 1 pages 4-5 |
 | 11 | bag 0-15 | Uses one of that bag item, then shows the result |
 | 12 | bag 0-15 | Asks before destroying the whole stack (ENTER opens screen 13, CLEAR returns to the bag) |
 | 13 | bag 0-15 | Destroys the whole stack, then confirms |
@@ -354,7 +354,7 @@ saved inn's name and one selector. Cancel locally or send
 `/v1/home/{source}?q={selector}&h={hero}` to travel. The realm rechecks the
 active hero, Home, chapter, source area, position, attack serial and current
 service selection before moving the hero to the inn's `home` spawn or the
-nearest free card. Travel costs no gold.
+nearest free card. Travel costs no coin.
 
 A successful teleport sets the hero's `home_ready_at` to the server time
 plus 20 minutes in the same transaction as the move. Both preview and
@@ -413,7 +413,8 @@ The same notice field carries the latest successful kill's loot summary.
 Quest unlocks take priority. Loot and quest IDs share one sequence, so an
 old acknowledgement cannot dismiss a newer drop. A later successful roll
 replaces an unread loot summary. All items are already in the killer's bag.
-`S` after a number means silver. A final `+N` counts other dropped stacks.
+Coin comes first, as `+2S50C` (gold `G`, silver `S`, copper `C`; 100 copper
+make a silver and 100 silver a gold). A final `+N` counts other dropped stacks.
 
 With `&audio=1`, discovery appends one byte at offset 107. Subtract 33 to get
 the hero's quest-ready serial (0–63). It advances once when discovery finds
@@ -507,12 +508,25 @@ if this inn is already Home.
 
 **Sell goods** opens a paged `C` list of available bag stacks. Select an
 item, then one or all available units for a stack larger than one. The `O`
-offer shows quantity, gold and remaining units. Use the final selector on
+offer shows quantity, price and remaining units. Use the final selector on
 `accept`. The realm checks the service revision, item handle, eligible
 quantity and unit price again. Active quest deliveries stay in the bag.
-It removes the sold units, credits gold and records the `A` receipt in one
+It removes the sold units, credits the coin and records the `A` receipt in one
 transaction. Retrying that confirmation returns the receipt. Opening a
 new service, crossing a gate or switching heroes invalidates old selections.
+
+Money is copper, silver and gold (100 copper = 1 silver, 100 silver = 1 gold),
+kept as one copper total per hero and written like `1s 50c`. Every wolf kill
+drops some copper; quest rewards, prices and sale offers use the same form.
+
+A vendor with wares (Herbalist Wren in the Village Market sells Health and
+Energy Potions for 1 silver each) adds **Browse wares** to its menu. That
+opens a paged `C` list titled with the hero's coin, one entry per item and
+price. Selecting an item returns an `O` offer (what it restores, its price and
+the hero's coin) or an `A` reply when the hero can't afford it. `accept` with
+the offer's selector pays and puts one in the bag, recording the `A` receipt
+in the same transaction; retrying returns the receipt without charging again.
+Spirits get `BLOCKED`.
 
 The final active page at a `speak_to` target credits the selected quest once.
 If this is the only objective and its target is also the recipient, the
@@ -617,7 +631,7 @@ respawn time are shared across heroes and persist through a realm restart.
 Only the hero who lands the final blow earns credit for an accepted trial.
 The attack saves 1/1 progress and makes the trial ready to turn in. Discovery
 shows marker 3 over Drillmaster Vale and state 0 on both gate tiles. Vale's
-reward page pays 10 gold and 20 XP and saves completion in one transaction.
+reward page pays 50 copper and 20 XP and saves completion in one transaction.
 The next discovery shows state 1 on both gate tiles for that hero.
 
 ### Card-grid movement

@@ -1,7 +1,8 @@
 id: health_potion
 name: Health Potion
-sell_price: 3
-heal_amount: 5
+price: 100
+sell_price: 25
+heal_amount: 25
 icon:
   - "................"
   - "......####......"

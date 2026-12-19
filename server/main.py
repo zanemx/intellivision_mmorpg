@@ -28,6 +28,8 @@ import beta
 import gear
 import screens
 import chapters
+from coins import coins
+import shop
 from bodies import MAILBOX, body_block, body_cells
 import inn
 import service_orders
@@ -409,7 +411,7 @@ def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
 
 
 def reward_lines(rewards, world):
-    amounts = [f"{rewards.gold} gold"] if rewards.gold else []
+    amounts = [coins(rewards.copper)] if rewards.copper else []
     if rewards.experience:
         amounts.append(f"{rewards.experience} XP")
     lines = textwrap.wrap(" / ".join(amounts), 20)
@@ -452,10 +454,10 @@ def complete_quest(connection, areas, world, cid, definition, journal):
     rewards = definition.rewards
     connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
                        (cid, definition.id))
-    level, = connection.execute("""UPDATE characters SET gold=gold+%s,
+    level, = connection.execute("""UPDATE characters SET copper=copper+%s,
                                    experience=experience+CASE WHEN level <= chapter * 10 THEN %s ELSE 0 END
                                    WHERE character_id=%s RETURNING level""",
-                                (rewards.gold, rewards.experience, cid)).fetchone()
+                                (rewards.copper, rewards.experience, cid)).fetchone()
     for item in rewards.items:
         grant_item(connection, world, cid, item.item_id, item.quantity)
     journal[definition.id] = journal[definition.id]._replace(completed=True)
@@ -474,7 +476,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold, c.class,
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.copper, c.class,
                    c.home_map_id, c.corpse_area
             FROM characters c JOIN player_positions p USING (player_id)
             WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
@@ -485,6 +487,11 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if hero[8] is not None:
                 return "BLOCKED"
             return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept)
+        if npc.wares and selected is not None and (selected == npc_services.WARES
+                                                   or selected not in npc_services.KEYS):
+            if hero[8] is not None:
+                return "BLOCKED"  # spirits don't shop
+            return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept)
         if selected in npc_services.KEYS and npc.role:
             return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
                                         spirit=hero[8] is not None)
@@ -664,7 +671,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
         if not quest.complete_on_defeat and not quest.completes_by_talking:
             lines.append("Ready to turn in" if ready else "Return to")
             lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
-        if not quest.complete_on_defeat or any((quest.rewards.gold, quest.rewards.experience, quest.rewards.items)):
+        if not quest.complete_on_defeat or any((quest.rewards.copper, quest.rewards.experience, quest.rewards.items)):
             lines.extend(reward_lines(quest.rewards, world))
     start = page * 5
     if start >= len(lines):

@@ -128,6 +128,12 @@ class WorldValidator:
                 item = self.world.items.get(item_id)
                 if not item or not item.price:
                     yield "fishing_shop", f"Fishing shop requires a positive price on {item_id!r}."
+        for i, item_id in enumerate(npc.wares):
+            item = self.world.items.get(item_id)
+            if not item or not item.price:
+                yield f"wares[{i}]", f"Wares require an item with a positive price: {item_id!r}."
+        if npc.wares and npc.role not in ("weapon_vendor", "armor_vendor", "potion_vendor"):
+            yield "wares", "Only vendors sell wares."
         for i, recipe_id in enumerate(npc.recipe_ids):
             dish = self.world.items.get(recipe_id)
             if not isinstance(dish, ConsumableDefinition) or not dish.ingredient_id:
@@ -239,5 +245,9 @@ class WorldValidator:
             yield from _reference(f"skill_ids[{i}]", skill_id, self.world.skills, "Skill")
 
     def _loot_table(self, table: LootTableDefinition) -> Findings:
+        if table.copper_max < table.copper_min:
+            yield "copper_max", "copper_max must be at least copper_min."
+        if not table.entries and not table.copper_max:
+            yield "entries", "A loot table drops coin, items or both."
         for i, entry in enumerate(table.entries):
             yield from _reference(f"entries[{i}].item_id", entry.item_id, self.world.items, "Item")

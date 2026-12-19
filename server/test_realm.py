@@ -313,7 +313,7 @@ class RealmTest(unittest.TestCase):
             entry = record[2:12].decode()
             review = post(f"quest/{entry}/0", owner)
             self.assertEqual((len(review), review[:1]), (121, b"D"))
-            for field in (b"Forest Wolf", b"0/6 in Wolf Forest", b"Village Elder", b"50 gold / 100 XP"):
+            for field in (b"Forest Wolf", b"0/6 in Wolf Forest", b"Village Elder", b"2s 50c / 100 XP"):
                 self.assertIn(field, review)
             self.assertEqual(post(f"quest/{entry}/0", visitor), b"GONE")
             post(f"abandon/{entry}", visitor)
@@ -746,7 +746,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             sell = pick(post("talk/12/9/5/0?menu=1", token), b"Sell goods")
             world = initialize_world()
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
-            for key, count in (("silver", 100), ("iron_sword", 1), ("fine_pole", 1), ("yellow_perch", 6)):
+            for key, count in (("iron_sword", 1), ("fine_pole", 1), ("yellow_perch", 6)):
                 grant_item(db, world, cid, key, count)
             self.assertIn(b"Nothing to sell", post(talk + sell, token))
             for key, count in (("yellow_perch", 2), ("wolf_pelt", 4), ("fenris_claw", 1),
@@ -755,37 +755,37 @@ class QuestAndRecoveryTest(unittest.TestCase):
             first = post(talk + sell, token)
             self.assertEqual(first[117:118], b"1")
             fang = pick(first, b"Wolf Fang x2")
-            one = pick(post(talk + fang, token), b"Sell one  5g")
+            one = pick(post(talk + fang, token), b"Sell one  15c")
             self.assertEqual(post(accept + one, token), b"BLOCKED")
-            self.assertIn(b"5 gold?", post(talk + one, token))
+            self.assertIn(b"15c?", post(talk + one, token))
             post("play/12/72/56", token)
             self.assertEqual(post(accept + one, token), b"BLOCKED")
             post("play/12/72/48", token)
             replies = race([lambda: post(accept + one, token)] * 2)
             self.assertEqual(replies[0], replies[1])
-            self.assertIn(b"+5 gold", replies[0])
+            self.assertIn(b"+15c", replies[0])
             last_page = "talk/12/9/5/1?q=" + sell
             pelt = pick(post(last_page, token), b"Wolf Pelt x4")
-            stack = pick(post(talk + pelt, token), b"Sell 4  8g")
-            self.assertIn(b"8 gold?", post(talk + stack, token))
+            stack = pick(post(talk + pelt, token), b"Sell 4  32c")
+            self.assertIn(b"32c?", post(talk + stack, token))
             grant_item(db, world, cid, "wolf_pelt", 1)
             self.assertIn(b"changed", post(accept + stack, token))
-            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (5,))
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (15,))
             perch = pick(post(last_page, token), b"Yellow Perch x2")
-            spare = pick(post(talk + perch, token), b"Sell 2  2g")
+            spare = pick(post(talk + perch, token), b"Sell 2  6c")
             self.assertIn(b"Keep 6", post(talk + spare, token))
-            self.assertIn(b"7 gold total", post(accept + spare, token))
+            self.assertIn(b"21c total", post(accept + spare, token))
             pelt = pick(post(last_page, token), b"Wolf Pelt x5")
-            stack = pick(post(talk + pelt, token), b"Sell 5  10g")
+            stack = pick(post(talk + pelt, token), b"Sell 5  40c")
             self.assertIn(b"Sell 5 for", post(talk + stack, token))
-            self.assertIn(b"17 gold total", post(accept + stack, token))
+            self.assertIn(b"61c total", post(accept + stack, token))
             claw = pick(post(talk + sell, token), b"Fenris Claw")
-            self.assertIn(b"25 gold?", post(talk + claw, token))
-            self.assertIn(b"42 gold total", post(accept + claw, token))
+            self.assertIn(b"1s?", post(talk + claw, token))
+            self.assertIn(b"1s 61c total", post(accept + claw, token))
             self.assertEqual(dict(db.execute("SELECT item_id,quantity FROM character_inventory")),
-                             {"silver": 100, "iron_sword": 1, "fine_pole": 1, "yellow_perch": 6,
+                             {"iron_sword": 1, "fine_pole": 1, "yellow_perch": 6,
                               "wolf_fang": 1, "health_potion": 1})
-            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (42,))
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (161,))
 
     def test_all_slots_start_in_training_grounds(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -924,6 +924,44 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE lingering_bodies SET expires_at = 0")
             self.assertEqual(bodies(), "*0")
 
+    def test_potion_vendor_sells_for_coin_once(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/BUYER", token)
+            post("characters/BUYER/enter", token)
+            cid, pid = db.execute("UPDATE characters SET copper = 150, health = 40, energy = 50"
+                                  " RETURNING character_id, player_id").fetchone()
+            db.execute("DELETE FROM character_inventory WHERE character_id = %s", (cid,))
+            db.execute("INSERT INTO player_positions VALUES (%s,80,32,10)", (pid,))  # below Wren (10,3)
+
+            def pick(packet, label):
+                self.assertEqual(packet[:1], b"C")
+                index = next(i for i in range(3) if label in packet[21+20*i:41+20*i])
+                return packet[81+12*index:93+12*index].decode()
+
+            talk, accept = "talk/10/10/3/0?q=", "accept/10/10/3?q="
+            wares = pick(post("talk/10/10/3/0?menu=1", token), b"Browse wares")
+            listing = post(talk + wares, token)
+            self.assertIn(b"Buy  1s 50c", listing)
+            self.assertIn(b"Energy Potion 1s", listing)
+            potion = pick(listing, b"Health Potion 1s")
+            self.assertEqual(post(accept + potion, token), b"BLOCKED")  # confirm first
+            self.assertIn(b"Heals 25", post(talk + potion, token))
+            replies = race([lambda: post(accept + potion, token)] * 2)
+            self.assertEqual(replies[0], replies[1])
+            self.assertIn(b"50c left", replies[0])
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (50,))
+            self.assertEqual(db.execute("SELECT quantity FROM character_inventory WHERE item_id='health_potion'")
+                             .fetchone(), (1,))
+            energy = pick(post(talk + wares, token), b"Energy Potion")
+            self.assertIn(b"Not enough coin", post(talk + energy, token))
+            # The potion restores a quarter of the pool.
+            handle, = db.execute("SELECT handle FROM character_inventory WHERE item_id='health_potion'").fetchone()
+            self.assertIn(b"Restored 25 HP", post(f"item/use/{handle:010d}", token))
+            # Spirits can't shop.
+            db.execute("UPDATE characters SET corpse_area = 4, corpse_x = 8, corpse_y = 8")
+            self.assertEqual(post(talk + wares, token), b"BLOCKED")
+
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -945,12 +983,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("characters/SATCHEL/enter", token), b"OK")
             cid = db.execute("SELECT character_id FROM characters WHERE name = 'SATCHEL'").fetchone()[0]
             db.execute("DELETE FROM character_inventory WHERE character_id = %s", (cid,))
-            for item_id, quantity in (("fish_stew", 2), ("leather_cap", 1), ("silver", 40), ("wolf_fang", 3)):
+            for item_id, quantity in (("fish_stew", 2), ("leather_cap", 1), ("wolf_fang", 3)):
                 db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,%s,%s)",
                            (cid, item_id, quantity))
+            db.execute("UPDATE characters SET copper = 4050 WHERE character_id = %s", (cid,))
             bag = post("screen/10/0/0", token).decode()
             self.assertTrue(bag.startswith("Wd84"))  # a top-down 4-column grid of 8 slots, ENTER opens screen 4
-            self.assertIn("40 SILVER", bag)  # silver is money, not a slot
+            self.assertIn("40S 50C", bag)  # money shows in the title, not as a slot
             self.assertIn("FISH STEW", bag)
             self.assertEqual(len(post("screen/1/4/0", token)), 128)
             self.assertEqual(len(post("screen/1/5/0", token)), 128)
@@ -1250,18 +1289,18 @@ class QuestAndRecoveryTest(unittest.TestCase):
             detail = post(f"quest/{entry}/0", hero)
             self.assertIn(b"Ready to turn in", detail)
             self.assertIn(b"Drillmaster Vale", detail)
-            self.assertIn(b"10 gold / 20 XP", detail)
+            self.assertIn(b"50c / 20 XP", detail)
             self.assertEqual(states(post, hero, "CADET"), (0, 0, 1, 3))
             check_gate(hero, False)
             self.assertEqual(post("talk/1/10/5/0", hero), b"BLOCKED")  # Too far from Vale.
-            balance = "SELECT gold,experience FROM characters WHERE name='CADET'"
+            balance = "SELECT copper,experience FROM characters WHERE name='CADET'"
             self.assertEqual(db.execute(balance).fetchone(), (0, 0))
             post("play/1/72/32", hero)
             post("play/1/72/40", hero)
             self.assertIn(b"Well struck", post("talk/1/10/5/0?menu=1", hero))
             replies = race([lambda: post("talk/1/10/5/1", hero)] * 2)
-            self.assertEqual(sum(b"10 gold / 20 XP" in reply for reply in replies), 1)
-            self.assertEqual(db.execute(balance).fetchone(), (10, 20))
+            self.assertEqual(sum(b"50c / 20 XP" in reply for reply in replies), 1)
+            self.assertEqual(db.execute(balance).fetchone(), (50, 20))
             self.assertEqual(post("journal/0", hero), b"L0")
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 1))
             self.assertEqual(post("discovery/1/0?h=CADET", hero)[13:33].strip(), b"QUEST: VALE")
@@ -1296,9 +1335,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                           (SELECT player_id FROM characters WHERE name='CADET')""")
             self.assertIn(b"Meet the Elder", post("talk/3/8/5/0?menu=1", hero))
             replies = race([lambda: post("talk/3/8/5/0?q=" + key, hero)] * 2)
-            self.assertEqual(sum(b"5 gold / 10 XP" in reply for reply in replies), 1)
+            self.assertEqual(sum(b"25c / 10 XP" in reply for reply in replies), 1)
             self.assertEqual(post("journal/0", hero), b"L0")
-            self.assertEqual(db.execute(balance).fetchone(), (15, 30))
+            self.assertEqual(db.execute(balance).fetchone(), (75, 30))
             self.assertEqual(db.execute("""SELECT completed,objective_counts FROM character_quests
                                            WHERE quest_id='meet_the_elder'""").fetchone(),
                              (True, {"speak_to/village_elder": 1}))
@@ -1320,12 +1359,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("cross/1/72/0/2", token), b"BLOCKED")
             post("play/1/72/40", token)
             self.assertIn(b"Well struck", post("talk/1/10/5/0", token))
-            self.assertIn(b"10 gold / 20 XP", post("talk/1/10/5/1", token))
+            self.assertIn(b"50c / 20 XP", post("talk/1/10/5/1", token))
             migrate()
             self.assertEqual(post("journal/0", token), b"L0")
-            self.assertNotIn(b"10 gold / 20 XP", post("talk/1/10/5/0", token))
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE name='VETERAN'").fetchone(),
-                             (10, 20))
+            self.assertNotIn(b"50c / 20 XP", post("talk/1/10/5/0", token))
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE name='VETERAN'").fetchone(),
+                             (50, 20))
 
     def test_ordered_walks_and_retries(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1443,23 +1482,23 @@ class QuestAndRecoveryTest(unittest.TestCase):
             cook = pick(menu, b"Cook fish")
             bait = pick(post(talk + shop, token), b"Bait x5")
             self.assertEqual(post(accept + bait, token), b"BLOCKED")
-            self.assertIn(b"Need more gold", post(talk + bait, token))
-            db.execute("UPDATE characters SET gold=30")
+            self.assertIn(b"Need more coin", post(talk + bait, token))
+            db.execute("UPDATE characters SET copper=263")
             bait = pick(post(talk + shop, token), b"Bait x5")
-            self.assertIn(b"Buy for 2 gold", post(talk + bait, token))
+            self.assertIn(b"Buy 10c", post(talk + bait, token))
             post("play/5/48/48", token)
             self.assertEqual(post(accept + bait, token), b"BLOCKED")
             post("play/5/40/48", token)
             replies = race([lambda: post(accept + bait, token)] * 2)
             self.assertEqual(replies[0], replies[1])
-            self.assertIn(b"28 gold left", replies[0])
+            self.assertIn(b"2s 53c left", replies[0])
             pole = pick(post(talk + shop, token), b"Fine Pole")
             self.assertEqual(post(accept + bait, token), b"BLOCKED")
-            self.assertIn(b"Buy for 25 gold", post(talk + pole, token))
+            self.assertIn(b"Buy 2s50c", post(talk + pole, token))
             self.assertIn(b"Pole equipped", post(accept + pole, token))
             owned = pick(post(talk + shop, token), b"Fine Pole")
             self.assertIn(b"Already equipped", post(talk + owned, token))
-            self.assertEqual(db.execute("SELECT gold FROM characters").fetchone(), (3,))
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (3,))
             post("play/5/48/48", token)
             cast = "play/5/48/48?fight=1&order=1&h=COOK"
             post(cast + "&d=7&s=1", token)  # Facing land.
@@ -1639,7 +1678,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest": 8}'
                           WHERE character_id=%s""", (cid,))
             self.assertEqual(marker(owner, "HUNTER", 10), 3)
-            self.assertEqual(db.execute("SELECT gold FROM characters WHERE character_id=%s", (cid,)).fetchone(), (0,))
+            self.assertEqual(db.execute("SELECT copper FROM characters WHERE character_id=%s", (cid,)).fetchone(), (0,))
             post("talk/3/10/5/0", owner)
             post("talk/3/10/5/1", owner)
             self.assertEqual(marker(owner, "HUNTER", 10), 0)
@@ -1723,7 +1762,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual((int(before_reward[3:13]), elder_marker(before_reward)), (0, 0))
             self.assertEqual(post(elder + "0", token)[:1], b"A")
             replies = race([lambda: post(bash + "1", token)] * 2)
-            self.assertEqual(sum(b"50 gold / 100 XP" in reply for reply in replies), 1)
+            self.assertEqual(sum(b"2s 50c / 100 XP" in reply for reply in replies), 1)
             unlocked = post(discover, token)
             self.assertEqual(post(discover, token), unlocked)
             self.assertEqual((unlocked[13:33].strip(), elder_marker(unlocked)), (b"QUEST: VILLAGE ELDER", 1))
@@ -1741,12 +1780,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             finish_objectives("miners_return")
             self.assertEqual(elder_marker(post(discover, token)), 3)
             self.assertIn(b"The carts are home.", post(elder + "0", token))
-            self.assertIn(b"55 gold / 110 XP", post(elder + "1", token))
+            self.assertIn(b"2s 75c / 110 XP", post(elder + "1", token))
             self.assertEqual(elder_marker(post(discover, token)), 1)
             self.assertIn(b"Our copper went into", post(elder + "0", token))
             self.assertEqual(post("journal/0", token), b"L0")
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                        (cid,)).fetchone(), (105, 1510))
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                        (cid,)).fetchone(), (525, 1510))
 
     def test_quest_menu_selects_by_id_and_credits_the_selected_speaker(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1795,7 +1834,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertTrue(post("journal/0", token).rstrip().endswith(b"1/1"))
             self.assertNotIn(b"? The Copper Bell", menu(bash, 0)[0])
             self.assertIn(b"A clear high note!", post(elder + "0?q=" + key, token))
-            self.assertIn(b"20 gold / 60 XP", post(elder + "1?q=" + key, token))
+            self.assertIn(b"1s / 60 XP", post(elder + "1?q=" + key, token))
             self.assertEqual(post("journal/0", token), b"L0")
 
     def test_fisherman_takes_six_carried_perch_and_pays_once(self):
@@ -1851,11 +1890,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("play/5/40/48", token)
                 self.assertIn(b"Six yellow perch!", post(talk + "0", token))
                 rewards = race([lambda: post(talk + "1", token)] * 2)
-                self.assertEqual(sum(b"60 gold / 120 XP" in reply for reply in rewards), 1)
+                self.assertEqual(sum(b"3s / 120 XP" in reply for reply in rewards), 1)
                 self.assertEqual(post("journal/0", token), b"L0")
                 self.assertNotIn(b"Yellow Perch", post("inventory/0", token))  # Reed kept all six.
-                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                            (cid,)).fetchone(), (60, 120))
+                self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (300, 120))
                 self.assertEqual(marker(post, token), 1)
                 self.assertIn(b"The perch still bite", post("accept/5/5/5", token))  # Lost first-run reply.
                 self.assertEqual(post("journal/0", token), b"L0")
@@ -1878,9 +1917,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     self.assertEqual(reply[10:11], b"5", (caught, reply[:40]))
                 post("play/5/40/48", token)
                 self.assertIn(b"Six yellow perch!", post(talk + "0", token))
-                self.assertIn(b"60 gold / 120 XP", post(talk + "1", token))
-                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                            (cid,)).fetchone(), (120, 240))
+                self.assertIn(b"3s / 120 XP", post(talk + "1", token))
+                self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (600, 240))
 
     def test_perch_delivery_uses_current_inventory_and_pays_once(self):
         key = choice_key("perch_for_the_village")
@@ -1953,13 +1992,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 handle = post("inventory/0", token)[2:12].decode()
                 rewards = race([lambda: post(elder + "1" + select, token)] * 2)
                 self.assertCountEqual([reply[21:41].strip() for reply in rewards],
-                                      [b"30 gold / 50 XP", b"Supper is served!"])
+                                      [b"1s 50c / 50 XP", b"Supper is served!"])
                 self.assertIn(b"Stack changed", post("item/discard/" + handle, token))
                 self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
                 self.assertEqual(post("journal/0", token), b"L0")
                 self.assertEqual(post(audio, token)[107:], b"$")
-                self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                            (cid,)).fetchone(), (30, 50))
+                self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (150, 50))
                 db.execute("UPDATE player_positions SET area_id=5,x=40,y=48 WHERE player_id=%s", (pid,))
                 self.assertNotIn(key.encode(), post(reed + "0?menu=1", token))
                 self.assertIn(b"See those reeds?", post(reed + "0", token))
@@ -1991,7 +2030,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"5/5"))
                 self.assertEqual(post(audio, token)[107:], b'"')
                 self.assertIn(b"Hand over 3 perch", post("talk/3/8/5/0" + select, token))
-                self.assertIn(b"30 gold / 50 XP", post("talk/3/8/5/1" + select, token))
+                self.assertIn(b"1s 50c / 50 XP", post("talk/3/8/5/1" + select, token))
                 self.assertEqual(post("inventory/0", token), b"L0")
 
     def test_abandoned_repeat_preserves_saved_prerequisite_and_rechecks_level(self):
@@ -2057,9 +2096,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"? A Perch Census", post("talk/3/10/5/0?menu=1", token))
             self.assertIn(b"Two Yellow Perch!", post(talk, token))
             reward = "talk/3/10/5/1?q=" + key
-            self.assertIn(b"35 gold / 70 XP", post(reward, token))
+            self.assertIn(b"1s 75c / 70 XP", post(reward, token))
             post(reward, token)
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters").fetchone(), (35, 70))
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters").fetchone(), (175, 70))
             self.assertIn(b"Yellow Perch x10", post("inventory/0", token))
 
     def test_existing_perch_census_gets_inventory_credit_without_reaccepting(self):
@@ -2076,7 +2115,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"A Perch Census 2/2", post("journal/0", token))
             key = choice_key("minnow_census")
             self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
-            self.assertIn(b"35 gold / 70 XP", post("talk/3/10/5/1?q=" + key, token))
+            self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/5/1?q=" + key, token))
             self.assertIn(b"Yellow Perch x10", post("inventory/0", token))
 
     def test_collection_credits_owned_fish_and_new_catches_once(self):
@@ -2105,7 +2144,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/2"))
                 db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
                 self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
-                self.assertIn(b"35 gold / 70 XP", post("talk/3/10/5/1?q=" + key, token))
+                self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/5/1?q=" + key, token))
                 self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
 
     def test_chain_checks_all_saved_completions_and_level_when_opening_and_accepting(self):
@@ -2200,12 +2239,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 level(1)
                 self.assertIn(b"The carts got in", post(bash + "0", owner))
                 replies = race([lambda: post(bash + "1", owner)] * 2)
-                self.assertEqual(sum(b"50 gold / 100 XP" in reply for reply in replies), 1)
+                self.assertEqual(sum(b"2s 50c / 100 XP" in reply for reply in replies), 1)
                 self.assertEqual(sum(b"The mine is working" in reply for reply in replies), 1)
                 self.assertIn(b"The packs are tied", post(bash + "0", owner))
-                self.assertIn(b"80 gold / 160 XP", post(bash + "1", owner))
-                self.assertEqual(db.execute("SELECT gold FROM characters WHERE character_id=%s",
-                                            (cid,)).fetchone(), (130,))
+                self.assertIn(b"4s / 160 XP", post(bash + "1", owner))
+                self.assertEqual(db.execute("SELECT copper FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone(), (650,))
                 self.assertEqual(post("journal/0", owner), b"L0")
 
     def test_village_request_and_abandoned_offer_retry(self):
@@ -2219,7 +2258,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post(accept, token)
             db.execute("UPDATE character_quests SET defeats=6 WHERE character_id=%s", (cid,))
             self.assertIn(b"The road is quiet", post(talk + "0", token))
-            self.assertIn(b"50 gold / 100 XP", post(talk + "1", token))
+            self.assertIn(b"2s 50c / 100 XP", post(talk + "1", token))
             self.assertIn(b"Two wolves wait", post(talk + "0", token))
             self.assertIn(b"from Wolf Forest?", post(talk + "1", token))
             self.assertIn(b"Drive off both", post(accept, token))
@@ -2324,13 +2363,16 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
             self.assertEqual(post("talk/3/8/5/9", token), b"BLOCKED")
             replies = race([lambda: post(talk, token), lambda: post(talk, token)])
-            self.assertEqual(sum(b"50 gold / 100 XP" in r for r in replies), 1)
+            self.assertEqual(sum(b"2s 50c / 100 XP" in r for r in replies), 1)
             self.assertEqual(sum(b"Safe travels" in r for r in replies), 1)
             self.assertIn(b"Bash's Wolf Hunt 8/8", post("journal/0", token))
             post(f"abandon/{entry}", token)
             self.assertIn(b"Safe travels", post("accept/3/8/5", token))
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                        (cid,)).fetchone(), (50, 11000 + 8 * 24 + 100))
+            # 2s 50c reward on top of the copper the eight wolves dropped.
+            copper, experience = db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                            (cid,)).fetchone()
+            self.assertEqual(experience, 11000 + 8 * 24 + 100)
+            self.assertGreaterEqual(copper, 250 + 8 * 2)
             self.assertEqual(post("sheet/0?xp=1", token)[108:].strip(), b"XP 92 / 4500")
             self.assertEqual(post("characters", token)[9:11], b"07")
             self.assertIn(b"I owe you for that.", post(bash, token))
@@ -2343,8 +2385,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute(potions, (cid,)).fetchone()[0], before + 1)
             self.assertIn(b"The flock's out!", post(bash, token))
             self.assertEqual(post("journal/0", token), b"L0")
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters WHERE character_id=%s",
-                                        (cid,)).fetchone(), (100, 11000 + 8 * 24 + 200))
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
+                                        (cid,)).fetchone(), (copper + 250, 11000 + 8 * 24 + 200))
 
     def test_inventory_actions_and_stack_revisions(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -2397,7 +2439,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE room_presence SET last_seen=extract(epoch from now())-86400 WHERE player_id=%s", (pid,))
             self.assertEqual(post(poll, owner)[1:7], b"100011")
 
-    def test_bash_fenris_follow_up_pays_only_silver_xp_and_wearable_pants_once(self):
+    def test_bash_fenris_follow_up_pays_only_coin_xp_and_wearable_pants_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
             post("characters/0/0/0/0/TRACKER", token)
@@ -2416,10 +2458,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
             select = "?q=" + choice_key("hunt_for_fenris")
             self.assertEqual(post(bash + "0" + select, token), b"BLOCKED")
             self.assertIn(b"The packs are tied", post(bash + "0", token))
-            self.assertIn(b"80 gold / 160 XP", post(bash + "1", token))
+            self.assertIn(b"4s / 160 XP", post(bash + "1", token))
             self.assertIn(b"! Hunt for Fenris", post(bash + "0?menu=1", token))
             self.assertIn(b"The horses made it.", post(bash + "0" + select, token))
-            self.assertIn(b"two silver coins", post(bash + "1" + select, token))
+            self.assertIn(b"two silver.", post(bash + "1" + select, token))
             self.assertIn(b"Pine", post("accept/3/10/5" + select, token))
             self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
 
@@ -2436,20 +2478,19 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(post(strike, token)[10:11], b"6")
             self.assertIn(b"Hunt for Fenris 1/1", post("journal/0", token))
             db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
-            before = db.execute("SELECT gold,experience FROM characters").fetchone()
-            silver, = db.execute("SELECT quantity FROM character_inventory WHERE item_id='silver'").fetchone()
+            before = db.execute("SELECT copper,experience FROM characters").fetchone()
             self.assertIn(b"pants are yours.", post(bash + "0" + select, token))
             reward = bash + "1" + select
             reply = post(reward, token)
-            for line in (b"500 XP", b"2 x Silver", b"1 x Gray Pants"):
+            for line in (b"2s / 500 XP", b"1 x Gray Pants"):
                 self.assertIn(line, reply)
             self.assertNotIn(b"gold", reply)
             post(reward, token)
             self.assertNotIn(b"Hunt for Fenris", post(bash + "0?menu=1", token))
-            self.assertEqual(db.execute("SELECT gold,experience FROM characters").fetchone(),
-                             (before[0], before[1] + 500))
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters").fetchone(),
+                             (before[0] + 200, before[1] + 500))
             items = dict(db.execute("SELECT item_id,quantity FROM character_inventory ORDER BY item_id"))
-            self.assertEqual((items["silver"], items["gray_pants"]), (silver + 2, 1))
+            self.assertEqual(items["gray_pants"], 1)
             index = list(items).index("gray_pants")
             self.assertIn(b"1Gray Pants x1", post("inventory/0?rarity=1", token))
             self.assertIn(b"EQUIPPED", post(f"screen/5/{index}/0", token))
@@ -2485,12 +2526,14 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post(poll, observer)[11:17], b"1ODHI!")
             self.assertEqual(post("inventory/0", observer), b"L0")
             stacks = dict(db.execute("SELECT item_id,quantity FROM character_inventory"))
-            self.assertEqual((stacks["silver"], stacks["wolf_pelt"]), (5, 2))
+            self.assertEqual(stacks["wolf_pelt"], 2)
+            copper = db.execute("SELECT copper FROM characters WHERE name = 'HUNT'").fetchone()[0]
+            self.assertTrue(150 <= copper <= 300 + 8 * 8)  # Fenris's coin, plus any from the den's wolves
             self.assertEqual(dict(db.execute("SELECT name, defeats FROM characters JOIN character_quests "
                                              "USING(character_id)")), {"HUNT": 1, "LOOK": 0})
             notice = post("discovery/9/0?h=HUNT", fighter)
             self.assertEqual(len(notice), 107)
-            self.assertTrue(notice[13:33].startswith(b"+5S +"))
+            self.assertRegex(notice[13:33], rb"^\+[0-9]S")
             ack = int(notice[3:13])
             self.assertGreater(ack, 0)
             self.assertEqual(post(f"discovery/9/{ack}?h=LOOK", observer)[3:13], b"0000000000")

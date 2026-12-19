@@ -1,8 +1,10 @@
 id: fenris
 name: Fenris Loot
+copper_min: 150
+copper_max: 300
 entries:
-  - {item_id: silver, quantity: 5, chance_percent: 100}
   - {item_id: wolf_pelt, quantity: 2, chance_percent: 100}
   - {item_id: wolf_fang, quantity: 1, chance_percent: 75}
   - {item_id: health_potion, quantity: 1, chance_percent: 50}
   - {item_id: fenris_claw, quantity: 1, chance_percent: 25}
+  - {item_id: leather_armor, quantity: 1, chance_percent: 15}

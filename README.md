@@ -15,7 +15,7 @@ way your hero faces. For example, stand directly below a fresh dummy, push up
 once and press a side button three times, at least half a second apart, to
 break it.
 When Vale's marker turns into a gold **?**, walk into Vale again to collect
-**10 gold and 20 XP** and open both leaves of the north gate for your hero.
+**50 copper and 20 XP** and open both leaves of the north gate for your hero.
 Speak to Vale again for **Meet the Elder**. Go north through the courtyard
 to Village Exterior and speak to the Village Elder to finish it. Follow the
 village road north to Forest Entrance. Its east trail leads to Grobers Lake.
@@ -28,19 +28,25 @@ Ordinary wolves take three hits and return after three minutes.
 
 Starting at level 5, turn in **The Mountain Expedition** to Bash to unlock
 **Hunt for Fenris**. Accept the hunt before killing Fenris. Return to Bash
-for 2 silver, 500 XP and Gray Pants (+1 armor). Press **7**, open Inventory,
+for 2 silver (200 copper), 500 XP and Gray Pants (+1 armor). Press **7**, open Inventory,
 select the pants and press **ENTER** to inspect them, then **ENTER** to equip.
 
-The killing blow automatically puts loot in your bag. Ordinary wolves drop
-something about 96% of the time, usually silver. Fenris always drops five
-silver and two wolf pelts, with chances for a fang, a potion and his
-exclusive Fenris Claw. In the [loot notice](docs/screenshots/wolf-loot.png),
-`+5S +WOLF FANG +2` means five silver, a fang and two other item stacks.
-Press **9** for your bag. Silver stacks separately from shop gold.
+Lelia's money is copper, silver and gold: 100 copper make a silver and 100
+silver a gold. The killing blow automatically puts loot in your bag. Every
+wolf drops a few copper, and now and then a pelt, a fang, a potion or a piece
+of gear. Fenris drops 1s 50c to 3s and two wolf pelts, with chances for a fang,
+a potion, leather armor and his exclusive Fenris Claw. In the
+[loot notice](docs/screenshots/wolf-loot.png), `+6C +WOLF FANG +2` means six
+copper, a fang and two other item stacks. Press **9** for your bag; your coin
+shows in its title.
+
+In the Village Market, Herbalist Wren stands between the weapon and armor
+stalls and sells Health Potions and Energy Potions (each restores a quarter of
+the pool) for 1 silver each: walk into her and choose **Browse wares**.
 
 In Village Exterior, walk north through the [door under the copper bell](docs/screenshots/copper-bell-door.png)
 on the right. Inside [The Copper Bell Inn](docs/screenshots/copper-bell-inn.png),
-walk up to Innkeeper Branst in the center aisle to **Sell goods** for gold
+walk up to Innkeeper Branst in the center aisle to **Sell goods** for coin
 or **Set as Home**. Stairs in the southeast corner lead to the
 [Copper Bell Basement](docs/screenshots/copper-bell-basement.png).
 Each hero can have one Home across all chapters. Setting another replaces it.
@@ -122,7 +128,7 @@ INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
 **JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
 
 The bag shows eight items as 16x16 icons in two rows of four, with how many
-you carry under each and silver in the title. The disc moves the arrow, and
+you carry under each and your coin in the title. The disc moves the arrow, and
 the selected item's name and use show below. **ENTER** opens it: choose
 **USE** (food and potions), **EQUIP** (gear) or **DESTROY**, which asks once
 (**DESTROY ALL 3?**: **ENTER** destroys, **CLEAR** keeps). More than eight

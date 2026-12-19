@@ -15,10 +15,12 @@ class NpcDefinition(WorldDefinition):
     quest_ids: IdList = ()
     fishing_shop: bool = False
     recipe_ids: IdList = ()
-    # Services in the NPC's menu: a vendor's wares (coming once Lelia has
-    # coin), a class trainer (new moves, and resetting talents), or a spirit
+    # Services in the NPC's menu: a vendor's wares, a class trainer (new moves, and resetting talents), or a spirit
     # healer who returns a spirit to life where it stands.
-    role: Literal["weapon_vendor", "armor_vendor", "trainer", "innkeeper", "spirit_healer"] | None = None
+    role: Literal["weapon_vendor", "armor_vendor", "potion_vendor", "trainer", "innkeeper",
+                  "spirit_healer"] | None = None
+    # Items a vendor sells, each at its item price (in copper).
+    wares: IdList = ()
     trainer_class: HeroClass | None = None
     # What a vendor or trainer says when there is nothing to offer yet.
     greeting: DialogueLines | None = None
