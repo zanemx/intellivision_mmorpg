@@ -30,7 +30,7 @@ import screens
 import chapters
 from coins import coins
 import shop
-from bodies import MAILBOX, body_block, body_cells
+from bodies import MAILBOX, body_block, body_cells, spot_block
 import inn
 import service_orders
 import social
@@ -144,7 +144,7 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
               combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
-              elite: bool = False, stance: int = 0, bodies: bool = False) -> str:
+              elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -282,6 +282,8 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             if bodies:
                 room = body_space(prefix, block, heroes)
                 block += body_block(body_cells(connection, area_id, chapter, now), room)
+                if spots:
+                    block += spot_block(forest.harvest_spots(now), body_space(prefix, block, heroes))
             return prefix + block + heroes
     return "".join(
         f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
@@ -365,10 +367,11 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                 fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None, elite: bool = False,
-                b: bool = False, player: int = Depends(player_id)) -> str:
-    """`b=1` adds the bodies on the ground to a combat reply."""
+                b: bool = False, n: bool = False, player: int = Depends(player_id)) -> str:
+    """`b=1` adds the bodies on the ground to a combat reply; with it, `n=1` adds harvest spots."""
     return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None,
-                     audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b)
+                     audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b,
+                     spots=fight and b and n)
 
 
 def hero_is_spirit(player: int) -> bool:
@@ -693,16 +696,17 @@ def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
-              fight: bool = False, d: Annotated[int, Query(ge=0, le=8)] = 0,
+              fight: bool = False, d: Annotated[int, Query(ge=0, le=9)] = 0,
               s: Annotated[int | None, Query(ge=0, le=999)] = None, audio: bool = False,
               order: bool = False, h: str | None = None, elite: bool = False,
-              t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False,
+              t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
               player: int = Depends(player_id)) -> str:
     """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
-                     ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b)
+                     ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
+                     spots=fight and b and n)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,

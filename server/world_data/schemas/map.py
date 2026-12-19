@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Annotated
+from typing import Literal, Annotated
 
 from pydantic import AfterValidator, Field, PlainSerializer, model_validator
 
@@ -45,6 +45,11 @@ SpawnPoints = Annotated[
 ]
 
 
+class HarvestNode(ContentModel):
+    at: TilePosition
+    kind: Literal["copper_node", "honeyweed"]
+
+
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
@@ -56,6 +61,8 @@ class MapDefinition(WorldDefinition):
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
     monster_spawns: WorldSequence[MonsterSpawn] = ()
+    # Gathering spots (mining, herbalism) heroes stand on and press a side button.
+    harvest_nodes: WorldSequence[HarvestNode] = ()
 
     def is_walkable(self, position: TilePosition) -> bool:
         return self.terrain[position.y][position.x] in WALKABLE
@@ -87,7 +94,10 @@ class MapDefinition(WorldDefinition):
                 raise ValueError(f"fishing spot at ({pos.x}, {pos.y}) requires fishable water")
         if self.area_id is not None and not any("S" in row for row in self.terrain):
             raise ValueError("a ROM area requires at least one S player spawn tile")
-        for pos in (*self.spawn_points.values(), *monsters):
+        nodes = [node.at for node in self.harvest_nodes]
+        if len(set(nodes)) != len(nodes) or set(nodes) & set(gates):
+            raise ValueError("harvest nodes must be distinct and off gates")
+        for pos in (*self.spawn_points.values(), *monsters, *nodes):
             if not self.is_walkable(pos):
                 raise ValueError(f"placement at ({pos.x}, {pos.y}) requires a walkable tile")
         for transition in self.transitions:

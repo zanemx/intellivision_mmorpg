@@ -143,6 +143,12 @@ This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
 percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
+A map can list `harvest_nodes`, each `{at: {x, y}, kind: copper_node}` or
+`kind: honeyweed`, on distinct walkable tiles off the gates. A monster with
+`skinnable: true` leaves its body where it died for five minutes. Heroes stand
+on a node or body and press a side button; until gathering professions exist,
+the realm tells them which training they need.
+
 Heroes must learn fishing from an NPC with `fishing_trainer: true` (**Learn
 fishing**, 10 copper). A quest with `requirements: {trained: [fishing]}` is
 offered only to heroes who have trained. Heroes carry a `fishing_rod` or the `fine_pole` to cast. An NPC with

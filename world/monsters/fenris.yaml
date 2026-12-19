@@ -6,3 +6,4 @@ max_health: 18
 attack: 5
 respawn_seconds: 600
 loot_table_id: fenris
+skinnable: true

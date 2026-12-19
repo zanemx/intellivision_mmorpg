@@ -135,6 +135,11 @@ the selected item's name and use show below. **ENTER** opens it: choose
 kinds of item continue on a second bag page below the first. **CLEAR** goes
 back; at the bag, it closes it.
 
+Copper nodes (an orange **@**) and honeyweed (a yellow **\***) grow in the
+forest, and slain wolves leave a gray body for five minutes. Stand on one and
+press a side button with no enemy in reach: for now the lower left tells you
+which profession to learn (mining, herbalism or skinning).
+
 Fishing has to be learned: walk into Fisherman Reed at Grobers Lake and
 choose **Learn fishing 10c** (it costs 10 copper). His fishing quests, and the
 other perch quests, open only after the lesson. You also need a rod in your bag. Fishmonger Tull,

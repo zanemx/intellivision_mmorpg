@@ -796,6 +796,7 @@ A combat reply contains the following fields, in order.
 | 1 | Literal `!` ending the wolf list |
 | 8 | Social block (below) |
 | 2 + 2 per body | With `&b=1`: the body block (below) |
+| 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
 The social block is `$` followed by seven characters, each `-` when absent:
@@ -812,6 +813,16 @@ index. A body is a spirit's (where it fell) or one left by a hero who returned
 to life in the last five minutes, at the body or through the Angel of Rest.
 Only heroes in the caller's chapter count, and the realm sends only as many as
 fit in the 129-byte mailbox. The ROM draws them in gray.
+
+With `&n=1` as well, the body block is followed by `^`, a count digit (0–6)
+and, per harvest spot, its column and row (ASCII `A` plus the card index) and a
+kind: `C` a copper node ready to mine (`c` once used, for later), `H` honeyweed
+and `W` a skinnable monster's body, which lies where the monster died for five
+minutes. Only spots that fit in the mailbox are sent. `&d=9` on a movement
+request acts on the hero's own card: on a spot, the loot notice says which
+training it needs (`LEARN MINING FIRST`, `LEARN HERBALISM`, `LEARN SKINNING`);
+no gathering profession can be learned yet. It consumes the serial and returns
+result 0.
 
 ### `POST /v1/say/{phrase}` and `POST /v1/party/{choice}` (token)
 

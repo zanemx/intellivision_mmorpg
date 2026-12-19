@@ -6,3 +6,4 @@ max_health: 12
 attack: 20
 move_seconds: 1.75
 loot_table_id: forest_wolf
+skinnable: true

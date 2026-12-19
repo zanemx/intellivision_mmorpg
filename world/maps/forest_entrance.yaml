@@ -41,3 +41,6 @@ monster_spawns:
       - {x: 5, y: 3}
       - {x: 13, y: 5}
       - {x: 6, y: 8}
+harvest_nodes:
+  - {at: {x: 16, y: 2}, kind: copper_node}
+  - {at: {x: 3, y: 9}, kind: honeyweed}
