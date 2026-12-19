@@ -106,7 +106,8 @@ CONST LOAD_HOME = 30       ' /v1/home/{area}?menu=1&h=... or ?q=...&h=...
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
 ' side buttons are ignored for PAD_QUIET frames after any keypad contact.
-' Menus are named by their key. 2/4/6/8 attack up/left/right/down.
+' Menus are named by their key. The side buttons attack the way the hero
+' faces; keypad 2/4/6/8 are free for later actions.
 CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' resume, return Home or change heroes
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
@@ -730,7 +731,13 @@ play:
 check_clock:
     #clock_tick = #clock_tick + 1
     IF #clock_tick >= 20 THEN #clock_tick = 0 : GOSUB fetch_clock
-    IF #spirit_paint THEN #spirit_paint = 0 : GOTO return_to_map  ' Gray or color again.
+    IF #spirit_paint THEN
+        ' Gray or color again. Back to life, fetch the room again: figures
+        ' only spirits see (the Angel of Rest) go away.
+        #spirit_paint = 0
+        IF #spirit = 0 THEN GOTO load_current_area
+        GOTO return_to_map
+    END IF
     IF #corpse_due THEN #corpse_due = 0 : GOSUB fetch_corpse : GOSUB draw_hud
     IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
     GOTO play
@@ -892,7 +899,7 @@ reset_world: PROCEDURE
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
-    #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0
+    #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
     #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
     SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
@@ -930,7 +937,7 @@ END
 
 ' Status bar: name and level on the left; the right side is kept for a target.
 draw_hud: PROCEDURE
-    IF #notice_frames THEN GOSUB draw_notice : RETURN
+    IF #notice_frames THEN IF #notice_at = 0 THEN GOSUB draw_notice : RETURN
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
     NEXT cell
@@ -992,6 +999,7 @@ END
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
+    IF #notice_at THEN IF ecell >= 200 THEN RETURN  ' a system message covers the bottom row
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
     #ecard = 0
@@ -1076,10 +1084,8 @@ read_map_keys: PROCEDURE
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
-    IF #pad_key = 2 THEN #shoot_dir = IN_UP
-    IF #pad_key = 4 THEN #shoot_dir = IN_LEFT
-    IF #pad_key = 6 THEN #shoot_dir = IN_RIGHT
-    IF #pad_key = 8 THEN #shoot_dir = IN_DOWN
+    ' A side button attacks the way the hero faces (or fishes, at the shore).
+    IF (#pad_now AND $E0) AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
     RETURN
 END
 
@@ -1477,33 +1483,40 @@ append_discovery: PROCEDURE
     RETURN
 END
 
-' Keypad 5: a warrior switches between offensive and defensive stance. Casters
-' will switch spells here once they have more than one. Shown on the HUD row.
+' Keypad 5 switches stance, shown on the HUD row and sent with each attack:
+' warrior offensive/defensive, priest shadow (harm) / holy (heal), mage
+' fire (damage) / ice (less damage, freezes).
 toggle_stance: PROCEDURE
-    IF hero_cls = 0 THEN
-        #stance = 1 - #stance
-        #qi = #stance * 20
-    ELSE
-        #qi = 40
-    END IF
+    #stance = 1 - #stance
+    #qi = 8 + (hero_cls * 2 + #stance) * 9
     GOSUB table_notice
     RETURN
 END
 
-' Shows the 20-character line at stance_text(#qi) on the HUD row for 2 seconds.
+
+' Shows the 20-character line at stance_text(#qi) as a system message, with a tink.
 table_notice: PROCEDURE
-    FOR #pk = 0 TO 19 : #notice_text(#pk) = stance_text(#qi + #pk) : NEXT #pk
-    #notice_color = 6 : #notice_frames = 120 : GOSUB draw_notice
+    FOR #pk = 0 TO 19
+        #notice_text(#pk) = 32
+        IF #pk < 8 THEN #notice_text(#pk) = stance_text(#pk)
+        IF #pk >= 8 AND #pk < 17 THEN #notice_text(#pk) = stance_text(#qi + #pk - 8)
+    NEXT #pk
+    #notice_color = 6 : #tink_frames = 8 : #notice_frames = 120
+    GOSUB bottom_notice
     RETURN
 END
 
 ghost_inks:
     DATA 7,$1000,0  ' white, gray, black
 
-stance_text:
-    DATA 83,84,65,78,67,69,58,32,79,70,70,69,78,83,73,86,69,32,32,32
-    DATA 83,84,65,78,67,69,58,32,68,69,70,69,78,83,73,86,69,32,32,32
-    DATA 79,78,76,89,32,79,78,69,32,83,80,69,76,76,32,89,69,84,32,32
+stance_text:  ' STANCE: then six 9-letter names
+    DATA 83,84,65,78,67,69,58,32
+    DATA 79,70,70,69,78,83,73,86,69
+    DATA 68,69,70,69,78,83,73,86,69
+    DATA 83,72,65,68,79,87,32,32,32
+    DATA 72,79,76,89,32,32,32,32,32
+    DATA 70,73,82,69,32,32,32,32,32
+    DATA 73,67,69,32,32,32,32,32,32
 
 ' A hero standing on the road (path tile 1) is shown as a sprite when one is
 ' free, so the road stays under it instead of a card with grass behind it.
@@ -1927,6 +1940,7 @@ apply_social: PROCEDURE
                 IF rh = local_slot THEN #bang_ink = 2 ELSE #bang_ink = $1000
             END IF
             #notice_color = #bang_ink AND 7 : IF #bang_ink = $1000 THEN #notice_color = 7
+            GOSUB clear_bottom_notice
             #notice_frames = 120 : GOSUB draw_notice
             #bang_slot = rh : #bang_frames = 120
         END IF
@@ -2129,6 +2143,14 @@ END
 
 
     ASM ORG $D000
+
+notice_frame: PROCEDURE
+    #notice_frames = #notice_frames - 1
+    IF #notice_frames THEN RETURN
+    IF #notice_at = 0 THEN #fish_message = ABSENT : GOSUB draw_hud
+    GOSUB clear_bottom_notice
+    RETURN
+END
 
 ' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
 ' a ragged line of eight moths sweeps down over three seconds, painting the
@@ -2417,6 +2439,7 @@ combat_roster:
             ecell = #wolves(#i) : GOSUB draw_cell
         NEXT #i
     END IF
+    IF #combat AND #next_hp < #hp AND #spirit = 0 THEN #hurt_frames = 9
     IF #combat = 0 OR #hp <> #next_hp OR #energy <> #next_energy THEN
         #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
     END IF
@@ -2437,22 +2460,22 @@ combat_roster:
     RETURN
 END
 
-' One swing or shot per press. All classes face the chosen direction.
-' The side button casts a line when the hero faces fishable water.
+' One swing or shot per side-button press, the way the hero faces. Facing
+' fishable water from shore, a side button or ENTER casts a line instead.
 attack_input: PROCEDURE
     IF #held_menu OR #spirit THEN RETURN  ' A spirit can neither fight nor fish.
-    IF #shoot_dir = 0 AND (#pad_now AND $E0) = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
+    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
     IF #button_held THEN RETURN
     #button_held = 1
     IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
-    IF #shoot_dir = 0 THEN
-        IF #shore_cell = ABSENT THEN RETURN
+    IF #shore_cell <> ABSENT THEN
         #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
         #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
         ecell = #fish_cell : GOSUB draw_cell
         RETURN
     END IF
-    #facing = #shoot_dir : #shot = #facing
+    IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
+    #shot = #facing
     IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
         ' Show the cast immediately, including a tap made midway through a step.
@@ -2554,12 +2577,17 @@ start_effect: PROCEDURE
 END
 
 place_bolt: PROCEDURE
-    ' Alternate white and cyan spark shapes while moving pixel by pixel.
-    #bolt_art = $0917
-    IF (#bolt_pixels AND 4) THEN #bolt_art = $1919
+    ' Alternate two spark shapes in the stance's colors while moving pixel by
+    ' pixel: shadow purple/blue, holy yellow/white, fire red/orange, ice
+    ' white/cyan.
+    #bolt_art = $0910 + bolt_inks((hero_cls * 2 + #stance) * 2)
+    IF (#bolt_pixels AND 4) THEN #bolt_art = $0918 + bolt_inks((hero_cls * 2 + #stance) * 2 + 1)
     SPRITE 7,$0208 + #bolt_x,$0108 + #bolt_y + 8,#bolt_art
     RETURN
 END
+
+bolt_inks:
+    DATA 7,$1001,7,$1001,$1007,1,6,7,2,$1002,7,$1001
 
 effect_frame: PROCEDURE
     IF #bolt_pixels THEN
@@ -2596,7 +2624,9 @@ sound_frame: PROCEDURE
         #cast_frames = #cast_frames - 1
         SOUND 0,70 + #cast_frames * 18,#cast_frames
     END IF
-    IF #hit_frames THEN
+    GOSUB extra_sounds
+    IF #hurt_frames THEN
+    ELSEIF #hit_frames THEN
         IF #whoosh_frames THEN #whoosh_frames = 0 : SOUND 4,9,$28
         #hit_frames = #hit_frames - 1
         SOUND 1,720 - #hit_frames * 95,#hit_frames * 2
@@ -3676,9 +3706,81 @@ fire_frames:
     DATA $0000,$0800,$761C,$7E3C
     DATA $0200,$0C28,$763E,$7E3C
 
+
+
+
+
+
+' Keep roster, vitals and wolves in a single FujiNet exchange.
+append_fight: PROCEDURE
+    FOR fn_i = 0 TO 32
+        POKE FN_TX + fn_payload, fight_query(fn_i)
+        fn_payload = fn_payload + 1
+    NEXT fn_i
+    GOSUB append_hero_query
+    IF request_kind = MOVE_IN_ROOM THEN
+        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
+        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
+        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
+        POKE FN_TX + fn_payload + 6,61
+        POKE FN_TX + fn_payload + 7,48 + #serial / 100
+        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
+        POKE FN_TX + fn_payload + 9,48 + #serial % 10
+        POKE FN_TX + fn_payload + 10,38 : POKE FN_TX + fn_payload + 11,116  ' &t= stance
+        POKE FN_TX + fn_payload + 12,61 : POKE FN_TX + fn_payload + 13,48 + #stance
+        fn_payload = fn_payload + 14
+    END IF
+    RETURN
+END
+
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
     ASM DATA_RETURN:
+
     ASM ORG $F000
+
+' System messages (stance, realm notices) show at the lower left, over the
+' bottom row of the map, until #notice_frames runs out; the row is then
+' redrawn. Chat stays on the top row (#notice_at = 0).
+bottom_notice: PROCEDURE
+    GOSUB clear_bottom_notice
+    #notice_len = 0
+    FOR #pk = 0 TO 19 : IF #notice_text(#pk) <> 32 THEN #notice_len = #pk + 1
+    NEXT #pk
+    #notice_at = 220
+    GOSUB draw_notice
+    RETURN
+END
+
+clear_bottom_notice: PROCEDURE
+    IF #notice_at = 0 THEN RETURN
+    #notice_at = 0
+    FOR ecell = 200 TO 219 : GOSUB draw_cell : NEXT ecell
+    RETURN
+END
+
+' A short high tink (stance change) on the cast channel, and a burst of noise
+' when a bite lands (#hurt_frames), sharing channel B's noise mix with the swing.
+extra_sounds: PROCEDURE
+    IF #tink_frames THEN
+        #tink_frames = #tink_frames - 1
+        SOUND 0,40 + (8 - #tink_frames) * 2,#tink_frames + 4
+        IF #tink_frames = 0 THEN SOUND 0,1,0
+    END IF
+    IF #hurt_frames THEN
+        #hurt_frames = #hurt_frames - 1
+        IF #hurt_frames THEN
+            SOUND 4,hurt_noise(#hurt_frames),$2A
+            SOUND 1,,#hurt_frames + 5
+        ELSE
+            SOUND 1,,0 : SOUND 4,9,$28
+        END IF
+    END IF
+    RETURN
+END
+
+hurt_noise:
+    DATA 0,14,12,10,8,6,4,3,2
+
 
 ' The character sheet borrows GRAM 26 and up for its labels, including the
 ' moth, vine and gray letters at 39-51; menus and the loading moth need them back.
@@ -3735,7 +3837,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.1"
+    ASM @@version: STRING "v0.2.2"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -4213,25 +4315,6 @@ enter_suffix:
 delete_suffix:
     DATA 47,100,101,108,101,116,101   ' /delete
 
-' Keep roster, vitals and wolves in a single FujiNet exchange.
-append_fight: PROCEDURE
-    FOR fn_i = 0 TO 32
-        POKE FN_TX + fn_payload, fight_query(fn_i)
-        fn_payload = fn_payload + 1
-    NEXT fn_i
-    GOSUB append_hero_query
-    IF request_kind = MOVE_IN_ROOM THEN
-        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
-        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
-        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
-        POKE FN_TX + fn_payload + 6,61
-        POKE FN_TX + fn_payload + 7,48 + #serial / 100
-        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
-        POKE FN_TX + fn_payload + 9,48 + #serial % 10
-        fn_payload = fn_payload + 10
-    END IF
-    RETURN
-END
 
 append_hero_query: PROCEDURE
     POKE FN_TX + fn_payload,104 : POKE FN_TX + fn_payload + 1,61  ' h=
@@ -5127,7 +5210,7 @@ quest_volume:
     DATA 0,5,7,8,9,10,11,12
 
 reset_notice: PROCEDURE
-    #notice_frames = 0
+    #notice_frames = 0 : #notice_at = 0
     #ready_seen = ABSENT : #chime_frames = 0
     FOR #qi = 0 TO 9 : #notice_id(#qi) = 48 : NEXT #qi
     RETURN
@@ -5192,7 +5275,7 @@ fetch_discovery: PROCEDURE
     IF #new_notice AND #notice_frames = 0 AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
-        #notice_color = 7 : #notice_frames = 180 : GOSUB draw_notice
+        #notice_color = 7 : #notice_frames = 180 : GOSUB bottom_notice
         #quest_tick = 8
     END IF
 discovery_done:
@@ -5203,18 +5286,18 @@ END
 quest_divisors:
     DATA 1,4,16
 
+
+
+' Keep each cell's color-stack bit so the room's lighting stays in step.
 draw_notice: PROCEDURE
     FOR #qi = 0 TO 19
-        key_char = #notice_text(#qi) : text_pos = #qi : text_color = #notice_color : GOSUB print_char
+        key_char = #notice_text(#qi) : text_color = #notice_color
+        IF #notice_at = 0 THEN text_pos = #qi : GOSUB print_char
+        IF #notice_at THEN IF #qi < #notice_len THEN POKE $02DC + #qi,(PEEK($02DC + #qi) AND $2000) + key_char * 8 - 256 + text_color
     NEXT #qi
     RETURN
 END
 
-notice_frame: PROCEDURE
-    #notice_frames = #notice_frames - 1
-    IF #notice_frames = 0 THEN #fish_message = ABSENT : GOSUB draw_hud
-    RETURN
-END
 
 ' ---- Remote walk playback (expansion ROM) -----------------------------------
 ' First sight, a departure, or a discontinuity. Release only this hero's sprite.

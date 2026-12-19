@@ -321,7 +321,7 @@ the bridge state disagrees with the clock.
 | Route | Reply and behavior |
 | --- | --- |
 | `/v1/map` | Saved area's map packet. A new character starts in area 01. |
-| `/v1/figures/{area}` | Static figures for this numbered area. Uses the same 112-byte layout as a terrain map. Unknown area IDs return HTTP 404. |
+| `/v1/figures/{area}` | Static figures for this numbered area. Uses the same 112-byte layout as a terrain map. Unknown area IDs return HTTP 404. Spirit healers (the Graveyard's Angel of Rest) appear only for a hero who is a spirit; for the living, this and `/v1/objects` leave her out and her tile is walkable. |
 | `/v1/play/{area}` or `/v1/play/{area}/{x}/{y}` | Same movement and eight-byte roster records as below, limited to heroes in the caller's area. A stale area ID returns `RELOAD`. |
 | `/v1/gate/{source}/{x}/{y}` | Map packet for the linked area if one legal step would touch its gate. The server keeps the saved position until confirmation. An invalid exit returns `BLOCKED`. |
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
@@ -790,9 +790,14 @@ party (2). A party holds 3 heroes; the inviter takes position 0 and each new
 member the first free position. A party left with one member disbands. Both
 reply `OK`, or `NOCHR` without a character.
 
-Keypad **2**, **8**, **4** or **6** sends a movement request with the current card position,
-`&d=1` (up), 2 (down), 3 (left), or 4 (right), and `&s=NNN` using the
-advertised serial. The realm resolves the attack from the accepted position.
+A side button sends a movement request with the current card position,
+the hero's facing as `&d=1` (up), 2 (down), 3 (left), or 4 (right),
+`&s=NNN` using the advertised serial, and `&t=0` or `&t=1` for the stance
+(keypad 5; optional, default 0). With `t=1` a priest's bolt heals the first
+other living hero in line by 10 (or the priest, applied to the reply's
+health, if no one is in range) and harms nothing, and a mage's bolt does 1
+damage instead of 2 and freezes the wolf it hits (no moving or biting) for
+2 seconds. Warriors' stance does not change combat yet. The realm resolves the attack from the accepted position.
 Retrying the same serial returns its result without dealing damage again.
 The local ROM animates the returned path and impact. Clear shots also return
 their travel distance in rooms without wolves. Hero movement may cross a wolf

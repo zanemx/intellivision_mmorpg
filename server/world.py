@@ -100,6 +100,10 @@ class Area:
     npcs: Mapping[tuple[int, int], NpcDefinition]
     dummy_tiles: frozenset[tuple[int, int]]
     fishing_bonuses: Mapping[tuple[int, int], int]
+    # The same packets without spirit healers, for the living: only spirits
+    # see the Angel of Rest, and the living walk through her tile.
+    living_figure_packet: str | None = None
+    living_objects_packet: str | None = None
 
     night: "Area | None" = None
 
@@ -194,6 +198,8 @@ def build_areas(world: WorldRegistry) -> Areas:
         # on a wall. The same packet covers both phases of the drawbridge.
         objects = [8 if tile in "~B" else figure for tile, figure in zip("".join(room.terrain), figures)]
         npcs = {}
+        living_figures, living_objects = list(figures), list(objects)
+        spirit_only = set()
         for npc in world.npcs.values():
             if npc.map_id != room.id:
                 continue
@@ -208,7 +214,13 @@ def build_areas(world: WorldRegistry) -> Areas:
             if art:
                 figures[cell] = art
             objects[cell] = 4 + art
-        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs))
+            if npc.role == "spirit_healer":
+                spirit_only.add(tile)
+            else:
+                if art:
+                    living_figures[cell] = art
+                living_objects[cell] = 4 + art
+        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs) - spirit_only)
         bonuses = {(spot.at.x, spot.at.y): spot.bonus_percent for spot in room.fishing_spots}
         for x, y in bonuses:
             if not any(layout.walkable(col * CARD, row * CARD)
@@ -224,7 +236,9 @@ def build_areas(world: WorldRegistry) -> Areas:
         areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _terrain_packet(room.area_id, layout.rows),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
-                                   MappingProxyType(npcs), dummies, MappingProxyType(bonuses))
+                                   MappingProxyType(npcs), dummies, MappingProxyType(bonuses),
+                                   _pack_cards(room.area_id, living_figures) if spirit_only else None,
+                                   _pack_cards(room.area_id, living_objects) if spirit_only else None)
         if any("B" in row for row in room.terrain):
             areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain)
     if START_AREA_ID not in areas:

@@ -9,10 +9,11 @@ The ROM boots to a title screen, asks the server for its list of realms
 race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
 Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
-to accept **The Gate Trial**. Stand beside a straw dummy and attack toward
-it with **2** (up), **4** (left), **6** (right) or **8** (down). Each press
-makes one attack. For example, stand directly below a fresh dummy and press
-**2** three times, at least half a second apart, to break it.
+to accept **The Gate Trial**. Stand beside a straw dummy, face it (push the
+disc toward it) and press a **side button**. Each press makes one attack the
+way your hero faces. For example, stand directly below a fresh dummy, push up
+once and press a side button three times, at least half a second apart, to
+break it.
 When Vale's marker turns into a gold **?**, walk into Vale again to collect
 **10 gold and 20 XP** and open both leaves of the north gate for your hero.
 Speak to Vale again for **Meet the Elder**. Go north through the courtyard
@@ -98,15 +99,21 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **2** / **4** / **6** / **8** | Attack up / left / right / down once per press. Warriors hit the adjacent tile. Priests and mages shoot up to four tiles. |
+| **Side button** | Attack once the way your hero faces (push the disc toward a wall or target to turn). Warriors hit the adjacent tile. Priests and mages shoot up to four tiles. Facing water from shore, it fishes instead |
+| **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
-| **5** | Warrior: switch between offensive and defensive stance (not yet used by combat). Casters will switch spells here |
+| **5** | Switch stance, shown on the top row. Warrior: offensive / defensive (not yet used by combat). Priest: **Shadow** (bolts harm) / **Holy** (bolts heal the first hero in line, or you). Mage: **Fire** (full damage) / **Ice** (half damage, freezes the wolf for 2 seconds). Bolts take the stance's colors |
 | **7** | Character screen: summary, attributes, combat, talents, moves, gear and inventory pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Bag |
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or a side button) | Fish when facing water from shore |
+
+Each hero starts in the first stance (offensive, shadow or fire). Switching
+plays a short tink and shows the stance at the lower left, over the bottom
+row of the map, for two seconds; realm notices such as quest discoveries
+show there too. A noise burst sounds whenever a bite costs you health.
 
 A phrase shows for three seconds on the top row of everyone in the room, in
 the speaker's color (white outside a party), with a bobbing **!** over the

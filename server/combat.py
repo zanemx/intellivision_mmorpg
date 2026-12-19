@@ -16,6 +16,10 @@ FISHING_LEVEL_CHANCE = 0.20
 FISHING_COOLDOWN = 3.0
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
+DAMAGE = 2           # each hit; an ice bolt does half and freezes its wolf
+ICE_DAMAGE = 1
+FREEZE_SECONDS = 2
+HOLY_HEAL = 10       # a holy priest's bolt
 HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
@@ -108,6 +112,7 @@ def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_unt
 
 class Forest:
     def __init__(self, db, world, area, area_id, now, chapter=1):
+        self.healed = None  # who a holy bolt healed this turn (see attack)
         self.db = db
         self.chapter = chapter
         # Each chapter keeps its own wolves and dummies under its own room
@@ -268,11 +273,31 @@ class Forest:
             self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
         return True
 
-    def attack(self, pos, cid, hero_class, hero_level, direction, now):
+    def attack(self, pos, cid, hero_class, hero_level, direction, now, stance=0):
+        """One swing (warrior, the next card) or bolt (casters, up to four).
+
+        Stances (keypad 5): a holy priest's bolt heals the first other hero
+        in line (or the priest, if no one is); an ice mage does half damage
+        and freezes the wolf it hits for FREEZE_SECONDS.
+        """
         dx, dy = DIRECTIONS[direction - 1]
+        holy = hero_class == 1 and stance == 1
+        ice = hero_class == 2 and stance == 1
         distance = 0
         for _ in range(1 if hero_class == 0 else 4):
             pos = pos[0] + dx, pos[1] + dy
+            if holy:
+                if pos not in self.floor:
+                    break
+                distance += 1
+                ally = next((other for other, hero in self.heroes.items() if other != cid and hero.pos == pos), None)
+                if ally is not None:
+                    hero = self.heroes[ally]
+                    hero.health = min(FULL_HEALTH, hero.health + HOLY_HEAL)
+                    self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s AND corpse_area IS NULL",
+                                    (hero.health, ally))
+                    return distance + 5
+                continue
             if pos in self.dummy_tiles:
                 return distance + 6 if self.strike_dummy(pos, cid, now) else distance
             if pos not in self.floor:
@@ -281,7 +306,10 @@ class Forest:
             wolf = next((w for w in self.wolves if w.health and w.pos == pos), None)
             if wolf is None:
                 continue
-            wolf.health = max(0, wolf.health - 2)
+            wolf.health = max(0, wolf.health - (ICE_DAMAGE if ice else DAMAGE))
+            if ice and wolf.health:
+                wolf.next_move = max(wolf.next_move, now + FREEZE_SECONDS)
+                wolf.next_bite = max(wolf.next_bite, now + FREEZE_SECONDS)
             if wolf.health:
                 wolf.target = wolf.target or cid
             else:
@@ -308,6 +336,8 @@ class Forest:
                     self.quests_to_complete.extend(
                         credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
+        if holy:
+            self.healed = cid
         return distance
 
     def cast_line(self, cid, now, target):
@@ -340,7 +370,8 @@ class Forest:
         grant_item(self.db, self.world, cid, item_id, 1)
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
-    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False):
+    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False,
+               stance=0):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,LEAST(level, chapter * 10),
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
@@ -376,8 +407,12 @@ class Forest:
                 if now >= fish_ready and target in self.water_sizes:
                     result = self.cast_line(cid, now, target)
             elif direction and now >= ready:
-                result = self.attack(pos, cid, cls, level, direction, now)
+                self.healed = None
+                result = self.attack(pos, cid, cls, level, direction, now, stance)
                 ready = now + STEP
+                if self.healed == cid:  # a holy bolt with no one else in line
+                    hp = min(FULL_HEALTH, hp + HOLY_HEAL)
+                    self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s", (hp, cid))
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s,
                 last_ordered_move=%s WHERE character_id=%s""",

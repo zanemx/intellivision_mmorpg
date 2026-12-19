@@ -11,14 +11,14 @@ offer:
     decline: "Maybe later."
 active:
   lines:
-    - "Use 2/4/6/8 to hit"
-    - "a dummy. Return when"
-    - "it falls."
+    - "Face a dummy, press"
+    - "a side button. Come"
+    - "back when it falls."
   class_lines:
     warrior:
-      - "Stand by a dummy."
-      - "2 up, 4 left,"
-      - "6 right, 8 down."
+      - "Step up to a dummy,"
+      - "face it and press a"
+      - "side button to hit."
 turn_in:
   lines:
     - "Well struck! Take"

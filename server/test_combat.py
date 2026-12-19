@@ -227,6 +227,27 @@ class ForestTest(unittest.TestCase):
         self.assertEqual(self.forest.attack((3, 1), 12, 2, 1, 4, 4), 4)
         self.assertEqual(wolf.health, 2)
 
+    def test_ice_freezes_and_holy_heals(self):
+        wolf = self.wolf
+        wolf.pos, wolf.health, wolf.next_move, wolf.next_bite = (5, 3), 8, 0, 0
+        # Fire (mage stance 0) does full damage; ice (stance 1) half, and freezes.
+        self.assertEqual(self.forest.attack((5, 1), 12, 2, 1, 2, 10, 0), 7)
+        self.assertEqual(wolf.health, 6)
+        self.assertEqual(self.forest.attack((5, 1), 12, 2, 1, 2, 11, 1), 7)
+        self.assertEqual((wolf.health, wolf.next_move, wolf.next_bite), (5, 13, 13))
+        # A holy priest heals the first other hero in line and never hurts the wolf.
+        self.forest.heroes = {12: Hero((5, 1), 1, 100, 1), 13: Hero((5, 3), 1, 60, 2)}
+        wolf.pos = (5, 2)
+        self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 2, 12, 1), 7)
+        self.assertEqual((self.forest.heroes[13].health, wolf.health), (70, 5))
+        self.assertIsNone(self.forest.healed)
+        # No one in line: the bolt heals the priest (applied by packet).
+        self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 4, 13, 1), 4)  # flies its full range
+        self.assertEqual(self.forest.healed, 12)
+        # Shadow (priest stance 0) still harms.
+        self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 2, 14, 0), 6)
+        self.assertEqual(wolf.health, 3)
+
     def test_elite_bite_and_ten_minute_respawn_wait_for_clear_home(self):
         den = Forest(self.db, self.world, build_areas(self.world)[9], 9, 0)
         elite, = [wolf for wolf in den.wolves if wolf.monster_id == "fenris"]

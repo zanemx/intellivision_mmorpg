@@ -141,7 +141,7 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
               combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
-              elite: bool = False) -> str:
+              elite: bool = False, stance: int = 0) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -268,7 +268,7 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             forest.make_room(cid, (position[0] // CARD, position[1] // CARD),
                              (previous[0] // CARD, previous[1] // CARD) if previous else None)
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now, audio, ordered, command, elite)
+                                   direction, serial, now, audio, ordered, command, elite, stance)
             if forest.quests_to_complete:
                 journal = read_journal(connection, combat_world, cid, for_update=True)
                 for quest_id in forest.quests_to_complete:
@@ -358,20 +358,33 @@ def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                      audio=audio, ordered=fight and order, hero_name=h, elite=elite)
 
 
-@router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
-def area_figures(areas: LiveAreas, area_id: int) -> str:
+def hero_is_spirit(player: int) -> bool:
+    with open_db() as connection:
+        row = connection.execute("SELECT corpse_area IS NOT NULL FROM characters WHERE player_id = %s AND active",
+                                 (player,)).fetchone()
+    return bool(row and row[0])
+
+
+@router.post("/v1/figures/{area_id}", response_class=PlainTextResponse)
+def area_figures(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
     area = areas.get(area_id)
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
+    # Spirit healers show only to spirits.
+    if area.living_figure_packet and not hero_is_spirit(player):
+        return area.living_figure_packet
     return area.figure_packet
 
 
-@router.post("/v1/objects/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
-def area_objects(areas: LiveAreas, area_id: int) -> str:
+@router.post("/v1/objects/{area_id}", response_class=PlainTextResponse)
+def area_objects(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
     area = areas.get(area_id)
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
-    return area.for_phase(daylight(time.time())[0]).objects_packet
+    phase = area.for_phase(daylight(time.time())[0])
+    if phase.living_objects_packet and not hero_is_spirit(player):
+        return phase.living_objects_packet
+    return phase.objects_packet
 
 
 @router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
@@ -664,11 +677,13 @@ def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               fight: bool = False, d: Annotated[int, Query(ge=0, le=8)] = 0,
               s: Annotated[int | None, Query(ge=0, le=999)] = None, audio: bool = False,
-              order: bool = False, h: str | None = None, elite: bool = False, player: int = Depends(player_id)) -> str:
+              order: bool = False, h: str | None = None, elite: bool = False,
+              t: Annotated[int, Query(ge=0, le=1)] = 0, player: int = Depends(player_id)) -> str:
+    """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
-                     ordered=fight and order, hero_name=h, elite=elite)
+                     ordered=fight and order, hero_name=h, elite=elite, stance=t)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,
