@@ -42,6 +42,7 @@
     DIM #quest_choice(12)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
+    DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4)  ' cards of bodies on the ground (b=1)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
@@ -113,6 +114,7 @@ CONST MENU_JOURNAL = 1
 CONST MENU_EXIT = 3        ' resume, return Home or change heroes
 CONST MENU_CHAT = 20       ' keypad 0: quick chat strip
 CONST MENU_PARTY = 21      ' PARTY... on the chat strip: the party screen
+CONST SLIDE_FRAMES = 8     ' frames (and pixels) a wolf takes to slide to the next card
 CONST FIRE_FRAMES = 31     ' frames between attacks while the disc is held (the realm allows one per 0.5 s)
 CONST RELEASE_FRAMES = 30  ' longest wait for the disc to be let go after a menu
 CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
@@ -568,29 +570,48 @@ start_effect: PROCEDURE
 END
 
 
-' The first two wolves standing on road cards are sprites 3 and 4, hidden in
-' the dark (their eyes are cards there), so the road shows under them.
-road_wolves: PROCEDURE
-    #rw = 0
+' Wolves move between cards as sprites: one sliding from its last card
+' (#slide_t frames left) or standing on a road gets one of sprites 3-5 (3-4 at
+' the lake, whose wolf has 5). With none free, or in the dark, the wolf is a
+' card. #wolf_spr remembers which wolves have a sprite so wolf_art leaves their
+' card to the ground; a change redraws the card.
+mob_sprites: PROCEDURE
+    #ms = 3 : #ms_end = 5
+    IF area_id = GROBERS_LAKE THEN #ms_end = 4
     IF #wolf_count THEN
         FOR #wi = 0 TO #wolf_count - 1
-            #wolf_cell = #wolves(#wi)
-            IF #area_tiles(#wolf_cell) = 1 AND #rw < 2 THEN
+            #ns = 0 : #wolf_cell = #wolves(#wi)
+            IF #slide_t(#wi) OR (#area_tiles(#wolf_cell) = 1 AND area_id <> GROBERS_LAKE) THEN
                 #gcard = PEEK(#active_styles + #wolf_cell)
                 IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN
-                    SPRITE 3 + #rw,0
-                ELSE
+                    #slide_t(#wi) = 0
+                ELSEIF #ms <= #ms_end THEN
+                    #mx = (#wolf_cell % 20) * 8 : #my = (#wolf_cell / 20) * 8
+                    IF #slide_t(#wi) THEN
+                        #slide_t(#wi) = #slide_t(#wi) - 1
+                        #from = #slide_from(#wi)
+                        IF #from % 20 > #wolf_cell % 20 THEN #mx = #mx + #slide_t(#wi)
+                        IF #from % 20 < #wolf_cell % 20 THEN #mx = #mx - #slide_t(#wi)
+                        IF #from / 20 > #wolf_cell / 20 THEN #my = #my + #slide_t(#wi)
+                        IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
+                    END IF
                     #wolf_art = figure_words(2)
                     IF #wi = #fenris THEN #wolf_art = $08CE
                     IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
-                    SPRITE 3 + #rw,$0208 + (#wolf_cell % 20) * 8,$0110 + (#wolf_cell / 20) * 8,#wolf_art
+                    SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
+                    #ns = #ms : #ms = #ms + 1
                 END IF
-                #rw = #rw + 1
+            END IF
+            IF (#ns = 0) <> (#wolf_spr(#wi) = 0) THEN
+                #wolf_spr(#wi) = #ns : ecell = #wolf_cell : GOSUB draw_cell
+            ELSE
+                #wolf_spr(#wi) = #ns
             END IF
         NEXT #wi
     END IF
-    IF #rw = 0 THEN SPRITE 3,0
-    IF #rw < 2 THEN SPRITE 4,0
+    WHILE #ms <= #ms_end
+        SPRITE #ms,0 : #ms = #ms + 1
+    WEND
     RETURN
 END
 
@@ -599,19 +620,13 @@ wolf_art: PROCEDURE
     FOR #wi = 0 TO #wolf_count - 1
         IF #wolves(#wi) = ecell THEN
             ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
-            ' So do the first two wolves on a road (sprites 3 and 4, see
-            ' road_wolves), so the road shows under them like under a hero.
-            #rw = 0
-            IF #area_tiles(ecell) = 1 AND area_id <> GROBERS_LAKE THEN
-                IF #wi THEN
-                    FOR #rk = 0 TO #wi - 1
-                        IF #area_tiles(#wolves(#rk)) = 1 THEN #rw = #rw + 1
-                    NEXT #rk
-                END IF
-                IF #rw < 2 THEN #rw = 9
+            ' So does a wolf that is sliding to its card or standing on a road
+            ' while mob_sprites has a sprite for it (#wolf_spr): the card shows
+            ' the ground, as under a hero.
+            IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
+                #room_art(ecell) = figure_words(2)
+                IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
             END IF
-            IF area_id <> GROBERS_LAKE AND #rw <> 9 THEN #room_art(ecell) = figure_words(2)
-            IF #wi = #fenris AND #rw <> 9 THEN #room_art(ecell) = $08CE  ' Gold wolf
             IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
             RETURN
         END IF
@@ -696,6 +711,7 @@ reset_world: PROCEDURE
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
     #body_count = 0
+    FOR #wi = 0 TO 27 : #wolf_spr(#wi) = 0 : #slide_t(#wi) = 0 : NEXT #wi
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
@@ -902,7 +918,8 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
-    IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite ELSE GOSUB road_wolves
+    IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
+    GOSUB mob_sprites
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
@@ -2647,6 +2664,14 @@ combat_roster:
     #wolf_count = #incoming_count : #fenris = #incoming_fenris
     IF #wolf_count THEN
         FOR #i = 0 TO #wolf_count - 1
+            ' A step to a neighbouring card slides (mob_sprites); anything else jumps.
+            #slide_t(#i) = 0
+            IF #i < #old_count AND area_id <> GROBERS_LAKE THEN
+                #from = #wolves(#i) : #to = #incoming_wolves(#i)
+                IF #to = #from + 20 OR #from = #to + 20 OR (#to / 20 = #from / 20 AND (#to = #from + 1 OR #from = #to + 1)) THEN
+                    #slide_from(#i) = #from : #slide_t(#i) = SLIDE_FRAMES : #wolf_spr(#i) = 9
+                END IF
+            END IF
             #wolves(#i) = #incoming_wolves(#i)
         NEXT #i
         FOR #i = 0 TO #wolf_count - 1
@@ -4009,7 +4034,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.6"
+    ASM @@version: STRING "v0.2.7"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
