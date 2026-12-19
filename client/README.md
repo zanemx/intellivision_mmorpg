@@ -177,13 +177,14 @@ to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
 - **Set as Home** saves this inn for your hero across chapters. Confirm
   **Yes** to replace a previous Home. On later visits, choose **Your Home**
   for Branst's welcome.
-- **Sell goods** at Branst or **Sell fish** at Fishmonger Tull. Pick a stack
-  to start at 1. Use the arrow keys or disc **Left/Right** to subtract or
-  add one. **Left** from 1 selects **Sell All**, and **Right** from the
-  maximum returns to 1. Press **ENTER** to review the payout and how many
-  you'll keep, then choose **Sell** to confirm. **CLEAR** cancels. Active
-  quest deliveries stay in your bag. With one sellable item, you go
-  straight to review.
+- Choose **Sell goods** at Branst or **Sell fish** at Fishmonger Tull, then
+  pick an item. The highlighted line starts at **SELL 1**. Use the arrow keys
+  or disc **Left/Right** to change the quantity. The payout updates below it.
+  **Left** from 1 selects **SELL ALL**, and **Right** from the maximum
+  returns to 1. Active quest deliveries stay in your bag.
+  **ENTER** or a side button completes the sale immediately. **CLEAR** cancels.
+  If only one item is available, the quantity stays at 1. On older realms
+  marked **ONE/ALL**, the same line toggles between those two amounts.
 
 Look for the flickering hearth on the north wall. Follow the floorboards
 to the southeast corner and walk **Down** onto the white stairs to enter

@@ -39,7 +39,7 @@
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
-    DIM #quest_choice(12), #sale_digits(19)
+    DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
@@ -2078,10 +2078,8 @@ screen_done:
 END
 
 
-    ' ---- Page 2 of the $7000 window: the intro story -----------------------
-    ' Entered from the title (which switches this page in) and left through
-    ' story_exit, which switches page 1 back. Code here may call only unpaged
-    ' procedures, never page 1.
+    ' ---- Page 2 of the $7000 window: intro story and sale dialog ------------
+    ' story_exit and npc_screen restore page 1 before returning to play.
     ASM ORG $7000:2
 
 ' ---- Intro story -------------------------------------------------------------
@@ -2173,9 +2171,304 @@ story_text:
     DATA PACKED "FINKEEP.            "
     DATA PACKED "                    "
 
-    ' ---- Page 3: finding a realm, character selection and the sale picker ----
-    ' Unpaged code selects page 3 with POKE $7FFF,$7A53. The slot screen
-    ' and the caller of sale_picker switch page 1 back before resuming.
+' The sale line is itself the confirmation. A Q stack has an exact decimal
+' limit, a classic C menu has two keyed offers, and a single item arrives
+' already quoted as O. Other NPC menus keep their ordinary controls.
+CONST SALE_STACK = 1
+CONST SALE_CLASSIC = 2
+CONST SALE_SINGLE = 3
+sale_dialog: PROCEDURE
+    #sale_action = 0
+    IF #dialog_kind = 81 THEN
+        #sale_mode = SALE_STACK
+    ELSEIF #dialog_kind = 67 THEN
+        FOR cell = 0 TO 9
+            IF #dialog_text(20 + cell) <> sale_one_label(cell) THEN RETURN
+        NEXT cell
+        FOR cell = 0 TO 4
+            IF #dialog_text(40 + cell) <> sale_one_label(cell) THEN RETURN
+        NEXT cell
+        #sale_mode = SALE_CLASSIC
+    ELSEIF #dialog_kind = 79 THEN
+        FOR cell = 0 TO 4
+            IF #dialog_text(80 + cell) <> sale_one_label(cell) THEN RETURN
+        NEXT cell
+        FOR cell = 0 TO 4
+            IF #dialog_text(20 + cell) <> sale_one_label(cell) THEN RETURN
+        NEXT cell
+        IF #sale_pending THEN
+            ' ENTER chose the amount. Check that the server quoted the count
+            ' and payout the player actually saw before sending acceptance.
+            GOSUB sale_check_quote
+            RETURN
+        END IF
+        IF #dialog_text(25) <> 49 OR #dialog_text(26) <> 32 THEN RETURN
+        #sale_mode = SALE_SINGLE
+    ELSE
+        RETURN
+    END IF
+    #sale_action = IN_CLOSE_MENU
+    #menu_release = 1 : idle_frames = 0
+    #sale_name_len = 0 : #sale_word = 0
+    FOR cell = 0 TO 19
+        text_pos = cell : text_color = 7
+        key_char = #dialog_text(cell) : GOSUB print_char
+        IF key_char <> 32 THEN
+            IF cell > #sale_name_len THEN #sale_word = cell
+            #sale_name_len = cell + 1
+        END IF
+    NEXT cell
+    IF #sale_name_len = 0 THEN RETURN
+    FOR cell = 0 TO 18 : #sale_limit(cell) = 48 : NEXT cell
+    IF #sale_mode = SALE_STACK THEN
+        FOR cell = 0 TO 18
+            key_char = #dialog_text(40 + cell)
+            IF key_char < 48 OR key_char > 57 THEN RETURN
+            #sale_limit(cell) = key_char
+        NEXT cell
+        GOSUB sale_read_price
+        IF #sale_unit = 0 THEN GOTO sale_unavailable
+    ELSEIF #sale_mode = SALE_CLASSIC THEN
+        ' Old realms: the second label is SELL <count>  <payout>.
+        #sale_end = 45
+        WHILE #sale_end < 60 AND #dialog_text(#sale_end) >= 48 AND #dialog_text(#sale_end) <= 57
+            #sale_end = #sale_end + 1
+        WEND
+        IF #sale_end = 45 OR #sale_end >= 60 THEN RETURN
+        FOR cell = 45 TO #sale_end - 1
+            #sale_limit(19 + cell - #sale_end) = #dialog_text(cell)
+        NEXT cell
+    ELSE
+        #sale_limit(18) = 49
+    END IF
+    PRINT AT 40 COLOR 7,"AVAILABLE"
+    text_pos = 50
+    FOR cell = 0 TO 18
+        key_char = #sale_limit(cell)
+        IF key_char <> 48 OR text_pos <> 50 THEN
+            IF text_pos = 50 AND cell < 9 THEN text_pos = 60
+            GOSUB print_char : text_pos = text_pos + 1
+        END IF
+    NEXT cell
+    IF text_pos = 50 THEN RETURN
+    IF #sale_mode = SALE_STACK THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: AMOUNT"
+    IF #sale_mode = SALE_CLASSIC THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: ONE/ALL"
+    PRINT AT 200 COLOR 2,"ENTER: SELL"
+    PRINT AT 220 COLOR 2,"CLEAR: CANCEL"
+sale_one:
+    FOR cell = 0 TO 17 : #sale_digits(cell) = 48 : NEXT cell
+    #sale_digits(18) = 49
+    GOTO sale_draw
+sale_all:
+    FOR cell = 0 TO 18 : #sale_digits(cell) = #sale_limit(cell) : NEXT cell
+sale_draw:
+    #sale_max = 1 : #sale_first = 18
+    FOR cell = 0 TO 18
+        IF #sale_digits(cell) <> #sale_limit(cell) THEN #sale_max = 0
+        IF #sale_digits(cell) <> 48 AND cell < #sale_first THEN #sale_first = cell
+    NEXT cell
+    GOSUB sale_line
+    #sale_quote_len = 0
+    GOSUB sale_payout
+sale_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN RETURN
+    IF input_code = IN_BUTTON THEN
+        IF #sale_quote_len = 0 THEN GOTO sale_wait
+        IF #sale_mode = SALE_SINGLE THEN #sale_action = ACCEPT_QUEST : RETURN
+        IF #sale_mode = SALE_CLASSIC THEN
+            FOR cell = 0 TO 11
+                #quest_choice(cell) = #dialog_text(80 + #sale_max * 12 + cell)
+            NEXT cell
+        ELSE
+            #npc_query = 3
+        END IF
+        #sale_action = TALK_NPC
+        RETURN
+    END IF
+    IF input_code <> IN_LEFT AND input_code <> IN_RIGHT THEN GOTO sale_wait
+    IF #sale_mode = SALE_SINGLE THEN GOTO sale_wait
+    IF #sale_mode = SALE_CLASSIC THEN
+        IF #sale_max THEN GOTO sale_one
+        GOTO sale_all
+    END IF
+    cell = 18
+    IF input_code = IN_LEFT THEN
+        IF #sale_first = 18 AND #sale_digits(18) = 49 THEN GOTO sale_all
+        WHILE #sale_digits(cell) = 48
+            #sale_digits(cell) = 57 : cell = cell - 1
+        WEND
+        #sale_digits(cell) = #sale_digits(cell) - 1
+    ELSE
+        IF #sale_max THEN GOTO sale_one
+        WHILE #sale_digits(cell) = 57
+            #sale_digits(cell) = 48 : cell = cell - 1
+        WEND
+        #sale_digits(cell) = #sale_digits(cell) + 1
+    END IF
+    GOTO sale_draw
+sale_unavailable:
+    #sale_action = 0 : #dialog_kind = 0
+    RETURN
+END
+sale_one_label:
+    DATA 83,69,76,76,32,79,78,69,32,32   ' SELL ONE
+
+' The full name stays in the heading. Fit the action on one 20-card line.
+sale_line: PROCEDURE
+    PRINT AT 80,"    "
+    PRINT AT 100 COLOR 6,"SELL                "
+    text_pos = 105 : text_color = 6
+    IF #sale_max AND #sale_mode <> SALE_SINGLE THEN
+        PRINT AT 105 COLOR 6,"ALL"
+        text_pos = 108
+    ELSE
+        IF #sale_first < 4 THEN
+            ' A 16-19 digit amount needs the whole row.
+            PRINT AT 80 COLOR 7,"SELL"
+            PRINT AT 100,"     "
+            text_pos = 100
+        END IF
+        FOR cell = #sale_first TO 18
+            key_char = #sale_digits(cell) : GOSUB print_char : text_pos = text_pos + 1
+        NEXT cell
+    END IF
+    text_pos = text_pos + 1
+    IF text_pos >= 120 THEN RETURN
+    ' If necessary shorten the first word, e.g. SELL ALL H. POTIONS.
+    #sale_plural = 0 : #sale_from = 0
+    IF #sale_first <> 18 OR #sale_digits(18) <> 49 THEN
+        ' Trout, perch, pike, char and sturgeon have unchanged plurals.
+        key_char = #dialog_text(#sale_name_len - 1)
+        IF key_char = 71 OR key_char = 87 THEN #sale_plural = 1  ' fang, claw, minnow
+        IF #sale_name_len >= 2 THEN
+            IF key_char = 84 AND #dialog_text(#sale_name_len - 2) = 76 THEN #sale_plural = 1  ' pelt
+            IF key_char = 82 AND #dialog_text(#sale_name_len - 2) = 69 THEN #sale_plural = 1  ' darter
+        END IF
+        IF #sale_name_len >= 3 THEN
+            IF key_char = 78 AND #dialog_text(#sale_name_len - 3) = 73 THEN #sale_plural = 1  ' potion
+        END IF
+    END IF
+    IF text_pos + #sale_name_len + #sale_plural > 120 AND #sale_word THEN
+        #sale_from = #sale_word
+        IF text_pos + 3 + #sale_name_len + #sale_plural - #sale_word <= 120 THEN
+            key_char = #dialog_text(0) : GOSUB print_char
+            PRINT AT text_pos + 1 COLOR 6,"."
+            text_pos = text_pos + 3
+        END IF
+    END IF
+    FOR cell = #sale_from TO #sale_name_len - 1
+        key_char = #dialog_text(cell)
+        IF text_pos = 119 AND cell + 1 < #sale_name_len THEN key_char = 46
+        GOSUB print_char : text_pos = text_pos + 1
+        IF text_pos >= 120 THEN RETURN
+    NEXT cell
+    IF #sale_plural THEN PRINT AT text_pos COLOR 6,"S"
+    RETURN
+END
+
+' Read the realm's EACH price in copper. A 16-bit product can handle
+' a decimal digit times a unit price up to 6553c, including the carry.
+sale_read_price: PROCEDURE
+    #sale_unit = 0 : #sale_part = 0
+    FOR cell = 25 TO 39
+        key_char = #dialog_text(cell)
+        IF key_char >= 48 AND key_char <= 57 THEN
+            IF #sale_part > 655 THEN #sale_unit = 0 : RETURN
+            #sale_part = #sale_part * 10 + key_char - 48
+        ELSEIF key_char = 83 THEN
+            IF #sale_part > 65 THEN #sale_unit = 0 : RETURN
+            #sale_unit = #sale_part * 100 : #sale_part = 0
+        ELSEIF key_char = 67 THEN
+            #sale_unit = #sale_unit + #sale_part : #sale_part = 0
+        ELSEIF key_char <> 32 THEN
+            #sale_unit = 0 : RETURN
+        END IF
+    NEXT cell
+    IF #sale_unit > 6553 THEN #sale_unit = 0
+    RETURN
+END
+
+sale_payout: PROCEDURE
+    PRINT AT 140 COLOR 7,"PAYOUT              "
+    text_color = 7 : text_pos = 147
+    IF #sale_mode <> SALE_STACK THEN
+        ' Single items and classic one/all replies already include the price.
+        #sale_at = 40
+        IF #sale_mode = SALE_CLASSIC THEN
+            #sale_at = 30
+            IF #sale_max THEN #sale_at = #sale_end + 2
+        END IF
+        WHILE #sale_at < 60 AND text_pos < 160
+            key_char = #dialog_text(#sale_at)
+            IF key_char = 63 OR key_char = 32 THEN RETURN
+            GOSUB sale_pay_char : #sale_at = #sale_at + 1
+        WEND
+        RETURN
+    END IF
+    ' Multiply decimal digits so count and payout cannot wrap at 65535.
+    #sale_carry = 0
+    FOR cell = 23 TO 1 STEP -1
+        IF cell >= 5 THEN #sale_carry = #sale_carry + (#sale_digits(cell - 5) - 48) * #sale_unit
+        #sale_coin(cell) = #sale_carry % 10
+        #sale_carry = #sale_carry / 10
+    NEXT cell
+    ' 100 copper per silver and 100 silver per gold. Skip empty denominations.
+    #sale_start = 1
+    WHILE #sale_start < 23 AND #sale_coin(#sale_start) = 0
+        #sale_start = #sale_start + 1
+    WEND
+    IF #sale_start < 14 THEN
+        PRINT AT 140,"       "
+        text_pos = 140
+    END IF
+    IF #sale_start < 7 THEN PRINT AT 140 COLOR 2,"TOO MUCH COIN" : RETURN
+    #sale_at = 1 : #sale_last = 19 : #sale_suffix = 71 : GOSUB sale_coin_part
+    #sale_last = 21 : #sale_suffix = 83 : GOSUB sale_coin_part
+    #sale_last = 23 : #sale_suffix = 67 : GOSUB sale_coin_part
+    RETURN
+END
+
+sale_coin_part: PROCEDURE
+    WHILE #sale_at <= #sale_last AND #sale_coin(#sale_at) = 0
+        #sale_at = #sale_at + 1
+    WEND
+    IF #sale_at > #sale_last THEN RETURN
+    WHILE #sale_at <= #sale_last
+        key_char = 48 + #sale_coin(#sale_at) : GOSUB sale_pay_char
+        #sale_at = #sale_at + 1
+    WEND
+    key_char = #sale_suffix : GOSUB sale_pay_char
+    RETURN
+END
+
+sale_pay_char: PROCEDURE
+    #sale_quote(#sale_quote_len) = key_char : #sale_quote_len = #sale_quote_len + 1
+    GOSUB print_char : text_pos = text_pos + 1
+    RETURN
+END
+
+sale_check_quote: PROCEDURE
+    FOR cell = #sale_first TO 18
+        IF #dialog_text(25 + cell - #sale_first) <> #sale_digits(cell) THEN GOTO sale_mismatch
+    NEXT cell
+    IF #dialog_text(44 - #sale_first) <> 32 THEN GOTO sale_mismatch
+    #sale_at = 40
+    FOR cell = 0 TO #sale_quote_len - 1
+        IF #dialog_text(#sale_at) = 32 THEN #sale_at = #sale_at + 1
+        IF #dialog_text(#sale_at) <> #sale_quote(cell) THEN GOTO sale_mismatch
+        #sale_at = #sale_at + 1
+    NEXT cell
+    IF #dialog_text(#sale_at) <> 63 THEN GOTO sale_mismatch
+    #sale_action = ACCEPT_QUEST
+    RETURN
+sale_mismatch:
+    #dialog_kind = 0
+    RETURN
+END
+
+    ' ---- Page 3: finding a realm and character selection -------------------
+    ' The slot screen switches page 1 back before resuming.
     ASM ORG $7000:3
 
 ' ---- 2. Find a server: ask the master list ---------------------------------
@@ -2578,73 +2871,6 @@ option_describe: PROCEDURE
         ASM DECLE 0
     END IF
     RETURN
-END
-
-' Q: 20-character title and unit price, then the 19 decimal digits of the
-' sellable count. Keep the digits locally, even for stacks above 65535.
-sale_picker: PROCEDURE
-    #menu_release = 1 : idle_frames = 0
-    FOR cell = 0 TO 39
-        text_pos = cell : text_color = 6
-        IF cell >= 20 THEN text_pos = cell + 20 : text_color = 7
-        key_char = #dialog_text(cell) : GOSUB print_char
-    NEXT cell
-    PRINT AT 60 COLOR 7,"AVAILABLE"
-    text_pos = 70
-    FOR cell = 0 TO 18
-        key_char = #dialog_text(40 + cell)
-        IF key_char < 48 OR key_char > 57 THEN #npc_query = 0 : RETURN
-        IF key_char <> 48 OR text_pos <> 70 THEN
-            IF text_pos = 70 AND cell < 9 THEN text_pos = 80
-            GOSUB print_char : text_pos = text_pos + 1
-        END IF
-    NEXT cell
-    IF text_pos = 70 THEN #npc_query = 0 : RETURN
-    PRINT AT 180 COLOR 2,"LEFT/RIGHT: AMOUNT"
-    PRINT AT 200 COLOR 2,"ENTER: REVIEW"
-    PRINT AT 220 COLOR 2,"CLEAR: CANCEL"
-sale_one:
-    FOR cell = 0 TO 17 : #sale_digits(cell) = 48 : NEXT cell
-    #sale_digits(18) = 49
-sale_draw:
-    #sale_max = 1 : #sale_first = 18
-    FOR cell = 0 TO 18
-        IF #sale_digits(cell) <> #dialog_text(40 + cell) THEN #sale_max = 0
-        IF #sale_digits(cell) <> 48 AND cell < #sale_first THEN #sale_first = cell
-    NEXT cell
-    IF #sale_max THEN PRINT AT 106 COLOR 6,"SELL ALL" ELSE PRINT AT 106 COLOR 6,"  SELL  "
-    PRINT AT 120,"                    "
-    IF #sale_first >= 10 THEN PRINT AT 123 COLOR 7,"<" : PRINT AT 136 COLOR 7,">"
-    text_pos = 120 + (#sale_first + 1) / 2 : text_color = 6
-    FOR cell = #sale_first TO 18
-        key_char = #sale_digits(cell) : GOSUB print_char : text_pos = text_pos + 1
-    NEXT cell
-sale_wait:
-    GOSUB modal_input
-    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #npc_query = 0 : RETURN
-    IF input_code = IN_BUTTON THEN #npc_query = 3 : RETURN
-    IF input_code = IN_LEFT THEN
-        IF #sale_first = 18 AND #sale_digits(18) = 49 THEN
-            FOR cell = 0 TO 18 : #sale_digits(cell) = #dialog_text(40 + cell) : NEXT cell
-            GOTO sale_draw
-        END IF
-        cell = 18
-        WHILE #sale_digits(cell) = 48
-            #sale_digits(cell) = 57 : cell = cell - 1
-        WEND
-        #sale_digits(cell) = #sale_digits(cell) - 1
-        GOTO sale_draw
-    END IF
-    IF input_code = IN_RIGHT THEN
-        IF #sale_max THEN GOTO sale_one
-        cell = 18
-        WHILE #sale_digits(cell) = 57
-            #sale_digits(cell) = 48 : cell = cell - 1
-        WEND
-        #sale_digits(cell) = #sale_digits(cell) + 1
-        GOTO sale_draw
-    END IF
-    GOTO sale_wait
 END
 
     ASM ORG $D000
@@ -3446,6 +3672,7 @@ list_error_wait:
 END
 
 npc_screen: PROCEDURE
+    #sale_pending = 0
     #npc_query = 1
     #dialog_page = 0
     request_kind = TALK_NPC
@@ -3472,14 +3699,17 @@ fetch_dialog:
     IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
     CLS
     #dialog_pick = 0
-    IF #dialog_kind = 67 OR #dialog_kind = 81 THEN
-        IF #dialog_kind = 81 THEN
-            POKE $7FFF,$7A53  ' quantity picker in page 3
-            GOSUB sale_picker
-            POKE $7FFF,$7A51
-        ELSE
-            GOSUB quest_picker
+    IF request_kind = TALK_NPC AND #npc_query >= 2 THEN
+        POKE $7FFF,$7A52
+        GOSUB sale_dialog
+        POKE $7FFF,$7A51
+        IF reload_area OR #sale_action = IN_CLOSE_MENU THEN RETURN
+        IF #sale_action THEN
+            #sale_pending = 1 : request_kind = #sale_action : GOTO fetch_dialog
         END IF
+    END IF
+    IF #dialog_kind = 67 THEN
+        GOSUB quest_picker
         IF #npc_query = 0 OR reload_area THEN RETURN
         request_kind = TALK_NPC : GOTO fetch_dialog
     END IF
@@ -4276,7 +4506,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.11"
+    ASM @@version: STRING "v0.2.12"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
