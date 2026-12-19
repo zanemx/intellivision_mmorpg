@@ -808,6 +808,7 @@ A combat reply contains the following fields, in order.
 | 2 + 2 per body | With `&b=1`: the body block (below) |
 | 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
 | 2 | With `&b=1&n=1&k=1`: the combat flag, `~0` or `~1` (below) |
+| 2 + 5 per member | With `&b=1&n=1&k=1&p=1`: party vitals (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
 The social block is `$` followed by seven characters, each `-` when absent:
@@ -838,6 +839,17 @@ result 0.
 With `&k=1` as well (and room in the mailbox), the spot block is followed by
 `~` and `1` while a monster is after the hero (in combat) or `0`. Casting a
 line in combat returns result 0 with the loot notice `IN COMBAT`.
+
+With `&p=1` as well (and room in the mailbox), the combat flag is followed by
+`%`, a count digit (0–2) and, for each other member of the caller's party in
+position order and wherever they are: the position digit (0–2), the first two
+letters of the name and health and energy as one digit each, in tenths of the
+100-point scale rounded up (`0` only at zero, `9` from 81 up). A spirit's
+health is `0`.
+
+Mages and priests spend 10 of their 100 energy on each spell. Energy refills
+only out of combat; a caster with less than 10 does not cast and gets the loot
+notice `OUT OF ENERGY`.
 
 ### `POST /v1/say/{phrase}` and `POST /v1/party/{choice}` (token)
 
