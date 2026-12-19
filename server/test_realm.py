@@ -795,6 +795,59 @@ class QuestAndRecoveryTest(unittest.TestCase):
                               "wolf_fang": 1, "health_potion": 1})
             self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (161,))
 
+    def test_sale_quantity_preview_and_confirmation(self):
+        pick = self.inn_choice
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/SELLER", token)
+            cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,48,12)", (pid,))
+            db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
+            world = initialize_world()
+            grant_item(db, world, cid, "yellow_perch", 18)
+            grant_item(db, world, cid, "wolf_fang", 1)
+            talk, accept = "talk/12/9/5/0?q=", "accept/12/9/5?q="
+            sell = pick(post("talk/12/9/5/0?menu=1", token), b"Sell goods")
+            goods = post(talk + sell + "&qty=0", token)
+            fang = pick(goods, b"Wolf Fang x1")
+            self.assertIn(b"Sell 1 for", post(talk + fang + "&qty=0", token))
+            perch = pick(goods, b"Yellow Perch x12")
+            picker = post(talk + perch + "&qty=0", token)
+            self.assertEqual((len(picker), picker[:1], picker[41:60]), (121, b"Q", b"0000000000000000012"))
+            self.assertIn(b"Each 3c", picker)
+            self.assertEqual(post(accept + perch + "&qty=1", token), b"BLOCKED")
+            self.assertEqual(post(talk + perch + "&qty=13", token), b"BLOCKED")
+            self.assertIn(b"Keep 6", post(talk + perch + "&qty=12", token))
+            partial = perch + "&qty=0000000000000000010"
+            preview = post(talk + partial, token)
+            for text in (b"Sell 10 for", b"30c?", b"Keep 8"):
+                self.assertIn(text, preview)
+            self.assertEqual(post(accept + perch + "&qty=12", token), b"BLOCKED")
+            self.assertEqual(post(accept + perch, token), b"BLOCKED")
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (0,))
+            receipts = race([lambda: post(accept + partial, token)] * 2)
+            self.assertEqual(receipts[0], receipts[1])
+            self.assertIn(b"+30c", receipts[0])
+            self.assertEqual(post(accept + perch + "&qty=11", token), b"BLOCKED")
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (30,))
+
+            # Tull uses the same picker and leaves all six reserved fish in the bag.
+            db.execute("UPDATE player_positions SET area_id=5,x=112,y=64")
+            talk, accept = "talk/5/14/9/0?q=", "accept/5/14/9?q="
+            sell = pick(post("talk/5/14/9/0?menu=1", token), b"Sell fish")
+            goods = post(talk + sell + "&qty=0", token)
+            self.assertNotIn(b"Fang", goods)
+            perch = pick(goods, b"Yellow Perch x2")
+            self.assertEqual(post(talk + perch + "&qty=0", token)[:1], b"Q")
+            self.assertIn(b"Keep 7", post(talk + perch + "&qty=1", token))
+            grant_item(db, world, cid, "yellow_perch", 1)
+            self.assertIn(b"changed", post(accept + perch + "&qty=1", token))
+            perch = pick(post(talk + sell, token), b"Yellow Perch x3") + "&qty=3"
+            self.assertIn(b"Keep 6", post(talk + perch, token))
+            self.assertIn(b"39c total", post(accept + perch, token))
+            self.assertEqual(dict(db.execute("SELECT item_id,quantity FROM character_inventory")),
+                             {"yellow_perch": 6, "wolf_fang": 1})
+
     def test_all_slots_start_in_training_grounds(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")

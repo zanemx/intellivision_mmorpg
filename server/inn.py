@@ -3,7 +3,7 @@ from collections import Counter
 
 from coins import coins
 from inventory import remove_from_stack
-from quest_dialogue import choice_key, choice_menu
+from quest_dialogue import choice_key, choice_menu, menu_field
 import service_orders
 from service_orders import dialogue
 from world import CARD, HERO_HEIGHT, HERO_WIDTH
@@ -29,7 +29,12 @@ def sale_stacks(db, world, cid, allowed=None):
             yield item, handle, quantity, quantity - reserved[key]
 
 
-def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
+def sale_selection(selected, qty):
+    """Bind the preview and its retry receipt to both the stack and the exact count."""
+    return f"{selected}/{qty}" if qty else selected
+
+
+def innkeeper(db, world, npc, cid, copper, home, selected, page, accept, qty=None):
     """The caller has verified the living hero is beside this innkeeper."""
     room = world.maps[npc.map_id]
     if not accept and selected is None:
@@ -40,7 +45,7 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
         return choice_menu(npc.name, [(label, choice_key(f"home/{revision}/{room.id}")),
                                       ("Sell goods", SELL)], 0)
 
-    if not accept and selected == SELL:
+    if not accept and not qty and selected == SELL:
         revision = service_orders.begin(db, cid, npc.id)
         options = sale_options(db, world, cid, revision)
         if not options:
@@ -51,12 +56,13 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
     if not order or page or not selected:
         return "BLOCKED"
     revision, preview, receipt = order
+    selection = sale_selection(selected, qty)
     if receipt:
-        return receipt if selected == preview else "BLOCKED"
-    if accept and selected != preview:
+        return receipt if selection == preview else "BLOCKED"
+    if accept and selection != preview:
         return "BLOCKED"
 
-    if selected == choice_key(f"home/{revision}/{room.id}"):
+    if not qty and selected == choice_key(f"home/{revision}/{room.id}"):
         if home == room.id:
             return dialogue(npc.name, ["Welcome home!", room.name, "is your Home."])
         if not accept:
@@ -68,7 +74,7 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
         service_orders.remember(db, cid, selected, reply)
         return reply
 
-    reply = sell(db, world, npc, cid, copper, revision, selected, accept)
+    reply = sell(db, world, npc, cid, copper, revision, selected, accept, qty=qty)
     if reply:
         return reply
     return dialogue(npc.name, ["Goods changed.", "Please ask again."])
@@ -82,12 +88,22 @@ def sale_options(db, world, cid, revision, allowed=None):
     return options
 
 
-def sell(db, world, npc, cid, copper, revision, selected, accept, allowed=None):
+def sell(db, world, npc, cid, copper, revision, selected, accept, allowed=None, qty=None):
     """One step of selling a stack bound to the service order, or None if
     `selected` names no current sale."""
     for item, handle, quantity, available in sale_stacks(db, world, cid, allowed):
         key = sale_key(revision, item, handle, available)
-        if available > 1:
+        if qty:
+            if selected != key:
+                continue
+            if qty > available:
+                return "BLOCKED"
+            amount = qty
+        elif available > 1:
+            if selected == key and qty == 0:
+                # A quantity-aware cartridge adjusts the count locally before previewing.
+                return ("Q" + menu_field(item.name) + menu_field(f"Each {coins(item.sell_price)}")
+                        + f"{available:019d}").ljust(121)
             one, all_units = choice_key(key + "/one"), choice_key(key + "/all")
             if selected == key and not accept:
                 return choice_menu(item.name, [(f"Sell one  {coins(item.sell_price, short=True)}", one),
@@ -101,17 +117,18 @@ def sell(db, world, npc, cid, copper, revision, selected, accept, allowed=None):
         else:
             continue
 
+        selection = sale_selection(selected, qty)
         total = amount * item.sell_price
         if copper + total > 2**63 - 1:
             return dialogue(npc.name, ["Too much coin."])
         if not accept:
-            service_orders.remember(db, cid, selected)
+            service_orders.remember(db, cid, selection)
             return dialogue(item.name, [f"Sell {amount} for", f"{coins(total)}?",
                                         f"Keep {quantity - amount}"], "Sell")
         remove_from_stack(db, cid, item.id, quantity, amount)
         db.execute("UPDATE characters SET copper=copper+%s WHERE character_id=%s", (total, cid))
         reply = dialogue(npc.name, [f"{item.name} x{amount}", f"+{coins(total)}", f"{coins(copper + total)} total"])
-        service_orders.remember(db, cid, selected, reply)
+        service_orders.remember(db, cid, selection, reply)
         return reply
     return None
 

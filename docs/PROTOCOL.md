@@ -515,11 +515,21 @@ offer. The realm stores a single map ID per hero across chapters. Confirming
 another inn replaces the previous one. **Your Home** returns an `A` greeting
 if this inn is already Home.
 
-**Sell goods** opens a paged `C` list of available bag stacks. Select an
-item, then one or all available units for a stack larger than one. The `O`
-offer shows quantity, price and remaining units. Use the final selector on
-`accept`. The realm checks the service revision, item handle, eligible
-quantity and unit price again. Active quest deliveries stay in the bag.
+**Sell goods** and **Sell fish** open a paged `C` list of available stacks.
+On keyed `talk` requests, `&qty=0` advertises support for choosing a quantity.
+It changes only the response to selecting a stack with multiple sellable
+units. The 121-byte `Q` packet contains the item name at bytes 1–20, the
+unit price label at 21–40, the zero-padded decimal maximum at 41–59
+(19 digits), and spaces at 60–120. The maximum excludes active quest
+deliveries. The cartridge adjusts the amount locally from 1 to that maximum.
+
+To review, send the original stack key and `&qty=N` to `talk` page zero.
+Use the same key and positive quantity on `accept`. A single sellable unit
+goes straight to an `O` offer and needs only the key on `accept`. Without
+`qty`, multi-unit stacks keep the original one/all `C` menu and its selectors.
+The `O` offer shows quantity, payout and remaining units. The realm checks
+the service revision, item handle, eligible quantity, selected amount and
+unit price again. Active quest deliveries stay in the bag.
 It removes the sold units, credits the coin and records the `A` receipt in one
 transaction. Retrying that confirmation returns the receipt. Opening a
 new service, crossing a gate or switching heroes invalidates old selections.

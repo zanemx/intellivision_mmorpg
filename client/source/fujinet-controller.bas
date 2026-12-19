@@ -39,7 +39,7 @@
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
-    DIM #quest_choice(12)
+    DIM #quest_choice(12), #sale_digits(19)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
@@ -2173,10 +2173,9 @@ story_text:
     DATA PACKED "FINKEEP.            "
     DATA PACKED "                    "
 
-    ' ---- Page 3 of the $7000 window: finding a realm and the characters -------
-    ' Entered through POKE $7FFF,$7A53 from unpaged code; left only by
-    ' GOTO slot_screen (unpaged), which switches page 1 back. Calls only
-    ' unpaged procedures.
+    ' ---- Page 3: finding a realm, character selection and the sale picker ----
+    ' Unpaged code selects page 3 with POKE $7FFF,$7A53. The slot screen
+    ' and the caller of sale_picker switch page 1 back before resuming.
     ASM ORG $7000:3
 
 ' ---- 2. Find a server: ask the master list ---------------------------------
@@ -2526,6 +2525,127 @@ hero_options_input:
     #slot_pick = char_count - 1
     GOTO character_select
 
+
+' Two lines of help for the highlighted row of the creation screen.
+option_describe: PROCEDURE
+    FOR #blank = 180 TO 219 : PRINT AT #blank,0 : NEXT #blank
+    GOSUB option_get
+    IF option_row = 0 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 2
+        ASM STRING "ENTER: CHANGE NAME "
+        ASM DECLE 0
+    ELSEIF option_row = 1 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 7
+        ASM STRING "NO EFFECT ON STATS"
+        ASM DECLE 0
+    ELSEIF option_row = 2 THEN
+        IF option_value = 0 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "FAVORED BY FATE"
+            ASM DECLE 0
+        END IF
+        IF option_value = 1 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "STURDY MOUNTAIN FOLK"
+            ASM DECLE 0
+        END IF
+        IF option_value = 2 THEN
+            ASM CALL say_text
+            ASM DECLE $200 + 180, 7
+            ASM STRING "GRACEFUL FOREST FOLK"
+            ASM DECLE 0
+        END IF
+        ASM CALL say_text
+        ASM DECLE $200 + 200, 7
+        ASM STRING "NO STAT EFFECT YET"
+        ASM DECLE 0
+    ELSEIF option_row = 3 THEN
+        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 7,"PROTECTS THE PARTY"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"HEALER" : PRINT AT 200 COLOR 7,"KEEPS THE PARTY UP"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 7,"DEALS MAGIC DAMAGE"
+    ELSEIF option_row = 4 THEN
+        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"HITS HARDER" : PRINT AT 200 COLOR 7,"+2 STRENGTH"
+        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"FAST AND NIMBLE" : PRINT AT 200 COLOR 7,"+2 AGILITY"
+        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"KEEN MIND" : PRINT AT 200 COLOR 7,"+2 INTELLIGENCE"
+    ELSE
+        ASM CALL say_text
+        ASM DECLE $200 + 180, 2
+        ASM STRING "ENTER: CREATE HERO "
+        ASM DECLE 0
+    END IF
+    RETURN
+END
+
+' Q: 20-character title and unit price, then the 19 decimal digits of the
+' sellable count. Keep the digits locally, even for stacks above 65535.
+sale_picker: PROCEDURE
+    #menu_release = 1 : idle_frames = 0
+    FOR cell = 0 TO 39
+        text_pos = cell : text_color = 6
+        IF cell >= 20 THEN text_pos = cell + 20 : text_color = 7
+        key_char = #dialog_text(cell) : GOSUB print_char
+    NEXT cell
+    PRINT AT 60 COLOR 7,"AVAILABLE"
+    text_pos = 70
+    FOR cell = 0 TO 18
+        key_char = #dialog_text(40 + cell)
+        IF key_char < 48 OR key_char > 57 THEN #npc_query = 0 : RETURN
+        IF key_char <> 48 OR text_pos <> 70 THEN
+            IF text_pos = 70 AND cell < 9 THEN text_pos = 80
+            GOSUB print_char : text_pos = text_pos + 1
+        END IF
+    NEXT cell
+    IF text_pos = 70 THEN #npc_query = 0 : RETURN
+    PRINT AT 180 COLOR 2,"LEFT/RIGHT: AMOUNT"
+    PRINT AT 200 COLOR 2,"ENTER: REVIEW"
+    PRINT AT 220 COLOR 2,"CLEAR: CANCEL"
+sale_one:
+    FOR cell = 0 TO 17 : #sale_digits(cell) = 48 : NEXT cell
+    #sale_digits(18) = 49
+sale_draw:
+    #sale_max = 1 : #sale_first = 18
+    FOR cell = 0 TO 18
+        IF #sale_digits(cell) <> #dialog_text(40 + cell) THEN #sale_max = 0
+        IF #sale_digits(cell) <> 48 AND cell < #sale_first THEN #sale_first = cell
+    NEXT cell
+    IF #sale_max THEN PRINT AT 106 COLOR 6,"SELL ALL" ELSE PRINT AT 106 COLOR 6,"  SELL  "
+    PRINT AT 120,"                    "
+    IF #sale_first >= 10 THEN PRINT AT 123 COLOR 7,"<" : PRINT AT 136 COLOR 7,">"
+    text_pos = 120 + (#sale_first + 1) / 2 : text_color = 6
+    FOR cell = #sale_first TO 18
+        key_char = #sale_digits(cell) : GOSUB print_char : text_pos = text_pos + 1
+    NEXT cell
+sale_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #npc_query = 0 : RETURN
+    IF input_code = IN_BUTTON THEN #npc_query = 3 : RETURN
+    IF input_code = IN_LEFT THEN
+        IF #sale_first = 18 AND #sale_digits(18) = 49 THEN
+            FOR cell = 0 TO 18 : #sale_digits(cell) = #dialog_text(40 + cell) : NEXT cell
+            GOTO sale_draw
+        END IF
+        cell = 18
+        WHILE #sale_digits(cell) = 48
+            #sale_digits(cell) = 57 : cell = cell - 1
+        WEND
+        #sale_digits(cell) = #sale_digits(cell) - 1
+        GOTO sale_draw
+    END IF
+    IF input_code = IN_RIGHT THEN
+        IF #sale_max THEN GOTO sale_one
+        cell = 18
+        WHILE #sale_digits(cell) = 57
+            #sale_digits(cell) = 48 : cell = cell - 1
+        WEND
+        #sale_digits(cell) = #sale_digits(cell) + 1
+        GOTO sale_draw
+    END IF
+    GOTO sale_wait
+END
 
     ASM ORG $D000
 ' Fishable water on the card the hero faces sets #shore_cell.
@@ -3352,8 +3472,14 @@ fetch_dialog:
     IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
     CLS
     #dialog_pick = 0
-    IF #dialog_kind = 67 THEN
-        GOSUB quest_picker
+    IF #dialog_kind = 67 OR #dialog_kind = 81 THEN
+        IF #dialog_kind = 81 THEN
+            POKE $7FFF,$7A53  ' quantity picker in page 3
+            GOSUB sale_picker
+            POKE $7FFF,$7A51
+        ELSE
+            GOSUB quest_picker
+        END IF
         IF #npc_query = 0 OR reload_area THEN RETURN
         request_kind = TALK_NPC : GOTO fetch_dialog
     END IF
@@ -3489,59 +3615,21 @@ print_option: PROCEDURE
     RETURN
 END
 
-' Two lines of help for the highlighted row of the creation screen.
-option_describe: PROCEDURE
-    FOR #blank = 180 TO 219 : PRINT AT #blank,0 : NEXT #blank
-    GOSUB option_get
-    IF option_row = 0 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 180, 2
-        ASM STRING "ENTER: CHANGE NAME "
-        ASM DECLE 0
-    ELSEIF option_row = 1 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 180, 7
-        ASM STRING "NO EFFECT ON STATS"
-        ASM DECLE 0
-    ELSEIF option_row = 2 THEN
-        IF option_value = 0 THEN
-            ASM CALL say_text
-            ASM DECLE $200 + 180, 7
-            ASM STRING "FAVORED BY FATE"
-            ASM DECLE 0
-        END IF
-        IF option_value = 1 THEN
-            ASM CALL say_text
-            ASM DECLE $200 + 180, 7
-            ASM STRING "STURDY MOUNTAIN FOLK"
-            ASM DECLE 0
-        END IF
-        IF option_value = 2 THEN
-            ASM CALL say_text
-            ASM DECLE $200 + 180, 7
-            ASM STRING "GRACEFUL FOREST FOLK"
-            ASM DECLE 0
-        END IF
-        ASM CALL say_text
-        ASM DECLE $200 + 200, 7
-        ASM STRING "NO STAT EFFECT YET"
-        ASM DECLE 0
-    ELSEIF option_row = 3 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"FRONTLINE FIGHTER" : PRINT AT 200 COLOR 7,"PROTECTS THE PARTY"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"HEALER" : PRINT AT 200 COLOR 7,"KEEPS THE PARTY UP"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"SPELLCASTER (DPS)" : PRINT AT 200 COLOR 7,"DEALS MAGIC DAMAGE"
-    ELSEIF option_row = 4 THEN
-        IF option_value = 0 THEN PRINT AT 180 COLOR 7,"HITS HARDER" : PRINT AT 200 COLOR 7,"+2 STRENGTH"
-        IF option_value = 1 THEN PRINT AT 180 COLOR 7,"FAST AND NIMBLE" : PRINT AT 200 COLOR 7,"+2 AGILITY"
-        IF option_value = 2 THEN PRINT AT 180 COLOR 7,"KEEN MIND" : PRINT AT 200 COLOR 7,"+2 INTELLIGENCE"
-    ELSE
-        ASM CALL say_text
-        ASM DECLE $200 + 180, 2
-        ASM STRING "ENTER: CREATE HERO "
-        ASM DECLE 0
-    END IF
+append_sale_quantity: PROCEDURE
+    ' Advertise the picker on talk only. Query 3 sends the exact count
+    ' for both review and acceptance, retaining the original stack key.
+    IF #npc_query <> 3 AND request_kind <> TALK_NPC THEN RETURN
+    FOR fn_i = 0 TO 4
+        POKE FN_TX + fn_payload,sale_query(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    IF #npc_query <> 3 THEN POKE FN_TX + fn_payload,48 : fn_payload = fn_payload + 1 : RETURN
+    FOR fn_i = #sale_first TO 18
+        POKE FN_TX + fn_payload,#sale_digits(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
     RETURN
 END
+sale_query:
+    DATA 38,113,116,121,61   ' &qty=
 
 ' ---- FujiNet: AppKeys ------------------------------------------------------
 
@@ -4188,7 +4276,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.10"
+    ASM @@version: STRING "v0.2.11"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5313,12 +5401,13 @@ append_npc_query: PROCEDURE
         FOR fn_i = 0 TO 6
             POKE FN_TX + fn_payload, npc_menu_query(fn_i) : fn_payload = fn_payload + 1
         NEXT fn_i
-    ELSEIF #npc_query = 2 THEN
+    ELSEIF #npc_query >= 2 THEN
         POKE FN_TX + fn_payload,63 : POKE FN_TX + fn_payload + 1,113
         POKE FN_TX + fn_payload + 2,61 : fn_payload = fn_payload + 3
         FOR fn_i = 0 TO 11
             POKE FN_TX + fn_payload,#quest_choice(fn_i) : fn_payload = fn_payload + 1
         NEXT fn_i
+        GOSUB append_sale_quantity
     END IF
     RETURN
 END

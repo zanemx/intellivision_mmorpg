@@ -177,10 +177,13 @@ to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
 - **Set as Home** saves this inn for your hero across chapters. Confirm
   **Yes** to replace a previous Home. On later visits, choose **Your Home**
   for Branst's welcome.
-- **Sell goods** lets you sell one item or the available stack. Check the
-  payout and how many you'll keep before choosing **Sell**. Branst pays
-  1 gold per Yellow Perch, 2 per Wolf Pelt, 3 per Health Potion, 5 per
-  Wolf Fang and 25 per Fenris Claw. He sets aside active quest deliveries.
+- **Sell goods** at Branst or **Sell fish** at Fishmonger Tull. Pick a stack
+  to start at 1. Use the arrow keys or disc **Left/Right** to subtract or
+  add one. **Left** from 1 selects **Sell All**, and **Right** from the
+  maximum returns to 1. Press **ENTER** to review the payout and how many
+  you'll keep, then choose **Sell** to confirm. **CLEAR** cancels. Active
+  quest deliveries stay in your bag. With one sellable item, you go
+  straight to review.
 
 Look for the flickering hearth on the north wall. Follow the floorboards
 to the southeast corner and walk **Down** onto the white stairs to enter

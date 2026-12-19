@@ -24,16 +24,16 @@ def is_fish(world):
     return lambda item: item.id in fish
 
 
-def vendor(db, world, npc, cid, copper, selected, page, accept):
+def vendor(db, world, npc, cid, copper, selected, page, accept, qty=None):
     """The caller has verified the living hero is beside this vendor."""
     from npc_services import SELL_FISH, WARES
-    if selected == SELL_FISH and npc.buys_fish and not accept:
+    if not qty and selected == SELL_FISH and npc.buys_fish and not accept:
         revision = service_orders.begin(db, cid, npc.id)
         options = inn.sale_options(db, world, cid, revision, is_fish(world))
         if not options:
             return dialogue(npc.name, ["No fish to sell.", "Bring me your catch", "any time."])
         return choice_menu(f"Sell  {coins(copper)}"[:20], options, page)
-    if selected == WARES and npc.wares and not accept:
+    if not qty and selected == WARES and npc.wares and not accept:
         revision = service_orders.begin(db, cid, npc.id)
         options = []
         for item_id in npc.wares:
@@ -46,13 +46,16 @@ def vendor(db, world, npc, cid, copper, selected, page, accept):
     if not order or page:
         return "BLOCKED"
     revision, preview, receipt = order
+    selection = inn.sale_selection(selected, qty)
     if receipt:
-        return receipt if selected == preview else "BLOCKED"
-    if accept and selected != preview:
+        return receipt if selection == preview else "BLOCKED"
+    if accept and selection != preview:
         return "BLOCKED"
     item = next((world.items[key] for key in npc.wares if offer_key(revision, world.items[key]) == selected), None)
+    if item is not None and qty:
+        return "BLOCKED"
     if item is None and npc.buys_fish:
-        sold = inn.sell(db, world, npc, cid, copper, revision, selected, accept, is_fish(world))
+        sold = inn.sell(db, world, npc, cid, copper, revision, selected, accept, is_fish(world), qty)
         if sold:
             return sold
     if item is None:

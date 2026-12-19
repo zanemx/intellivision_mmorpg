@@ -474,7 +474,7 @@ def complete_quest(connection, areas, world, cid, definition, journal):
 
 
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
-                 col: int, row: int, page: int, accept: bool, browse=False, selected=None) -> str:
+                 col: int, row: int, page: int, accept: bool, browse=False, selected=None, qty=None) -> str:
     area = areas.get(area_id)
     npc = area.npcs.get((col, row)) if area else None
     if npc is None or page < 0:
@@ -491,15 +491,17 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
+        if qty and (not selected or page or not (npc.role == "innkeeper" or npc.buys_fish)):
+            return "BLOCKED"
         if npc.role == "innkeeper":
             if hero[8] is not None:
                 return "BLOCKED"
-            return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept)
+            return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept, qty)
         if (npc.wares or npc.buys_fish) and selected is not None and (
                 selected == npc_services.WARES or selected not in npc_services.KEYS):
             if hero[8] is not None:
                 return "BLOCKED"  # spirits don't shop
-            return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept)
+            return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept, qty)
         if selected in npc_services.KEYS and npc.role:
             return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
                                         spirit=hero[8] is not None)
@@ -568,14 +570,16 @@ def return_home(areas: LiveAreas, world: LiveWorld, source: int, h: str,
 
 @router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
 def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, page: int,
-         player: int = Depends(player_id), menu: bool = False, q: QuestSelection = None) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, page, False, menu, q)
+         player: int = Depends(player_id), menu: bool = False, q: QuestSelection = None,
+         qty: int | None = Query(None, ge=0, le=2**63 - 1)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, page, False, menu, q, qty)
 
 
 @router.post("/v1/accept/{area_id}/{col}/{row}", response_class=PlainTextResponse)
 def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int,
-                 player: int = Depends(player_id), q: QuestSelection = None) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, 0, True, selected=q)
+                 player: int = Depends(player_id), q: QuestSelection = None,
+                 qty: int | None = Query(None, ge=1, le=2**63 - 1)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, 0, True, selected=q, qty=qty)
 
 
 # The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
