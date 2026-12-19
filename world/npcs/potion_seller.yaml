@@ -1,0 +1,8 @@
+id: potion_seller
+name: Herbalist Wren
+map_id: village_market
+# Between the weapon and armor stalls.
+position: {x: 10, y: 3}
+sprite: assets/sprites/npcs/village_elder.png
+role: potion_vendor
+wares: [health_potion, energy_potion]

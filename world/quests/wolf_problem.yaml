@@ -7,5 +7,5 @@ objectives:
     count: 6
 turn_in_npc_id: village_elder
 rewards:
-  gold: 50
+  copper: 250
   experience: 100

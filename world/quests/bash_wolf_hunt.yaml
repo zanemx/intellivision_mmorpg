@@ -7,7 +7,7 @@ objectives:
     count: 8
 turn_in_npc_id: bash
 rewards:
-  gold: 50
+  copper: 250
   experience: 100
   items:
     - item_id: health_potion

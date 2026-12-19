@@ -6,5 +6,5 @@ sprite: assets/sprites/npcs/village_elder.png
 role: weapon_vendor
 greeting:
   - "My forge is cold"
-  - "till Lelia has coin."
-  - "Come back then."
+  - "for now. Wren sells"
+  - "potions nearby."

@@ -270,20 +270,23 @@ class ForestTest(unittest.TestCase):
         self.assertEqual((elite.pos, elite.health, elite.target), (elite.home, 18, None))
 
     def test_wolf_drop_rates_and_hud(self):
+        # Every kill drops coin; items are occasional.
         regular = self.world.loot_tables["forest_wolf"]
-        empty = prod(1 - entry.chance_percent / 100 for entry in regular.entries)
-        self.assertGreater(empty, 0)
-        self.assertLess(empty, .05)
+        self.assertGreater(regular.copper_min, 0)
         self.db.reset_mock()
-        with patch("inventory.random.random", return_value=.99):
+        with patch("inventory.random.random", return_value=.99), patch("inventory.random.randint", return_value=5):
             grant_loot(self.db, self.world, 1, regular)
-        self.db.execute.assert_not_called()
+        coin = self.db.execute.call_args_list[0].args
+        self.assertIn("copper = copper +", coin[0])
+        self.assertEqual(coin[1], (5, 1))
+        self.assertEqual(self.db.execute.call_args_list[-1].args[1][0], "+5C")
         elite = self.world.loot_tables["fenris"]
         with patch("inventory.random.random", return_value=.99), patch("inventory.grant_item") as grant:
             grant_loot(self.db, self.world, 1, elite)
-            self.assertEqual([call.args[3:] for call in grant.call_args_list], [("silver", 5), ("wolf_pelt", 2)])
-        self.assertEqual(loot_summary(self.world, elite.entries), "+5S +FENRIS CLAW +3")
-        self.assertEqual(loot_summary(self.world, regular.entries[:1]), "+1 SILVER")
+            self.assertEqual([call.args[3:] for call in grant.call_args_list], [("wolf_pelt", 2)])
+        self.assertEqual(loot_summary(self.world, elite.entries, 250), "+2S50C +FENRIS CL +4")
+        self.assertEqual(loot_summary(self.world, regular.entries[:1], 3), "+3C +WOLF PELT")
+        self.assertEqual(loot_summary(self.world, [], 7), "+7C")
 
     def test_individual_three_minute_respawn(self):
         wolf = self.wolf

@@ -5,6 +5,6 @@ position: {x: 16, y: 4}
 sprite: assets/sprites/npcs/village_elder.png
 role: armor_vendor
 greeting:
-  - "No armor to sell"
-  - "till Lelia has coin."
-  - "Come back then."
+  - "No armor in stock"
+  - "yet. Herbalist Wren"
+  - "sells potions."

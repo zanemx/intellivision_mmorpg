@@ -242,7 +242,7 @@ const KIND_LABELS = {
   room: "Changed room", level_up: "Levelled up", death: "Died", revive: "Came back to life", kill: "Killed a wolf",
   fish: "Fish caught", fishing_level: "Fishing level gained", quest_accept: "Accepted a quest",
   quest_complete: "Finished a quest", quest_abandon: "Abandoned a quest", item: "Bag item gained or lost",
-  silver: "Silver changed hands", gold: "Gold changed hands", talent: "Learned a talent rank",
+  coin: "Coin changed hands", silver: "Silver changed hands", gold: "Gold changed hands", talent: "Learned a talent rank",
   talent_reset: "Reset a talent", party_join: "Joined a party", chat: "Quick chat", chapter: "Changed chapter",
   hero_created: "Made a hero", hero_deleted: "Deleted a hero",
 };
@@ -278,18 +278,25 @@ function Stopped({ r, area, quest, cls }) {
   );
 }
 
+// 100 copper = 1 silver, 100 silver = 1 gold.
+export function coins(copper) {
+  const c = Number(copper || 0);
+  const parts = [];
+  if (c >= 10000) parts.push(`${num(Math.floor(c / 10000))}g`);
+  if (Math.floor(c / 100) % 100) parts.push(`${Math.floor(c / 100) % 100}s`);
+  if (c % 100 || !parts.length) parts.push(`${c % 100}c`);
+  return parts.join(" ");
+}
+
 function Economy({ r }) {
   const sum = (key) => r.economy.reduce((t, d) => t + Number(d[key] || 0), 0);
   return (
     <Panel kicker="Economy" title="Money and items"
       intro="Money entering the world (loot, rewards, sales) against money leaving it (purchases, fees). Earning far more than spending means prices will need to rise.">
       <section className="metrics an-tiles">
-        <Tile label="Gold earned" value={num(sum("gold_earned"))} />
-        <Tile label="Gold spent" value={num(sum("gold_spent"))} />
-        <Tile label="Silver earned" value={num(sum("silver_earned"))} />
-        <Tile label="Silver spent" value={num(sum("silver_spent"))} />
-        <Tile label="Gold held now" value={num(r.wealth.gold_held)} note="all heroes" />
-        <Tile label="Silver held now" value={num(r.wealth.silver_held)} note="all heroes" />
+        <Tile label="Coin earned" value={coins(sum("copper_earned"))} />
+        <Tile label="Coin spent" value={coins(sum("copper_spent"))} />
+        <Tile label="Coin held now" value={coins(r.wealth.copper_held)} note="all heroes" />
       </section>
       <Table cols={["Item", "Gained", "Lost or used"]}
         rows={r.items.map((i) => [i.item.replaceAll("_", " "), num(i.gained), num(i.lost)])}

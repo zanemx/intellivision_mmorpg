@@ -86,19 +86,19 @@ class WorldSchemaTest(unittest.TestCase):
     def test_quest_objective_and_rewards(self):
         objective = {"type": "defeat", "zone_id": "forest", "monster_id": "wolf", "count": 3}
         quest = QuestDefinition(**COMMON, objectives=[objective], turn_in_npc_id="elder",
-                                rewards={"gold": 0, "experience": 0})
+                                rewards={"copper": 0, "experience": 0})
         self.assertIs(quest.objectives[0].type, ObjectiveType.DEFEAT)
         for override in ({"type": "fetch"}, {"count": 0}, {"count": True}, {"count": "3"}):
             with self.subTest(override=override), self.assertRaises(ValidationError):
                 QuestObjective.model_validate({**objective, **override})
         with self.assertRaises(ValidationError):
             QuestDefinition.model_validate({**quest.model_dump(), "objectives": []})
-        for key in ("gold", "experience"):
+        for key in ("copper", "experience"):
             with self.subTest(key=key), self.assertRaises(ValidationError):
-                QuestRewards.model_validate({"gold": 0, "experience": 0, key: -1})
+                QuestRewards.model_validate({"copper": 0, "experience": 0, key: -1})
 
     def test_talk_and_collect_objective_fields_are_type_specific(self):
-        fields = {**COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0}}
+        fields = {**COMMON, "turn_in_npc_id": "elder", "rewards": {"copper": 0, "experience": 0}}
         speech = {"type": "speak_to", "npc_id": "bash"}
         collect = {"type": "collect", "item_id": "mud_minnow", "count": 2}
         catch = {"type": "catch", "item_id": "yellow_perch", "count": 6}
@@ -114,7 +114,7 @@ class WorldSchemaTest(unittest.TestCase):
 
     def test_quest_requirements(self):
         fields = {
-            **COMMON, "turn_in_npc_id": "elder", "rewards": {"gold": 0, "experience": 0},
+            **COMMON, "turn_in_npc_id": "elder", "rewards": {"copper": 0, "experience": 0},
             "objectives": [{"type": "defeat", "zone_id": "forest", "monster_id": "wolf", "count": 1}],
         }
         for authored, expected in (({}, 1), ({"requirements": {}}, 1),

@@ -1,6 +1,7 @@
 """Innkeeper services and the game menu's Return Home command."""
 from collections import Counter
 
+from coins import coins
 from inventory import remove_from_stack
 from quest_dialogue import choice_key, choice_menu
 import service_orders
@@ -26,7 +27,7 @@ def sale_stacks(db, world, cid):
             yield item, handle, quantity, quantity - reserved[key]
 
 
-def innkeeper(db, world, npc, cid, gold, home, selected, page, accept):
+def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
     """The caller has verified the living hero is beside this innkeeper."""
     room = world.maps[npc.map_id]
     if not accept and selected is None:
@@ -45,7 +46,7 @@ def innkeeper(db, world, npc, cid, gold, home, selected, page, accept):
             options.append((item.name[:20-len(suffix)] + suffix, sale_key(revision, item, handle, count)))
         if not options:
             return dialogue(npc.name, ["Nothing to sell.", "I keep quest goods", "in your bag."])
-        return choice_menu(f"Sell   {gold} gold", options, page)
+        return choice_menu(f"Sell  {coins(copper)}"[:20], options, page)
 
     order = service_orders.current(db, cid, npc.id)
     if not order or page or not selected:
@@ -73,8 +74,9 @@ def innkeeper(db, world, npc, cid, gold, home, selected, page, accept):
         if available > 1:
             one, all_units = choice_key(key + "/one"), choice_key(key + "/all")
             if selected == key and not accept:
-                return choice_menu(item.name, [(f"Sell one  {item.sell_price}g", one),
-                                               (f"Sell {available}  {available * item.sell_price}g", all_units)], 0)
+                return choice_menu(item.name, [(f"Sell one  {coins(item.sell_price, short=True)}", one),
+                                               (f"Sell {available}  {coins(available * item.sell_price, short=True)}",
+                                                all_units)], 0)
             if selected not in (one, all_units):
                 continue
             amount = 1 if selected == one else available
@@ -84,15 +86,15 @@ def innkeeper(db, world, npc, cid, gold, home, selected, page, accept):
             continue
 
         total = amount * item.sell_price
-        if gold + total > 2**63 - 1:
-            return dialogue(npc.name, ["Too much gold."])
+        if copper + total > 2**63 - 1:
+            return dialogue(npc.name, ["Too much coin."])
         if not accept:
             service_orders.remember(db, cid, selected)
-            return dialogue(item.name, [f"Sell {amount} for", f"{total} gold?",
+            return dialogue(item.name, [f"Sell {amount} for", f"{coins(total)}?",
                                         f"Keep {quantity - amount}"], "Sell")
         remove_from_stack(db, cid, item.id, quantity, amount)
-        db.execute("UPDATE characters SET gold=gold+%s WHERE character_id=%s", (total, cid))
-        reply = dialogue(npc.name, [f"{item.name} x{amount}", f"+{total} gold", f"{gold + total} gold total"])
+        db.execute("UPDATE characters SET copper=copper+%s WHERE character_id=%s", (total, cid))
+        reply = dialogue(npc.name, [f"{item.name} x{amount}", f"+{coins(total)}", f"{coins(copper + total)} total"])
         service_orders.remember(db, cid, selected, reply)
         return reply
     return dialogue(npc.name, ["Goods changed.", "Please ask again."])

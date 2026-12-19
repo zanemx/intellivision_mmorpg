@@ -6,4 +6,4 @@ objectives:
   - type: speak_to
     npc_id: village_elder
 turn_in_npc_id: village_elder
-rewards: {gold: 5, experience: 10}
+rewards: {copper: 25, experience: 10}

@@ -287,17 +287,13 @@ def report(db, days: int, names: dict) -> dict:
         WITH calendar AS (SELECT generate_series({today} - %(days)s + 1, {today}, interval '1 day')::date AS day),
         money AS (
             SELECT (at AT TIME ZONE %(tz)s)::date AS day, kind, (detail->>'delta')::bigint AS delta
-            FROM analytics_events WHERE kind IN ('gold', 'silver') AND at > {window})
+            FROM analytics_events WHERE kind = 'coin' AND at > {window})
         SELECT c.day,
-               coalesce(sum(delta) FILTER (WHERE kind = 'gold' AND delta > 0), 0) AS gold_earned,
-               coalesce(-sum(delta) FILTER (WHERE kind = 'gold' AND delta < 0), 0) AS gold_spent,
-               coalesce(sum(delta) FILTER (WHERE kind = 'silver' AND delta > 0), 0) AS silver_earned,
-               coalesce(-sum(delta) FILTER (WHERE kind = 'silver' AND delta < 0), 0) AS silver_spent
+               coalesce(sum(delta) FILTER (WHERE delta > 0), 0) AS copper_earned,
+               coalesce(-sum(delta) FILTER (WHERE delta < 0), 0) AS copper_spent
         FROM calendar c LEFT JOIN money m USING (day) GROUP BY c.day ORDER BY c.day
     """, args)
-    wealth = one(db, """SELECT coalesce(sum(gold), 0) AS gold_held,
-                               (SELECT coalesce(sum(quantity), 0) FROM character_inventory
-                                 WHERE item_id = 'silver') AS silver_held FROM characters""")
+    wealth = one(db, "SELECT coalesce(sum(copper), 0) AS copper_held FROM characters")
 
     clients = rows(db, f"""
         SELECT client, count(*) AS sessions, count(DISTINCT player_id) AS players,

@@ -104,8 +104,8 @@ class WorldLoaderTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             zones[paths[0]] = zones[paths[1]]
 
-    def test_sell_prices_protect_quest_goods_currency_and_auto_equipment(self):
-        for kind, key in (("quest_items/story", "letter"), ("materials", "silver"), ("accessories", "fine_pole")):
+    def test_sell_prices_protect_quest_goods_and_auto_equipment(self):
+        for kind, key in (("quest_items/story", "letter"), ("accessories", "fine_pole")):
             path = self.write(f"items/{kind}/{key}.yaml", f"id: {key}\nname: Example\nsell_price: 1\n")
             with self.assertRaisesRegex(WorldLoadError, "cannot have a sell_price"):
                 self.loader.load()
@@ -178,7 +178,7 @@ class WorldLoaderTest(unittest.TestCase):
         path = self.write("quests/hunt.yaml",
                           "id: hunt\nname: Hunt\nrequirements: {min_level: 0}\n"
                           "objectives: [{type: defeat, monster_id: wolf, zone_id: forest, count: 1}]\n"
-                          "turn_in_npc_id: elder\nrewards: {gold: 0, experience: 0}\n")
+                          "turn_in_npc_id: elder\nrewards: {copper: 0, experience: 0}\n")
         with self.assertRaisesRegex(WorldLoadError, r"requirements\.min_level") as caught:
             self.loader.load()
         self.assertEqual(caught.exception.path, path)

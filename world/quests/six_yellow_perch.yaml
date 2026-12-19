@@ -8,5 +8,5 @@ objectives:
     count: 6
 turn_in_npc_id: lake_fisherman
 rewards:
-  gold: 60
+  copper: 300
   experience: 120
