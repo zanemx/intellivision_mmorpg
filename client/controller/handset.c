@@ -333,7 +333,6 @@ static void input_log(const char *format, ...)
 
 static void log_joystick(const SDL_Event *ev)
 {
-    static signed char axis_side[8][8];
     static int started;
     if (!started) {
         started = 1;
@@ -347,17 +346,37 @@ static void log_joystick(const SDL_Event *ev)
                       (int)SDL_JoystickInstanceID(stick), SDL_JoystickName(stick),
                       SDL_JoystickNumAxes(stick), SDL_JoystickNumHats(stick),
                       SDL_JoystickNumButtons(stick));
+        if (stick) {
+            // The resting state the emulator calibrates the disc from.
+            char line[120];
+            int used = SDL_snprintf(line, sizeof(line), "  at rest: axes");
+            for (int a = 0; a < SDL_JoystickNumAxes(stick) && a < 8 && used < 100; a++)
+                used += SDL_snprintf(line + used, sizeof(line) - used, " %d", SDL_JoystickGetAxis(stick, a));
+            for (int h = 0; h < SDL_JoystickNumHats(stick) && h < 2 && used < 110; h++)
+                used += SDL_snprintf(line + used, sizeof(line) - used, " hat %d", SDL_JoystickGetHat(stick, h));
+            input_log("%s\n", line);
+            used = SDL_snprintf(line, sizeof(line), "  buttons held at start:");
+            for (int b = 0; b < SDL_JoystickNumButtons(stick) && b < 32 && used < 110; b++)
+                if (SDL_JoystickGetButton(stick, b))
+                    used += SDL_snprintf(line + used, sizeof(line) - used, " %d", b);
+            input_log("%s\n", line);
+        }
     } else if (ev->type == SDL_JOYBUTTONDOWN)
         input_log("USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
+    else if (ev->type == SDL_JOYBUTTONUP)
+        input_log("USB controller %d: button %d up\n", (int)ev->jbutton.which, ev->jbutton.button);
+    else if (ev->type == SDL_JOYHATMOTION && !ev->jhat.value)
+        input_log("USB controller %d: hat %d centered\n", (int)ev->jhat.which, ev->jhat.hat);
     else if (ev->type == SDL_JOYHATMOTION && ev->jhat.value)
         input_log("USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
     else if (ev->type == SDL_JOYAXISMOTION && ev->jaxis.which >= 0 && ev->jaxis.which < 8 && ev->jaxis.axis < 8) {
-        const int side = ev->jaxis.value > 16000 ? 1 : ev->jaxis.value < -16000 ? -1 : 0;
-        signed char *last = &axis_side[ev->jaxis.which][ev->jaxis.axis];
-        if (side != *last)
-            input_log("USB controller %d: axis %d %s (%d)\n", (int)ev->jaxis.which, ev->jaxis.axis,
-                      side > 0 ? "+" : side < 0 ? "-" : "center", ev->jaxis.value);
-        *last = (signed char)side;
+        // Every move of 4000 or more, so small or offset swings show too.
+        static int logged[8][8];
+        int *last = &logged[ev->jaxis.which][ev->jaxis.axis];
+        if (abs(ev->jaxis.value - *last) >= 4000) {
+            input_log("USB controller %d: axis %d = %d\n", (int)ev->jaxis.which, ev->jaxis.axis, ev->jaxis.value);
+            *last = ev->jaxis.value;
+        }
     }
 }
 
