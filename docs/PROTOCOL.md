@@ -797,6 +797,7 @@ A combat reply contains the following fields, in order.
 | 8 | Social block (below) |
 | 2 + 2 per body | With `&b=1`: the body block (below) |
 | 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
+| 2 | With `&b=1&n=1&k=1`: the combat flag, `~0` or `~1` (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
 The social block is `$` followed by seven characters, each `-` when absent:
@@ -823,6 +824,10 @@ request acts on the hero's own card: on a spot, the loot notice says which
 training it needs (`LEARN MINING FIRST`, `LEARN HERBALISM`, `LEARN SKINNING`);
 no gathering profession can be learned yet. It consumes the serial and returns
 result 0.
+
+With `&k=1` as well (and room in the mailbox), the spot block is followed by
+`~` and `1` while a monster is after the hero (in combat) or `0`. Casting a
+line in combat returns result 0 with the loot notice `IN COMBAT`.
 
 ### `POST /v1/say/{phrase}` and `POST /v1/party/{choice}` (token)
 
