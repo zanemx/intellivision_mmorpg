@@ -15,6 +15,7 @@ from unittest.mock import patch
 from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+import time
 import unittest
 
 import psycopg
@@ -925,6 +926,53 @@ class QuestAndRecoveryTest(unittest.TestCase):
             beta.change(db, "TESTER", regenerate=False)
             self.assertEqual(status(lambda: post("pin/" + key)), 404)
             self.assertEqual(status(lambda: post("characters/PINNED/enter", token)), 401)
+
+    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
+    def test_analytics_records_play_and_reports_to_admins(self):
+        admin = {"Authorization": "Bearer preview-admin"}
+        with server(json_base="/v1/admin/analytics") as (post, get), \
+                psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            with self.assertRaises(HTTPError) as error:
+                get()
+            self.assertEqual(error.exception.code, 401)
+            token = post("players")
+            post("characters/0/0/1/0/TALLY", token)  # a priest (gender/race/class/specialization)
+            # The web player's requests carry Origin; FujiNet's don't.
+            self.assertEqual(post("characters/TALLY/enter", token, {"Origin": "https://leliaonline.com"}), b"OK")
+            post("play/1", token)
+            cid, pid = db.execute("SELECT character_id, player_id FROM characters WHERE name = 'TALLY'").fetchone()
+            # Twenty minutes of heartbeats, then a room change, a level and a death.
+            start = time.time() - 1500
+            db.execute("UPDATE analytics_sessions SET started_at = to_timestamp(%s), last_seen = to_timestamp(%s)"
+                       " WHERE player_id = %s", (start, start, pid))
+            for beat in range(1, 61):
+                db.execute("UPDATE room_presence SET last_seen = %s WHERE player_id = %s", (start + beat * 20, pid))
+            db.execute("UPDATE player_positions SET area_id = 3 WHERE player_id = %s", (pid,))
+            db.execute("UPDATE characters SET experience = 500 WHERE character_id = %s", (cid,))
+            db.execute("UPDATE characters SET corpse_area = 3, corpse_x = 8, corpse_y = 8 WHERE character_id = %s",
+                       (cid,))
+            report = get("?days=7", admin)
+            self.assertEqual(report["summary"]["players_total"], 1)
+            self.assertEqual(report["summary"]["active_today"], 1)
+            self.assertAlmostEqual(report["summary"]["play_hours"], 1 / 3, delta=0.02)
+            self.assertEqual(report["clients"][0]["client"], "web")
+            self.assertEqual(report["classes"][0]["class"], 1)
+            self.assertEqual(report["classes"][0]["deaths"], 1)
+            self.assertEqual(report["progression"][0]["level"], 2)
+            steps = {row["step"]: row["players"] for row in report["funnel"]}
+            self.assertEqual((steps["Made a hero"], steps["Played 10+ minutes"], steps["Reached level 2"],
+                              steps["Came back another day"]), (1, 1, 1, 0))
+            rooms = {row["area_id"]: row for row in report["rooms"]}
+            self.assertAlmostEqual(rooms[1]["minutes"], 20, delta=1)
+            self.assertEqual(rooms[3]["deaths"], 1)
+            self.assertEqual(report["names"]["areas"]["3"], "Village Exterior")
+            self.assertEqual(report["cohorts"][0]["players"], 1)
+            # Older detail becomes daily totals.
+            db.execute("UPDATE analytics_events SET at = now() - interval '200 days' WHERE kind = 'hero_created'")
+            get("", admin)
+            self.assertEqual(db.execute("SELECT events FROM analytics_daily WHERE kind = 'hero_created'").fetchone(),
+                             (1,))
+            self.assertIsNone(db.execute("SELECT 1 FROM analytics_events WHERE kind = 'hero_created'").fetchone())
 
     @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256="")
     def test_beta_admin_disabled_by_default(self):

@@ -725,6 +725,28 @@ returns 503 and conflicting names or outdated revisions return 409.
 
 When configured, `GET /v1/web/` serves the static web player and its assets.
 
+## Analytics
+
+`GET /v1/admin/analytics?days=N` (N 1-365, default 30) requires the same
+`Authorization: Bearer <admin password>` and returns the dashboard's Analytics
+report as JSON: `summary` (online, active today/7/30 days, new players, play
+hours, session length), `daily`, `hours`, retention `cohorts` (day 1/7/30 and
+any return, by first day played), the new-player `funnel`, `stopped` (players
+unseen for `lapsed_days`, with level, last room and open quests), `classes`,
+`makeup`, `progression` (median play time to each level), `rooms`, `quests`,
+`activity`, `items`, `economy`, `wealth`, `clients` (web or desktop) and
+`players`, plus `names` to label codes. Days follow `INTV_ANALYTICS_TZ`
+(default America/New_York). Responses are non-cacheable; credentials behave as
+for beta keys.
+
+Nothing in the game protocol changes: migration 037 records events with
+triggers on the game's own tables (`analytics_events`), sessions from the
+presence heartbeat (`analytics_sessions`, split by 5-minute gaps or a change of
+hero) and seconds per room (`analytics_room_time`). The enter route notes
+whether the player uses the web player (requests with an `Origin` header) or a
+desktop emulator. Each report folds events older than 180 days into
+`analytics_daily` and deletes them; sessions and room time are kept.
+
 ## Server probes
 
 - `GET /healthz` returns HTTP 200 and `{"status":"ok"}` when the API is running.

@@ -194,6 +194,17 @@ inactivity or when leaving the tab. Key values appear only after creation or
 regeneration. Check the tester list before retrying an interrupted request.
 Use `beta_keys.py --help` for the server CLI.
 
+## Analytics
+
+Open `/dashboard#analytics` with the same administrator password. It shows
+players online and active, play time and session length, day 1/7/30
+retention by the day players started, the new-player funnel, where players
+who stopped were (level, room, open quest), classes, time to each level,
+rooms, quests, the economy and every player. Data is recorded by database
+triggers (migration 037) for every cartridge and route. Days are counted in
+`INTV_ANALYTICS_TZ` (default `America/New_York`). Detailed events are kept
+for 180 days, then folded into daily totals; sessions and room time are kept.
+
 To host the [web player](../client/web/README.md) on the realm, build it
 with `python3 tools/build_web.py --realm https://your-realm.example`.
 Publish only the contents of `build/lelia-play/` to a dedicated directory
