@@ -149,7 +149,7 @@ Text color tells players what it is. Follow this on every screen:
   Terrain or heroes in the ground's own color are drawn in black.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites (0 your hero, 1–2 party members on roads, 3–4 the first two wolves on roads, 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
+- 8 hardware sprites (0 your hero, 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
   in the world, so menu art lives at 39 and up; in the world 53–58 are the
   eyes, 59–62 the drawbridge and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.
