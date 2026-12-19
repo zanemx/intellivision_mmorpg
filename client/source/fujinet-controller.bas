@@ -122,6 +122,7 @@ CONST PAD_QUIET = 6
 CONST NPC_TILE = 9
 CONST FISHING_TILE = 10
 CONST GROBERS_LAKE = 5
+CONST GRAVEYARD = 6
 CONST VILLAGE = 3
 CONST COPPER_BELL = 12
 CONST BASEMENT = 13
@@ -762,7 +763,8 @@ retry_step:
 
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
-    IF #spirit THEN #npc_request = 0 : GOTO play  ' The living can't hear a spirit.
+    ' The living can't hear a spirit; the Angel of Rest in the Graveyard can.
+    IF #spirit AND area_id <> GRAVEYARD THEN #npc_request = 0 : GOTO play
     in_world = 0
     GOSUB reset_world
     GOSUB npc_screen
@@ -1577,6 +1579,7 @@ prepare_terrain: PROCEDURE
             GOSUB path_card
         ELSEIF #ltile = 2 THEN
             GOSUB wall_card
+            IF area_id = GRAVEYARD THEN GOSUB grave_card
             ' Copper bell above the front door. Keep the silhouette inside the masonry.
             IF area_id = VILLAGE AND ecell = 54 THEN #ecard = $1800 + 50 * 8 + 2
         ELSEIF #ltile = 4 THEN
@@ -1676,6 +1679,19 @@ END
 set_figure: PROCEDURE
     #base_cards(ecell) = figure_words(etile)
     IF area_id = COPPER_BELL AND etile = 1 THEN #base_cards(ecell) = $0800 + 62 * 8 + 7
+    IF area_id = GRAVEYARD AND etile = 1 THEN #base_cards(ecell) = $0800 + 62 * 8 + 6  ' Golden angel
+    RETURN
+END
+
+' The Graveyard's inner walls are its headstones: white stones and brown
+' wooden crosses in a checker, with verdigris statues at the four corners.
+' (The ground is gray, so nothing here may be gray.)
+grave_card: PROCEDURE
+    #col = ecell % 20 : #grave_row = ecell / 20
+    IF #col = 0 OR #col = 19 OR #grave_row = 0 OR #grave_row = 10 THEN RETURN
+    IF (#col = 3 OR #col = 15) AND (#grave_row = 2 OR #grave_row = 8) THEN #ecard = $1800 + 61 * 8 + 1 : RETURN
+    IF ((#col / 3) + (#grave_row / 2)) AND 1 THEN #ecard = $1800 + 60 * 8 + 3 : RETURN  ' Brown
+    #ecard = $0800 + 59 * 8 + 7
     RETURN
 END
 
@@ -3515,6 +3531,8 @@ map_patterns: PROCEDURE
         ' into the village from the forest at night.
         IF #inside_inn OR #from_inn THEN DEFINE 53,1,runner_trim : WAIT
         DEFINE 59,4,inn_bitmaps
+    ELSEIF area_id = GRAVEYARD THEN
+        DEFINE 59,4,grave_bitmaps
     ELSE
         DEFINE 59,4,bridge_bitmaps
     END IF
@@ -4411,6 +4429,41 @@ figure_words:
 figure_bitmaps:
     INCLUDE "village_elder.bas"
     INCLUDE "forest_wolf.bas"
+
+grave_bitmaps:
+    ' GRAM 59: headstone. 60: cross. 61: statue on a plinth. 62: the angel.
+    BITMAP "00111100"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "01011010"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "11111111"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "01111110"
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "00011000"
+    BITMAP "01111110"
+    BITMAP "00011000"
+    BITMAP "10111101"
+    BITMAP "11111111"
+    BITMAP "01111110"
+    BITMAP "00111100"
+    BITMAP "00111100"
+    BITMAP "01111110"
+    BITMAP "11111111"
+    BITMAP "00111100"
+    BITMAP "00000000"
+    BITMAP "00011000"
+    BITMAP "11011011"
+    BITMAP "11111111"
+    BITMAP "01111110"
+    BITMAP "00111100"
+    BITMAP "01111110"
 
 bridge_bitmaps:
     ' GRAM 59-60: planks and side rails. 61-62: upright braced panels.

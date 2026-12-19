@@ -15,6 +15,7 @@ from unittest.mock import patch
 from uuid import uuid4
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+import re
 import time
 import unittest
 
@@ -872,6 +873,23 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn("reset", post(f"accept/11/4/2?q={reset}", fighter).decode())
             self.assertEqual(db.execute("SELECT count(*) FROM character_talents").fetchone(), (0,))
             self.assertIn("POINTS 2", post("screen/8/0/0", fighter).decode())
+
+    def test_graveyard_angel_returns_a_spirit_to_life(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/GHOST", token)
+            post("characters/GHOST/enter", token)
+            post("play/1", token)
+            # A spirit (body in Forest Entrance) stands south of the angel.
+            db.execute("UPDATE characters SET health = 0, corpse_area = 4, corpse_x = 40, corpse_y = 40")
+            db.execute("UPDATE player_positions SET area_id = 6, x = 88, y = 32")
+            menu = post("talk/6/11/3/0?menu=1", token).decode()
+            self.assertIn("Return to life", menu)
+            key = re.search(r"[0-9A-F]{12}", menu).group()  # the only choice's key
+            self.assertIn("far", post(f"talk/6/11/3/0?q={key}", token).decode())
+            self.assertIn("Rise", post(f"accept/6/11/3?q={key}", token).decode())
+            self.assertEqual(db.execute("SELECT health, corpse_area FROM characters").fetchone(), (50, None))
+            self.assertIn("still live", post(f"accept/6/11/3?q={key}", token).decode())
 
     def test_icon_bag_opens_uses_and_destroys_stacks(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
