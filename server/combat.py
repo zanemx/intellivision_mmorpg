@@ -392,8 +392,14 @@ class Forest:
             self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
                 loot_message=%s WHERE character_id=%s""", (self.HARVEST_TRAINING[kind], cid))
 
+    def in_combat(self, cid):
+        """A monster is after this hero (it gives up, or the hero leaves the room)."""
+        return any(w.health and w.target == cid for w in self.wolves)
+
     def fishing_problem(self, cid, tackle):
-        """Why this hero can't fish yet: untrained (Reed teaches it) or no rod."""
+        """Why this hero can't fish now: untrained (Reed teaches it), no rod, or in combat."""
+        if self.in_combat(cid):
+            return "IN COMBAT"
         trained, = self.db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s",
                                    (cid,)).fetchone()
         if not trained:

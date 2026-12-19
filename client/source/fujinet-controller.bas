@@ -130,6 +130,8 @@ CONST FISHING_TILE = 10
 CONST GROBERS_LAKE = 5
 CONST GRAVEYARD = 6
 CONST VILLAGE = 3
+CONST FOREST_ENTRANCE = 4
+CONST FENRIS_DEN = 9
 CONST COPPER_BELL = 12
 CONST BASEMENT = 13
 CONST TRAINERS_HALL = 11
@@ -165,7 +167,7 @@ CONST CORPSE_CARD = $0800 + 63 * 8   ' a spirit's body, black: nothing a spirit 
 ' Light radius in tiles (3 for everyone until light items exist): squared
 ' distance up to LIGHT_LIT is lit, up to LIGHT_DIM dim, beyond that dark.
 CONST LIGHT_LIT = 12
-CONST LIGHT_DIM = 30
+CONST LIGHT_DIM = 12  ' no dim ring: a card is lit or dark (was 30)
 CONST NIGHT_SIGHT = 49
 ' GRAM 43-51: our own capitals for gray (inactive) text; built-in text can't be gray.
 CONST GRAY_CARD = $1800 + 42 * 8       ' plus 8 per glyph number 1-9
@@ -639,43 +641,39 @@ END
 
 ' The side button aims, the disc fires: while a side button is held, pushing
 ' the disc up, down, left or right attacks that way, again at the attack speed
-' (FIRE_FRAMES) as long as both are held. A press with the disc centered
-' strikes an enemy in reach (aim_target); a Holy priest's goes the way he faces.
-' Letting go never attacks. Holding the button keeps the hero in place.
-' Facing fishable water from shore, a side button or ENTER casts a line instead.
+' (FIRE_FRAMES) as long as both are held. Out of combat (#in_combat, from the
+' realm) a push toward fishable water from the shore casts a line instead, as
+' ENTER does. A press with the disc centered never attacks; on a harvest spot
+' it gathers (HERE). Holding the button keeps the hero in place.
 attack_input: PROCEDURE
     IF #fire_wait THEN #fire_wait = #fire_wait - 1
     IF #held_menu OR #spirit THEN #button_held = 1 : RETURN  ' A spirit can neither fight nor fish.
     IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
-    IF #button_held = 2 THEN
+    IF #shoot_dir = 0 THEN
+        ' ENTER fishes at the shore, once per press.
+        IF #button_held THEN RETURN
+        #button_held = 1
+        IF #shore_cell <> ABSENT THEN GOSUB cast_now
+        RETURN
+    END IF
+    IF #button_held = 1 THEN RETURN  ' held since a menu or the room's entry
+    IF #button_held = 0 THEN
+        #button_held = 2
         GOSUB disc_way
-        IF #aim THEN #facing = #aim : IF #fire_wait = 0 THEN GOSUB fire_now
-        RETURN
-    END IF
-    IF #button_held THEN RETURN
-    #button_held = 1
-    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
-    IF #shore_cell <> ABSENT THEN
-        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
-        #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
-        ecell = #fish_cell : GOSUB draw_cell
-        RETURN
-    END IF
-    IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
-    #button_held = 2
-    GOSUB disc_way
-    IF #aim THEN
-        #facing = #aim
-    ELSEIF hero_cls <> 1 OR #stance <> 1 THEN
-        #aim_hit = 0 : GOSUB aim_target
-        IF #aim_hit = 0 THEN
-            ' Nothing in reach: standing on a harvest spot, gather it (HERE).
+        IF #aim = 0 THEN
             GOSUB on_spot
-            IF #on_spot AND #shot = 0 THEN #shot = 9 : #fire_wait = FIRE_FRAMES
+            IF #on_spot AND #shot = 0 AND gate_request = 0 THEN #shot = 9 : #fire_wait = FIRE_FRAMES
             RETURN
         END IF
     END IF
-    GOSUB fire_now
+    GOSUB disc_way
+    IF #aim THEN
+        #facing = #aim
+        IF #fire_wait = 0 THEN
+            GOSUB water_ahead
+            IF #shore_cell <> ABSENT AND #in_combat = 0 THEN GOSUB cast_now ELSE GOSUB fire_now
+        END IF
+    END IF
     RETURN
 END
 
@@ -703,16 +701,25 @@ fire_now: PROCEDURE
 END
 
 
-' A harvest spot's card: a copper node (orange @, white when used), honeyweed
-' (yellow *) or a wolf's body (the wolf in gray). GROM cards need no GRAM.
+' A harvest spot's card: a copper node (a rock mound in the forest, else an
+' orange @; gray or white once used), honeyweed (a yellow tuft, else *) or a
+' wolf's body (the wolf in gray).
 spot_art: PROCEDURE
     FOR ei = 1 TO #spot_count
         IF #spots(ei - 1) = ecell THEN
             #sk = #spot_kind(ei - 1)
-            IF #sk = 67 THEN #ecard = (64 - 32) * 8 + 2
-            IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
-            IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
-            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR $1000
+            IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
+                ' Rock mound (orange, gray once mined) and honeyweed (59-60).
+                #spot_lit = 1
+            IF #sk = 67 THEN #ecard = $1800 + 59 * 8 + 2
+                IF #sk = 99 THEN #ecard = $1800 + 59 * 8
+                IF #sk = 72 THEN #ecard = $0800 + 60 * 8 + 6
+            ELSE
+                IF #sk = 67 THEN #ecard = (64 - 32) * 8 + 2
+                IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
+                IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
+            END IF
+            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR 2  ' a body is red
         END IF
     NEXT ei
     RETURN
@@ -797,6 +804,16 @@ read_xp_bar: PROCEDURE
     RETURN
 END
 
+' Cast a line onto #shore_cell (not in combat).
+cast_now: PROCEDURE
+    IF #in_combat OR #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
+    #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240 : #fire_wait = FIRE_FRAMES
+    #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
+    ecell = #fish_cell : GOSUB draw_cell
+    RETURN
+END
+
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -811,7 +828,7 @@ reset_world: PROCEDURE
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
-    #body_count = 0 : #spot_count = 0
+    #body_count = 0 : #spot_count = 0 : #in_combat = 0
     FOR #wi = 0 TO 27 : #wolf_spr(#wi) = 0 : #slide_t(#wi) = 0 : NEXT #wi
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
@@ -924,6 +941,7 @@ draw_cell: PROCEDURE
             IF #bodies(ei - 1) = ecell AND ecell <> #corpse_cell THEN #ecard = $1800 + 63 * 8
         NEXT ei
     END IF
+    #spot_lit = 0
     IF #spot_count THEN GOSUB spot_art
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
@@ -946,6 +964,11 @@ draw_cell: PROCEDURE
     ' flies while the line is out), bobbing between its two frames.
     IF ecell = #fish_cell THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,$0922 + (#fish_frames AND 8)
     IF #ecard THEN GOSUB overlay_art
+    IF #spot_lit AND #ecard THEN
+        ' Out of the light a harvest spot darkens to blue, like the trees.
+        #gcard = (#ecard AND $EFF8) OR 1
+        #room_art(NEAR_DARK + ecell) = #gcard : #room_art(FAR_DARK + ecell) = #gcard
+    END IF
     GOSUB show_card
     RETURN
 END
@@ -1210,6 +1233,23 @@ cell_taken: PROCEDURE
     RETURN
 END
 
+harvest_bitmaps:
+    BITMAP "........"   ' 59 rock mound (copper node)
+    BITMAP "...##..."
+    BITMAP "..####.."
+    BITMAP ".##.###."
+    BITMAP ".######."
+    BITMAP "###.####"
+    BITMAP "########"
+    BITMAP "........"
+    BITMAP ".#....#."   ' 60 honeyweed
+    BITMAP "###..###"
+    BITMAP ".#.#..#."
+    BITMAP "...#.#.."
+    BITMAP ".#.#.#.#"
+    BITMAP "..###.#."
+    BITMAP "...###.."
+    BITMAP "....#..."
 corpse_bitmap:
     ' A fallen hero: a body lying on its side.
     BITMAP "........"
@@ -1790,9 +1830,13 @@ chat_wait:
     IF #chat_pick = 0 THEN
         GOSUB door_restore : #release_disc = RELEASE_FRAMES : #map_menu = MENU_PARTY : RETURN
     END IF
+    ' Close the strip first, then say it.
+    GOSUB door_restore
     #chat_arg = #chat_pick - 1 : request_kind = LOAD_SAY : GOSUB api_post : GOSUB api_close
+    GOTO chat_closed
 chat_done:
     GOSUB door_restore
+chat_closed:
     ' The disc and ENTER used on the strip must not also walk or open a gate.
     #release_disc = RELEASE_FRAMES
     FOR #qi = 1 TO 30 : IF CONT.KEY <> 12 THEN WAIT  ' let go of the key (at most half a second)
@@ -2484,6 +2528,17 @@ hero_options_input:
 
 
     ASM ORG $D000
+' Fishable water on the card the hero faces sets #shore_cell.
+water_ahead: PROCEDURE
+    #shore_cell = ABSENT
+    IF moving THEN RETURN
+    #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
+    IF #facing = IN_LEFT AND me_col = 0 THEN RETURN
+    IF #facing = IN_RIGHT AND me_col = 19 THEN RETURN
+    IF #near_cell < 220 THEN IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+    RETURN
+END
+
 
 notice_frame: PROCEDURE
     #notice_frames = #notice_frames - 1
@@ -2704,6 +2759,12 @@ combat_roster:
             END IF
         END IF
     END IF
+    ' Combat: "~1" while a monster is after the hero, "~0" otherwise.
+    #next_combat = ABSENT
+    IF #i + 2 <= reply_len THEN
+        IF (PEEK(FN_RX + #i) AND 255) = 126 THEN #next_combat = (PEEK(FN_RX + #i + 1) AND 255) - 48 : #i = #i + 2
+    END IF
+    IF #next_combat > 1 AND #next_combat <> ABSENT THEN RETURN
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -2737,6 +2798,7 @@ combat_roster:
     IF #body_count THEN
         FOR #i = 0 TO #body_count - 1 : #bodies(#i) = #next_bodies(#i) : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
     END IF
+    IF #next_combat <> ABSENT THEN #in_combat = #next_combat
     #old_count = #spot_count : #spot_count = 0
     IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #spots(#i) : GOSUB draw_cell : NEXT #i
     #spot_count = #next_spot_count
@@ -3828,10 +3890,12 @@ map_patterns: PROCEDURE
     IF #inside_inn OR area_id = VILLAGE THEN
         ' Keep the runner on the way out, and the wolf eyes on the way
         ' into the village from the forest at night.
-        IF #inside_inn OR #from_inn THEN DEFINE 53,1,runner_trim : WAIT
+        IF area_id = COPPER_BELL THEN DEFINE 53,1,runner_trim : WAIT  ' basement rats keep their eyes
         DEFINE 59,4,inn_bitmaps
     ELSEIF area_id = GRAVEYARD THEN
         DEFINE 59,4,grave_bitmaps
+    ELSEIF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
+        DEFINE 59,2,harvest_bitmaps  ' the forest and the lake have no drawbridge
     ELSE
         DEFINE 59,4,bridge_bitmaps
     END IF
@@ -3983,7 +4047,7 @@ fire_frames:
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 40
+    FOR fn_i = 0 TO 44
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -4124,7 +4188,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.9"
+    ASM @@version: STRING "v0.2.10"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -4707,6 +4771,7 @@ audio_query:
     DATA 38,101,108,105,116,101,61,49,38  ' &elite=1&
     DATA 98,61,49,38  ' b=1& (bodies on the ground)
     DATA 110,61,49,38  ' n=1& (harvest spots)
+    DATA 107,61,49,38  ' k=1& (combat flag)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1

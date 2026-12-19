@@ -105,7 +105,7 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **Side button** | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered strikes an enemy in reach (the one you face first), or does nothing if none is. Letting go never attacks. Warriors hit the adjacent tile, priests and mages shoot up to four tiles; a Holy priest's centered press goes the way he faces. Enemies block the way. Facing water from shore, it fishes instead |
+| **Side button** | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered never attacks (on a harvest spot it gathers). Out of combat, pushing toward water from the shore casts a line instead. Warriors hit the adjacent tile, priests and mages shoot up to four tiles. Enemies block the way |
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
@@ -114,12 +114,16 @@ otherwise you stop where you are.
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Bag |
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
-| **ENTER** (or a side button) | Fish when facing water from shore |
+| **ENTER** (or side button + disc toward the water) | Fish when facing water from shore, out of combat |
 
 The bottom row of the map doubles as your **XP bar**: from the left, the art of
 as many of its 20 cards as your progress through the level fills is drawn in
 blue (and stays visible at night). System messages at the lower left cover it
 for a moment, then it returns.
+
+You are **in combat** while a monster is after you; it ends when the monster
+gives up or you leave the room. You can't fish in combat (the lower left says
+**IN COMBAT**), so a mis-press while fighting at the shore attacks instead.
 
 Each hero starts in the first stance (offensive, shadow or fire). Switching
 plays a short tink and shows the stance at the lower left, over the bottom

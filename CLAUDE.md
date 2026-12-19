@@ -109,8 +109,8 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.4): about 1,480 words at $5000, 60 at $A000 (after the DATA_RETURN data), 5
-  at $C040, 90 at $D000, 20 at $F000 and 95 in page 1. New world code can go at
+  now (v0.2.10): about 4 words at $5000, 30 at $A000 (after the DATA_RETURN data), 5
+  at $C040, 20 at $D000, 14 at $F000 and 90 in page 1. New world code can go at
   $5000 or in page 1; new pre-game screens in page 3; anything else in its own
   page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
   the server-composed screen viewer) is switched in at startup by writing $7A51 to
@@ -153,5 +153,5 @@ Text color tells players what it is. Follow this on every screen:
   writing past the screen corrupts RAM.
 - 8 hardware sprites (0 your hero, 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
   in the world, so menu art lives at 39 and up; in the world 53–58 are the
-  eyes, 59–62 the drawbridge and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+  eyes, 59–62 per-room art (inn, Graveyard, drawbridge; in the forest and lake rooms, areas 4–9, the rock mound and honeyweed) and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.

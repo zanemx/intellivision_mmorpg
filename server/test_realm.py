@@ -1070,6 +1070,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("discovery/4/0?h=GATHER", token)[13:33].rstrip(), b"LEARN SKINNING")
             db.execute("UPDATE forest_wolves SET body_until=0")
             self.assertNotIn("W", spots(post(poll + "&n=1", token)))
+            # k=1 adds the combat flag: "~1" while a wolf is after the hero.
+            reply = post(poll + "&n=1&k=1", token).decode()
+            self.assertIn("~0", reply[reply.index("^"):])
+            cid = db.execute("SELECT character_id FROM characters WHERE name='GATHER'").fetchone()[0]
+            db.execute("UPDATE forest_wolves SET target=%s WHERE area_id=4 AND home_x=5", (cid,))
+            reply = post(poll + "&n=1&k=1", token).decode()
+            self.assertIn("~1", reply[reply.index("^"):])
 
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
