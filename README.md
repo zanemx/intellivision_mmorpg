@@ -116,6 +116,11 @@ otherwise you stop where you are.
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or a side button) | Fish when facing water from shore |
 
+The bottom row of the map doubles as your **XP bar**: from the left, the art of
+as many of its 20 cards as your progress through the level fills is drawn in
+blue (and stays visible at night). System messages at the lower left cover it
+for a moment, then it returns.
+
 Each hero starts in the first stance (offensive, shadow or fire). Switching
 plays a short tink and shows the stance at the lower left, over the bottom
 row of the map, for two seconds; realm notices such as quest discoveries

@@ -147,6 +147,8 @@ Text color tells players what it is. Follow this on every screen:
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
+  The bottom row is also the XP bar: `show_card` draws the first `#xp_cells`
+  (from the sheet's `XP n / m`) of cells 200–219 in blue on every lighting plane.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
 - 8 hardware sprites (0 your hero, 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
