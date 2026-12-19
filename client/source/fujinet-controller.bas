@@ -281,6 +281,7 @@ load_current_area:
 show_area:
     in_world = 0
     area_id = pending_area
+    #refresh_level = 1  ' read the sheet: level and the XP bar
     #from_inn = #inside_inn
     #inside_inn = (area_id = COPPER_BELL OR area_id = BASEMENT)
     ' A spirit sees the room in grays and daylight from the first frame.
@@ -775,6 +776,27 @@ death_moths: PROCEDURE
 END
 
 
+' The XP bar: "XP n / m" ends a 128-byte sheet (its last 20 bytes). The bottom row's first
+' n * 20 / m cards draw their art in blue, always lit (show_card).
+read_xp_bar: PROCEDURE
+    #xn = 0 : #xm = 0 : #qi = 108
+    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
+    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
+        #xn = #xn * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
+    WEND
+    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
+    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
+        #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
+    WEND
+    IF #xm = 0 THEN RETURN
+    #xn = #xn / ((#xm + 19) / 20)
+    IF #xn > 20 THEN #xn = 20
+    IF #xn = #xp_cells THEN RETURN
+    #xp_cells = #xn
+    IF in_world THEN FOR ecell = 200 TO 219 : GOSUB draw_cell : NEXT ecell
+    RETURN
+END
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -935,6 +957,14 @@ overlay_art: PROCEDURE
 END
 
 show_card: PROCEDURE
+    IF ecell >= 200 THEN
+        IF ecell - 200 < #xp_cells THEN
+            ' Filled XP bar: the art in blue, the same lit or dark.
+            #gcard = #room_art(ecell)
+            IF #gcard AND $0800 THEN #gcard = (#gcard AND $EFF8) OR 1 ELSE #gcard = (#gcard AND $FFF8) OR 1
+            #room_art(ecell) = #gcard : #room_art(NEAR_DARK + ecell) = #gcard : #room_art(FAR_DARK + ecell) = #gcard
+        END IF
+    END IF
     IF #spirit THEN
         #gcard = #room_art(ecell) : GOSUB spirit_gray : #room_art(ecell) = #gcard
         #gcard = #room_art(NEAR_DARK + ecell) : GOSUB spirit_gray : #room_art(NEAR_DARK + ecell) = #gcard
@@ -2938,7 +2968,7 @@ read_sheet: PROCEDURE
     #sheet_level = (#menu_text(2) - 48) * 10 + #menu_text(3) - 48
     IF #sheet_level = 0 THEN GOTO invalid_sheet
     IF #sheet_level > char_level THEN #level_up_frames = 120
-    IF #menu_len = 128 THEN #realm_has_xp = 1
+    IF #menu_len = 128 THEN #realm_has_xp = 1 : GOSUB read_xp_bar
     char_level = #sheet_level : #refresh_level = 0
     RETURN
 invalid_sheet:
@@ -4094,7 +4124,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.8"
+    ASM @@version: STRING "v0.2.9"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
