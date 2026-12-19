@@ -241,353 +241,6 @@ title_wait:
     POKE $7FFF,$7A52  ' the story lives in page 2 of the $7000 window
     GOTO story
 
-' ---- 2. Find a server: ask the master list ---------------------------------
-find_server:
-    CLS
-    ASM CALL say_text
-    ASM DECLE $200 + 2, 6
-    ASM STRING "CHOOSE A SERVER"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 82, 7
-    ASM STRING "SEARCHING..."
-    ASM DECLE 0
-    GOSUB load_master
-    IF fn_ok = 0 THEN GOTO master_failed
-    request_kind = LIST_REALMS
-    GOSUB api_post
-    IF fn_ok = 0 THEN GOTO master_failed
-    ' Reply: count digit, then 16 bytes each: id(2) players(2) name(12).
-    realm_count = (PEEK(FN_RX) AND 255) - 48
-    IF realm_count = 0 OR realm_count > 8 THEN GOTO master_bad_reply
-    IF reply_len <> 1 + realm_count * 16 THEN GOTO master_bad_reply
-    ASM CALL say_text
-    ASM DECLE $200 + 82, 7
-    ASM STRING "            "
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 42, 5
-    ASM STRING "SERVER"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 54, 5
-    ASM STRING "ONLINE"
-    ASM DECLE 0
-    FOR menu_row = 0 TO realm_count - 1
-        record_offset = 1 + menu_row * 16
-        #realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
-        text_pos = 62 + menu_row * 20
-        FOR fn_i = 0 TO 11
-            key_char = PEEK(FN_RX + record_offset + 4 + fn_i) AND 255
-            text_color = 7 : GOSUB print_char
-            text_pos = text_pos + 1
-        NEXT fn_i
-        FOR fn_i = 0 TO 1
-            key_char = PEEK(FN_RX + record_offset + 2 + fn_i) AND 255
-            text_pos = 76 + menu_row * 20 + fn_i
-            text_color = 5 : GOSUB print_char
-        NEXT fn_i
-    NEXT menu_row
-    GOSUB api_close
-    ASM CALL say_text
-    ASM DECLE $200 + 222, 2
-    ASM STRING "ENTER: CONNECT "
-    ASM DECLE 0
-    menu_pick = 0
-pick_server:
-    FOR menu_row = 0 TO realm_count - 1
-        IF menu_row = menu_pick THEN
-            PRINT AT 61 + menu_row * 20 COLOR 6,">"
-        ELSE
-            PRINT AT 61 + menu_row * 20 COLOR 6," "
-        END IF
-    NEXT menu_row
-pick_server_input:
-    GOSUB read_input
-    IF input_code = IN_UP AND menu_pick > 0 THEN menu_pick = menu_pick - 1 : GOTO pick_server
-    IF input_code = IN_DOWN AND menu_pick < realm_count - 1 THEN menu_pick = menu_pick + 1 : GOTO pick_server
-    IF input_code <> IN_BUTTON THEN GOTO pick_server_input
-    realm_id = #realm_ids(menu_pick)
-    GOTO connect_realm
-master_bad_reply:
-    GOSUB api_close
-master_failed:
-    ASM CALL say_text
-    ASM DECLE $200 + 82, 2
-    ASM STRING "NO SERVER LIST"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 102, 7
-    ASM STRING "RETRYING..."
-    ASM DECLE 0
-    GOSUB retry_delay
-    GOSUB retry_delay
-    GOTO find_server
-
-' ---- 3. Connect: realm address, then this realm's credential --------------
-connect_realm:
-    #realm_has_objects = 0
-    CLS
-    ASM CALL say_text
-    ASM DECLE $200 + 82, 7
-    ASM STRING "CONNECTING..."
-    ASM DECLE 0
-    request_kind = REALM_ORIGIN
-    GOSUB api_post
-    IF fn_ok = 0 THEN GOTO connect_failed
-    ' "=" keeps the master list's own address; otherwise the reply is the origin.
-    IF reply_len = 1 AND (PEEK(FN_RX) AND 255) = 61 THEN
-        GOSUB api_close
-    ELSE
-        IF reply_len < 10 OR reply_len > 64 THEN GOSUB api_close : GOTO connect_failed
-        origin_len = reply_len
-        FOR fn_i = 0 TO origin_len - 1
-            #origin(fn_i) = PEEK(FN_RX + fn_i) AND 255
-        NEXT fn_i
-        GOSUB api_close
-    END IF
-    key_id = REALM_KEY_BASE + realm_id
-    GOSUB load_credential
-    IF profile_ready = 0 THEN GOTO connect_failed
-    GOTO characters
-connect_failed:
-    ASM CALL say_text
-    ASM DECLE $200 + 102, 2
-    ASM STRING "SERVER NOT FOUND"
-    ASM DECLE 0
-    GOSUB retry_delay
-    GOSUB retry_delay
-    GOTO find_server
-
-' ---- 4. Characters ---------------------------------------------------------
-characters:
-    #spirit = 0
-    GOSUB restore_menu_art
-    request_kind = LIST_CHARACTERS
-    GOSUB api_post
-    IF fn_ok = 0 THEN GOTO connect_failed
-    GOSUB parse_characters
-    GOSUB api_close
-    IF char_count = 255 THEN GOTO connect_failed
-    IF char_count = 0 THEN GOTO create_hero
-
-character_select:
-    GOTO slot_screen
-
-' ---- 4a. Create a hero (Quicksilver-style choices) ------------------------
-create_hero:
-    #char_name(0) = 65
-    FOR fn_i = 1 TO 7
-        #char_name(fn_i) = 32
-    NEXT fn_i
-    gender = 0 : race = 0 : hero_cls = 0 : spec = 0
-edit_name:
-    CLS
-    ASM CALL say_text
-    ASM DECLE $200 + 2, 6
-    ASM STRING "NAME YOUR HERO"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 162, 2
-    ASM STRING "UP/DOWN: LETTER"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 182, 2
-    ASM STRING "LEFT/RIGHT: MOVE"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 202, 2
-    ASM STRING "ENTER: DONE "
-    ASM DECLE 0
-    IF char_count THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 222, 2
-        ASM STRING "CLEAR: BACK"
-        ASM DECLE 0
-    END IF
-    name_pos = 0
-edit_name_draw:
-    FOR fn_i = 0 TO 7
-        key_char = #char_name(fn_i)
-        IF key_char = 32 THEN key_char = 45
-        text_pos = 86 + fn_i
-        IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
-        GOSUB print_char
-    NEXT fn_i
-edit_name_input:
-    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
-    GOSUB read_input
-    key_char = #char_name(name_pos)
-    IF input_code = IN_UP THEN
-        IF key_char = 32 THEN
-            key_char = 65
-        ELSEIF key_char = 90 THEN
-            key_char = 48
-        ELSEIF key_char = 57 THEN
-            key_char = 32
-        ELSE
-            key_char = key_char + 1
-        END IF
-    ELSEIF input_code = IN_DOWN THEN
-        IF key_char = 32 THEN
-            key_char = 57
-        ELSEIF key_char = 48 THEN
-            key_char = 90
-        ELSEIF key_char = 65 THEN
-            key_char = 32
-        ELSE
-            key_char = key_char - 1
-        END IF
-    ELSEIF input_code = IN_LEFT THEN
-        IF name_pos > 0 THEN name_pos = name_pos - 1
-        GOTO edit_name_draw
-    ELSEIF input_code = IN_RIGHT THEN
-        IF name_pos < 7 THEN name_pos = name_pos + 1
-        GOTO edit_name_draw
-    ELSEIF input_code = IN_BUTTON THEN
-        GOTO edit_name_done
-    ELSE
-        GOTO edit_name_input
-    END IF
-    #char_name(name_pos) = key_char
-    GOTO edit_name_draw
-edit_name_done:
-    ' The name ends at the first blank and must start with a letter.
-    name_len = 0
-    FOR fn_i = 0 TO 7
-        IF #char_name(fn_i) = 32 THEN EXIT FOR
-        name_len = name_len + 1
-    NEXT fn_i
-    FOR fn_i = name_len TO 7
-        #char_name(fn_i) = 32
-    NEXT fn_i
-    IF name_len = 0 OR #char_name(0) < 65 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 121, 2
-        ASM STRING "START WITH A LETTER"
-        ASM DECLE 0
-        GOSUB retry_delay
-        GOTO edit_name
-    END IF
-
-hero_options:
-    CLS
-    ASM CALL say_text
-    ASM DECLE $200 + 2, 6
-    ASM STRING "CREATE YOUR HERO"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 41, 7
-    ASM STRING "NAME"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 61, 7
-    ASM STRING "GENDER"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 81, 7
-    ASM STRING "RACE"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 101, 7
-    ASM STRING "CLASS"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 121, 7
-    ASM STRING "SPEC"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 141, 7
-    ASM STRING "CREATE"
-    ASM DECLE 0
-    IF char_count THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 222, 2
-        ASM STRING "CLEAR: BACK"
-        ASM DECLE 0
-    END IF
-    text_pos = 49 : text_color = 7 : GOSUB print_name
-    FOR option_row = 1 TO 4
-        GOSUB option_get
-        text_pos = 49 + option_row * 20
-        GOSUB print_option
-    NEXT option_row
-    option_row = 1
-hero_options_draw:
-    FOR menu_row = 0 TO 5
-        IF menu_row = option_row THEN
-            PRINT AT 40 + menu_row * 20 COLOR 6,">"
-        ELSE
-            PRINT AT 40 + menu_row * 20 COLOR 6," "
-        END IF
-    NEXT menu_row
-    GOSUB option_describe
-hero_options_input:
-    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
-    GOSUB read_input
-    IF input_code = IN_UP AND option_row > 0 THEN option_row = option_row - 1 : GOTO hero_options_draw
-    IF input_code = IN_DOWN AND option_row < 5 THEN option_row = option_row + 1 : GOTO hero_options_draw
-    IF input_code = IN_LEFT OR input_code = IN_RIGHT THEN
-        IF option_row >= 1 AND option_row <= 4 THEN
-            GOSUB option_get
-            option_count = 3
-            IF option_row = 1 THEN option_count = 2
-            IF input_code = IN_RIGHT THEN
-                option_value = option_value + 1
-                IF option_value >= option_count THEN option_value = 0
-            ELSE
-                IF option_value = 0 THEN option_value = option_count
-                option_value = option_value - 1
-            END IF
-            IF option_row = 1 THEN gender = option_value
-            IF option_row = 2 THEN race = option_value
-            IF option_row = 3 THEN hero_cls = option_value
-            IF option_row = 4 THEN spec = option_value
-            text_pos = 49 + option_row * 20
-            GOSUB print_option
-            GOSUB option_describe
-        END IF
-        GOTO hero_options_input
-    END IF
-    IF input_code <> IN_BUTTON THEN GOTO hero_options_input
-    IF option_row = 0 THEN GOTO edit_name
-    IF option_row <> 5 THEN GOTO hero_options_input
-
-    ASM CALL say_text
-    ASM DECLE $200 + 201, 7
-    ASM STRING "CREATING...        "
-    ASM DECLE 0
-    request_kind = CREATE_CHARACTER
-    GOSUB api_post
-    IF fn_ok = 0 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 201, 2
-        ASM STRING "NO REPLY. RETRY?   "
-        ASM DECLE 0
-        GOTO hero_options_input
-    END IF
-    IF reply_len = 5 THEN
-        ' TAKEN, LIMIT or BADNM: show the server's word.
-        ASM CALL say_text
-        ASM DECLE $200 + 201, 2
-        ASM STRING "SERVER SAYS:       "
-        ASM DECLE 0
-        FOR fn_i = 0 TO 4
-            key_char = PEEK(FN_RX + fn_i) AND 255
-            text_pos = 214 + fn_i : text_color = 2 : GOSUB print_char
-        NEXT fn_i
-        GOSUB api_close
-        GOSUB retry_delay
-        GOSUB retry_delay
-        IF key_char = 84 THEN GOTO characters
-        GOTO edit_name
-    END IF
-    GOSUB parse_characters
-    GOSUB api_close
-    IF char_count = 0 OR char_count = 255 THEN GOTO connect_failed
-    #slot_pick = char_count - 1
-    GOTO character_select
-
 ' ---- 5. The world -----------------------------------------------------------
 ' Heroes stand on 8x8 background cards. A step slides a hardware sprite to the
 ' next card, then the hero is drawn back into the background and the sprite is
@@ -601,6 +254,7 @@ load_current_area:
     in_world = 0
     IF reload_area = 2 THEN
         reload_area = 0 : GOSUB reset_world
+        POKE $7FFF,$7A53  ' page 3
         GOTO characters
     END IF
     ' A living hero reloaded out of the world may have just died.
@@ -759,6 +413,7 @@ retry_step:
         ' Let the player explicitly leave a session whose pending move cannot sync.
         IF #map_menu = MENU_EXIT THEN
             in_world = 0 : GOSUB reset_world
+            POKE $7FFF,$7A53  ' page 3
             GOTO characters
         END IF
         GOTO retry_step
@@ -787,7 +442,7 @@ open_map_menu:
     GOSUB reset_world
     IF menu_key = MENU_EXIT THEN
         GOSUB game_menu
-        IF #menu_pick = 2 THEN menu_key = 0 : GOTO characters
+        IF #menu_pick = 2 THEN menu_key = 0 : POKE $7FFF,$7A53 : GOTO characters
         IF #menu_pick = 1 THEN GOSUB npc_screen
     ELSEIF menu_key = MENU_STATS THEN
         #scr_id = 0 : GOSUB screen_view
@@ -908,6 +563,58 @@ start_effect: PROCEDURE
         #fx_art = (47-32)*8+7 : #fx_ticks = 5
         ecell = #fx_cell : GOSUB draw_cell
     END IF
+    RETURN
+END
+
+
+' The first two wolves standing on road cards are sprites 3 and 4, hidden in
+' the dark (their eyes are cards there), so the road shows under them.
+road_wolves: PROCEDURE
+    #rw = 0
+    IF #wolf_count THEN
+        FOR #wi = 0 TO #wolf_count - 1
+            #wolf_cell = #wolves(#wi)
+            IF #area_tiles(#wolf_cell) = 1 AND #rw < 2 THEN
+                #gcard = PEEK(#active_styles + #wolf_cell)
+                IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN
+                    SPRITE 3 + #rw,0
+                ELSE
+                    #wolf_art = figure_words(2)
+                    IF #wi = #fenris THEN #wolf_art = $08CE
+                    IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
+                    SPRITE 3 + #rw,$0208 + (#wolf_cell % 20) * 8,$0110 + (#wolf_cell / 20) * 8,#wolf_art
+                END IF
+                #rw = #rw + 1
+            END IF
+        NEXT #wi
+    END IF
+    IF #rw = 0 THEN SPRITE 3,0
+    IF #rw < 2 THEN SPRITE 4,0
+    RETURN
+END
+
+
+wolf_art: PROCEDURE
+    FOR #wi = 0 TO #wolf_count - 1
+        IF #wolves(#wi) = ecell THEN
+            ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
+            ' So do the first two wolves on a road (sprites 3 and 4, see
+            ' road_wolves), so the road shows under them like under a hero.
+            #rw = 0
+            IF #area_tiles(ecell) = 1 AND area_id <> GROBERS_LAKE THEN
+                IF #wi THEN
+                    FOR #rk = 0 TO #wi - 1
+                        IF #area_tiles(#wolves(#rk)) = 1 THEN #rw = #rw + 1
+                    NEXT #rk
+                END IF
+                IF #rw < 2 THEN #rw = 9
+            END IF
+            IF area_id <> GROBERS_LAKE AND #rw <> 9 THEN #room_art(ecell) = figure_words(2)
+            IF #wi = #fenris AND #rw <> 9 THEN #room_art(ecell) = $08CE  ' Gold wolf
+            IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
+            RETURN
+        END IF
+    NEXT #wi
     RETURN
 END
 
@@ -1133,7 +840,7 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
-    IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
+    IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite ELSE GOSUB road_wolves
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
@@ -1822,19 +1529,6 @@ room_status: PROCEDURE
     RETURN
 END
 
-wolf_art: PROCEDURE
-    FOR #wi = 0 TO #wolf_count - 1
-        IF #wolves(#wi) = ecell THEN
-            ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
-            IF area_id <> GROBERS_LAKE THEN #room_art(ecell) = figure_words(2)
-            IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
-            IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
-            RETURN
-        END IF
-    NEXT #wi
-    RETURN
-END
-
 ' The lake has one wolf. Anchor its double-size sprite at the feet, keeping
 ' one combat cell. Behind foreground ink so heroes and hit flashes stay visible.
 lake_wolf_sprite: PROCEDURE
@@ -2239,6 +1933,360 @@ story_text:
     DATA PACKED "GROUNDS OUTSIDE     "
     DATA PACKED "FINKEEP.            "
     DATA PACKED "                    "
+
+    ' ---- Page 3 of the $7000 window: finding a realm and the characters -------
+    ' Entered through POKE $7FFF,$7A53 from unpaged code; left only by
+    ' GOTO slot_screen (unpaged), which switches page 1 back. Calls only
+    ' unpaged procedures.
+    ASM ORG $7000:3
+
+' ---- 2. Find a server: ask the master list ---------------------------------
+find_server:
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "CHOOSE A SERVER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "SEARCHING..."
+    ASM DECLE 0
+    GOSUB load_master
+    IF fn_ok = 0 THEN GOTO master_failed
+    request_kind = LIST_REALMS
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO master_failed
+    ' Reply: count digit, then 16 bytes each: id(2) players(2) name(12).
+    realm_count = (PEEK(FN_RX) AND 255) - 48
+    IF realm_count = 0 OR realm_count > 8 THEN GOTO master_bad_reply
+    IF reply_len <> 1 + realm_count * 16 THEN GOTO master_bad_reply
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "            "
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 42, 5
+    ASM STRING "SERVER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 54, 5
+    ASM STRING "ONLINE"
+    ASM DECLE 0
+    FOR menu_row = 0 TO realm_count - 1
+        record_offset = 1 + menu_row * 16
+        #realm_ids(menu_row) = ((PEEK(FN_RX + record_offset) AND 255) - 48) * 10 + (PEEK(FN_RX + record_offset + 1) AND 255) - 48
+        text_pos = 62 + menu_row * 20
+        FOR fn_i = 0 TO 11
+            key_char = PEEK(FN_RX + record_offset + 4 + fn_i) AND 255
+            text_color = 7 : GOSUB print_char
+            text_pos = text_pos + 1
+        NEXT fn_i
+        FOR fn_i = 0 TO 1
+            key_char = PEEK(FN_RX + record_offset + 2 + fn_i) AND 255
+            text_pos = 76 + menu_row * 20 + fn_i
+            text_color = 5 : GOSUB print_char
+        NEXT fn_i
+    NEXT menu_row
+    GOSUB api_close
+    ASM CALL say_text
+    ASM DECLE $200 + 222, 2
+    ASM STRING "ENTER: CONNECT "
+    ASM DECLE 0
+    menu_pick = 0
+pick_server:
+    FOR menu_row = 0 TO realm_count - 1
+        IF menu_row = menu_pick THEN
+            PRINT AT 61 + menu_row * 20 COLOR 6,">"
+        ELSE
+            PRINT AT 61 + menu_row * 20 COLOR 6," "
+        END IF
+    NEXT menu_row
+pick_server_input:
+    GOSUB read_input
+    IF input_code = IN_UP AND menu_pick > 0 THEN menu_pick = menu_pick - 1 : GOTO pick_server
+    IF input_code = IN_DOWN AND menu_pick < realm_count - 1 THEN menu_pick = menu_pick + 1 : GOTO pick_server
+    IF input_code <> IN_BUTTON THEN GOTO pick_server_input
+    realm_id = #realm_ids(menu_pick)
+    GOTO connect_realm
+master_bad_reply:
+    GOSUB api_close
+master_failed:
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 2
+    ASM STRING "NO SERVER LIST"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 102, 7
+    ASM STRING "RETRYING..."
+    ASM DECLE 0
+    GOSUB retry_delay
+    GOSUB retry_delay
+    GOTO find_server
+
+' ---- 3. Connect: realm address, then this realm's credential --------------
+connect_realm:
+    #realm_has_objects = 0
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 82, 7
+    ASM STRING "CONNECTING..."
+    ASM DECLE 0
+    request_kind = REALM_ORIGIN
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO connect_failed
+    ' "=" keeps the master list's own address; otherwise the reply is the origin.
+    IF reply_len = 1 AND (PEEK(FN_RX) AND 255) = 61 THEN
+        GOSUB api_close
+    ELSE
+        IF reply_len < 10 OR reply_len > 64 THEN GOSUB api_close : GOTO connect_failed
+        origin_len = reply_len
+        FOR fn_i = 0 TO origin_len - 1
+            #origin(fn_i) = PEEK(FN_RX + fn_i) AND 255
+        NEXT fn_i
+        GOSUB api_close
+    END IF
+    key_id = REALM_KEY_BASE + realm_id
+    GOSUB load_credential
+    IF profile_ready = 0 THEN GOTO connect_failed
+    GOTO characters
+connect_failed:
+    ASM CALL say_text
+    ASM DECLE $200 + 102, 2
+    ASM STRING "SERVER NOT FOUND"
+    ASM DECLE 0
+    GOSUB retry_delay
+    GOSUB retry_delay
+    GOTO find_server
+
+' ---- 4. Characters ---------------------------------------------------------
+characters:
+    #spirit = 0
+    GOSUB restore_menu_art
+    request_kind = LIST_CHARACTERS
+    GOSUB api_post
+    IF fn_ok = 0 THEN GOTO connect_failed
+    GOSUB parse_characters
+    GOSUB api_close
+    IF char_count = 255 THEN GOTO connect_failed
+    IF char_count = 0 THEN GOTO create_hero
+
+character_select:
+    GOTO slot_screen
+
+' ---- 4a. Create a hero (Quicksilver-style choices) ------------------------
+create_hero:
+    #char_name(0) = 65
+    FOR fn_i = 1 TO 7
+        #char_name(fn_i) = 32
+    NEXT fn_i
+    gender = 0 : race = 0 : hero_cls = 0 : spec = 0
+edit_name:
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "NAME YOUR HERO"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 162, 2
+    ASM STRING "UP/DOWN: LETTER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 182, 2
+    ASM STRING "LEFT/RIGHT: MOVE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 202, 2
+    ASM STRING "ENTER: DONE "
+    ASM DECLE 0
+    IF char_count THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 222, 2
+        ASM STRING "CLEAR: BACK"
+        ASM DECLE 0
+    END IF
+    name_pos = 0
+edit_name_draw:
+    FOR fn_i = 0 TO 7
+        key_char = #char_name(fn_i)
+        IF key_char = 32 THEN key_char = 45
+        text_pos = 86 + fn_i
+        IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
+        GOSUB print_char
+    NEXT fn_i
+edit_name_input:
+    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
+    GOSUB read_input
+    key_char = #char_name(name_pos)
+    IF input_code = IN_UP THEN
+        IF key_char = 32 THEN
+            key_char = 65
+        ELSEIF key_char = 90 THEN
+            key_char = 48
+        ELSEIF key_char = 57 THEN
+            key_char = 32
+        ELSE
+            key_char = key_char + 1
+        END IF
+    ELSEIF input_code = IN_DOWN THEN
+        IF key_char = 32 THEN
+            key_char = 57
+        ELSEIF key_char = 48 THEN
+            key_char = 90
+        ELSEIF key_char = 65 THEN
+            key_char = 32
+        ELSE
+            key_char = key_char - 1
+        END IF
+    ELSEIF input_code = IN_LEFT THEN
+        IF name_pos > 0 THEN name_pos = name_pos - 1
+        GOTO edit_name_draw
+    ELSEIF input_code = IN_RIGHT THEN
+        IF name_pos < 7 THEN name_pos = name_pos + 1
+        GOTO edit_name_draw
+    ELSEIF input_code = IN_BUTTON THEN
+        GOTO edit_name_done
+    ELSE
+        GOTO edit_name_input
+    END IF
+    #char_name(name_pos) = key_char
+    GOTO edit_name_draw
+edit_name_done:
+    ' The name ends at the first blank and must start with a letter.
+    name_len = 0
+    FOR fn_i = 0 TO 7
+        IF #char_name(fn_i) = 32 THEN EXIT FOR
+        name_len = name_len + 1
+    NEXT fn_i
+    FOR fn_i = name_len TO 7
+        #char_name(fn_i) = 32
+    NEXT fn_i
+    IF name_len = 0 OR #char_name(0) < 65 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 121, 2
+        ASM STRING "START WITH A LETTER"
+        ASM DECLE 0
+        GOSUB retry_delay
+        GOTO edit_name
+    END IF
+
+hero_options:
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 2, 6
+    ASM STRING "CREATE YOUR HERO"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 41, 7
+    ASM STRING "NAME"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 61, 7
+    ASM STRING "GENDER"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 81, 7
+    ASM STRING "RACE"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 101, 7
+    ASM STRING "CLASS"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 121, 7
+    ASM STRING "SPEC"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 141, 7
+    ASM STRING "CREATE"
+    ASM DECLE 0
+    IF char_count THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 222, 2
+        ASM STRING "CLEAR: BACK"
+        ASM DECLE 0
+    END IF
+    text_pos = 49 : text_color = 7 : GOSUB print_name
+    FOR option_row = 1 TO 4
+        GOSUB option_get
+        text_pos = 49 + option_row * 20
+        GOSUB print_option
+    NEXT option_row
+    option_row = 1
+hero_options_draw:
+    FOR menu_row = 0 TO 5
+        IF menu_row = option_row THEN
+            PRINT AT 40 + menu_row * 20 COLOR 6,">"
+        ELSE
+            PRINT AT 40 + menu_row * 20 COLOR 6," "
+        END IF
+    NEXT menu_row
+    GOSUB option_describe
+hero_options_input:
+    IF char_count AND (CONT.KEY = KEY_CLEAR) THEN GOTO slot_screen
+    GOSUB read_input
+    IF input_code = IN_UP AND option_row > 0 THEN option_row = option_row - 1 : GOTO hero_options_draw
+    IF input_code = IN_DOWN AND option_row < 5 THEN option_row = option_row + 1 : GOTO hero_options_draw
+    IF input_code = IN_LEFT OR input_code = IN_RIGHT THEN
+        IF option_row >= 1 AND option_row <= 4 THEN
+            GOSUB option_get
+            option_count = 3
+            IF option_row = 1 THEN option_count = 2
+            IF input_code = IN_RIGHT THEN
+                option_value = option_value + 1
+                IF option_value >= option_count THEN option_value = 0
+            ELSE
+                IF option_value = 0 THEN option_value = option_count
+                option_value = option_value - 1
+            END IF
+            IF option_row = 1 THEN gender = option_value
+            IF option_row = 2 THEN race = option_value
+            IF option_row = 3 THEN hero_cls = option_value
+            IF option_row = 4 THEN spec = option_value
+            text_pos = 49 + option_row * 20
+            GOSUB print_option
+            GOSUB option_describe
+        END IF
+        GOTO hero_options_input
+    END IF
+    IF input_code <> IN_BUTTON THEN GOTO hero_options_input
+    IF option_row = 0 THEN GOTO edit_name
+    IF option_row <> 5 THEN GOTO hero_options_input
+
+    ASM CALL say_text
+    ASM DECLE $200 + 201, 7
+    ASM STRING "CREATING...        "
+    ASM DECLE 0
+    request_kind = CREATE_CHARACTER
+    GOSUB api_post
+    IF fn_ok = 0 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + 201, 2
+        ASM STRING "NO REPLY. RETRY?   "
+        ASM DECLE 0
+        GOTO hero_options_input
+    END IF
+    IF reply_len = 5 THEN
+        ' TAKEN, LIMIT or BADNM: show the server's word.
+        ASM CALL say_text
+        ASM DECLE $200 + 201, 2
+        ASM STRING "SERVER SAYS:       "
+        ASM DECLE 0
+        FOR fn_i = 0 TO 4
+            key_char = PEEK(FN_RX + fn_i) AND 255
+            text_pos = 214 + fn_i : text_color = 2 : GOSUB print_char
+        NEXT fn_i
+        GOSUB api_close
+        GOSUB retry_delay
+        GOSUB retry_delay
+        IF key_char = 84 THEN GOTO characters
+        GOTO edit_name
+    END IF
+    GOSUB parse_characters
+    GOSUB api_close
+    IF char_count = 0 OR char_count = 255 THEN GOTO connect_failed
+    #slot_pick = char_count - 1
+    GOTO character_select
+
 
     ASM ORG $D000
 
@@ -3918,7 +3966,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.3"
+    ASM @@version: STRING "v0.2.4"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -3954,7 +4002,7 @@ gray_lines:
 
 story_exit:
     ' Back to page 1 (quick chat, parties, screens) from unpaged code.
-    POKE $7FFF,$7A51
+    POKE $7FFF,$7A53  ' finding a realm lives in page 3
     GOTO find_server
 
 ' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
@@ -4059,6 +4107,7 @@ moth_vine_bitmaps:
 ' an empty slot, opens the creation screen; CLEAR then ENTER deletes a hero.
 ' This code lives in the $F000 window because the other code segments are full.
 slot_screen:
+    POKE $7FFF,$7A51  ' leaving page 3: the slots may open screens in page 1
     CLS
     ASM CALL say_text
     ASM DECLE $200 + 2, 6
@@ -4088,7 +4137,7 @@ slot_wait:
     IF #slot_cmd = SLOT_UP AND #slot_pick > 0 THEN #slot_pick = #slot_pick - 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_DOWN AND #slot_pick < 2 THEN #slot_pick = #slot_pick + 1 : GOTO slot_draw
     IF #slot_cmd = SLOT_BUTTON OR #slot_cmd = SLOT_ENTER THEN
-        IF #slot_pick >= char_count THEN GOTO create_hero
+        IF #slot_pick >= char_count THEN POKE $7FFF,$7A53 : GOTO create_hero
         GOTO enter_slot
     END IF
     IF #slot_cmd = SLOT_CLEAR AND #slot_pick < char_count THEN
@@ -4119,6 +4168,7 @@ enter_slot:
         ASM STRING "HERO UNAVAILABLE    "
         ASM DECLE 0
         GOSUB retry_delay
+        POKE $7FFF,$7A53  ' page 3
         GOTO characters
     END IF
     GOSUB api_close
@@ -4145,7 +4195,7 @@ delete_slot:
     END IF
     GOSUB parse_characters
     GOSUB api_close
-    IF char_count = 255 THEN GOTO connect_failed
+    IF char_count = 255 THEN POKE $7FFF,$7A53 : GOTO connect_failed
     GOTO slot_draw
 
 ' Draws slot #slot_i on screen rows 2-3, 5-6 or 8-9.

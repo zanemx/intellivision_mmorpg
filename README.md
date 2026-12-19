@@ -109,7 +109,7 @@ otherwise you stop where you are.
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
-| **5** | Switch stance, shown on the top row. Warrior: offensive / defensive (not yet used by combat). Priest: **Shadow** (bolts harm) / **Holy** (bolts heal the first hero in line, or you). Mage: **Fire** (full damage) / **Ice** (half damage, freezes the wolf for 2 seconds). Bolts take the stance's colors |
+| **5** | Switch stance, shown at the lower left with a tink. Warrior: offensive / defensive (not yet used by combat). Priest: **Shadow** (bolts harm) / **Holy** (bolts heal the first hero in line, or you). Mage: **Fire** (full damage) / **Ice** (half damage, freezes the wolf for 2 seconds). Bolts take the stance's colors |
 | **7** | Character screen: summary, attributes, combat, talents, moves, gear and inventory pages |
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Bag |
