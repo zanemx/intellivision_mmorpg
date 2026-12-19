@@ -126,15 +126,27 @@ gives up or you leave the room. You can't fish in combat (the lower left says
 **IN COMBAT**), so a mis-press while fighting at the shore attacks instead.
 
 Each hero starts in the first stance (offensive, shadow or fire). Switching
-plays a short tink and shows the stance at the lower left, over the bottom
-row of the map, for two seconds; realm notices such as quest discoveries
-show there too. A noise burst sounds whenever a bite costs you health.
+plays a short tink and shows the stance at the lower left. A noise burst
+sounds whenever a bite costs you health.
 
-A phrase shows for three seconds on the top row of everyone in the room, in
-the speaker's color (white outside a party), with a bobbing **!** over the
+Every message (stance, realm notices such as quest discoveries, and chat)
+appears at the lower left. Up to four stack there, the newest on the bottom row
+pushing older ones up; they all clear three seconds after the last one arrives.
+
+A quick-chat phrase shows in that stack for everyone in the room, in the
+speaker's color (white outside a party), with a bobbing **!** over the
 speaker. The party screen lists your party and the heroes in the room: pick
 INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
 **JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
+In a party, the top row between your gauges shows each other member, wherever
+they are: two letters of the name in their party color, then health (red) and
+energy (blue) as one digit each (9 is 81 or more, 0 is none).
+
+Mages and priests spend 10 of their 100 energy on each spell; energy refills
+only out of combat. With less than 10, the lower left says **OUT OF ENERGY**.
+
+Your hero turns to face the way you last walked or attacked, left or right.
+In the forest and lake rooms the exits are open trails, without gates.
 
 The bag shows eight items as 16x16 icons in two rows of four, with how many
 you carry under each and your coin in the title. The disc moves the arrow, and

@@ -533,7 +533,7 @@ class RealmTest(unittest.TestCase):
                 elapsed = int(seen * 1000) - start
                 self.assertGreaterEqual(elapsed, 5000)
                 expected_hp = health if in_combat else min(100, health + elapsed * 45 // 100000)
-                expected_energy = min(100, energy + elapsed // 200)
+                expected_energy = energy if in_combat else min(100, energy + elapsed // 200)  # out of combat only
                 self.assertEqual(packet[1:7], f"{expected_hp:03}{expected_energy:03}".encode())
 
             self.assertEqual(play("4?fight=1")[1:7], b"040010")
@@ -1148,6 +1148,14 @@ class QuestAndRecoveryTest(unittest.TestCase):
             # Shadow (t=0) heals no one.
             reply = post(f"play/3/72/8?fight=1&d=2&s={(serial + 1) % 1000}&t=0", token)
             self.assertLessEqual(int(reply[1:4]), 61)
+            # Each spell costs 10 energy; with less, nothing is cast.
+            self.assertEqual(int(reply[4:7]), 90)  # the first spell (the second came too soon)
+            db.execute("UPDATE characters SET energy = 5, attack_ready = 0, health = 50 WHERE name = 'HALO'")
+            db.execute("UPDATE room_presence SET vitals_ms = floor(extract(epoch from now()) * 1000) WHERE player_id = %s",
+                       (pid,))
+            reply = post(f"play/3/72/8?fight=1&d=2&s={(serial + 2) % 1000}&t=1", token)
+            self.assertEqual(int(reply[1:4]), 50)  # no heal
+            self.assertEqual(post("discovery/3/0?h=HALO", token)[13:33].rstrip(), b"OUT OF ENERGY")
 
     def test_icon_bag_opens_uses_and_destroys_stacks(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1363,6 +1371,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(block[2] + block[6], "--")
             self.assertEqual(social(lead)[:3], block[:3])  # everyone sees the same colors
             self.assertIn("LEAVE PARTY", post("screen/6/0/0", join).decode())
+            # p=1 ends the combat flag with the other members' vitals, wherever they are.
+            vitals = post("play/1?fight=1&b=1&n=1&k=1&p=1", lead).decode()
+            self.assertIn("%11JO99", vitals)
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("UPDATE characters SET health = 35, energy = 0 WHERE name = 'JOIN'")
+            self.assertIn("%11JO40", post("play/1?fight=1&b=1&n=1&k=1&p=1", lead).decode())
+            self.assertNotIn("%", post("play/1?fight=1&b=1&n=1&k=1", lead).decode())
 
             self.assertEqual(post("say/5", lead), b"OK")
             self.assertEqual(social(join)[3:6], inviter + "51")
@@ -2533,7 +2548,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("play/4?fight=1", token)
                 for _ in range(3):
                     serial += 1
-                    db.execute("UPDATE characters SET attack_ready=0 WHERE character_id=%s", (cid,))
+                    db.execute("UPDATE characters SET attack_ready=0, energy=100 WHERE character_id=%s", (cid,))
                     hit = post(f"play/4/{x*8}/{(y-1)*8}?fight=1&d=2&s={serial}", token)
                     self.assertEqual(hit[10:11], b"6")
                 review = post(f"quest/{entry}/0", token)

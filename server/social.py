@@ -76,6 +76,26 @@ def leave(db, character_id: int) -> None:
         db.execute("DELETE FROM parties WHERE party_id = %s", (row[0],))
 
 
+def tenths(value: int) -> str:
+    """0 only at zero; 1 up to 10 points; 9 from 81 to full."""
+    return str(min(9, -(-max(0, value) // 10)))
+
+
+def party_block(db, character_id: int) -> str:
+    """`%`, a count and, per other party member wherever it is: its position,
+    the first two letters of its name and its health and energy in tenths."""
+    rows = db.execute("""SELECT m.position, c.name,
+                                CASE WHEN c.corpse_area IS NULL THEN c.health ELSE 0 END, c.energy
+                         FROM party_members m
+                         JOIN party_members me ON me.party_id = m.party_id
+                         JOIN characters c ON c.character_id = m.character_id
+                         WHERE me.character_id = %s AND m.character_id <> %s
+                         ORDER BY m.position LIMIT 2""", (character_id, character_id)).fetchall()
+    return "%" + str(len(rows)) + "".join(
+        str(position) + (name.upper() + "  ")[:2] + tenths(health) + tenths(energy)
+        for position, name, health, energy in rows)
+
+
 def social_block(db, character_id: int, roster) -> str:
     """The 8-byte block for a room reply. `roster` is [(slot, x, y, player id)]."""
     players = [pid for *_, pid in roster]

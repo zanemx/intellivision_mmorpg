@@ -13,6 +13,8 @@
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
     DIM #dm_col(20)
     DIM #icon_buf(64)
+    DIM #pv(10), #next_pv(10)  ' party vitals (apply_party)
+    DIM #pflip(15)  ' FLIP when a walking hero last went right
     DIM #party_ink(15)  ' 1 blue, 2 red, 7 white by party position; 0 outside the party
     DIM #social(7)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
     DIM #stride(15), #lead(15), #warm(15), #px(15), #py(15), #direction(15), #arrival_dir(15)
@@ -40,7 +42,7 @@
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
-    DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
+    DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4)
@@ -138,6 +140,7 @@ CONST TRAINERS_HALL = 11
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
+CONST FLIP = $0400      ' sprite Y bit: mirror left to right
 CONST IN_UP = 1
 CONST IN_DOWN = 2
 CONST IN_LEFT = 3
@@ -369,6 +372,7 @@ restore_avatar:
     END IF
     #loading = 0 : GOSUB draw_hud
     IF #combat THEN GOSUB draw_gauges  ' A repainted room needs its gauges back.
+    GOSUB draw_party
     local_ready = 1 : in_world = 1
     ecell = me_row * 20 + me_col : GOSUB draw_cell
     ' draw_map paints terrain only; the body is an overlay, so draw it now.
@@ -591,9 +595,11 @@ mob_sprites: PROCEDURE
                     #slide_t(#wi) = 0
                 ELSEIF #ms <= #ms_end THEN
                     #mx = (#wolf_cell % 20) * 8 : #my = (#wolf_cell / 20) * 8
+                    #from = #slide_from(#wi)
+                    ' The wolf faces left; one that last went right turns around.
+                    IF #from % 20 < #wolf_cell % 20 THEN #my = #my + FLIP
                     IF #slide_t(#wi) THEN
                         #slide_t(#wi) = #slide_t(#wi) - 1
-                        #from = #slide_from(#wi)
                         IF #from % 20 > #wolf_cell % 20 THEN #mx = #mx + #slide_t(#wi)
                         IF #from % 20 < #wolf_cell % 20 THEN #mx = #mx - #slide_t(#wi)
                         IF #from / 20 > #wolf_cell / 20 THEN #my = #my + #slide_t(#wi)
@@ -668,7 +674,7 @@ attack_input: PROCEDURE
     END IF
     GOSUB disc_way
     IF #aim THEN
-        #facing = #aim
+        #facing = #aim : GOSUB place_me_sprite
         IF #fire_wait = 0 THEN
             GOSUB water_ahead
             IF #shore_cell <> ABSENT AND #in_combat = 0 THEN GOSUB cast_now ELSE GOSUB fire_now
@@ -852,12 +858,15 @@ draw_map: PROCEDURE
     GOSUB floor_patterns
     IF #field_ready = 0 THEN GOSUB build_light_field
     #active_styles = VARPTR #cell_style(0) : #next_styles = VARPTR #cell_style(220)
+    GOSUB drop_notices
     FOR ecell = 0 TO 219
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
-            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
+            ' Ground at both corners, black behind the gauges and party in columns
+            ' 1-18, where the dim ring's art keeps ground-colored walls visible.
+            IF ecell >= 1 AND ecell <= 18 THEN #style = DIM_PLANE
+            IF ecell = 0 OR ecell = 1 OR ecell = 19 THEN #style = #style + EDGE_PLANE
         END IF
         IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
@@ -869,7 +878,6 @@ END
 
 ' Status bar: name and level on the left; the right side is kept for a target.
 draw_hud: PROCEDURE
-    IF #notice_frames THEN IF #notice_at = 0 THEN GOSUB draw_notice : RETURN
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
     NEXT cell
@@ -931,7 +939,8 @@ END
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #notice_at THEN IF ecell >= 200 THEN RETURN  ' a system message covers the bottom row
+    IF #party_n THEN IF ecell >= 5 AND ecell < 15 THEN RETURN  ' party vitals
+    IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
     #ecard = 0
@@ -948,12 +957,8 @@ draw_cell: PROCEDURE
     NEXT ei
     IF local_ready THEN
         IF moving = 0 AND me_row * 20 + me_col = ecell THEN
-            ' On the road the hero stays a sprite, so the road shows under it.
-            IF #area_tiles(ecell) = 1 THEN
-                #road_card = #ecard : GOSUB place_me_sprite : #ecard = #road_card
-            ELSE
-                eh = local_slot : GOSUB hero_card
-            END IF
+            ' Your hero is always a sprite (it can turn), so the tile shows under it.
+            #road_card = #ecard : GOSUB place_me_sprite : #ecard = #road_card
         END IF
     END IF
     ' The body is sprite 7 (a spirit never shoots or fishes), so the tile under
@@ -1098,7 +1103,6 @@ step_local: PROCEDURE
         moving = 0
         GOSUB try_start_move
         IF moving = 0 THEN
-            IF #area_tiles(me_row * 20 + me_col) <> 1 THEN SPRITE 0,0
             ecell = me_row * 20 + me_col : GOSUB draw_cell
             RETURN
         END IF
@@ -1151,10 +1155,10 @@ try_start_move: PROCEDURE
     END IF
     try_col = me_col : try_row = me_row
     IF #pad_now AND 8 THEN
-        #facing = IN_LEFT
+        #facing = IN_LEFT : GOSUB place_me_sprite  ' turn even when blocked
         IF me_col > 0 THEN try_col = me_col - 1
     ELSEIF #pad_now AND 2 THEN
-        #facing = IN_RIGHT
+        #facing = IN_RIGHT : GOSUB place_me_sprite
         IF me_col < 19 THEN try_col = me_col + 1
     END IF
     IF try_col <> me_col THEN
@@ -1263,7 +1267,10 @@ corpse_bitmap:
 
 place_me_sprite: PROCEDURE
     eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
-    SPRITE 0,$0208 + me_x,$0108 + me_y + 8,#ecard
+    ' The figures face left; turn to the last way walked or aimed sideways.
+    IF #facing = IN_LEFT THEN #face_flip = 0
+    IF #facing = IN_RIGHT THEN #face_flip = FLIP
+    SPRITE 0,$0208 + me_x,$0108 + me_y + 8 + #face_flip,#ecard
     RETURN
 END
 
@@ -1303,7 +1310,7 @@ update_remotes: PROCEDURE
         END IF
     NEXT rh
     IF #peers_walking THEN GOSUB choose_peer_sprites
-    IF #notice_frames OR #loading THEN RETURN
+    IF #loading THEN RETURN
     GOSUB room_status
     RETURN
 END
@@ -1443,18 +1450,6 @@ toggle_stance: PROCEDURE
 END
 
 
-' Shows the 20-character line at stance_text(#qi) as a system message, with a tink.
-table_notice: PROCEDURE
-    FOR #pk = 0 TO 19
-        #notice_text(#pk) = 32
-        IF #pk < 8 THEN #notice_text(#pk) = stance_text(#pk)
-        IF #pk >= 8 AND #pk < 17 THEN #notice_text(#pk) = stance_text(#qi + #pk - 8)
-    NEXT #pk
-    #notice_color = 6 : #tink_frames = 8 : #notice_frames = 120
-    GOSUB bottom_notice
-    RETURN
-END
-
 ghost_inks:
     DATA 7,$1000,0  ' white, gray, black
 
@@ -1480,7 +1475,7 @@ peer_road: PROCEDURE
     END IF
 peer_road_show:
     eh = rh : GOSUB hero_card
-    SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+    SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
     #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
     RETURN
 END
@@ -1488,6 +1483,19 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' Shows the 20-character line at stance_text(#qi) as a system message, with a tink.
+table_notice: PROCEDURE
+    FOR #pk = 0 TO 19
+        #notice_text(#pk) = 32
+        IF #pk < 8 THEN #notice_text(#pk) = stance_text(#pk)
+        IF #pk >= 8 AND #pk < 17 THEN #notice_text(#pk) = stance_text(#qi + #pk - 8)
+    NEXT #pk
+    #notice_color = 6 : #tink_frames = 8
+    GOSUB push_notice
+    RETURN
+END
+
 
 ' Channel B normally mixes tone and noise for impacts. Sweep noise alone
 ' past the blade, then restore the impact mix without touching A or C.
@@ -1876,8 +1884,7 @@ apply_social: PROCEDURE
                 IF rh = local_slot THEN #bang_ink = 2 ELSE #bang_ink = $1000
             END IF
             #notice_color = #bang_ink AND 7 : IF #bang_ink = $1000 THEN #notice_color = 7
-            GOSUB clear_bottom_notice
-            #notice_frames = 120 : GOSUB draw_notice
+            GOSUB push_notice
             #bang_slot = rh : #bang_frames = 120
         END IF
     END IF
@@ -2874,14 +2881,82 @@ option_describe: PROCEDURE
 END
 
     ASM ORG $D000
-' Fishable water on the card the hero faces sets #shore_cell.
-water_ahead: PROCEDURE
-    #shore_cell = ABSENT
-    IF moving THEN RETURN
-    #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
-    IF #facing = IN_LEFT AND me_col = 0 THEN RETURN
-    IF #facing = IN_RIGHT AND me_col = 19 THEN RETURN
-    IF #near_cell < 220 THEN IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+
+draw_gauges: PROCEDURE
+    FOR #g = 0 TO 7
+        #val = #hp : #glyph = 10 : #ink = 2
+        IF #g >= 4 THEN #val = #energy : #glyph = 11 : #ink = $1001
+        #index = #g % 4
+        IF #index = 1 THEN #glyph = #val / 100
+        IF #index = 2 THEN #glyph = (#val / 10) % 10
+        IF #index = 3 THEN #glyph = #val % 10
+        IF #index = 1 AND #val < 100 THEN #glyph = 12
+        IF #index = 2 AND #val < 10 THEN #glyph = 12
+        FOR #j = 0 TO 2
+            #gauge(#g * 4 + #j) = gauge_chars(#glyph * 3 + #j)
+        NEXT #j
+        #fill = (#val * 32 + 99) / 100
+        IF #fill <= #index * 8 THEN
+            #fill = 0
+        ELSE
+            #fill = #fill - #index * 8
+            IF #fill > 8 THEN #fill = 8
+        END IF
+        #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
+        ecell = 1 + #g
+        IF #g >= 4 THEN ecell = ecell + 10
+        #ecard = $0800 + (26 + #g) * 8 + #ink
+        GOSUB overlay_art : GOSUB show_card
+    NEXT #g
+    DEFINE 26,8,#gauge
+    RETURN
+END
+
+
+draw_party: PROCEDURE
+    IF #party_n = 0 THEN RETURN
+    FOR ecell = 5 TO 14
+        #pf = party_field(ecell - 5) : #ecard = 0
+        IF #pf THEN
+            IF #pf / 5 < #party_n THEN
+                #ink = 2 : IF #pf % 5 = 4 THEN #ink = 1
+                IF #pf % 5 < 3 THEN #ink = vital_inks((#pv((#pf / 5) * 5) - 48) AND 3)
+                #ecard = (#pv(#pf) - 32) * 8 + #ink
+            END IF
+        END IF
+        GOSUB overlay_art : GOSUB show_card
+    NEXT ecell
+    RETURN
+END
+
+
+' Messages stack at the lower left: the newest on the bottom row, older ones
+' pushed up, at most four. All of them go three seconds after the last push.
+' Each cell keeps its color-stack bit so the room's lighting stays in step.
+push_notice: PROCEDURE
+    ' Two characters per word: JLP RAM is nearly full.
+    FOR #pk = 0 TO 29 : #msg_text(#pk) = #msg_text(#pk + 10) : NEXT #pk
+    FOR #pk = 0 TO 9 : #msg_text(30 + #pk) = #notice_text(#pk * 2) + #notice_text(#pk * 2 + 1) * 256 : NEXT #pk
+    #msg_ink(0) = #msg_ink(1) : #msg_ink(1) = #msg_ink(2) : #msg_ink(2) = #msg_ink(3) : #msg_ink(3) = #notice_color
+    IF #msg_count < 4 THEN #msg_count = #msg_count + 1
+    GOSUB clear_bottom_notice
+    #notice_at = 240 - #msg_count * 20
+    FOR #qi = 0 TO #msg_count - 1
+        #pk = (3 - #qi) * 10 : text_pos = 220 - #qi * 20 : text_color = #msg_ink(3 - #qi)
+        FOR ei = 0 TO 19
+            #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
+            #notice_text(ei) = #mc
+        NEXT ei
+        #notice_len = 0
+        FOR ei = 0 TO 19 : IF #notice_text(ei) <> 32 THEN #notice_len = ei + 1
+        NEXT ei
+        IF #notice_len THEN
+            FOR ei = 0 TO #notice_len - 1
+                POKE $0200 + text_pos + ei,(PEEK($0200 + text_pos + ei) AND $2000) + #notice_text(ei) * 8 - 256 + text_color
+            NEXT ei
+        END IF
+    NEXT #qi
+    #notice_frames = 180
     RETURN
 END
 
@@ -2889,7 +2964,7 @@ END
 notice_frame: PROCEDURE
     #notice_frames = #notice_frames - 1
     IF #notice_frames THEN RETURN
-    IF #notice_at = 0 THEN #fish_message = ABSENT : GOSUB draw_hud
+    #msg_count = 0
     GOSUB clear_bottom_notice
     RETURN
 END
@@ -2990,11 +3065,12 @@ publish_roster:
         IF #spirit_now <> #spirit THEN #spirit = #spirit_now : #corpse_due = 1 : #spirit_paint = 1
     END IF
     IF was_full THEN
-        was_full = 0
+        was_full = 0 : GOSUB drop_notices
         FOR ecell = 0 TO 219
             GOSUB draw_cell
         NEXT ecell
         IF #combat THEN GOSUB draw_gauges
+        GOSUB draw_party
     END IF
     GOSUB update_remotes
 room_done:
@@ -3111,6 +3187,19 @@ combat_roster:
         IF (PEEK(FN_RX + #i) AND 255) = 126 THEN #next_combat = (PEEK(FN_RX + #i + 1) AND 255) - 48 : #i = #i + 2
     END IF
     IF #next_combat > 1 AND #next_combat <> ABSENT THEN RETURN
+    ' Party: "%", a count, then per other member its position, two letters of
+    ' its name, and health and energy in tenths.
+    #next_party = 0
+    IF #i + 2 <= reply_len THEN
+        IF (PEEK(FN_RX + #i) AND 255) = 37 THEN
+            #next_party = (PEEK(FN_RX + #i + 1) AND 255) - 48
+            IF #next_party > 2 OR #i + 2 + #next_party * 5 > reply_len THEN RETURN
+            FOR #pk = 0 TO 9
+                #next_pv(#pk) = 0 : IF #pk < #next_party * 5 THEN #next_pv(#pk) = PEEK(FN_RX + #i + 2 + #pk) AND 255
+            NEXT #pk
+            #i = #i + 2 + #next_party * 5
+        END IF
+    END IF
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -3153,6 +3242,7 @@ combat_roster:
             #spots(#i) = #next_spots(#i) : #spot_kind(#i) = #next_kind(#i) : ecell = #spots(#i) : GOSUB draw_cell
         NEXT #i
     END IF
+    GOSUB apply_party
     #old_count = #wolf_count : #wolf_count = 0
     IF #old_count THEN
         FOR #i = 0 TO #old_count - 1
@@ -3163,11 +3253,15 @@ combat_roster:
     IF #wolf_count THEN
         FOR #i = 0 TO #wolf_count - 1
             ' A step to a neighbouring card slides (mob_sprites); anything else jumps.
-            #slide_t(#i) = 0
+            ' #slide_from also keeps the way it faces (mob_sprites) while it stands.
+            #slide_t(#i) = 0 : #to = #incoming_wolves(#i)
+            IF #i >= #old_count OR area_id = GROBERS_LAKE THEN #slide_from(#i) = #to
             IF #i < #old_count AND area_id <> GROBERS_LAKE THEN
-                #from = #wolves(#i) : #to = #incoming_wolves(#i)
+                #from = #wolves(#i)
                 IF #to = #from + 20 OR #from = #to + 20 OR (#to / 20 = #from / 20 AND (#to = #from + 1 OR #from = #to + 1)) THEN
                     #slide_from(#i) = #from : #slide_t(#i) = SLIDE_FRAMES : #wolf_spr(#i) = 9
+                ELSEIF #to <> #from THEN
+                    #slide_from(#i) = #to
                 END IF
             END IF
             #wolves(#i) = #incoming_wolves(#i)
@@ -3194,85 +3288,6 @@ combat_roster:
     IF #ordered = 0 OR #entering_area OR request_kind = MOVE_IN_ROOM THEN #serial = #next_serial
     IF #marker = 37 THEN #ordered = 1
     roster_size = #roster_bytes / 4 : position_ok = 1
-    RETURN
-END
-
-fishing_frame: PROCEDURE
-    #shore_cell = ABSENT
-    IF moving = 0 THEN
-        #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
-        IF #facing = IN_LEFT AND me_col = 0 THEN #near_cell = ABSENT
-        IF #facing = IN_RIGHT AND me_col = 19 THEN #near_cell = ABSENT
-        IF #near_cell < 220 THEN
-            IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
-        END IF
-    END IF
-    IF #fish_cell <> ABSENT THEN
-        IF #fish_frames THEN #fish_frames = #fish_frames - 1
-        ecell = #fish_cell
-        IF #fish_frames = 0 AND #shot = 0 THEN
-            #fish_cell = ABSENT : #fish_feedback = 120 : SPRITE 7,0
-            GOSUB draw_cell
-        ELSEIF (#fish_frames AND 7) = 0 THEN
-            GOSUB draw_cell
-        END IF
-    END IF
-    #fish_label = 0
-    IF #shore_cell <> ABSENT THEN #fish_label = 1
-    IF #fish_feedback THEN
-        #fish_feedback = #fish_feedback - 1
-        IF #fish_result = 5 THEN #fish_label = 3 ELSE #fish_label = 4
-    END IF
-    IF #fish_label = 3 AND #menu_len = 62 THEN
-        #fish_label = 5
-        IF #fish_feedback < 55 AND #menu_text(1) = 49 THEN #fish_label = 6
-    END IF
-    IF #fish_cell <> ABSENT THEN #fish_label = 2
-    IF #notice_frames THEN RETURN
-    IF #fish_label = #fish_message THEN RETURN
-    #fish_message = #fish_label
-    IF #fish_label = 0 THEN GOSUB draw_hud
-    IF #fish_label = 1 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 2
-        ASM STRING "ENTER TO FISH    "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 2 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 7
-        ASM STRING "LINE CAST...     "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 3 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 6
-        ASM STRING "CAUGHT A FISH!   "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 4 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 7
-        ASM STRING "NO BITE          "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 5 THEN text_pos = HUD_ROW : #text_offset = 22 : text_color = 7 : GOSUB print_menu_line
-    IF #fish_label = 6 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 5
-        ASM STRING "FISHING LEVEL UP!"
-        ASM DECLE 0
-    END IF
-    RETURN
-END
-
-place_bolt: PROCEDURE
-    ' Alternate two spark shapes in the stance's colors while moving pixel by
-    ' pixel: shadow purple/blue, holy yellow/white, fire red/orange, ice
-    ' white/cyan.
-    #bolt_art = $0910 + bolt_inks((hero_cls * 2 + #stance) * 2)
-    IF (#bolt_pixels AND 4) THEN #bolt_art = $0918 + bolt_inks((hero_cls * 2 + #stance) * 2 + 1)
-    SPRITE 7,$0208 + #bolt_x,$0108 + #bolt_y + 8,#bolt_art
     RETURN
 END
 
@@ -3335,36 +3350,6 @@ sound_frame: PROCEDURE
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
     END IF
-    RETURN
-END
-
-draw_gauges: PROCEDURE
-    FOR #g = 0 TO 7
-        #val = #hp : #glyph = 10 : #ink = 2
-        IF #g >= 4 THEN #val = #energy : #glyph = 11 : #ink = $1001
-        #index = #g % 4
-        IF #index = 1 THEN #glyph = #val / 100
-        IF #index = 2 THEN #glyph = (#val / 10) % 10
-        IF #index = 3 THEN #glyph = #val % 10
-        IF #index = 1 AND #val < 100 THEN #glyph = 12
-        IF #index = 2 AND #val < 10 THEN #glyph = 12
-        FOR #j = 0 TO 2
-            #gauge(#g * 4 + #j) = gauge_chars(#glyph * 3 + #j)
-        NEXT #j
-        #fill = (#val * 32 + 99) / 100
-        IF #fill <= #index * 8 THEN
-            #fill = 0
-        ELSE
-            #fill = #fill - #index * 8
-            IF #fill > 8 THEN #fill = 8
-        END IF
-        #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
-        ecell = 1 + #g
-        IF #g >= 4 THEN ecell = ecell + 10
-        #ecard = $0800 + (26 + #g) * 8 + #ink
-        GOSUB overlay_art : GOSUB show_card
-    NEXT #g
-    DEFINE 26,8,#gauge
     RETURN
 END
 read_sheet: PROCEDURE
@@ -4365,7 +4350,7 @@ fire_frames:
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 44
+    FOR fn_i = 0 TO 48
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -4386,6 +4371,129 @@ append_fight: PROCEDURE
 END
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
+
+clear_bottom_notice: PROCEDURE
+    IF #notice_at = 0 THEN RETURN
+    #clear_from = #notice_at - 20 : #notice_at = 0
+    FOR ecell = #clear_from TO 219 : GOSUB draw_cell : NEXT ecell
+    RETURN
+END
+
+drop_notices: PROCEDURE
+    #notice_frames = 0 : #notice_at = 0 : #msg_count = 0
+    RETURN
+END
+
+fishing_frame: PROCEDURE
+    #shore_cell = ABSENT
+    IF moving = 0 THEN
+        #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
+        IF #facing = IN_LEFT AND me_col = 0 THEN #near_cell = ABSENT
+        IF #facing = IN_RIGHT AND me_col = 19 THEN #near_cell = ABSENT
+        IF #near_cell < 220 THEN
+            IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+        END IF
+    END IF
+    IF #fish_cell <> ABSENT THEN
+        IF #fish_frames THEN #fish_frames = #fish_frames - 1
+        ecell = #fish_cell
+        IF #fish_frames = 0 AND #shot = 0 THEN
+            #fish_cell = ABSENT : #fish_feedback = 120 : SPRITE 7,0
+            GOSUB draw_cell
+        ELSEIF (#fish_frames AND 7) = 0 THEN
+            GOSUB draw_cell
+        END IF
+    END IF
+    #fish_label = 0
+    IF #shore_cell <> ABSENT THEN #fish_label = 1
+    IF #fish_feedback THEN
+        #fish_feedback = #fish_feedback - 1
+        IF #fish_result = 5 THEN #fish_label = 3 ELSE #fish_label = 4
+    END IF
+    IF #fish_label = 3 AND #menu_len = 62 THEN
+        #fish_label = 5
+        IF #fish_feedback < 55 AND #menu_text(1) = 49 THEN #fish_label = 6
+    END IF
+    IF #fish_cell <> ABSENT THEN #fish_label = 2
+    IF #fish_label = #fish_message THEN RETURN
+    #fish_message = #fish_label
+    IF #fish_label = 0 THEN GOSUB draw_hud
+    IF #fish_label = 1 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 2
+        ASM STRING "ENTER TO FISH    "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 2 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 7
+        ASM STRING "LINE CAST...     "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 3 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 6
+        ASM STRING "CAUGHT A FISH!   "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 4 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 7
+        ASM STRING "NO BITE          "
+        ASM DECLE 0
+    END IF
+    IF #fish_label = 5 THEN text_pos = HUD_ROW : #text_offset = 22 : text_color = 7 : GOSUB print_menu_line
+    IF #fish_label = 6 THEN
+        ASM CALL say_text
+        ASM DECLE $200 + const_HUD_ROW, 5
+        ASM STRING "FISHING LEVEL UP!"
+        ASM DECLE 0
+    END IF
+    RETURN
+END
+
+
+' Party vitals on the top row between your gauges: per other member two
+' letters of its name in its party color, then health (red) and energy (blue)
+' in tenths. Columns 5 and 14 stay blank.
+apply_party: PROCEDURE
+    #party_new = (#party_n <> #next_party)
+    FOR #pk = 0 TO 9 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
+    NEXT #pk
+    IF #party_new = 0 THEN RETURN
+    FOR #pk = 0 TO 9 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
+    IF #next_party THEN #party_n = #next_party : GOSUB draw_party : RETURN
+    #party_n = 0
+    FOR ecell = 5 TO 14 : GOSUB draw_cell : NEXT ecell
+    RETURN
+END
+
+party_field:
+    DATA 0,1,2,3,4,6,7,8,9,0
+vital_inks:
+    DATA 1,2,7,7
+
+' Fishable water on the card the hero faces sets #shore_cell.
+water_ahead: PROCEDURE
+    #shore_cell = ABSENT
+    IF moving THEN RETURN
+    #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
+    IF #facing = IN_LEFT AND me_col = 0 THEN RETURN
+    IF #facing = IN_RIGHT AND me_col = 19 THEN RETURN
+    IF #near_cell < 220 THEN IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+    RETURN
+END
+
+place_bolt: PROCEDURE
+    ' Alternate two spark shapes in the stance's colors while moving pixel by
+    ' pixel: shadow purple/blue, holy yellow/white, fire red/orange, ice
+    ' white/cyan.
+    #bolt_art = $0910 + bolt_inks((hero_cls * 2 + #stance) * 2)
+    IF (#bolt_pixels AND 4) THEN #bolt_art = $0918 + bolt_inks((hero_cls * 2 + #stance) * 2 + 1)
+    SPRITE 7,$0208 + #bolt_x,$0108 + #bolt_y + 8,#bolt_art
+    RETURN
+END
+
     ASM DATA_RETURN:
 
     ASM ORG $F000
@@ -4407,25 +4515,6 @@ append_choice: PROCEDURE
 END
 
 
-' System messages (stance, realm notices) show at the lower left, over the
-' bottom row of the map, until #notice_frames runs out; the row is then
-' redrawn. Chat stays on the top row (#notice_at = 0).
-bottom_notice: PROCEDURE
-    GOSUB clear_bottom_notice
-    #notice_len = 0
-    FOR #pk = 0 TO 19 : IF #notice_text(#pk) <> 32 THEN #notice_len = #pk + 1
-    NEXT #pk
-    #notice_at = 220
-    GOSUB draw_notice
-    RETURN
-END
-
-clear_bottom_notice: PROCEDURE
-    IF #notice_at = 0 THEN RETURN
-    #notice_at = 0
-    FOR ecell = 200 TO 219 : GOSUB draw_cell : NEXT ecell
-    RETURN
-END
 
 ' A short high tink (stance change) on the cast channel, and a burst of noise
 ' when a bite lands (#hurt_frames), sharing channel B's noise mix with the swing.
@@ -4506,7 +4595,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.12"
+    ASM @@version: STRING "v0.2.13"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5090,6 +5179,7 @@ audio_query:
     DATA 98,61,49,38  ' b=1& (bodies on the ground)
     DATA 110,61,49,38  ' n=1& (harvest spots)
     DATA 107,61,49,38  ' k=1& (combat flag)
+    DATA 112,61,49,38  ' p=1& (party vitals)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
@@ -5461,6 +5551,8 @@ END
 
     ASM ORG $C040
 gate_card: PROCEDURE
+    ' Forest and lake exits are just the trail running on (areas 4-9).
+    IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
     #col = ecell % 20
     IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
     RETURN
@@ -5502,7 +5594,7 @@ ghost_flicker: PROCEDURE
         IF rh <> ABSENT THEN
             IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
                 eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
-                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
             END IF
         END IF
     NEXT ra
@@ -5740,22 +5832,13 @@ stage_light_row: PROCEDURE
     END IF
     IF #inn_exterior THEN GOSUB facade_field
     IF #light_row = 0 THEN
-        ' The gauges are inset one card from each corner. Clear only their
-        ' lit bits before deriving the color stack edges across this row.
+        ' The gauges and party vitals are inset one card from each corner. Clear
+        ' only their lit bits before deriving the color stack edges across this row.
         ASM MVI var_&FIELD_PTR,R4
         ASM MVII #array_&TOP_FIELD,R5
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
-        ASM REPEAT 4
-        ASM MVI@ R4,R0
-        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
-        ASM MVO@ R0,R5
-        ASM ENDR
-        ASM REPEAT 10
-        ASM MVI@ R4,R0
-        ASM MVO@ R0,R5
-        ASM ENDR
-        ASM REPEAT 4
+        ASM REPEAT 18
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
@@ -5895,7 +5978,7 @@ quest_volume:
     DATA 0,5,7,8,9,10,11,12
 
 reset_notice: PROCEDURE
-    #notice_frames = 0 : #notice_at = 0
+    GOSUB drop_notices
     #ready_seen = ABSENT : #chime_frames = 0
     FOR #qi = 0 TO 9 : #notice_id(#qi) = 48 : NEXT #qi
     RETURN
@@ -5957,10 +6040,10 @@ fetch_discovery: PROCEDURE
             END IF
         NEXT #qi
     END IF
-    IF #new_notice AND #notice_frames = 0 AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
+    IF #new_notice AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
-        #notice_color = 7 : #notice_frames = 180 : GOSUB bottom_notice
+        #notice_color = 7 : GOSUB push_notice
         #quest_tick = 8
     END IF
 discovery_done:
@@ -5973,15 +6056,6 @@ quest_divisors:
 
 
 
-' Keep each cell's color-stack bit so the room's lighting stays in step.
-draw_notice: PROCEDURE
-    FOR #qi = 0 TO 19
-        key_char = #notice_text(#qi) : text_color = #notice_color
-        IF #notice_at = 0 THEN text_pos = #qi : GOSUB print_char
-        IF #notice_at THEN IF #qi < #notice_len THEN POKE $02DC + #qi,(PEEK($02DC + #qi) AND $2000) + key_char * 8 - 256 + text_color
-    NEXT #qi
-    RETURN
-END
 
 
 ' ---- Remote walk playback (expansion ROM) -----------------------------------
@@ -6141,7 +6215,7 @@ peer_claim:
             ' STIC latches MOB registers at VBlank. Stage it over the standing
             ' card for one frame before exposing the terrain underneath.
             eh = rh : GOSUB hero_card
-            SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+            SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
             RETURN
         END IF
     END IF
@@ -6157,9 +6231,9 @@ peer_advance:
         #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
     END IF
     IF #direction(rh) = 1 THEN
-        #px(rh) = #px(rh) + #pixels
+        #px(rh) = #px(rh) + #pixels : #pflip(rh) = FLIP
     ELSEIF #direction(rh) = -1 THEN
-        #px(rh) = #px(rh) - #pixels
+        #px(rh) = #px(rh) - #pixels : #pflip(rh) = 0
     ELSEIF #direction(rh) = 20 THEN
         #py(rh) = #py(rh) + #pixels
     ELSE
@@ -6187,7 +6261,7 @@ peer_advance:
     END IF
     IF ra THEN
         eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
-        SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+        SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
     END IF
     RETURN
 END
