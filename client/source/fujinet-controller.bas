@@ -42,6 +42,7 @@
     DIM #quest_choice(12)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
+    DIM #bodies(4), #next_bodies(4)  ' cards of bodies on the ground (b=1)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
     CONST ROOM_RECORD = 8
@@ -127,6 +128,7 @@ CONST GRAVEYARD = 6
 CONST VILLAGE = 3
 CONST COPPER_BELL = 12
 CONST BASEMENT = 13
+CONST TRAINERS_HALL = 11
 CONST MAX_X = 152
 CONST MAX_Y = 80
 ' read_input codes
@@ -236,6 +238,7 @@ title_wait:
     GOSUB moth_frame
     GOSUB read_pad
     IF input_code = 0 AND #pad_key = KEY_NONE THEN GOTO title_wait
+    POKE $7FFF,$7A52  ' the story lives in page 2 of the $7000 window
     GOTO story
 
 ' ---- 2. Find a server: ask the master list ---------------------------------
@@ -884,6 +887,31 @@ END
 
 ' ---- World drawing -----------------------------------------------------------
 
+
+
+start_effect: PROCEDURE
+    ' A second accepted attack may overtake the last frame of a long projectile.
+    IF #fx_hit THEN #hit_frames = 6
+    IF #fx_cell <> ABSENT THEN
+        ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
+    END IF
+    #fx_steps = #result : #fx_hit = 0
+    IF #result > 5 THEN #fx_steps = #result - 5 : #fx_hit = 1
+    #bolt_dir = #sent_shot
+    IF hero_cls THEN
+        #bolt_x = reply_x : #bolt_y = reply_y : #bolt_pixels = #fx_steps * 8
+        GOSUB place_bolt
+    ELSE
+        ' Only an accepted adjacent swing into empty space returns 1.
+        IF #result = 1 THEN #whoosh_frames = 10
+        #fx_cell = reply_y / 8 * 20 + reply_x / 8 + fx_deltas(#bolt_dir - 1)
+        #fx_art = (47-32)*8+7 : #fx_ticks = 5
+        ecell = #fx_cell : GOSUB draw_cell
+    END IF
+    RETURN
+END
+
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -898,6 +926,7 @@ reset_world: PROCEDURE
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
+    #body_count = 0
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
     #death_seen = ABSENT : #deaths_waiting = 0
@@ -1003,6 +1032,12 @@ draw_cell: PROCEDURE
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
     #ecard = 0
+    ' A body on the ground (a spirit's own is sprite 7, below).
+    IF #body_count THEN
+        FOR ei = 1 TO #body_count
+            IF #bodies(ei - 1) = ecell AND ecell <> #corpse_cell THEN #ecard = $1800 + 63 * 8
+        NEXT ei
+    END IF
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
@@ -1223,9 +1258,10 @@ try_start_move: PROCEDURE
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
 begin_move:
-    ' No two creatures stand on one card. A wolf or hero in the way can be
+    ' No two creatures stand on one card. A wolf blocks the way. A hero can be
     ' passed only by walking straight on to the free card beyond it.
     #tcell = try_row * 20 + try_col : GOSUB cell_taken
+    IF #taken = 2 THEN RETURN  ' an enemy blocks the way; face it and fight
     IF #taken THEN
         #pcol = try_col * 2 - me_col : #prow = try_row * 2 - me_row
         IF #pcol >= 20 OR #prow >= 11 THEN RETURN
@@ -1256,48 +1292,19 @@ step_one: PROCEDURE
     RETURN
 END
 
-' #taken = 1 when a living wolf or another hero stands on (or is walking
-' to) card #tcell.
+' #taken = 2 when a living wolf stands on card #tcell, 1 when another hero
+' stands on (or is walking to) it.
 cell_taken: PROCEDURE
     #taken = 0
     IF #spirit THEN RETURN  ' A spirit walks through the living.
     IF #wolf_count THEN
         FOR #tk = 0 TO #wolf_count - 1
-            IF #wolves(#tk) = #tcell THEN #taken = 1
+            IF #wolves(#tk) = #tcell THEN #taken = 2
         NEXT #tk
     END IF
     FOR #tk = 0 TO 14
         IF #tk <> local_slot AND #feet(#tk) <> ABSENT AND #tail_cell(#tk) = #tcell THEN #taken = 1
     NEXT #tk
-    RETURN
-END
-
-' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
-' NONE. The body is drawn only in its own room.
-' A body on the server means this hero is a spirit, which show_area needs
-' before painting so the room appears in grays from the first frame.
-fetch_corpse: PROCEDURE
-    #old_corpse = #corpse_cell : #corpse_cell = ABSENT : #corpse_found = 0
-    request_kind = LOAD_CORPSE
-    GOSUB api_post
-    IF fn_ok THEN
-        IF reply_len = 8 THEN
-            #corpse_found = $FFFF  ' True as the roster check computes it.
-            FOR #ck = 0 TO 7 : #corpse_d(#ck) = (PEEK(FN_RX + #ck) AND 255) - 48 : NEXT #ck
-            IF #corpse_d(0) * 10 + #corpse_d(1) = area_id THEN
-                #cx = #corpse_d(2) * 100 + #corpse_d(3) * 10 + #corpse_d(4)
-                #cy = #corpse_d(5) * 100 + #corpse_d(6) * 10 + #corpse_d(7)
-                #corpse_cell = (#cy / 8) * 20 + #cx / 8
-            END IF
-        END IF
-        GOSUB api_close
-    END IF
-    #corpse_ok = fn_ok
-    ' Before the room is painted (show_area), painting will draw the body.
-    IF in_world = 0 THEN RETURN
-    IF #corpse_cell = ABSENT THEN SPRITE 7,0
-    IF #old_corpse <> ABSENT AND #old_corpse <> #corpse_cell THEN ecell = #old_corpse : GOSUB draw_cell
-    IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
     RETURN
 END
 
@@ -1580,6 +1587,8 @@ prepare_terrain: PROCEDURE
     #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     IF #inside_inn THEN #room_ground = 0
+    IF area_id = COPPER_BELL THEN #room_ground = 3  ' tan boards under the orange plank lines
+    IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor (orange: the palette has no true brown)
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -1739,12 +1748,6 @@ wall_card: PROCEDURE
     IF #east = 0 THEN #ecard = $1800 + 3 * 8
     ' The next course supplies the bottom line. Avoid a double-width seam.
     IF ecell < 200 THEN IF #area_tiles(ecell + 20) = 2 THEN #ecard = #ecard + 3 * 8
-    RETURN
-END
-
-gate_card: PROCEDURE
-    #col = ecell % 20
-    IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
     RETURN
 END
 
@@ -2142,6 +2145,101 @@ screen_done:
 END
 
 
+    ' ---- Page 2 of the $7000 window: the intro story -----------------------
+    ' Entered from the title (which switches this page in) and left through
+    ' story_exit, which switches page 1 back. Code here may call only unpaged
+    ' procedures, never page 1.
+    ASM ORG $7000:2
+
+' ---- Intro story -------------------------------------------------------------
+' Six pages between vines while the moth, messenger between the realms,
+' flutters across the top. The button turns the page; CLEAR skips to the servers.
+story:
+    #story_page = 0
+story_draw:
+    CLS
+    #story_ptr = #story_page * 90
+    FOR fn_i = 0 TO 8
+        IF fn_i = 0 THEN #story_pos = 0 : text_color = 6 ELSE #story_pos = (fn_i + 1) * 20 : text_color = 7
+        FOR #story_c = 0 TO 9
+            #story_w = story_text(#story_ptr)
+            PRINT AT #story_pos,(#story_w / 256) * 8 + text_color
+            PRINT AT #story_pos + 1,(#story_w AND 255) * 8 + text_color
+            #story_pos = #story_pos + 2 : #story_ptr = #story_ptr + 1
+        NEXT #story_c
+    NEXT fn_i
+    text_pos = 20 : GOSUB draw_vine
+    text_pos = 200 : GOSUB draw_vine
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "DISC:PAGE CLR:SKIP"
+    ASM DECLE 0
+story_wait:
+    ' Disc left reads the previous page again; any other direction or a side
+    ' button turns to the next; CLEAR skips the story.
+    GOSUB read_input
+    GOSUB moth_frame
+    GOSUB read_pad
+    IF #pad_key = KEY_CLEAR THEN GOTO story_done
+    IF input_code = 0 THEN GOTO story_wait
+    IF input_code = IN_LEFT THEN
+        IF #story_page = 0 THEN GOTO story_wait
+        #story_page = #story_page - 1 : GOTO story_draw
+    END IF
+    #story_page = #story_page + 1
+    IF #story_page < STORY_PAGES THEN GOTO story_draw
+story_done:
+    SPRITE 0,0 : SPRITE 1,0 : SPRITE 2,0
+    GOTO story_exit
+
+
+story_text:
+    DATA PACKED "     PARALLELIA     "
+    DATA PACKED "ALONGSIDE OUR WORLD "
+    DATA PACKED "LIES PARALLELIA,    "
+    DATA PACKED "A REALM OF LEGEND   "
+    DATA PACKED "KNOWN AS LELIA.     "
+    DATA PACKED "                    "
+    DATA PACKED "AS THE AGE OF REASON"
+    DATA PACKED "GREW, DOUBT DROVE   "
+    DATA PACKED "THE LOREFOLK AWAY.  "
+    DATA PACKED "    THE LOREFOLK    "
+    DATA PACKED "DRAGONS, FAIRIES AND"
+    DATA PACKED "CREATURES FROM THE  "
+    DATA PACKED "TALES OF EVERY LAND "
+    DATA PACKED "FLED THERE.         "
+    DATA PACKED "                    "
+    DATA PACKED "THESE BEINGS LIVE ON"
+    DATA PACKED "IN A VAST WORLD     "
+    DATA PACKED "STILL MAGICAL.      "
+    DATA PACKED "      THE MOTH      "
+    DATA PACKED "FEW ON EARTH KNOW   "
+    DATA PACKED "THIS REALM EXISTS.  "
+    DATA PACKED "                    "
+    DATA PACKED "ONLY THE MOTH STILL "
+    DATA PACKED "CARRIES MESSAGES    "
+    DATA PACKED "BETWEEN THE REALM OF"
+    DATA PACKED "THE REAL AND        "
+    DATA PACKED "LELIA.              "
+    DATA PACKED " THE CRIMSON FOREST "
+    DATA PACKED "THE WIZARD CROWVEL  "
+    DATA PACKED "HAS TAKEN THE SOUTH "
+    DATA PACKED "OF THE KINGDOM OF   "
+    DATA PACKED "THE CRIMSON FOREST. "
+    DATA PACKED "                    "
+    DATA PACKED "FINKEEP CASTLE IS   "
+    DATA PACKED "THE LAST STAND.     "
+    DATA PACKED "                    "
+    DATA PACKED "     YOUR STORY     "
+    DATA PACKED "ADVENTURERS ARE     "
+    DATA PACKED "NEEDED.             "
+    DATA PACKED "                    "
+    DATA PACKED "YOUR HERO BEGINS IN "
+    DATA PACKED "THE TRAINING        "
+    DATA PACKED "GROUNDS OUTSIDE     "
+    DATA PACKED "FINKEEP.            "
+    DATA PACKED "                    "
+
     ASM ORG $D000
 
 notice_frame: PROCEDURE
@@ -2216,29 +2314,6 @@ death_line:
     DATA $0200 + 10,$0200 + 31,$0200 + 48,$0200 + 70,$0200 + 89,$0200 + 108,$0200 + 131,$0200 + 150
 
 
-
-' Every 15 frames (4 times a second) ghosts swap between white and gray, and
-' each standing ghost card or sprite is redrawn in the new color.
-ghost_flicker: PROCEDURE
-    #ghost_phase = #ghost_phase + 1 : IF #ghost_phase > 2 THEN #ghost_phase = 0
-    IF local_ready = 0 THEN RETURN
-    IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
-    FOR rh = 0 TO 14
-        IF rh <> local_slot AND #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
-            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
-        END IF
-    NEXT rh
-    FOR ra = 1 TO 6
-        rh = #owner(ra)
-        IF rh <> ABSENT THEN
-            IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
-                eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
-                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
-            END IF
-        END IF
-    NEXT ra
-    RETURN
-END
 
 exchange_room: PROCEDURE
     position_ok = 0 : idle_frames = 0 : reload_area = 0
@@ -2397,6 +2472,23 @@ combat_roster:
             #next_social = 1 : #i = #i + 8
         END IF
     END IF
+    ' Bodies: "*", a count, then column and row letters.
+    #next_body_count = 0
+    IF #i + 2 <= reply_len THEN
+        IF (PEEK(FN_RX + #i) AND 255) = 42 THEN
+            #next_body_count = (PEEK(FN_RX + #i + 1) AND 255) - 48
+            IF #next_body_count > 4 OR #i + 2 + #next_body_count * 2 > reply_len THEN RETURN
+            #i = #i + 2
+            ' (An IntyBASIC FOR always runs once, so test the count first.)
+            IF #next_body_count THEN
+                FOR #pk = 1 TO #next_body_count
+                    pair_x = (PEEK(FN_RX + #i) AND 255) - 65 : pair_y = (PEEK(FN_RX + #i + 1) AND 255) - 65
+                    IF pair_x > 19 OR pair_y > 10 THEN RETURN
+                    #next_bodies(#pk - 1) = pair_y * 20 + pair_x : #i = #i + 2
+                NEXT #pk
+            END IF
+        END IF
+    END IF
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -2424,6 +2516,12 @@ combat_roster:
         #deaths_waiting = #deaths_waiting + ((#incoming_deaths - #death_seen) AND 63)
     END IF
     #death_seen = #incoming_deaths
+    #old_count = #body_count : #body_count = 0
+    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
+    #body_count = #next_body_count
+    IF #body_count THEN
+        FOR #i = 0 TO #body_count - 1 : #bodies(#i) = #next_bodies(#i) : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
+    END IF
     #old_count = #wolf_count : #wolf_count = 0
     IF #old_count THEN
         FOR #i = 0 TO #old_count - 1
@@ -2475,6 +2573,7 @@ attack_input: PROCEDURE
         RETURN
     END IF
     IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
+    GOSUB aim_target
     #shot = #facing
     IF hero_cls THEN #cast_frames = 10
     IF hero_cls AND (#bolt_pixels = 0) THEN
@@ -2550,28 +2649,6 @@ fishing_frame: PROCEDURE
         ASM DECLE $200 + const_HUD_ROW, 5
         ASM STRING "FISHING LEVEL UP!"
         ASM DECLE 0
-    END IF
-    RETURN
-END
-
-start_effect: PROCEDURE
-    ' A second accepted attack may overtake the last frame of a long projectile.
-    IF #fx_hit THEN #hit_frames = 6
-    IF #fx_cell <> ABSENT THEN
-        ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
-    END IF
-    #fx_steps = #result : #fx_hit = 0
-    IF #result > 5 THEN #fx_steps = #result - 5 : #fx_hit = 1
-    #bolt_dir = #sent_shot
-    IF hero_cls THEN
-        #bolt_x = reply_x : #bolt_y = reply_y : #bolt_pixels = #fx_steps * 8
-        GOSUB place_bolt
-    ELSE
-        ' Only an accepted adjacent swing into empty space returns 1.
-        IF #result = 1 THEN #whoosh_frames = 10
-        #fx_cell = reply_y / 8 * 20 + reply_x / 8 + fx_deltas(#bolt_dir - 1)
-        #fx_art = (47-32)*8+7 : #fx_ticks = 5
-        ecell = #fx_cell : GOSUB draw_cell
     END IF
     RETURN
 END
@@ -3323,23 +3400,6 @@ append_coord: PROCEDURE
 END
 
 ' Append /d for one creation choice.
-append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
-    IF url_coord < 10 THEN
-        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
-    ELSE
-        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
-        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
-    END IF
-    RETURN
-END
-
-append_choice: PROCEDURE
-    POKE (FN_TX + fn_payload),47
-    POKE (FN_TX + fn_payload + 1),48 + url_coord
-    fn_payload = fn_payload + 2
-    RETURN
-END
-
 ' On success leave the reply in FN_RX until the caller has consumed it.
 api_post: PROCEDURE
     POKE FN_TX,78 : POKE (FN_TX + 1),58
@@ -3347,7 +3407,10 @@ api_post: PROCEDURE
         POKE (FN_TX + 2 + fn_i),#origin(fn_i)
     NEXT fn_i
     fn_payload = origin_len + 2
-    #path_offset = path_start(request_kind)  ' path_text now spans more than 256 bytes
+    POKE FN_TX + fn_payload,47 : POKE FN_TX + fn_payload + 1,118  ' /v1/
+    POKE FN_TX + fn_payload + 2,49 : POKE FN_TX + fn_payload + 3,47
+    fn_payload = fn_payload + 4
+    #path_offset = path_start(request_kind)
     FOR fn_i = 0 TO path_len(request_kind) - 1
         POKE (FN_TX + fn_payload + fn_i),path_text(#path_offset + fn_i)
     NEXT fn_i
@@ -3535,7 +3598,8 @@ start_door: PROCEDURE
     FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 0,#di * 16 + 60,#di : NEXT #di
     SOUND 0,1,0
     GOSUB reset_world
-    #psrc = $214 : #pdst = VARPTR #old_map(0) : GOSUB save_parity
+    ' The old room goes black at once; the next one slides in over it.
+    FOR #di = 0 TO 219 : #old_map(#di) = 0 : POKE $214 + #di,0 : NEXT #di
     ' The next room comes in from the gate's side: north from the top.
     #push_dir = IN_UP
     IF gate_row = 10 OR (area_id = COPPER_BELL AND gate_row = 9) THEN #push_dir = IN_DOWN
@@ -3713,7 +3777,7 @@ fire_frames:
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 32
+    FOR fn_i = 0 TO 36
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -3737,6 +3801,23 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $F000
+append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
+    IF url_coord < 10 THEN
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
+    ELSE
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
+        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
+    END IF
+    RETURN
+END
+
+append_choice: PROCEDURE
+    POKE (FN_TX + fn_payload),47
+    POKE (FN_TX + fn_payload + 1),48 + url_coord
+    fn_payload = fn_payload + 2
+    RETURN
+END
+
 
 ' System messages (stance, realm notices) show at the lower left, over the
 ' bottom row of the map, until #notice_frames runs out; the row is then
@@ -3837,7 +3918,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.2"
+    ASM @@version: STRING "v0.2.3"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -3871,46 +3952,39 @@ gray_map:
 gray_lines:
     DATA PACKED "  + NEW CHARACTER   "
 
-' ---- Intro story -------------------------------------------------------------
-' Six pages between vines while the moth, messenger between the realms,
-' flutters across the top. The button turns the page; CLEAR skips to the servers.
-story:
-    #story_page = 0
-story_draw:
-    CLS
-    #story_ptr = #story_page * 90
-    FOR fn_i = 0 TO 8
-        IF fn_i = 0 THEN #story_pos = 0 : text_color = 6 ELSE #story_pos = (fn_i + 1) * 20 : text_color = 7
-        FOR #story_c = 0 TO 9
-            #story_w = story_text(#story_ptr)
-            PRINT AT #story_pos,(#story_w / 256) * 8 + text_color
-            PRINT AT #story_pos + 1,(#story_w AND 255) * 8 + text_color
-            #story_pos = #story_pos + 2 : #story_ptr = #story_ptr + 1
-        NEXT #story_c
-    NEXT fn_i
-    text_pos = 20 : GOSUB draw_vine
-    text_pos = 200 : GOSUB draw_vine
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "DISC:PAGE CLR:SKIP"
-    ASM DECLE 0
-story_wait:
-    ' Disc left reads the previous page again; any other direction or a side
-    ' button turns to the next; CLEAR skips the story.
-    GOSUB read_input
-    GOSUB moth_frame
-    GOSUB read_pad
-    IF #pad_key = KEY_CLEAR THEN GOTO story_done
-    IF input_code = 0 THEN GOTO story_wait
-    IF input_code = IN_LEFT THEN
-        IF #story_page = 0 THEN GOTO story_wait
-        #story_page = #story_page - 1 : GOTO story_draw
-    END IF
-    #story_page = #story_page + 1
-    IF #story_page < STORY_PAGES THEN GOTO story_draw
-story_done:
-    SPRITE 0,0 : SPRITE 1,0 : SPRITE 2,0
+story_exit:
+    ' Back to page 1 (quick chat, parties, screens) from unpaged code.
+    POKE $7FFF,$7A51
     GOTO find_server
+
+' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
+' NONE. The body is drawn only in its own room.
+' A body on the server means this hero is a spirit, which show_area needs
+' before painting so the room appears in grays from the first frame.
+fetch_corpse: PROCEDURE
+    #old_corpse = #corpse_cell : #corpse_cell = ABSENT : #corpse_found = 0
+    request_kind = LOAD_CORPSE
+    GOSUB api_post
+    IF fn_ok THEN
+        IF reply_len = 8 THEN
+            #corpse_found = $FFFF  ' True as the roster check computes it.
+            FOR #ck = 0 TO 7 : #corpse_d(#ck) = (PEEK(FN_RX + #ck) AND 255) - 48 : NEXT #ck
+            IF #corpse_d(0) * 10 + #corpse_d(1) = area_id THEN
+                #cx = #corpse_d(2) * 100 + #corpse_d(3) * 10 + #corpse_d(4)
+                #cy = #corpse_d(5) * 100 + #corpse_d(6) * 10 + #corpse_d(7)
+                #corpse_cell = (#cy / 8) * 20 + #cx / 8
+            END IF
+        END IF
+        GOSUB api_close
+    END IF
+    #corpse_ok = fn_ok
+    ' Before the room is painted (show_area), painting will draw the body.
+    IF in_world = 0 THEN RETURN
+    IF #corpse_cell = ABSENT THEN SPRITE 7,0
+    IF #old_corpse <> ABSENT AND #old_corpse <> #corpse_cell THEN ecell = #old_corpse : GOSUB draw_cell
+    IF #corpse_cell <> ABSENT THEN ecell = #corpse_cell : GOSUB draw_cell
+    RETURN
+END
 
 ' One frame of the moth: it drifts left to right along the top vine, bobbing
 ' and beating its wings, then wraps around.
@@ -4423,43 +4497,44 @@ audio_query:
     DATA 38,97,117,100,105,111,61,49  ' &audio=1
     DATA 38,111,114,100,101,114,61,49  ' &order=1
     DATA 38,101,108,105,116,101,61,49,38  ' &elite=1&
+    DATA 98,61,49,38  ' b=1& (bodies on the ground)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
 default_server:
     DATA 104,116,116,112,58,47,47,49,50,55,46,48,46,48,46,49,58,56,48,48,48
 
-path_text:
-    DATA 47,118,49,47,112,108,97,121,101,114,115   ' /v1/players
-    DATA 47,118,49,47,112,108,97,121   ' /v1/play
-    DATA 47,118,49,47,114,101,97,108,109,115   ' /v1/realms
-    DATA 47,118,49,47,99,104,97,114,97,99,116,101,114,115   ' /v1/characters
-    DATA 47,118,49,47,109,97,112   ' /v1/map
-    DATA 47,118,49,47,103,97,116,101   ' /v1/gate
-    DATA 47,118,49,47,99,114,111,115,115   ' /v1/cross
-    DATA 47,118,49,47,102,105,103,117,114,101,115   ' /v1/figures
-    DATA 47,118,49,47,111,98,106,101,99,116,115   ' /v1/objects
-    DATA 47,118,49,47,116,97,108,107   ' /v1/talk
-    DATA 47,118,49,47,97,99,99,101,112,116   ' /v1/accept
-    DATA 47,118,49,47,106,111,117,114,110,97,108   ' /v1/journal
-    DATA 47,118,49,47,113,117,101,115,116   ' /v1/quest
-    DATA 47,118,49,47,97,98,97,110,100,111,110   ' /v1/abandon
-    DATA 47,118,49,47,115,104,101,101,116   ' /v1/sheet
-    DATA 47,118,49,47,105,110,118,101,110,116,111,114,121   ' /v1/inventory
-    DATA 47,118,49,47,105,116,101,109,47,117,115,101   ' /v1/item/use
-    DATA 47,118,49,47,105,116,101,109,47,100,105,115,99,97,114,100   ' /v1/item/discard
-    DATA 47,118,49,47,112,114,111,102,101,115,115,105,111,110,115   ' /v1/professions
-    DATA 47,118,49,47,99,108,111,99,107   ' /v1/clock
-    DATA 47,118,49,47,100,105,115,99,111,118,101,114,121   ' /v1/discovery
-    DATA 47,118,49,47,99,111,114,112,115,101   ' /v1/corpse
-    DATA 47,118,49,47,115,99,114,101,101,110   ' /v1/screen
-    DATA 47,118,49,47,115,97,121               ' /v1/say
-    DATA 47,118,49,47,112,97,114,116,121       ' /v1/party
-    DATA 47,118,49,47,104,111,109,101           ' /v1/home
+path_text:  ' each path follows /v1/ (api_post writes the prefix)
+    DATA 112,108,97,121,101,114,115   ' players
+    DATA 112,108,97,121   ' play
+    DATA 114,101,97,108,109,115   ' realms
+    DATA 99,104,97,114,97,99,116,101,114,115   ' characters
+    DATA 109,97,112   ' map
+    DATA 103,97,116,101   ' gate
+    DATA 99,114,111,115,115   ' cross
+    DATA 102,105,103,117,114,101,115   ' figures
+    DATA 111,98,106,101,99,116,115   ' objects
+    DATA 116,97,108,107   ' talk
+    DATA 97,99,99,101,112,116   ' accept
+    DATA 106,111,117,114,110,97,108   ' journal
+    DATA 113,117,101,115,116   ' quest
+    DATA 97,98,97,110,100,111,110   ' abandon
+    DATA 115,104,101,101,116   ' sheet
+    DATA 105,110,118,101,110,116,111,114,121   ' inventory
+    DATA 105,116,101,109,47,117,115,101   ' item/use
+    DATA 105,116,101,109,47,100,105,115,99,97,114,100   ' item/discard
+    DATA 112,114,111,102,101,115,115,105,111,110,115   ' professions
+    DATA 99,108,111,99,107   ' clock
+    DATA 100,105,115,99,111,118,101,114,121   ' discovery
+    DATA 99,111,114,112,115,101   ' corpse
+    DATA 115,99,114,101,101,110   ' screen
+    DATA 115,97,121               ' say
+    DATA 112,97,114,116,121       ' party
+    DATA 104,111,109,101           ' home
 path_start:
-    DATA 0,0,0,19,19,29,29,43,50,58,67,78,89,97,107,118,127,138,147,160,172,188,29,29,203,212,225,235,245,252,261
+    DATA 0,0,0,11,11,17,17,27,30,34,39,46,53,57,63,70,75,82,87,96,104,116,17,17,127,132,141,147,153,156,161
 path_len:
-    DATA 11,8,8,10,10,14,14,7,8,9,11,11,8,10,11,9,11,9,13,12,16,15,14,14,9,13,10,10,7,9,8
+    DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,11,10,10,5,9,6,6,3,5,4
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -4793,6 +4868,86 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+gate_card: PROCEDURE
+    #col = ecell % 20
+    IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
+    RETURN
+END
+
+fetch_clock: PROCEDURE
+    request_kind = LOAD_CLOCK
+    GOSUB api_post
+    #clock_night = #night
+    IF fn_ok THEN
+        IF reply_len = 5 THEN #clock_night = (PEEK(FN_RX) AND 255) = 78
+        GOSUB api_close
+    END IF
+    IF #clock_night THEN #clock_night = 1
+    IF #inside_inn OR area_id = TRAINERS_HALL THEN #clock_night = 0  ' Indoor lighting.
+    IF area_id = BASEMENT THEN #clock_night = 1  ' The cellar is always dark.
+    IF #spirit THEN #clock_night = 0
+    IF #clock_night <> #night THEN
+        #night = #clock_night
+        IF in_world AND local_ready THEN GOSUB relight
+    END IF
+    RETURN
+END
+
+
+' Every 15 frames (4 times a second) ghosts swap between white and gray, and
+' each standing ghost card or sprite is redrawn in the new color.
+ghost_flicker: PROCEDURE
+    #ghost_phase = #ghost_phase + 1 : IF #ghost_phase > 2 THEN #ghost_phase = 0
+    IF local_ready = 0 THEN RETURN
+    IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
+    FOR rh = 0 TO 14
+        IF rh <> local_slot AND #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
+        END IF
+    NEXT rh
+    FOR ra = 1 TO 6
+        rh = #owner(ra)
+        IF rh <> ABSENT THEN
+            IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+                eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
+                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh),#ecard
+            END IF
+        END IF
+    NEXT ra
+    RETURN
+END
+
+
+' Auto-target: a side button strikes the enemy you face. With none in reach
+' that way (one card for a warrior, four for casters) the hero turns to the
+' first enemy in reach in another direction. A Holy priest aims by hand.
+aim_target: PROCEDURE
+    IF hero_cls = 1 AND #stance = 1 THEN RETURN
+    #aim = #facing : GOSUB aim_line
+    IF #aim_hit THEN RETURN
+    FOR #aim = IN_UP TO IN_RIGHT
+        GOSUB aim_line
+        IF #aim_hit THEN #facing = #aim : RETURN
+    NEXT #aim
+    RETURN
+END
+
+aim_line: PROCEDURE
+    #ac = me_col : #ap = me_row : #aim_hit = 0
+    FOR #ak = 1 TO 1 + (hero_cls > 0) * 3
+        IF #aim = IN_UP THEN #ap = #ap - 1
+        IF #aim = IN_DOWN THEN #ap = #ap + 1
+        IF #aim = IN_LEFT THEN #ac = #ac - 1
+        IF #aim = IN_RIGHT THEN #ac = #ac + 1
+        IF #ac > 19 OR #ap > 10 THEN RETURN
+        #tcell = #ap * 20 + #ac
+        IF #area_tiles(#tcell) >= 2 THEN RETURN
+        GOSUB cell_taken
+        IF #taken = 2 THEN #aim_hit = 1 : RETURN
+    NEXT #ak
+    RETURN
+END
+
 
 gray_font:
     ' +
@@ -4877,52 +5032,6 @@ gray_font:
     BITMAP "00011000"
     BITMAP "00000000"
 
-story_text:
-    DATA PACKED "     PARALLELIA     "
-    DATA PACKED "ALONGSIDE OUR WORLD "
-    DATA PACKED "LIES PARALLELIA,    "
-    DATA PACKED "A REALM OF LEGEND   "
-    DATA PACKED "KNOWN AS LELIA.     "
-    DATA PACKED "                    "
-    DATA PACKED "AS THE AGE OF REASON"
-    DATA PACKED "GREW, DOUBT DROVE   "
-    DATA PACKED "THE LOREFOLK AWAY.  "
-    DATA PACKED "    THE LOREFOLK    "
-    DATA PACKED "DRAGONS, FAIRIES AND"
-    DATA PACKED "CREATURES FROM THE  "
-    DATA PACKED "TALES OF EVERY LAND "
-    DATA PACKED "FLED THERE.         "
-    DATA PACKED "                    "
-    DATA PACKED "THESE BEINGS LIVE ON"
-    DATA PACKED "IN A VAST WORLD     "
-    DATA PACKED "STILL MAGICAL.      "
-    DATA PACKED "      THE MOTH      "
-    DATA PACKED "FEW ON EARTH KNOW   "
-    DATA PACKED "THIS REALM EXISTS.  "
-    DATA PACKED "                    "
-    DATA PACKED "ONLY THE MOTH STILL "
-    DATA PACKED "CARRIES MESSAGES    "
-    DATA PACKED "BETWEEN THE REALM OF"
-    DATA PACKED "THE REAL AND        "
-    DATA PACKED "LELIA.              "
-    DATA PACKED " THE CRIMSON FOREST "
-    DATA PACKED "THE WIZARD CROWVEL  "
-    DATA PACKED "HAS TAKEN THE SOUTH "
-    DATA PACKED "OF THE KINGDOM OF   "
-    DATA PACKED "THE CRIMSON FOREST. "
-    DATA PACKED "                    "
-    DATA PACKED "FINKEEP CASTLE IS   "
-    DATA PACKED "THE LAST STAND.     "
-    DATA PACKED "                    "
-    DATA PACKED "     YOUR STORY     "
-    DATA PACKED "ADVENTURERS ARE     "
-    DATA PACKED "NEEDED.             "
-    DATA PACKED "                    "
-    DATA PACKED "YOUR HERO BEGINS IN "
-    DATA PACKED "THE TRAINING        "
-    DATA PACKED "GROUNDS OUTSIDE     "
-    DATA PACKED "FINKEEP.            "
-    DATA PACKED "                    "
 
 
 append_npc_query: PROCEDURE
@@ -4988,23 +5097,6 @@ END
 ' ---- Day and night --------------------------------------------------------------
 ' Asks the realm clock for day (D) or night (N). Realms without /v1/clock stay day.
 ' A change while in the world relights the room.
-fetch_clock: PROCEDURE
-    request_kind = LOAD_CLOCK
-    GOSUB api_post
-    #clock_night = #night
-    IF fn_ok THEN
-        IF reply_len = 5 THEN #clock_night = (PEEK(FN_RX) AND 255) = 78
-        GOSUB api_close
-    END IF
-    IF #clock_night THEN #clock_night = 1
-    IF #spirit OR #inside_inn THEN #clock_night = 0  ' Indoor lighting.
-    IF #clock_night <> #night THEN
-        #night = #clock_night
-        IF in_world AND local_ready THEN GOSUB relight
-    END IF
-    RETURN
-END
-
 ' A field row covers horizontal offsets -19..19 for one vertical distance.
 ' Distances beyond seven use the final, uniformly dark row.
 build_light_field: PROCEDURE

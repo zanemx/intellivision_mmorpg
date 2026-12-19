@@ -109,7 +109,13 @@ work alongside the on-screen handset: the disc moves, the side buttons act
 and the whole keypad works. Plug the adapter in (controller mode, port A for
 player one) before starting the game. When jzIntv starts it prints a
 `joy: Joystick JS0 "..."` line for each controller it found. If buttons land
-on the wrong keypad keys, edit the button numbers in that file.
+on the wrong keypad keys, edit the button numbers in that file. An adapter that
+reports the disc as a hat switch (POV) also moves the disc.
+
+The desktop launcher also writes every USB controller input to
+`client/controller-log.txt`, starting with each controller's name and its
+number of axes, hats and buttons. If a control does nothing, play a moment,
+press it, and send that file.
 
 **Dual action (optional).** The game reads both controllers equally, so one
 controller is enough. Players with two can steer with the disc on one and use

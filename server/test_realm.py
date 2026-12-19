@@ -896,6 +896,34 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual((post("figures/6", token), post("objects/6", token)), living)
             self.assertIn("still live", post(f"accept/6/11/3?q={key}", token).decode())
 
+    def test_bodies_show_to_everyone_and_linger_after_revival(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            fallen, watcher = post("players"), post("players")
+            post("characters/0/0/0/0/FALLEN", fallen)
+            post("characters/0/0/0/0/WATCHER", watcher)
+            pid = db.execute("SELECT player_id FROM characters WHERE name = 'WATCHER'").fetchone()[0]
+            db.execute("INSERT INTO player_positions VALUES (%s,72,8,3)", (pid,))
+
+            def bodies():
+                reply = post("play/3?fight=1&b=1", watcher).decode()
+                star = reply.index("$") + 8
+                return reply[star:star + 2 + 2 * int(reply[star + 1])] if reply[star] == "*" else None
+
+            self.assertEqual(bodies(), "*0")
+            self.assertNotIn("*", post("play/3?fight=1", watcher).decode()[1:])  # only with b=1
+            # A spirit's body lies in Village Exterior at card (5,6).
+            db.execute("UPDATE characters SET health = 0, corpse_area = 3, corpse_x = 40, corpse_y = 48"
+                       " WHERE name = 'FALLEN'")
+            self.assertEqual(bodies(), "*1FG")
+            # Returned to life: the body stays for five minutes, then it is gone.
+            db.execute("UPDATE characters SET health = 50, corpse_area = NULL, corpse_x = NULL, corpse_y = NULL"
+                       " WHERE name = 'FALLEN'")
+            self.assertEqual(bodies(), "*1FG")
+            left = db.execute("SELECT expires_at - extract(epoch FROM now()) FROM lingering_bodies").fetchone()[0]
+            self.assertAlmostEqual(left, 300, delta=5)
+            db.execute("UPDATE lingering_bodies SET expires_at = 0")
+            self.assertEqual(bodies(), "*0")
+
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

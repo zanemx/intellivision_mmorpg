@@ -772,6 +772,7 @@ A combat reply contains the following fields, in order.
 | 2 per living wolf | Column and row, each encoded as ASCII `A` plus its zero-based card index |
 | 1 | Literal `!` ending the wolf list |
 | 8 | Social block (below) |
+| 2 + 2 per body | With `&b=1`: the body block (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
 The social block is `$` followed by seven characters, each `-` when absent:
@@ -781,6 +782,13 @@ The social block is `$` followed by seven characters, each `-` when absent:
 | 3 | Color slots of the caller's party at positions 0, 1 and 2, when present in the room. Everyone sees position 0 blue (1), 1 red (2) and 2 white (7). Outside a party a ROM draws its own hero red and others gray. |
 | 3 | The latest quick-chat phrase said in the room within 3 seconds: speaker slot, phrase digit (0 YES, 1 NO, 2 COME HERE, 3 ATTACK, 4 STOP, 5 HEAL ME, 6 PROTECT ME) and a sequence digit that changes with each saying |
 | 1 | Slot of a hero whose party invitation (valid 30 seconds) awaits the caller's answer |
+
+With `&b=1` on either combat request, the social block is followed by `*`, a
+count digit (0–4) and each body's column and row as ASCII `A` plus its card
+index. A body is a spirit's (where it fell) or one left by a hero who returned
+to life in the last five minutes, at the body or through the Angel of Rest.
+Only heroes in the caller's chapter count, and the realm sends only as many as
+fit in the 129-byte mailbox. The ROM draws them in gray.
 
 ### `POST /v1/say/{phrase}` and `POST /v1/party/{choice}` (token)
 
@@ -801,7 +809,8 @@ damage instead of 2 and freezes the wolf it hits (no moving or biting) for
 Retrying the same serial returns its result without dealing damage again.
 The local ROM animates the returned path and impact. Clear shots also return
 their travel distance in rooms without wolves. Hero movement may cross a wolf
-tile. Wolf pathfinding treats heroes as solid. Wolves move before a request's new hero card is saved; a wolf that ends up on that card gives way as a hero would, carrying on to the card beyond if free or stepping back (a wolf the hero walked into moves along the hero's path or to a free neighbouring card). Combat snapshots include online
+tile; the v0.2.3 ROM no longer tries (a wolf blocks the disc) and turns a side
+button toward a wolf in reach when none is in front. Wolf pathfinding treats heroes as solid. Wolves move before a request's new hero card is saved; a wolf that ends up on that card gives way as a hero would, carrying on to the card beyond if free or stepping back (a wolf the hero walked into moves along the hero's path or to a free neighbouring card). Combat snapshots include online
 recovery up to 100 points. Health recovers at 0.03 HP per point of Will per second
 outside combat, and energy recovers at 5 points per second in all rooms. Up to 28 wolves and
 15 heroes fit in one reply. A lethal bite leaves the hero's body where it

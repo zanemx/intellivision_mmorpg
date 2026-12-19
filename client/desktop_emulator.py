@@ -86,6 +86,8 @@ def main():
     if enabled:
         env["PARALELLIA_HANDSET_IMAGE"] = str(HANDSET / "handset.bmp")
         env["PARALELLIA_HANDSET_PROFILE"] = profile
+        # Every USB controller input is also written here, to send when a control misbehaves.
+        env.setdefault("PARALELLIA_INPUT_LOG", str(HANDSET.parent / "controller-log.txt"))
         # Wayland gives placement of ordinary top-level windows to the compositor.
         # XWayland lets this one process keep its two windows aligned on KDE.
         if sys.platform.startswith("linux") and env.get("WAYLAND_DISPLAY") and env.get("DISPLAY"):

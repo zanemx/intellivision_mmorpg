@@ -109,10 +109,16 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now: about 10 words at $5000, 870 at $A000 (after the DATA_RETURN data), 15
-  at $C040, 320 at $D000 and 80 at $F000. New code goes in page 1 of the $7000
-  window (`ASM ORG $7000:1`, about 1,900 words free; quick chat, parties and
-  the server-composed screen viewer live there). The startup switches that page in by writing $7A51 to $7FFF
+  now (v0.2.3): about 14 words at $5000, 60 at $A000 (after the DATA_RETURN data), 5
+  at $C040, 90 at $D000, 40 at $F000 and 30 in page 1. New code goes in its own
+  page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
+  the server-composed screen viewer) is switched in at startup by writing $7A51 to
+  $7FFF and stays in during play. Page 2 (`ASM ORG $7000:2`, about 3,400 words
+  free) holds the intro story: the title writes $7A52 before `GOTO story`, and
+  the story leaves through `story_exit`, unpaged code that writes $7A51 again.
+  Code in a page may call unpaged procedures but never another page, and never
+  switches its own page (the next instruction would come from the new page).
+  The startup write of $7A51 happens
   before anything probes $7000, so the EXEC never sees an empty $7000; keep
   that write ahead of `MODE`. It works in jzIntv. Real FujiNet cartridge
   hardware isn't available yet; keep developing as if bank switching and the

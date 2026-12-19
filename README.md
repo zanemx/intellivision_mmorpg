@@ -99,7 +99,7 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **Side button** | Attack once the way your hero faces (push the disc toward a wall or target to turn). Warriors hit the adjacent tile. Priests and mages shoot up to four tiles. Facing water from shore, it fishes instead |
+| **Side button** | Attack once the way your hero faces (push the disc toward a wall or enemy to turn; enemies block the way). With no enemy in reach that way, your hero turns to one that is: warriors hit the adjacent tile, priests and mages shoot up to four tiles. A Holy priest aims by hand. Facing water from shore, it fishes instead |
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
