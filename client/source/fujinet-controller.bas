@@ -619,6 +619,70 @@ wolf_art: PROCEDURE
 END
 
 
+' One swing or shot per side-button press. Pressing arms it and letting go
+' fires: the way the disc is pushed (up, down, left or right) when the button
+' is let go, or else the last way it was pushed while held, or else at the
+' enemy in reach (aim_target). Holding the button keeps the hero in place.
+' Facing fishable water from shore, a side button or ENTER casts a line instead.
+attack_input: PROCEDURE
+    IF #held_menu OR #spirit THEN #button_held = 1 : RETURN  ' A spirit can neither fight nor fish.
+    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN
+        IF #button_held = 2 THEN GOSUB release_attack
+        #button_held = 0 : RETURN
+    END IF
+    IF #button_held = 2 THEN
+        ' Armed: the disc turns the hero without walking.
+        GOSUB disc_way
+        IF #aim THEN #facing = #aim : #aim_dir = #aim
+        RETURN
+    END IF
+    IF #button_held THEN RETURN
+    #button_held = 1
+    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
+    IF #shore_cell <> ABSENT THEN
+        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
+        #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
+        ecell = #fish_cell : GOSUB draw_cell
+        RETURN
+    END IF
+    IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
+    #button_held = 2 : #aim_dir = 0  ' fires when the button is let go
+    RETURN
+END
+
+
+' Up, down, left or right from the disc (#pad_now), or 0.
+disc_way: PROCEDURE
+    #aim = 0
+    IF #pad_now AND 4 THEN #aim = IN_UP
+    IF #pad_now AND 1 THEN #aim = IN_DOWN
+    IF #pad_now AND 8 THEN #aim = IN_LEFT
+    IF #pad_now AND 2 THEN #aim = IN_RIGHT
+    RETURN
+END
+
+
+release_attack: PROCEDURE
+    IF #shot OR gate_request OR #map_menu OR #npc_request OR #fish_cell <> ABSENT THEN RETURN
+    GOSUB disc_way
+    IF #aim = 0 THEN #aim = #aim_dir
+    IF #aim THEN
+        ' Aimed by hand. Don't walk off that way until the disc is let go.
+        #facing = #aim : #after_shot = RELEASE_FRAMES
+    ELSE
+        GOSUB aim_target
+    END IF
+    #shot = #facing
+    IF hero_cls THEN #cast_frames = 10
+    IF hero_cls AND (#bolt_pixels = 0) THEN
+        ' Show the cast immediately, including a tap made midway through a step.
+        #bolt_x = me_x : #bolt_y = me_y
+        GOSUB place_bolt
+    END IF
+    RETURN
+END
+
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -929,8 +993,14 @@ try_start_move: PROCEDURE
     ELSEIF #held_menu THEN
         #map_menu = #held_menu : RETURN
     END IF
-    IF #shot THEN RETURN
-    IF #combat AND (#pad_now AND $E0) THEN RETURN
+    IF #shot OR #button_held = 2 THEN RETURN
+    IF #pad_now AND $E0 THEN RETURN  ' a held side button aims instead of walking
+    IF #after_shot THEN
+        ' After a shot aimed with the disc, wait (at most half a second) for it
+        ' to be let go before walking.
+        IF #pad_now AND #after_shot > 1 THEN #after_shot = #after_shot - 1 : RETURN
+        #after_shot = 0
+    END IF
     try_col = me_col : try_row = me_row
     IF #pad_now AND 8 THEN
         #facing = IN_LEFT
@@ -2606,32 +2676,6 @@ combat_roster:
     RETURN
 END
 
-' One swing or shot per side-button press, the way the hero faces. Facing
-' fishable water from shore, a side button or ENTER casts a line instead.
-attack_input: PROCEDURE
-    IF #held_menu OR #spirit THEN RETURN  ' A spirit can neither fight nor fish.
-    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
-    IF #button_held THEN RETURN
-    #button_held = 1
-    IF #shot OR gate_request OR #map_menu OR #npc_request OR #release_disc OR #fish_cell <> ABSENT THEN RETURN
-    IF #shore_cell <> ABSENT THEN
-        #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240
-        #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
-        ecell = #fish_cell : GOSUB draw_cell
-        RETURN
-    END IF
-    IF #shoot_dir = 0 THEN RETURN  ' ENTER only fishes.
-    GOSUB aim_target
-    #shot = #facing
-    IF hero_cls THEN #cast_frames = 10
-    IF hero_cls AND (#bolt_pixels = 0) THEN
-        ' Show the cast immediately, including a tap made midway through a step.
-        #bolt_x = me_x : #bolt_y = me_y
-        GOSUB place_bolt
-    END IF
-    RETURN
-END
-
 fishing_frame: PROCEDURE
     #shore_cell = ABSENT
     IF moving = 0 THEN
@@ -3966,7 +4010,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.4"
+    ASM @@version: STRING "v0.2.5"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

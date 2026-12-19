@@ -105,7 +105,7 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **Side button** | Attack once the way your hero faces (push the disc toward a wall or enemy to turn; enemies block the way). With no enemy in reach that way, your hero turns to one that is: warriors hit the adjacent tile, priests and mages shoot up to four tiles. A Holy priest aims by hand. Facing water from shore, it fishes instead |
+| **Side button** | Press, then let go to attack once: the way you push the disc (up, down, left or right) as you let go, so you can strike any way without stepping first. While the button is held the disc turns you without walking. Let go with the disc centered and your hero strikes an enemy in reach (the one you face first, else any other), or the way you face. Warriors hit the adjacent tile, priests and mages shoot up to four tiles; a Holy priest aims by hand. Enemies block the way. Facing water from shore, it fishes instead |
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
