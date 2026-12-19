@@ -18,6 +18,10 @@ class ForestTest(unittest.TestCase):
         # Use the authored layout and spawn data with an empty persisted room.
         self.db = Mock()
         self.db.execute.return_value = []
+        # Trained heroes with a rod: the realm tests cover training and rods.
+        patcher = patch.object(Forest, "fishing_problem", return_value=None)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.forest = Forest(self.db, self.world, self.area, 4, 0)
         self.wolf = self.forest.wolves[0]
 

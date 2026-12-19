@@ -1,5 +1,6 @@
 id: silver_pike
 name: Silver Pike
+sell_price: 10
 rarity: rare
 heal_amount: 10
 icon:

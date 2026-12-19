@@ -491,6 +491,13 @@ invalidated selection returns `BLOCKED`. Older cartridges can continue to
 open the default conversation. A cartridge receiving ordinary dialogue from
 an older realm displays it directly.
 
+Casting needs fishing training (Reed's **Learn fishing**: an `O` offer, then
+`accept` saves it; an `A` reply once trained) and a Used Fishing Rod or the Fine
+Pole in the bag. Without them a cast returns result 0 and the loot notice field
+says `TRAIN WITH REED` or `NEED A FISHING ROD`. Fishmonger Tull across the lake
+adds **Sell fish** (the innkeeper's sale flow, limited to items a lake's fishing
+table awards) and **Browse wares** (the vendor flow) to his menu.
+
 Reed's **Tackle shop** and **Cook fish** selectors open another `C` menu.
 Keep the service key while paging, then send the selected item's key to
 `talk` on page zero. An `O` preview allows confirmation through `accept`

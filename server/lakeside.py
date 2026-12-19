@@ -7,6 +7,7 @@ from coins import coins
 
 SHOP = choice_key("service/tackle")
 COOK = choice_key("service/cook")
+TRAIN = choice_key("service/train_fishing")
 STOCK = {"fishing_bait": 5, "fine_pole": 1}
 
 
@@ -16,6 +17,8 @@ def services(npc):
         options.append(("Tackle shop", SHOP))
     if npc.recipe_ids:
         options.append(("Cook fish", COOK))
+    if npc.fishing_trainer:
+        options.append(("Learn fishing", TRAIN))
     return options
 
 
@@ -87,6 +90,8 @@ def cook(db, world, cid, dish, stacks, accept):
 
 def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
     """The caller has locked the room and hero and verified NPC adjacency."""
+    if selected == TRAIN and npc.fishing_trainer:
+        return train(db, npc, cid, accept)
     stacks = {key: (handle, quantity) for key, handle, quantity in db.execute("""
         SELECT item_id,handle,quantity FROM character_inventory
         WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
@@ -113,3 +118,14 @@ def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
         service_orders.remember(db, cid, selected, reply if reply.startswith("A") else None)
         return reply
     return "BLOCKED"
+
+
+def train(db, npc, cid, accept):
+    """Fishing must be learned before a hero can cast (combat.cast_line)."""
+    trained, = db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s", (cid,)).fetchone()
+    if trained and not accept:
+        return dialogue(npc.name, ["You know how to", "fish already. Cast", "from the shore!"])
+    if not accept:
+        return dialogue(npc.name, ["Want to learn how", "to fish? You'll need", "a rod in your bag."], "Teach me")
+    db.execute("UPDATE characters SET fishing_trained=true WHERE character_id=%s", (cid,))
+    return dialogue(npc.name, ["Face the water and", "press a side button.", "The fishmonger has rods."])

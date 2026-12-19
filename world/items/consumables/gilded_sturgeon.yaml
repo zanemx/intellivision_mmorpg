@@ -1,5 +1,6 @@
 id: gilded_sturgeon
 name: Gilded Sturgeon
+sell_price: 100
 rarity: legendary
 heal_amount: 25
 icon:

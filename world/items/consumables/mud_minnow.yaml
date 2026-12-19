@@ -1,5 +1,6 @@
 id: mud_minnow
 name: Mud Minnow
+sell_price: 2
 rarity: poor
 heal_amount: 2
 icon:

@@ -1,5 +1,6 @@
 id: reed_darter
 name: Reed Darter
+sell_price: 3
 rarity: poor
 heal_amount: 3
 icon:

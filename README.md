@@ -135,6 +135,12 @@ the selected item's name and use show below. **ENTER** opens it: choose
 kinds of item continue on a second bag page below the first. **CLEAR** goes
 back; at the bag, it closes it.
 
+Fishing has to be learned: walk into Fisherman Reed at Grobers Lake and
+choose **Learn fishing**. You also need a rod in your bag. Fishmonger Tull,
+across the lake from Reed, sells a **Used Fishing Rod** for 20 copper and buys
+the fish you catch (**Sell fish**). Until then a cast shows **TRAIN WITH REED**
+or **NEED A FISHING ROD** at the lower left.
+
 Face any water from shore and press **ENTER** to fish. Try the courtyard
 pool or the Training Grounds moat. Bigger bodies of water give you better
 odds of catching rarer fish. Most tiles give you a 75% chance to land a
@@ -145,7 +151,7 @@ right away. Press **5** for
 **Professions** to see your fishing level and your latest catch.
 Fishing begins at level 1 and each catch has a 20% chance to raise it by one.
 
-Visit Fisherman Reed's **Tackle shop** for bait and a Fine Pole. Together
+Visit Fisherman Reed's **Tackle shop** for bait and a Fine Pole (it also counts as your rod). Together
 they raise the catch chance to 90% in ordinary water and 100% at a bonus
 spot. Choose
 **Cook fish** at Reed to turn a catch into a meal. Eat it from your bag

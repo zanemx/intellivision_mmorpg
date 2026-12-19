@@ -132,7 +132,7 @@ class WorldValidator:
             item = self.world.items.get(item_id)
             if not item or not item.price:
                 yield f"wares[{i}]", f"Wares require an item with a positive price: {item_id!r}."
-        if npc.wares and npc.role not in ("weapon_vendor", "armor_vendor", "potion_vendor"):
+        if npc.wares and npc.role not in ("weapon_vendor", "armor_vendor", "potion_vendor", "fishmonger"):
             yield "wares", "Only vendors sell wares."
         for i, recipe_id in enumerate(npc.recipe_ids):
             dish = self.world.items.get(recipe_id)
@@ -143,7 +143,8 @@ class WorldValidator:
 
         if npc.dialogue_id is None and npc.additional_dialogue_ids:
             yield "dialogue_id", "Name the first dialogue in dialogue_id."
-        if npc.dialogue_id is None and npc.role is None and not npc.fishing_shop and not npc.recipe_ids:
+        if (npc.dialogue_id is None and npc.role is None and not npc.fishing_shop and not npc.recipe_ids
+                and not npc.fishing_trainer and not npc.buys_fish):
             yield "dialogue_id", "An NPC needs a dialogue or a service role."
         if (npc.role == "trainer") != (npc.trainer_class is not None):
             yield "trainer_class", "A trainer names the one class it trains; other NPCs have none."

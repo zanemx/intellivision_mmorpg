@@ -7,6 +7,7 @@ bound to a service order so a retried confirmation never charges twice.
 from coins import coins
 from inventory import grant_item
 from quest_dialogue import choice_key, choice_menu
+import inn
 import service_orders
 from service_orders import dialogue
 from screens import restores
@@ -16,10 +17,23 @@ def offer_key(revision, item):
     return choice_key(f"buy/{revision}/{item.id}/{item.price}")
 
 
+def is_fish(world):
+    """Items any lake's fishing table can award."""
+    tables = {room.fishing_loot_table_id for room in world.maps.values() if room.fishing_loot_table_id}
+    fish = {entry.item_id for key in tables for entry in world.loot_tables[key].entries}
+    return lambda item: item.id in fish
+
+
 def vendor(db, world, npc, cid, copper, selected, page, accept):
     """The caller has verified the living hero is beside this vendor."""
-    from npc_services import WARES
-    if selected == WARES and not accept:
+    from npc_services import SELL_FISH, WARES
+    if selected == SELL_FISH and npc.buys_fish and not accept:
+        revision = service_orders.begin(db, cid, npc.id)
+        options = inn.sale_options(db, world, cid, revision, is_fish(world))
+        if not options:
+            return dialogue(npc.name, ["No fish to sell.", "Bring me your catch", "any time."])
+        return choice_menu(f"Sell  {coins(copper)}"[:20], options, page)
+    if selected == WARES and npc.wares and not accept:
         revision = service_orders.begin(db, cid, npc.id)
         options = []
         for item_id in npc.wares:
@@ -37,6 +51,10 @@ def vendor(db, world, npc, cid, copper, selected, page, accept):
     if accept and selected != preview:
         return "BLOCKED"
     item = next((world.items[key] for key in npc.wares if offer_key(revision, world.items[key]) == selected), None)
+    if item is None and npc.buys_fish:
+        sold = inn.sell(db, world, npc, cid, copper, revision, selected, accept, is_fish(world))
+        if sold:
+            return sold
     if item is None:
         return dialogue(npc.name, ["My wares changed.", "Please ask again."])
     what = restores(item).title() or "One for your bag."

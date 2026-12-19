@@ -68,6 +68,14 @@ def race(jobs):
         return list(pool.map(run, jobs))
 
 
+def fishers(db):
+    """Every hero can fish: trained by Reed, with a rod in the bag."""
+    db.execute("UPDATE characters SET fishing_trained = true")
+    db.execute("""INSERT INTO character_inventory (character_id, item_id, quantity)
+                  SELECT character_id, 'fishing_rod', 1 FROM characters ON CONFLICT DO NOTHING""")
+
+
+
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
     @patch.dict(os.environ, INTV_NIGHT_SECONDS="0")
@@ -962,6 +970,62 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE characters SET corpse_area = 4, corpse_x = 8, corpse_y = 8")
             self.assertEqual(post(talk + wares, token), b"BLOCKED")
 
+    def test_fishing_needs_reeds_training_and_a_rod_from_the_fishmonger(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/ANGLER", token)
+            post("characters/ANGLER/enter", token)
+            cid, pid = db.execute("UPDATE characters SET copper = 25 RETURNING character_id, player_id").fetchone()
+            db.execute("DELETE FROM character_inventory WHERE character_id = %s", (cid,))
+            db.execute("INSERT INTO player_positions VALUES (%s,48,48,5)", (pid,))  # shore by Reed
+
+            def pick(packet, label):
+                self.assertEqual(packet[:1], b"C")
+                index = next(i for i in range(3) if label in packet[21+20*i:41+20*i])
+                return packet[81+12*index:93+12*index].decode()
+
+            def notice():
+                return post("discovery/5/0?h=ANGLER", token)[13:33].rstrip()
+
+            cast = "play/5/48/48?fight=1&order=1&h=ANGLER&d=8&s="
+            serial = int(post("play/5?fight=1&order=1&h=ANGLER", token)[7:10])
+            self.assertEqual(post(cast + str(serial), token)[10:11], b"0")
+            self.assertEqual(notice(), b"TRAIN WITH REED")
+            # Reed (5,5) teaches fishing.
+            db.execute("UPDATE player_positions SET x=48,y=40 WHERE player_id=%s", (pid,))  # beside Reed
+            menu = post("talk/5/5/5/0?menu=1", token)
+            while b"Learn fishing" not in menu:
+                menu = post(f"talk/5/5/5/{int(menu[117:118]) and 1}?menu=1", token)
+            train = pick(menu, b"Learn fishing")
+            self.assertIn(b"need", post("talk/5/5/5/0?q=" + train, token))
+            self.assertIn(b"side button", post("accept/5/5/5?q=" + train, token))
+            self.assertIn(b"already", post("talk/5/5/5/0?q=" + train, token))
+            db.execute("UPDATE player_positions SET x=48,y=48 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE characters SET fish_ready = 0")
+            self.assertEqual(post(cast + str(serial + 1), token)[10:11], b"0")
+            self.assertEqual(notice(), b"NEED A FISHING ROD")
+            # Fishmonger Tull (14,9) across the lake sells a used rod and buys fish.
+            db.execute("UPDATE player_positions SET x=112,y=64 WHERE player_id=%s", (pid,))
+            tull = "talk/14/9"
+            menu = post("talk/5/14/9/0?menu=1", token)
+            rods = post("talk/5/14/9/0?q=" + pick(menu, b"Browse wares"), token)
+            rod = pick(rods, b"Used Fishing Rod 20c")
+            self.assertIn(b"Buy 20c", post("talk/5/14/9/0?q=" + rod, token))
+            self.assertIn(b"5c left", post("accept/5/14/9?q=" + rod, token))
+            db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'lake_trout',2)", (cid,))
+            fish = post("talk/5/14/9/0?q=" + pick(menu, b"Sell fish"), token)
+            self.assertNotIn(b"Rod", fish)  # only fish
+            trout = pick(fish, b"Lake Trout x2")
+            both = pick(post("talk/5/14/9/0?q=" + trout, token), b"Sell 2  12c")
+            self.assertIn(b"12c?", post("talk/5/14/9/0?q=" + both, token))
+            self.assertIn(b"17c total", post("accept/5/14/9?q=" + both, token))
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (17,))
+            # With the rod, a cast goes out.
+            db.execute("UPDATE player_positions SET x=48,y=48 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE characters SET fish_ready = 0")
+            post(cast + str(serial + 2), token)
+            self.assertEqual(db.execute("SELECT fish_caught > 0 OR fish_ready > 0 FROM characters").fetchone(), (True,))
+
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1434,6 +1498,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/REEL", token)
             db.execute("INSERT INTO player_positions SELECT player_id,48,48,5 FROM characters")
+            fishers(db)  # trained, with a rod
             markers = post("discovery/5/0?h=REEL", token)
             for cell in (106, 127):
                 self.assertEqual(((markers[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, 0)
@@ -1453,6 +1518,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             cid, pid = db.execute("""UPDATE characters SET last_fish_id='lake_trout',fish_caught=1,
                                   last_fishing_gain=true,fishing_level=2 RETURNING character_id,player_id""").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,48,48,5)", (pid,))
+            fishers(db)  # trained, with a rod
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'six_yellow_perch')", (cid,))
             skill = post("professions", token)
             cast = "play/5/48/48?fight=1&order=1&h=EMPTY&d=8&s=1"
@@ -1460,7 +1526,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             for reply in replies:
                 self.assertEqual(reply[7:11], b"0020")
             self.assertEqual(post("professions", token), skill)
-            self.assertEqual(post("inventory/0", token), b"L0")
+            self.assertEqual(post("inventory/0", token)[12:].rstrip(), b"Used Fishing Rod x1")  # no fish
             self.assertIn(b"0/6", post("journal/0", token))
             self.assertEqual(db.execute("SELECT fish_caught,fish_ready>0 FROM characters").fetchone(), (1, True))
 
@@ -1470,6 +1536,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/COOK", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
             db.execute("INSERT INTO player_positions VALUES (%s,40,48,5)", (pid,))
+            fishers(db)  # trained, with a rod
             talk, accept = "talk/5/5/5/0?q=", "accept/5/5/5?q="
 
             def pick(packet, label):
@@ -1556,6 +1623,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("professions", token), new_skill)
             pid, = db.execute("SELECT player_id FROM characters WHERE name='ANGLER'").fetchone()
             db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,48,48,5)", (pid,))
+            fishers(db)  # trained, with a rod
             objects = post("objects/5", token)
             cards = [code for pair in objects[2:] for code in divmod(pair - 33, 9)]
             self.assertEqual(cards[126:128], [0, 8])  # Shore and the water to its east.
@@ -1585,9 +1653,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
         with server(custom) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             self.assertEqual(post(east, token)[7:11], b"0035")  # Reconnect after a lost catch reply.
             self.assertEqual(post("professions", token), skill)
-            self.assertEqual(post("inventory/0", token)[12:].rstrip(), f"{fish.name} x1".encode())
+            # The bag sorts by item ID: the rod, then the catch.
+            self.assertEqual(post("inventory/0", token)[42:].rstrip(), f"{fish.name} x1".encode())
             bag = post("inventory/0?rarity=1", token)
-            self.assertEqual((bag[:2], bag[12:].rstrip()), (b"I0", f"{fish.rarity_code}{fish.name} x1".encode()))
+            self.assertEqual((bag[:2], bag[42:].rstrip()), (b"I0", f"{fish.rarity_code}{fish.name} x1".encode()))
             db.execute("UPDATE characters SET fish_ready=extract(epoch from now())+60 WHERE player_id=%s", (pid,))
             self.assertEqual(post(cast + "&d=8&s=3", token)[7:11], b"0040")
             self.assertEqual(post("professions", token), skill)
@@ -1604,7 +1673,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                              (3,))
             self.assertEqual(db.execute("""
                 SELECT sum(quantity) FROM character_inventory JOIN characters USING (character_id)
-                WHERE player_id=%s""", (pid,)).fetchone(), (3,))
+                WHERE player_id=%s AND item_id <> 'fishing_rod'""", (pid,)).fetchone(), (3,))
 
     def test_public_armory_lists_saved_slots_with_separate_inventories(self):
         with server(json_base="/v1/armory") as (post, armory):
@@ -1860,6 +1929,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("characters/0/0/0/0/PERCH", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='PERCH'").fetchone()
                 db.execute("INSERT INTO player_positions VALUES (%s,8,48,5)", (pid,))
+                fishers(db)  # trained, with a rod
                 self.assertEqual(post("accept/5/5/5", token), b"BLOCKED")
                 post("play/5/40/48", token)  # Four steps east from the lake gate.
                 self.assertEqual(marker(post, token), 1)
@@ -2139,6 +2209,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("accept/3/10/5?q=" + key, token)
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"1/2"))
                 db.execute("UPDATE player_positions SET area_id=5,x=48,y=48 WHERE player_id=%s", (pid,))
+                fishers(db)  # trained, with a rod
                 cast = "play/5/48/48?fight=1&audio=1&d=8&s=1"
                 self.assertEqual(post(cast, token), post(cast, token))
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/2"))

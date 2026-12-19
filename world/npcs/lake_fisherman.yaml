@@ -7,6 +7,7 @@ dialogue_id: six_yellow_perch
 additional_dialogue_ids: [perch_for_the_village]
 quest_ids: [six_yellow_perch, perch_for_the_village]
 fishing_shop: true
+fishing_trainer: true
 recipe_ids:
   - minnow_crisps
   - darter_skewer

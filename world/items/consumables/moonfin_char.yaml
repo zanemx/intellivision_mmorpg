@@ -1,5 +1,6 @@
 id: moonfin_char
 name: Moonfin Char
+sell_price: 30
 rarity: epic
 heal_amount: 16
 icon:
