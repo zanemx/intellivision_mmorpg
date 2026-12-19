@@ -86,7 +86,8 @@ the village road north to **Forest Entrance** (area 4) in Wolf Forest.
 Each south gate takes the hero back to the preceding room. The forest's east
 gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
-heroes rise as spirits. Its east gate leads to the **Village Market**
+heroes rise as spirits and the Angel of Rest can return them to life. The
+cartridge draws its inner walls as headstones, crosses and four statues. Its east gate leads to the **Village Market**
 (area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
 (area 11), with the warrior, priest and mage trainers.
 The door under the bell in Village Exterior leads into
@@ -197,7 +198,10 @@ needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
 its services. Vendors show their `greeting` lines (up to three of 20
 characters) until Lelia has coin. Trainers will teach new moves, and reset
 talents for heroes of their class (free for now). See the
-[Warrior Trainer](npcs/warrior_trainer.yaml). The cartridge draws NPC figures
+[Warrior Trainer](npcs/warrior_trainer.yaml). A `spirit_healer` (the
+[Angel of Rest](npcs/graveyard_angel.yaml)) offers **Return to life**, which
+revives a spirit where it stands at half health; the cartridge lets spirits
+speak to NPCs only in the Graveyard. The cartridge draws NPC figures
 for the elder and warrior sprites only, so other sprites need new figure
 codes first.
 

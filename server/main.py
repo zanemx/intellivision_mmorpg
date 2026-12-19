@@ -462,7 +462,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
                 return "BLOCKED"
             return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept)
         if selected in npc_services.KEYS and npc.role:
-            return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept)
+            return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
+                                        spirit=hero[8] is not None)
         if not npc.dialogue_ids:  # a vendor or trainer: just the services menu
             if selected or accept:
                 return "BLOCKED"

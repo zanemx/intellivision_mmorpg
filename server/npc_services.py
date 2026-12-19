@@ -4,6 +4,7 @@ Vendors have nothing to sell until Lelia has coin. A trainer will teach new
 moves as heroes reach their levels, and resets talents for its own class
 (free while there is no money).
 """
+from combat import FULL_HEALTH
 from lakeside import services as lakeside_services
 from service_orders import dialogue
 from quest_dialogue import choice_key
@@ -11,7 +12,9 @@ from quest_dialogue import choice_key
 WARES = choice_key("service/wares")
 MOVES = choice_key("service/moves")
 RESET = choice_key("service/reset_talents")
-KEYS = {WARES, MOVES, RESET}
+REVIVE = choice_key("service/revive")
+KEYS = {WARES, MOVES, RESET, REVIVE}
+REVIVE_HEALTH = FULL_HEALTH // 2  # as when a spirit reaches its body
 CLASS_IDS = ("warrior", "priest", "mage")
 
 
@@ -21,12 +24,17 @@ def services(npc):
         options.append(("Browse wares", WARES))
     elif npc.role == "trainer":
         options += [("Learn new moves", MOVES), ("Reset talents", RESET)]
+    elif npc.role == "spirit_healer":
+        options.append(("Return to life", REVIVE))
     return options
 
 
-def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: bool) -> str:
-    """The reply for a chosen service; `accept` confirms a reset."""
+def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: bool,
+            spirit: bool = False) -> str:
+    """The reply for a chosen service; `accept` confirms a reset or a revival."""
     greeting = list(npc.greeting or ())
+    if selected == REVIVE and npc.role == "spirit_healer":
+        return revive(db, npc, character_id, accept, spirit)
     if selected == WARES and npc.role in ("weapon_vendor", "armor_vendor"):
         return dialogue(npc.name, (greeting or ["Nothing for sale yet."])[:3])
     if npc.role != "trainer" or selected not in (MOVES, RESET):
@@ -39,3 +47,18 @@ def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: 
         return dialogue(npc.name, ["Forget every talent?", "Your points return", "for you to spend."], "Reset talents")
     db.execute("DELETE FROM character_talents WHERE character_id = %s", (character_id,))
     return dialogue(npc.name, ["Your talents are", "reset. Spend your", "points anew."])
+
+
+def revive(db, npc, character_id: int, accept: bool, spirit: bool) -> str:
+    """A spirit healer brings a spirit back to life here, leaving its body.
+
+    For a hero who would rather not run back (to restock for the party, or
+    to go elsewhere). Revives at half health, as reaching the body does.
+    """
+    if not spirit:
+        return dialogue(npc.name, ["You still live,", "child. Go in", "peace."])
+    if not accept:
+        return dialogue(npc.name, ["Shall I return you", "to life here, far", "from your body?"], "Return to life")
+    db.execute("""UPDATE characters SET health = %s, corpse_area = NULL, corpse_x = NULL, corpse_y = NULL
+                  WHERE character_id = %s AND corpse_area IS NOT NULL""", (REVIVE_HEALTH, character_id))
+    return dialogue(npc.name, ["Rise, and walk in", "the light again."])
