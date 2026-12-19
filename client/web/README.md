@@ -47,6 +47,17 @@ keyboard: arrows for the disc, 0-9 for the keypad, Enter for ENTER,
 Backspace for CLEAR, Space, Z and X for the side buttons (`paralellia.kbd`).
 jzIntv starts, with sound, on the first click or tap.
 
+**Real Intellivision controllers** on a USB adapter such as the Ultimate PC
+Interface work too. jzIntv in the browser can't open USB joysticks, so the
+page reads the adapter with the browser's Gamepad API and sends the keys
+`paralellia.kbd` binds to the controller: all 16 disc directions (Q W E R T Y
+U I O P A S D F G H, counterclockwise from east), the side buttons and the
+keypad. Button numbers follow `client/controller/usb-controller.kbd` (side
+buttons 0-2, keypad 8-19); a disc sent as a hat switch on axis 9 works too.
+The player plugs in the adapter and presses a button on it; the line under the
+screen names the controller and the on-screen pad lights up with each press.
+It needs the page on https:// (or localhost).
+
 Attack with **2** up, **4** left, **6** right or **8** down. Each press
 attacks once. To break a dummy as a warrior, stand directly below it and
 press **2** three times, leaving at least half a second between hits.

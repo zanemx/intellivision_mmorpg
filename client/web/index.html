@@ -92,6 +92,7 @@
       Keyboard: <b>arrows</b> disc · <b>0</b>–<b>9</b> keypad · <b>Enter</b> ENTER · <b>Backspace</b> CLEAR ·
       <b>Space</b> <b>Z</b> <b>X</b> side buttons
     </div>
+    <div class="keys" id="pads">Real controller: plug in your Intellivision USB adapter and press any button on it.</div>
   </section>
 
   <section id="pad" aria-label="Controller">
@@ -261,6 +262,76 @@ for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
     discPointer = null; $("knob").style.opacity = 0; setDisc(new Set());
   });
 }
+
+// ---- Real controllers (USB adapters such as the Ultimate PC Interface) --------
+// jzIntv in the browser can't open USB joysticks, so the page reads them with
+// the Gamepad API and sends the keys paralellia.kbd maps to the controller:
+// all 16 disc directions, the three side buttons and the 12-key keypad.
+// Button numbers follow client/controller/usb-controller.kbd: side buttons
+// 0-2, the keypad 8-19 in the order 1 2 3 4 5 6 7 8 9 CLEAR 0 ENTER.
+// Every connected adapter port drives the controller (the game reads both alike).
+const PAD_BUTTONS = { 0: 32, 1: 90, 2: 88, 3: 13,
+  8: 49, 9: 50, 10: 51, 11: 52, 12: 53, 13: 54, 14: 55, 15: 56, 16: 57, 17: 8, 18: 48, 19: 13 };
+// Keys for PD0L_D_E, _ENE, _NE ... counterclockwise from east (paralellia.kbd).
+const DISC16 = [..."QWERTYUIOPASDFGH"].map((c) => c.charCodeAt(0));
+const padHeld = new Set();
+let padDisc = -1, padNames = "";
+function padButton(code) {   // the on-screen button for a keyCode, to light it
+  const label = { 32: "TOP", 90: "L", 88: "R", 13: "ENTER", 8: "CLEAR" }[code] || String.fromCharCode(code);
+  return [...document.querySelectorAll("#pad button")].find((b) => b.textContent === label);
+}
+function discSector(pad) {
+  const hat = pad.axes[9];   // many adapters send the disc as a hat on axis 9
+  const step = (hat + 1) * 3.5;   // 0 N, 1 NE ... 7 NW; centered reads about 8
+  if (pad.axes.length > 9 && step > -0.2 && step < 7.2 && Math.abs(step - Math.round(step)) < 0.2) {
+    return (4 - 2 * Math.round(step) + 16) % 16;
+  }
+  const x = pad.axes[0] || 0, y = pad.axes[1] || 0;
+  if (Math.hypot(x, y) < 0.4) return -1;
+  return (Math.round(Math.atan2(-y, x) / (Math.PI / 8)) + 16) % 16;
+}
+function pollPads() {
+  const pads = [...(navigator.getGamepads ? navigator.getGamepads() : [])].filter(Boolean);
+  const down = new Set();
+  let sector = -1;
+  for (const pad of pads) {
+    pad.buttons.forEach((b, i) => { if (b.pressed && PAD_BUTTONS[i] !== undefined) down.add(PAD_BUTTONS[i]); });
+    if (sector < 0) sector = discSector(pad);
+  }
+  for (const code of padHeld) if (!down.has(code)) {
+    padHeld.delete(code); sendKey(code, false); padButton(code)?.classList.remove("down");
+  }
+  for (const code of down) if (!padHeld.has(code)) {
+    padHeld.add(code); sendKey(code, true); padButton(code)?.classList.add("down"); resume();
+  }
+  if (sector !== padDisc) {
+    if (padDisc >= 0) sendKey(DISC16[padDisc], false);
+    if (sector >= 0) sendKey(DISC16[sector], true);
+    padDisc = sector;
+    const knob = $("knob");
+    if (sector >= 0) {
+      const angle = sector * Math.PI / 8, r = $("disc").offsetWidth * 0.33;
+      knob.style.transform = `translate(${Math.cos(angle) * r}px, ${-Math.sin(angle) * r}px)`;
+      knob.style.opacity = 0.9;
+    } else if (discPointer === null) knob.style.opacity = 0;
+  }
+  const names = pads.map((p) => p.id.replace(/\s*\(.*\)\s*$/, "") || "USB controller").join(" + ");
+  if (names !== padNames) {
+    padNames = names;
+    $("pads").textContent = names ? `Real controller connected: ${names}`
+      : "Real controller: plug in your Intellivision USB adapter and press any button on it.";
+  }
+  requestAnimationFrame(pollPads);
+}
+if (!window.isSecureContext) {
+  $("pads").textContent = "Real controllers need the page on https://.";
+} else requestAnimationFrame(pollPads);
+window.addEventListener("blur", () => {
+  for (const code of padHeld) sendKey(code, false);
+  padHeld.clear();
+  if (padDisc >= 0) sendKey(DISC16[padDisc], false);
+  padDisc = -1;
+});
 
 // Browsers start sound only after a tap or key press.
 function resume() { try { if (window.SDL && SDL.audioContext && SDL.audioContext.state !== "running") SDL.audioContext.resume(); } catch (e) {} }
