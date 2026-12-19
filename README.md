@@ -105,7 +105,7 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **Side button** | Press, then let go to attack once: the way you push the disc (up, down, left or right) as you let go, so you can strike any way without stepping first. While the button is held the disc turns you without walking. Let go with the disc centered and your hero strikes an enemy in reach (the one you face first, else any other), or the way you face. Warriors hit the adjacent tile, priests and mages shoot up to four tiles; a Holy priest aims by hand. Enemies block the way. Facing water from shore, it fishes instead |
+| **Side button** | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered strikes an enemy in reach (the one you face first), or does nothing if none is. Letting go never attacks. Warriors hit the adjacent tile, priests and mages shoot up to four tiles; a Holy priest's centered press goes the way he faces. Enemies block the way. Facing water from shore, it fishes instead |
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
@@ -136,7 +136,8 @@ kinds of item continue on a second bag page below the first. **CLEAR** goes
 back; at the bag, it closes it.
 
 Fishing has to be learned: walk into Fisherman Reed at Grobers Lake and
-choose **Learn fishing**. You also need a rod in your bag. Fishmonger Tull,
+choose **Learn fishing 10c** (it costs 10 copper). His fishing quests, and the
+other perch quests, open only after the lesson. You also need a rod in your bag. Fishmonger Tull,
 across the lake from Reed, sells a **Used Fishing Rod** for 20 copper and buys
 the fish you catch (**Sell fish**). Until then a cast shows **TRAIN WITH REED**
 or **NEED A FISHING ROD** at the lower left.

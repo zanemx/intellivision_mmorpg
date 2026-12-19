@@ -8,6 +8,7 @@ from coins import coins
 SHOP = choice_key("service/tackle")
 COOK = choice_key("service/cook")
 TRAIN = choice_key("service/train_fishing")
+FISHING_FEE = 10  # copper
 STOCK = {"fishing_bait": 5, "fine_pole": 1}
 
 
@@ -18,7 +19,7 @@ def services(npc):
     if npc.recipe_ids:
         options.append(("Cook fish", COOK))
     if npc.fishing_trainer:
-        options.append(("Learn fishing", TRAIN))
+        options.append((f"Learn fishing {coins(FISHING_FEE, short=True)}", TRAIN))
     return options
 
 
@@ -91,7 +92,7 @@ def cook(db, world, cid, dish, stacks, accept):
 def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
     """The caller has locked the room and hero and verified NPC adjacency."""
     if selected == TRAIN and npc.fishing_trainer:
-        return train(db, npc, cid, accept)
+        return train(db, npc, cid, copper, accept)
     stacks = {key: (handle, quantity) for key, handle, quantity in db.execute("""
         SELECT item_id,handle,quantity FROM character_inventory
         WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
@@ -120,12 +121,18 @@ def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
     return "BLOCKED"
 
 
-def train(db, npc, cid, accept):
-    """Fishing must be learned before a hero can cast (combat.cast_line)."""
+def train(db, npc, cid, copper, accept):
+    """Fishing must be learned before a hero can cast (combat.cast_line) or take
+    a fishing quest (requirements.trained). It costs FISHING_FEE copper."""
     trained, = db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s", (cid,)).fetchone()
-    if trained and not accept:
+    if trained:
         return dialogue(npc.name, ["You know how to", "fish already. Cast", "from the shore!"])
+    fee = coins(FISHING_FEE)
+    if copper < FISHING_FEE:
+        return dialogue(npc.name, ["I teach fishing for", f"{fee}. Come back", "when you have it."])
     if not accept:
-        return dialogue(npc.name, ["Want to learn how", "to fish? You'll need", "a rod in your bag."], "Teach me")
-    db.execute("UPDATE characters SET fishing_trained=true WHERE character_id=%s", (cid,))
-    return dialogue(npc.name, ["Face the water and", "press a side button.", "The fishmonger has rods."])
+        return dialogue(npc.name, ["I teach fishing", f"for {fee}. Then buy", "a rod from Tull."],
+                        f"Pay {coins(FISHING_FEE, short=True)}")
+    db.execute("UPDATE characters SET fishing_trained=true, copper=copper-%s WHERE character_id=%s",
+               (FISHING_FEE, cid))
+    return dialogue(npc.name, ["With a rod, face the", "water and press", "ENTER. Ask me for work!"])

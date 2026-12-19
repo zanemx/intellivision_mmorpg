@@ -2,6 +2,7 @@ id: perch_for_the_village
 name: Perch for the Village
 description: Bring three Yellow Perch from Reed's lake to the Village Elder for supper.
 requirements:
+  trained: [fishing]
   completed_quest_ids: [six_yellow_perch]
 objectives:
   - type: deliver

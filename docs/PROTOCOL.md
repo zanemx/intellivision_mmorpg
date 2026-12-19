@@ -491,8 +491,10 @@ invalidated selection returns `BLOCKED`. Older cartridges can continue to
 open the default conversation. A cartridge receiving ordinary dialogue from
 an older realm displays it directly.
 
-Casting needs fishing training (Reed's **Learn fishing**: an `O` offer, then
-`accept` saves it; an `A` reply once trained) and a Used Fishing Rod or the Fine
+Casting needs fishing training (Reed's **Learn fishing 10c**: an `O` offer, then
+`accept` pays 10 copper and saves it; an `A` reply once trained or without the
+fee). Quests with `requirements.trained: [fishing]` are offered only afterwards.
+Casting also needs a Used Fishing Rod or the Fine
 Pole in the bag. Without them a cast returns result 0 and the loot notice field
 says `TRAIN WITH REED` or `NEED A FISHING ROD`. Fishmonger Tull across the lake
 adds **Sell fish** (the innkeeper's sale flow, limited to items a lake's fishing
