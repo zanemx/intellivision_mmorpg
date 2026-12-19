@@ -487,8 +487,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if hero[8] is not None:
                 return "BLOCKED"
             return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept)
-        if npc.wares and selected is not None and (selected == npc_services.WARES
-                                                   or selected not in npc_services.KEYS):
+        if (npc.wares or npc.buys_fish) and selected is not None and (
+                selected == npc_services.WARES or selected not in npc_services.KEYS):
             if hero[8] is not None:
                 return "BLOCKED"  # spirits don't shop
             return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept)
@@ -499,7 +499,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if selected or accept:
                 return "BLOCKED"
             return conversation_menu(npc, world, hero[4], [], {}, page)
-        if selected and (npc.fishing_shop or npc.recipe_ids):
+        if selected and (npc.fishing_shop or npc.recipe_ids or npc.fishing_trainer):
             if selected not in {choice_key(key) for key in npc_dialogues(npc, world)}:
                 return lakeside_dialogue(connection, world, npc, hero[0], hero[5], selected, page, accept)
         journal = read_journal(connection, world, hero[0], for_update=True)

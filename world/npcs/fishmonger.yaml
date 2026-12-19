@@ -1,0 +1,9 @@
+id: fishmonger
+name: Fishmonger Tull
+map_id: grobers_lake
+# Across the lake from Fisherman Reed.
+position: {x: 14, y: 9}
+sprite: assets/sprites/npcs/village_elder.png
+role: fishmonger
+buys_fish: true
+wares: [fishing_rod]

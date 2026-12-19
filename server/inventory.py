@@ -107,6 +107,8 @@ def act_on_stack(db, world, player, handle, use):
         item = world.items.get(item_id)
         if item_id == "fine_pole":
             return "Pole auto-equipped"
+        if item_id == "fishing_rod":
+            return "Used when you fish"
         if item_id == "fishing_bait":
             return "Auto-used per cast"
         if not isinstance(item, ConsumableDefinition):

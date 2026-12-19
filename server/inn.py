@@ -13,8 +13,10 @@ TRAVEL = "@home"  # Outside the world NPC ID alphabet.
 HOME_COOLDOWN_MINUTES = 20
 
 
-def sale_stacks(db, world, cid):
-    """Reserve deliveries already promised to quest givers. Worn gear lives elsewhere."""
+def sale_stacks(db, world, cid, allowed=None):
+    """Reserve deliveries already promised to quest givers. Worn gear lives elsewhere.
+
+    `allowed(item)` narrows the goods (a fishmonger buys only fish)."""
     reserved = Counter()
     for key, in db.execute("SELECT quest_id FROM character_quests WHERE character_id=%s AND NOT completed", (cid,)):
         if key in world.quests:
@@ -23,7 +25,7 @@ def sale_stacks(db, world, cid):
             SELECT item_id,handle,quantity FROM character_inventory
             WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,)):
         item = world.items.get(key)
-        if item and item.sell_price and quantity > reserved[key]:
+        if item and item.sell_price and quantity > reserved[key] and (allowed is None or allowed(item)):
             yield item, handle, quantity, quantity - reserved[key]
 
 
@@ -40,10 +42,7 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
 
     if not accept and selected == SELL:
         revision = service_orders.begin(db, cid, npc.id)
-        options = []
-        for item, handle, _, count in sale_stacks(db, world, cid):
-            suffix = f" x{count}" if count < 1000000 else " x999999+"
-            options.append((item.name[:20-len(suffix)] + suffix, sale_key(revision, item, handle, count)))
+        options = sale_options(db, world, cid, revision)
         if not options:
             return dialogue(npc.name, ["Nothing to sell.", "I keep quest goods", "in your bag."])
         return choice_menu(f"Sell  {coins(copper)}"[:20], options, page)
@@ -69,7 +68,24 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
         service_orders.remember(db, cid, selected, reply)
         return reply
 
-    for item, handle, quantity, available in sale_stacks(db, world, cid):
+    reply = sell(db, world, npc, cid, copper, revision, selected, accept)
+    if reply:
+        return reply
+    return dialogue(npc.name, ["Goods changed.", "Please ask again."])
+
+
+def sale_options(db, world, cid, revision, allowed=None):
+    options = []
+    for item, handle, _, count in sale_stacks(db, world, cid, allowed):
+        suffix = f" x{count}" if count < 1000000 else " x999999+"
+        options.append((item.name[:20-len(suffix)] + suffix, sale_key(revision, item, handle, count)))
+    return options
+
+
+def sell(db, world, npc, cid, copper, revision, selected, accept, allowed=None):
+    """One step of selling a stack bound to the service order, or None if
+    `selected` names no current sale."""
+    for item, handle, quantity, available in sale_stacks(db, world, cid, allowed):
         key = sale_key(revision, item, handle, available)
         if available > 1:
             one, all_units = choice_key(key + "/one"), choice_key(key + "/all")
@@ -97,7 +113,7 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept):
         reply = dialogue(npc.name, [f"{item.name} x{amount}", f"+{coins(total)}", f"{coins(copper + total)} total"])
         service_orders.remember(db, cid, selected, reply)
         return reply
-    return dialogue(npc.name, ["Goods changed.", "Please ask again."])
+    return None
 
 
 def sale_key(revision, item, handle, available):

@@ -214,6 +214,8 @@ def item_summary(world, item) -> str:
         return f"{restores(item)}{will}"[:20]
     if item.id == "fishing_bait":
         return "USED AS YOU CAST"
+    if item.id == "fishing_rod":
+        return "NEEDED TO FISH"
     if item.id == "fine_pole":
         return "A BETTER FISHING POLE"
     return "MATERIAL"

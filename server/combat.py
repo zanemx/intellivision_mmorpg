@@ -343,9 +343,16 @@ class Forest:
     def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
             SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
-            AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
+            AND item_id IN ('fishing_bait','fine_pole','fishing_rod') FOR UPDATE""", (cid,)))
         bait = tackle.get("fishing_bait", 0)
         pole = "fine_pole" in tackle
+        problem = self.fishing_problem(cid, tackle)
+        if problem:
+            # Say why at the lower left, through the loot notice.
+            self.db.execute("""UPDATE characters SET fish_ready=%s,
+                loot_notice_id=nextval('quest_notices_notice_id_seq'), loot_message=%s WHERE character_id=%s""",
+                            (now + FISHING_COOLDOWN, problem, cid))
+            return 0
         chance = self.room.fishing_chance_percent + self.fishing_bonuses.get(target, 0)
         if bait:
             remove_from_stack(self.db, cid, "fishing_bait", bait, 1)
@@ -357,6 +364,16 @@ class Forest:
             return 0
         self.catch_fish(cid, now, self.water_sizes[target], int(bool(bait)) + int(pole))
         return FISH_CAUGHT
+
+    def fishing_problem(self, cid, tackle):
+        """Why this hero can't fish yet: untrained (Reed teaches it) or no rod."""
+        trained, = self.db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s",
+                                   (cid,)).fetchone()
+        if not trained:
+            return "TRAIN WITH REED"
+        if "fine_pole" not in tackle and "fishing_rod" not in tackle:
+            return "NEED A FISHING ROD"
+        return None
 
     def catch_fish(self, cid, now, water_tiles, upgrades=0):
         entries = self.world.loot_tables[self.room.fishing_table_id].entries

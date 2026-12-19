@@ -13,14 +13,17 @@ WARES = choice_key("service/wares")
 MOVES = choice_key("service/moves")
 RESET = choice_key("service/reset_talents")
 REVIVE = choice_key("service/revive")
-KEYS = {WARES, MOVES, RESET, REVIVE}
+KEYS = {WARES, MOVES, RESET, REVIVE}  # SELL_FISH is the vendor's (shop.py)
 REVIVE_HEALTH = FULL_HEALTH // 2  # as when a spirit reaches its body
 CLASS_IDS = ("warrior", "priest", "mage")
-VENDORS = ("weapon_vendor", "armor_vendor", "potion_vendor")
+VENDORS = ("weapon_vendor", "armor_vendor", "potion_vendor", "fishmonger")
+SELL_FISH = choice_key("service/sell_fish")
 
 
 def services(npc):
     options = lakeside_services(npc)
+    if npc.buys_fish:
+        options.append(("Sell fish", SELL_FISH))
     if npc.role in VENDORS:
         options.append(("Browse wares", WARES))
     elif npc.role == "trainer":
