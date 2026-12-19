@@ -47,6 +47,10 @@ anything that crosses the network.
 - Run realm integration tests against a new, disposable PostgreSQL database.
   Point `INTV_DATABASE_URL` at it, run `server/migrate.py`, then set
   `PARALELLIA_TEST_DATABASE=1` before running the tests from `server/`.
+- Every pull request that changes the ROM raises the patch number of `@@version`
+  in `show_splash` (v0.2.1 → v0.2.2). Raise the minor or major number only
+  when Caleb or Roger asks. Tell Caleb the new version so he can check the
+  splash screen.
 - After editing `client/source/*.bas` or a cartridge sprite PNG, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.

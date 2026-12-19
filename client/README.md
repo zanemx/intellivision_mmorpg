@@ -390,8 +390,10 @@ catalog also need to support it.
 
 The splash screen shows the ROM release version. To change it, edit
 `@@version` in [`show_splash`](source/fujinet-controller.bas) before
-rebuilding. The assembler centers the label automatically. Git pushes and
-ordinary rebuilds leave the version unchanged.
+rebuilding. The assembler centers the label automatically. Every pull
+request that changes the ROM raises the last number (v0.2.1, v0.2.2, ...),
+so players can tell releases apart; the middle number marks a milestone
+and the first a major release. Rebuilding without a change keeps it.
 
 To rebuild after a client code or artwork change, run from the repo root with
 IntyBASIC (1.5 or later), as1600 (from SDK1600 or jzIntv), and Python's Pillow
