@@ -880,8 +880,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/GHOST", token)
             post("characters/GHOST/enter", token)
             post("play/1", token)
+            # Only spirits see her: the living get the Graveyard without her.
+            living = post("figures/6", token), post("objects/6", token)
             # A spirit (body in Forest Entrance) stands south of the angel.
             db.execute("UPDATE characters SET health = 0, corpse_area = 4, corpse_x = 40, corpse_y = 40")
+            self.assertNotEqual(post("figures/6", token), living[0])
+            self.assertNotEqual(post("objects/6", token), living[1])
             db.execute("UPDATE player_positions SET area_id = 6, x = 88, y = 32")
             menu = post("talk/6/11/3/0?menu=1", token).decode()
             self.assertIn("Return to life", menu)
@@ -889,7 +893,22 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn("far", post(f"talk/6/11/3/0?q={key}", token).decode())
             self.assertIn("Rise", post(f"accept/6/11/3?q={key}", token).decode())
             self.assertEqual(db.execute("SELECT health, corpse_area FROM characters").fetchone(), (50, None))
+            self.assertEqual((post("figures/6", token), post("objects/6", token)), living)
             self.assertIn("still live", post(f"accept/6/11/3?q={key}", token).decode())
+
+    def test_stance_travels_with_the_attack(self):
+        # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/1/0/HALO", token)
+            pid = db.execute("UPDATE characters SET health = 50 WHERE name = 'HALO' RETURNING player_id").fetchone()[0]
+            db.execute("INSERT INTO player_positions VALUES (%s,72,8,3)", (pid,))
+            serial = int(post("play/3?fight=1", token)[7:10])
+            reply = post(f"play/3/72/8?fight=1&d=2&s={serial}&t=1", token)
+            self.assertEqual(int(reply[1:4]), 60)
+            # Shadow (t=0) heals no one.
+            reply = post(f"play/3/72/8?fight=1&d=2&s={(serial + 1) % 1000}&t=0", token)
+            self.assertLessEqual(int(reply[1:4]), 61)
 
     def test_icon_bag_opens_uses_and_destroys_stacks(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1179,11 +1198,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
                 active = post("talk/1/10/5/0", token)
                 if token == hero:
-                    self.assertIn(b"Stand by a dummy.", active)
-                    self.assertIn(b"2 up, 4 left,", active)
-                    self.assertIn(b"6 right, 8 down.", active)
+                    self.assertIn(b"Step up to a dummy,", active)
+                    self.assertIn(b"face it and press a", active)
+                    self.assertIn(b"side button to hit.", active)
                 else:
-                    self.assertIn(b"Use 2/4/6/8 to hit", active)
+                    self.assertIn(b"a side button. Come", active)
             check_gate(hero, False)
 
             post("play/1/64/16", hero)  # Immediately east of the dummy.

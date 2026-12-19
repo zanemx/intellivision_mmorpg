@@ -435,9 +435,12 @@ cc source/gromfix.c -o gromfix
 ## Fighting wolves
 
 From Village Exterior, take the north gate to Forest Entrance. Attack with
-keypad **2** (up), **4** (left), **6** (right) or **8** (down). The hero faces
-the chosen direction. Press once for each attack and allow half a second
-between hits. Warriors swing at the adjacent tile. A swing through empty space
+a **side button**: the hero attacks the way it faces (push the disc toward a
+wolf to turn and step up to it). Press once for each attack and allow half a
+second between hits. Keypad **5** switches stance: a priest's Holy bolt heals
+the first hero in line (10 health, or the priest if no one is there) and
+harms nothing; a mage's Ice bolt does half damage and freezes the wolf it hits
+for 2 seconds. Warriors swing at the adjacent tile. A swing through empty space
 makes a short whoosh. Priests and mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
@@ -459,7 +462,8 @@ figure lying on its side) to revive with half health. If you would rather not
 run back (to buy potions for your party, or to go elsewhere), walk up to the
 golden **Angel of Rest** above the spot where you rose and choose **Return to
 life**, then confirm: you revive there with half health and your body is gone.
-Spirits can talk only to her. While you are a spirit the world
+Spirits can talk only to her, and only spirits can see her: once you are
+alive the room reloads without her, and the living walk through her spot. While you are a spirit the world
 is gray: gray ground, everything else black or white. It returns to color when
 you revive. Each defeated wolf
 returns to its original spawn three minutes after its own defeat, once that tile is free.
