@@ -9,6 +9,7 @@
 extern void handset_attach_cocoa(SDL_Window *, SDL_Window *);
 #endif
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -307,19 +308,55 @@ unsigned handset_input(int side, unsigned bits, Uint64 cycles)
     return bits;
 }
 
-// Name raw USB controller inputs in the terminal, to check a key map.
+// Name raw USB controller inputs in the terminal and in the input log file
+// (PARALELLIA_INPUT_LOG), to check a key map.
+static void input_log(const char *format, ...)
+{
+    static FILE *file;
+    static int opened;
+    char line[160];
+    va_list args;
+    va_start(args, format);
+    SDL_vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    fputs(line, stderr);
+    if (!opened) {
+        opened = 1;
+        const char *path = getenv("PARALELLIA_INPUT_LOG");
+        if (path && *path) file = fopen(path, "w");
+    }
+    if (file) {
+        fputs(line, file);
+        fflush(file);
+    }
+}
+
 static void log_joystick(const SDL_Event *ev)
 {
     static signed char axis_side[8][8];
-    if (ev->type == SDL_JOYBUTTONDOWN)
-        fprintf(stderr, "USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
+    static int started;
+    if (!started) {
+        started = 1;
+        input_log("Paralellia controller log: each USB controller input is listed below.\n");
+    }
+    if (ev->type == SDL_JOYDEVICEADDED) {
+        SDL_Joystick *stick = SDL_JoystickFromInstanceID(ev->jdevice.which);
+        if (!stick) stick = SDL_JoystickOpen(ev->jdevice.which);
+        if (stick)
+            input_log("USB controller %d: \"%s\", %d axes, %d hats, %d buttons\n",
+                      (int)SDL_JoystickInstanceID(stick), SDL_JoystickName(stick),
+                      SDL_JoystickNumAxes(stick), SDL_JoystickNumHats(stick),
+                      SDL_JoystickNumButtons(stick));
+    } else if (ev->type == SDL_JOYBUTTONDOWN)
+        input_log("USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
     else if (ev->type == SDL_JOYHATMOTION && ev->jhat.value)
-        fprintf(stderr, "USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
+        input_log("USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
     else if (ev->type == SDL_JOYAXISMOTION && ev->jaxis.which >= 0 && ev->jaxis.which < 8 && ev->jaxis.axis < 8) {
         const int side = ev->jaxis.value > 16000 ? 1 : ev->jaxis.value < -16000 ? -1 : 0;
         signed char *last = &axis_side[ev->jaxis.which][ev->jaxis.axis];
-        if (side && side != *last)
-            fprintf(stderr, "USB controller %d: axis %d %s\n", (int)ev->jaxis.which, ev->jaxis.axis, side > 0 ? "+" : "-");
+        if (side != *last)
+            input_log("USB controller %d: axis %d %s (%d)\n", (int)ev->jaxis.which, ev->jaxis.axis,
+                      side > 0 ? "+" : side < 0 ? "-" : "center", ev->jaxis.value);
         *last = (signed char)side;
     }
 }
