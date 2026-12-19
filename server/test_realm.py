@@ -1038,6 +1038,39 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post(cast + str(serial + 2), token)
             self.assertEqual(db.execute("SELECT fish_caught > 0 OR fish_ready > 0 FROM characters").fetchone(), (True,))
 
+    def test_harvest_spots_and_wolf_bodies_need_training(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/GATHER", token)
+            post("characters/GATHER/enter", token)
+            pid = db.execute("SELECT player_id FROM characters WHERE name='GATHER'").fetchone()[0]
+            db.execute("INSERT INTO player_positions VALUES (%s,128,16,4)", (pid,))  # on the copper node
+
+            def spots(reply):
+                reply = reply.decode()
+                at = reply.find("^")
+                return reply[at:at + 2 + 3 * int(reply[at + 1])] if at >= 0 else None
+
+            poll = "play/4?fight=1&order=1&elite=1&b=1&h=GATHER"
+            self.assertIsNone(spots(post(poll, token)))  # only with n=1
+            first = post(poll + "&n=1", token)
+            self.assertEqual(spots(first), "^2QCC" + "DJH")
+            serial = int(first[7:10])
+            here = f"play/4/128/16?fight=1&order=1&elite=1&b=1&n=1&h=GATHER&d=9&s={serial:03d}"
+            self.assertEqual(post(here, token)[10:11], b"0")
+            notice = post("discovery/4/0?h=GATHER", token)
+            self.assertEqual(notice[13:33].rstrip(), b"LEARN MINING FIRST")
+            # A wolf's body lies where it died for five minutes.
+            db.execute("""UPDATE forest_wolves SET body_x=4, body_y=4,
+                          body_until=extract(epoch FROM now()) + 299 WHERE area_id=4 AND home_x=5""")
+            self.assertIn("EEW", spots(post(poll + "&n=1", token)))
+            db.execute("UPDATE player_positions SET x=32,y=32 WHERE player_id=%s", (pid,))
+            serial = int(post(poll + "&n=1", token)[7:10])
+            post(f"play/4/32/32?fight=1&order=1&elite=1&b=1&n=1&h=GATHER&d=9&s={serial:03d}", token)
+            self.assertEqual(post("discovery/4/0?h=GATHER", token)[13:33].rstrip(), b"LEARN SKINNING")
+            db.execute("UPDATE forest_wolves SET body_until=0")
+            self.assertNotIn("W", spots(post(poll + "&n=1", token)))
+
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

@@ -28,3 +28,17 @@ def body_block(cells: list[tuple[int, int]], room: int) -> str:
         return ""
     fit = min(MAX_BODIES, len(cells), (room - 2) // 2)
     return "*" + str(fit) + "".join(chr(65 + x) + chr(65 + y) for x, y in cells[:fit])
+
+
+# Harvest spot kinds as the ROM draws them (lowercase: used up, for later).
+SPOT_CODES = {"copper_node": "C", "honeyweed": "H", "wolf_body": "W"}
+MAX_SPOTS = 6
+
+
+def spot_block(spots, room: int) -> str:
+    """`^`, a count digit, then column, row (ASCII `A` plus the card index) and
+    kind code for each harvest spot that fits in the `room` bytes left."""
+    if room < 2:
+        return ""
+    fit = min(MAX_SPOTS, len(spots), (room - 2) // 3)
+    return "^" + str(fit) + "".join(chr(65 + x) + chr(65 + y) + SPOT_CODES[kind] for x, y, kind in spots[:fit])

@@ -5,3 +5,4 @@ level: 3
 max_health: 6
 attack: 2
 loot_table_id: forest_wolf
+skinnable: true

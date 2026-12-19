@@ -10,6 +10,8 @@ from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
+BODY_SECONDS = 300  # a skinnable wolf's body lies this long
+HERE = 9  # direction: act on the hero's own card (harvest a node or a body)
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
@@ -51,6 +53,8 @@ class Wolf:
     deaths: int = 0
     next_move: float = 0
     monster_id: str = "forest_wolf"
+    body: tuple[int, int] | None = None  # where a skinnable wolf's body lies
+    body_until: float = 0
     came_from: tuple[int, int] | None = None  # this request's last step, not saved
 
 
@@ -135,13 +139,16 @@ class Forest:
                  if group.monster_id in WOLF_IDS for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
-        saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move)
-                 for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
-                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
+        saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move,
+                            (bx, by) if bx is not None else None, until or 0)
+                 for hx, hy, x, y, hp, target, step, bite, deaths, move, bx, by, until in db.execute("""
+                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
+                            body_x,body_y,body_until
                      FROM forest_wolves WHERE area_id=%s""", (self.store,))}
         for home, monster_id in homes.items():
             state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
-            self.wolves.append(Wolf(home, *state, monster_id=monster_id))
+            body, until = state[7:9] if len(state) > 7 else (None, 0)
+            self.wolves.append(Wolf(home, *state[:7], monster_id=monster_id, body=body, body_until=until))
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,LEAST(c.level, c.chapter * 10),c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
@@ -322,6 +329,8 @@ class Forest:
                 spec = self.world.monsters[wolf.monster_id]
                 wolf.next_step = now + spec.respawn_seconds
                 wolf.deaths += 1
+                if spec.skinnable:
+                    wolf.body, wolf.body_until = pos, now + BODY_SECONDS
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
                     # No XP in an earlier chapter (see chapters.py).
@@ -364,6 +373,24 @@ class Forest:
             return 0
         self.catch_fish(cid, now, self.water_sizes[target], int(bool(bait)) + int(pole))
         return FISH_CAUGHT
+
+    # What each harvest spot needs. No gathering profession can be learned yet.
+    HARVEST_TRAINING = {"copper_node": "LEARN MINING FIRST", "honeyweed": "LEARN HERBALISM",
+                        "wolf_body": "LEARN SKINNING"}
+
+    def harvest_spots(self, now):
+        """[(x, y, kind)]: the room's gathering nodes and skinnable bodies."""
+        spots = [(node.at.x, node.at.y, node.kind) for node in self.room.harvest_nodes]
+        spots += [(*w.body, "wolf_body") for w in self.wolves if w.body and w.body_until > now]
+        return spots
+
+    def harvest(self, cid, pos, now):
+        """A side button on the hero's own card: for now each spot says which
+        training it needs, through the loot notice."""
+        kind = next((kind for x, y, kind in self.harvest_spots(now) if (x, y) == pos), None)
+        if kind:
+            self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
+                loot_message=%s WHERE character_id=%s""", (self.HARVEST_TRAINING[kind], cid))
 
     def fishing_problem(self, cid, tackle):
         """Why this hero can't fish yet: untrained (Reed teaches it) or no rod."""
@@ -418,6 +445,8 @@ class Forest:
         if (command is not None or direction) and serial == expected:
             if spirit:
                 pass  # A spirit can neither fight nor fish; the serial still advances.
+            elif direction == HERE:
+                self.harvest(cid, pos, now)
             elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 target = pos[0] + dx, pos[1] + dy
@@ -448,11 +477,15 @@ class Forest:
 
     def save(self):
         for w in self.wolves:
+            body = w.body or (None, None)
             self.db.execute("""INSERT INTO forest_wolves
-                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
+                 body_x,body_y,body_until)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
-                next_move=excluded.next_move""",
-                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))
+                next_move=excluded.next_move,body_x=excluded.body_x,body_y=excluded.body_y,
+                body_until=excluded.body_until""",
+                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move,
+                 *body, w.body_until))

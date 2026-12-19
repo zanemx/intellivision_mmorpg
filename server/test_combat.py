@@ -297,6 +297,7 @@ class ForestTest(unittest.TestCase):
         wolf.pos, wolf.health = (5, 4), 2
         self.forest.attack((5, 3), 11, 0, 1, 2, 10)
         self.assertEqual((wolf.health, wolf.next_step), (0, 190))
+        self.assertEqual((wolf.body, wolf.body_until), ((5, 4), 310))  # skinnable: the body stays 5 minutes
         other = self.forest.wolves[1]
         x, y = other.home
         other.health = 2

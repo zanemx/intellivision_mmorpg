@@ -43,7 +43,8 @@
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20)
     DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
-    DIM #bodies(4), #next_bodies(4)  ' cards of bodies on the ground (b=1)
+    DIM #bodies(4), #next_bodies(4)
+    DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
     CONST ROOM_RECORD = 8
@@ -666,7 +667,12 @@ attack_input: PROCEDURE
         #facing = #aim
     ELSEIF hero_cls <> 1 OR #stance <> 1 THEN
         #aim_hit = 0 : GOSUB aim_target
-        IF #aim_hit = 0 THEN RETURN  ' nothing in reach: wait for the disc
+        IF #aim_hit = 0 THEN
+            ' Nothing in reach: standing on a harvest spot, gather it (HERE).
+            GOSUB on_spot
+            IF #on_spot AND #shot = 0 THEN #shot = 9 : #fire_wait = FIRE_FRAMES
+            RETURN
+        END IF
     END IF
     GOSUB fire_now
     RETURN
@@ -696,6 +702,79 @@ fire_now: PROCEDURE
 END
 
 
+' A harvest spot's card: a copper node (orange @, white when used), honeyweed
+' (yellow *) or a wolf's body (the wolf in gray). GROM cards need no GRAM.
+spot_art: PROCEDURE
+    FOR ei = 1 TO #spot_count
+        IF #spots(ei - 1) = ecell THEN
+            #sk = #spot_kind(ei - 1)
+            IF #sk = 67 THEN #ecard = (64 - 32) * 8 + 2
+            IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
+            IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
+            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR $1000
+        END IF
+    NEXT ei
+    RETURN
+END
+
+' 1 when the hero stands on a harvest spot.
+on_spot: PROCEDURE
+    #on_spot = 0
+    IF #spot_count THEN
+        FOR #sk = 0 TO #spot_count - 1
+            IF #spots(#sk) = me_row * 20 + me_col THEN #on_spot = 1
+        NEXT #sk
+    END IF
+    RETURN
+END
+
+' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
+' a ragged line of eight moths sweeps down over three seconds, painting the
+' room black behind it. Loading the graveyard follows.
+death_moths: PROCEDURE
+    FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
+    FOR #pk = 0 TO 219
+        #gcard = #base_cards(#pk)
+        IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
+        IF #gcard = figure_words(2) THEN #gcard = tile_words(#area_tiles(#pk))
+        GOSUB spirit_gray
+        POKE MAP_BACKTAB + #pk,#gcard
+    NEXT #pk
+    POKE MAP_BACKTAB,PEEK(MAP_BACKTAB) OR $2000  ' Gray starts at the first map card.
+    MODE 0,0,8,0,8
+    DEFINE 63,1,solid_bitmap  ' draw_map puts the body back
+    FOR #pk = 0 TO 19 : #dm_col(#pk) = 0 : NEXT #pk
+    FOR #dm_t = 0 TO 210
+        #dm_front = (#dm_t * 23) / 32
+        ' Each column turns black down to the moth above it, so the edge is as
+        ' ragged as the line of moths. A black card is a solid GRAM block in
+        ' black ink, so the gray color stack never has to change.
+        WAIT
+        FOR #dm_c = 0 TO 19
+            ' Rows wholly above this column's moth (sprite y 16 is screen row 1).
+            #dm_y = 0
+            #dm_w = death_line(#dm_c * 2 / 5) + 8
+            IF #dm_front > #dm_w THEN #dm_y = (#dm_front - #dm_w) / 8
+            IF #dm_y > 11 THEN #dm_y = 11
+            IF #dm_y > #dm_col(#dm_c) THEN
+                #dm_col(#dm_c) = #dm_col(#dm_c) + 1
+                #dm_w = $0214 + #dm_col(#dm_c) * 20 + #dm_c - 20
+                POKE #dm_w,(PEEK(#dm_w) AND $2000) + $0800 + 63 * 8
+            END IF
+        NEXT #dm_c
+        FOR mob = 0 TO 7
+            #dm_y = #dm_front - death_line(mob)
+            IF #dm_y >= 8 AND #dm_y <= 104 THEN
+                SPRITE mob,death_line(mob + 16),$0100 + #dm_y,death_line(mob + 8) + (#dm_t AND 4) * 2
+            ELSE
+                SPRITE mob,0
+            END IF
+        NEXT mob
+    NEXT #dm_t
+    RETURN
+END
+
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -710,7 +789,7 @@ reset_world: PROCEDURE
     roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
     #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
     #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
-    #body_count = 0
+    #body_count = 0 : #spot_count = 0
     FOR #wi = 0 TO 27 : #wolf_spr(#wi) = 0 : #slide_t(#wi) = 0 : NEXT #wi
     #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
     #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
@@ -823,6 +902,7 @@ draw_cell: PROCEDURE
             IF #bodies(ei - 1) = ecell AND ecell <> #corpse_cell THEN #ecard = $1800 + 63 * 8
         NEXT ei
     END IF
+    IF #spot_count THEN GOSUB spot_art
     FOR ei = 0 TO 14
         IF #shown(ei) = ecell THEN eh = ei : GOSUB hero_card
     NEXT ei
@@ -2383,52 +2463,6 @@ notice_frame: PROCEDURE
     RETURN
 END
 
-' Death: the room turns ghostly gray with every hero, NPC and wolf gone, then
-' a ragged line of eight moths sweeps down over three seconds, painting the
-' room black behind it. Loading the graveyard follows.
-death_moths: PROCEDURE
-    FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
-    FOR #pk = 0 TO 219
-        #gcard = #base_cards(#pk)
-        IF #area_tiles(#pk) = NPC_TILE THEN #gcard = 0
-        IF #gcard = figure_words(2) THEN #gcard = tile_words(#area_tiles(#pk))
-        GOSUB spirit_gray
-        POKE MAP_BACKTAB + #pk,#gcard
-    NEXT #pk
-    POKE MAP_BACKTAB,PEEK(MAP_BACKTAB) OR $2000  ' Gray starts at the first map card.
-    MODE 0,0,8,0,8
-    DEFINE 63,1,solid_bitmap  ' draw_map puts the body back
-    FOR #pk = 0 TO 19 : #dm_col(#pk) = 0 : NEXT #pk
-    FOR #dm_t = 0 TO 210
-        #dm_front = (#dm_t * 23) / 32
-        ' Each column turns black down to the moth above it, so the edge is as
-        ' ragged as the line of moths. A black card is a solid GRAM block in
-        ' black ink, so the gray color stack never has to change.
-        WAIT
-        FOR #dm_c = 0 TO 19
-            ' Rows wholly above this column's moth (sprite y 16 is screen row 1).
-            #dm_y = 0
-            #dm_w = death_line(#dm_c * 2 / 5) + 8
-            IF #dm_front > #dm_w THEN #dm_y = (#dm_front - #dm_w) / 8
-            IF #dm_y > 11 THEN #dm_y = 11
-            IF #dm_y > #dm_col(#dm_c) THEN
-                #dm_col(#dm_c) = #dm_col(#dm_c) + 1
-                #dm_w = $0214 + #dm_col(#dm_c) * 20 + #dm_c - 20
-                POKE #dm_w,(PEEK(#dm_w) AND $2000) + $0800 + 63 * 8
-            END IF
-        NEXT #dm_c
-        FOR mob = 0 TO 7
-            #dm_y = #dm_front - death_line(mob)
-            IF #dm_y >= 8 AND #dm_y <= 104 THEN
-                SPRITE mob,death_line(mob + 16),$0100 + #dm_y,death_line(mob + 8) + (#dm_t AND 4) * 2
-            ELSE
-                SPRITE mob,0
-            END IF
-        NEXT mob
-    NEXT #dm_t
-    RETURN
-END
-
 
 solid_bitmap:
     BITMAP "########"
@@ -2622,6 +2656,24 @@ combat_roster:
             END IF
         END IF
     END IF
+    ' Harvest spots: "^", a count, then column, row and kind (C copper node,
+    ' c a used one, H honeyweed, W a wolf's body).
+    #next_spot_count = 0
+    IF #i + 2 <= reply_len THEN
+        IF (PEEK(FN_RX + #i) AND 255) = 94 THEN
+            #next_spot_count = (PEEK(FN_RX + #i + 1) AND 255) - 48
+            IF #next_spot_count > 6 OR #i + 2 + #next_spot_count * 3 > reply_len THEN RETURN
+            #i = #i + 2
+            IF #next_spot_count THEN
+                FOR #pk = 1 TO #next_spot_count
+                    pair_x = (PEEK(FN_RX + #i) AND 255) - 65 : pair_y = (PEEK(FN_RX + #i + 1) AND 255) - 65
+                    IF pair_x > 19 OR pair_y > 10 THEN RETURN
+                    #next_spots(#pk - 1) = pair_y * 20 + pair_x
+                    #next_kind(#pk - 1) = PEEK(FN_RX + #i + 2) AND 255 : #i = #i + 3
+                NEXT #pk
+            END IF
+        END IF
+    END IF
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -2655,6 +2707,14 @@ combat_roster:
     IF #body_count THEN
         FOR #i = 0 TO #body_count - 1 : #bodies(#i) = #next_bodies(#i) : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
     END IF
+    #old_count = #spot_count : #spot_count = 0
+    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #spots(#i) : GOSUB draw_cell : NEXT #i
+    #spot_count = #next_spot_count
+    IF #spot_count THEN
+        FOR #i = 0 TO #spot_count - 1
+            #spots(#i) = #next_spots(#i) : #spot_kind(#i) = #next_kind(#i) : ecell = #spots(#i) : GOSUB draw_cell
+        NEXT #i
+    END IF
     #old_count = #wolf_count : #wolf_count = 0
     IF #old_count THEN
         FOR #i = 0 TO #old_count - 1
@@ -2683,7 +2743,7 @@ combat_roster:
         #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
     END IF
     IF request_kind = MOVE_IN_ROOM AND #sent_shot THEN
-        IF #sent_shot > 4 THEN
+        IF #sent_shot > 4 AND #sent_shot < 9 THEN
             #fish_result = #result
             IF #result = 5 THEN #catch_pending = 1 : #quest_tick = 8
         ELSE
@@ -3893,7 +3953,7 @@ fire_frames:
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
 append_fight: PROCEDURE
-    FOR fn_i = 0 TO 36
+    FOR fn_i = 0 TO 40
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -4034,7 +4094,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.7"
+    ASM @@version: STRING "v0.2.8"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -4616,6 +4676,7 @@ audio_query:
     DATA 38,111,114,100,101,114,61,49  ' &order=1
     DATA 38,101,108,105,116,101,61,49,38  ' &elite=1&
     DATA 98,61,49,38  ' b=1& (bodies on the ground)
+    DATA 110,61,49,38  ' n=1& (harvest spots)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
