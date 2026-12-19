@@ -1,0 +1,5 @@
+state/*
+logs/*
+recordings/*
+!*/.gitkeep
+screenshots/*.png

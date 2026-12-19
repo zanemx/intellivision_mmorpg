@@ -1,0 +1,2811 @@
+{
+  "categories": [
+    "First-time player experience",
+    "Controls",
+    "Navigation",
+    "Visual readability",
+    "Combat",
+    "Quest design",
+    "Exploration",
+    "Progression",
+    "Reward satisfaction",
+    "World immersion",
+    "Multiplayer experience",
+    "Stability",
+    "Performance",
+    "Desire to continue"
+  ],
+  "reports": [
+    {
+      "id": "finkeep",
+      "number": "01",
+      "date": "2026-12-18",
+      "dateLabel": "18–19 Dec 2026",
+      "version": "0.2.0",
+      "commit": "fbb2757aaaec2176d192354926f0cc5958c25548",
+      "title": "From Vale to Fenris",
+      "summary": "A locked gate makes the first fight matter. Fishing feeds the village. Then 39 wolf kills fill the gap between the last copper errand and level 5.",
+      "stats": [
+        [
+          "Levels covered",
+          "1–5"
+        ],
+        [
+          "Quests completed",
+          "14 / 14"
+        ],
+        [
+          "Rooms visited",
+          "13 / 13"
+        ],
+        [
+          "Play styles",
+          "7"
+        ]
+      ],
+      "journey": [
+        [
+          "L1",
+          "A gate worth opening",
+          "ADA, a human mage, began one step from Vale’s marker. Three shots broke the straw dummy. A gold question mark, 10 gold, 20 XP and an open gate made the lesson easy to verify.",
+          "reward"
+        ],
+        [
+          "L1",
+          "Three promises on one road",
+          "Vale’s second conversation sent ADA through the courtyard. The Elder and Bash offered three contracts. One wolf moved all three counters. That felt efficient until the next four jobs asked for more wolves.",
+          "shared-kill"
+        ],
+        [
+          "L2",
+          "A gold wolf in the trees",
+          "The sixth wolf put ADA at 426 XP. In the den, the gold silhouette and FENRIS label made a threat readable without another help screen. Fenris fell before his named quest was available.",
+          "fenris-first"
+        ],
+        [
+          "L2",
+          "Nine perch and a supper pot",
+          "At Grobers Lake, a 25-gold pole and 2 gold of bait left 98 gold. It took 56 lake casts to collect nine perch. Reed took six, the Elder took three and Bash still honored the census. Cooking a minnow gave an ordinary catch a use.",
+          "perch-journal"
+        ],
+        [
+          "L3",
+          "The road to the mines",
+          "At 1,350 XP the level changed. Bash’s new offer was a reason to go back. The story moved to a copper shipment, but advancing it meant shooting six more wolves on familiar paths.",
+          "mines-active"
+        ],
+        [
+          "L4",
+          "An empty journal",
+          "The miners and the Elder paid another 170 XP. That left 1,855 XP to level 5 with no new contract. I started a circuit through all four forest rooms.",
+          "bell-pay"
+        ],
+        [
+          "L5",
+          "A name on the HUD",
+          "It took 39 kills to close the gap. Two were at the lake, where a larger wolf took six hits for the same XP. The moment the bar filled in Pine Hollow, LEVEL UP gave way to QUEST: BASH. That short hint made the next decision easy.",
+          "five-kill"
+        ],
+        [
+          "L5",
+          "Two new contracts, one trail",
+          "The Elder needed eight wolves and Bash needed twelve. After eleven kills I brought the surveyors home, then headed out for the last wolf. The packhorses left at dawn. Bash finally named the gold wolf I’d seen at level 2.",
+          "fenris-directions"
+        ],
+        [
+          "L5",
+          "Nine hits in the dark",
+          "I followed the north road and turned west. The gold sprite emerged from the dark, closed four tiles and bit twice. The ninth shot ended the hunt. The Fenris Claw was the first epic material I noticed.",
+          "reward-drop"
+        ],
+        [
+          "L5",
+          "One last visit to Bash",
+          "The claw came from the kill. Bash separately awarded 500 XP, two silver and Gray Pants. The armor line on 7 went from 0 to 1. All 14 quests were complete at 6,171 lifetime XP, 525 gold and 96 silver.",
+          "boss-pay"
+        ]
+      ],
+      "priorities": [
+        [
+          "Restore the promised 50 HP",
+          "A spirit who reconnected came back with 4 HP beside a wolf that deals 20 per bite. Resolve revival and offline recovery in one step.",
+          "PT-014"
+        ],
+        [
+          "Protect the selected party action",
+          "Invite C turned into Leave Party after a disconnect. Keep the action and player fixed until confirmation. If the roster changed, ask again.",
+          "PT-011"
+        ],
+        [
+          "Break up the wolf hunts",
+          "Give one of the copper jobs a delivery or a landmark to inspect. The lake already shows how one trip can support several different actions.",
+          "PT-006"
+        ],
+        [
+          "Keep party members distinct",
+          "Resolve simultaneous arrivals before saving both heroes on one card. Their colors and shapes become hard to read when they overlap.",
+          "PT-001"
+        ],
+        [
+          "Make gold useful sooner",
+          "Show an affordable item at the market or point the player to Reed. Both village vendors still talk as if coin does not exist.",
+          "PT-003"
+        ]
+      ],
+      "method": [
+        "The opening run ends with Bash’s reward at level 5. Two later checks are filed under Follow-up in Scorecards and excluded from the route and XP chart.",
+        "Five fresh heroes on three SD profiles played the rebuilt ROM in jzIntv through FujiNet. Another local realm hosted up to 20 emulators. Captures show ROM frames, three Armory views and the dashboard header.",
+        "We confirmed 29 gate routes by matching each crossing to the same hero in the destination room, and logged visits to all ten NPCs.",
+        "Later hunts used the map and incoming roster to choose keys, including targets outside the light radius. No XP, items, moves or gold were injected.",
+        "The separate load test used HTTP clients. Hardware, public realms and audio quality were outside this run.",
+        "The opening followed the prompts with the guide available. One tester ran seven play styles across three persistent profiles, plus dedicated multiplayer sessions. Scores describe this build."
+      ],
+      "comparison": {
+        "intro": "A design comparison with documented Classic routes. No new WoW play session or cross-game speed test was performed.",
+        "zones": [
+          {
+            "name": "Finkeep",
+            "location": "Paralellia · Finkeep and Wolf Forest",
+            "note": "One wolf advanced three contracts. Later, at level 4, the last copper errand left 1,855 XP to earn before the next new offers. That took 39 more kills on this route.",
+            "lesson": "The best break was the lake. A single fishing trip supplied Reed and the Elder, settled Bash’s census and left enough for a meal.",
+            "route": [
+              "Open Vale’s gate",
+              "Bring fish to the village",
+              "Hunt Fenris for Bash"
+            ]
+          },
+          {
+            "name": "Northshire Abbey",
+            "location": "Human · Elwynn Forest",
+            "note": "Milly sends the player back into Defias territory with a new reason to look around. A bounty on Garrick Padfoot adds danger. The road to Goldshire gives the player a destination beyond the abbey.",
+            "lesson": "Try the same pattern with copper. Ask the player to check a shipment in Branst’s cellar and take a message back to the Elder before the journal runs dry.",
+            "source": "https://www.warcrafttavern.com/wow-classic/guides/alliance-leveling-guide",
+            "route": [
+              "Hunt wolves and kobolds",
+              "Collect Milly’s grapes",
+              "Carry the manifest upstairs"
+            ],
+            "sourceLabel": "Judgement’s Alliance route"
+          },
+          {
+            "name": "Valley of Trials",
+            "location": "Orc and troll · Durotar",
+            "note": "A named scorpion comes early. While hunting, players can also pick cactus apples for Galgar and use a foreman’s blackjack to wake sleeping workers.",
+            "lesson": "Finkeep already has a distinctive gold wolf. Put a clue at the forest fork and let a trainer explain a useful attack before the player needs it.",
+            "source": "https://www.warcrafttavern.com/wow-classic/guides/horde-leveling-guide",
+            "route": [
+              "Hunt boars and Sarkoth",
+              "Visit a class trainer",
+              "Pick fruit and wake peons"
+            ],
+            "sourceLabel": "Nightfall’s Horde route"
+          }
+        ],
+        "takeaway": "Keep Finkeep’s short roads and automatic loot. The strongest lesson from Northshire is how to make a familiar place interesting twice. One marked crate and a different return address fit the 20-column screen."
+      },
+      "sessions": [
+        {
+          "id": "new",
+          "title": "New player",
+          "actor": "ADA · mage",
+          "shot": "shared-kill",
+          "note": "I followed the yellow marker, tried the pool, then took the north road. The best surprise came from opening the journal after the first wolf. Three lines had moved.",
+          "scores": [
+            [
+              8,
+              "Vale stands by the spawn and makes the gate feel earned."
+            ],
+            [
+              7,
+              "The keypad directions work once learned. Finding the fishing level took help."
+            ],
+            [
+              8,
+              "The gate, courtyard and north road form a legible route to the Elder."
+            ],
+            [
+              7,
+              "Bright markers stand out. A quest title loses its last letter beside the counter."
+            ],
+            [
+              7,
+              "Three deliberate shots teach aim and cadence before anything can bite."
+            ],
+            [
+              8,
+              "The gate changes visibly and the follow-up points to a person."
+            ],
+            [
+              7,
+              "A fishing prompt at the courtyard pool rewarded stepping off the path."
+            ],
+            [
+              7,
+              "The road opened after the first reward, even before a level change."
+            ],
+            [
+              8,
+              "The reward page gave exact amounts and the gate provided an immediate payoff."
+            ],
+            [
+              7,
+              "A drillmaster guarding a real exit ties the lesson to the place."
+            ],
+            [
+              null,
+              "Solo introduction."
+            ],
+            [
+              9,
+              "Creation, two turn-ins and room changes completed without a restart."
+            ],
+            [
+              8,
+              "Walking and shooting responded promptly. Map redraws briefly hid the scene."
+            ],
+            [
+              8,
+              "Three active counters gave the next wolf a clear purpose."
+            ]
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "casual",
+          "title": "Casual player",
+          "actor": "BEA · warrior",
+          "shot": "spirit",
+          "note": "I broke a dummy before accepting the trial. The journal still read 0/1, so I tried another. Later I declined the follow-up, wandered into danger and saw a stark gray graveyard.",
+          "scores": [
+            [
+              6,
+              "Vale teaches the keys well, but an eager attack can precede the lesson."
+            ],
+            [
+              6,
+              "Melee needs a precise adjacent square. Rapid presses did not replace spaced strikes."
+            ],
+            [
+              6,
+              "The gate is clear. It was possible to walk on without the Elder introduction."
+            ],
+            [
+              8,
+              "The shift to gray made death unmistakable even without a long explanation."
+            ],
+            [
+              5,
+              "The short reach made mistakes costlier than the ranged opening."
+            ],
+            [
+              6,
+              "The trial recovered with another dummy. Earlier effort earned no credit."
+            ],
+            [
+              7,
+              "Declining the introduction left the roads open to investigate."
+            ],
+            [
+              6,
+              "A gate opened, but nothing drew BEA back to the skipped task."
+            ],
+            [
+              7,
+              "The second dummy led to the promised 10 gold and 20 XP."
+            ],
+            [
+              8,
+              "Seeing the spirit world after the green fields was memorable."
+            ],
+            [
+              null,
+              "No cooperation attempted here."
+            ],
+            [
+              9,
+              "The game continued through refusal, defeat and recovery."
+            ],
+            [
+              8,
+              "The emulator accepted normal movement again after the graveyard transition."
+            ],
+            [
+              6,
+              "Recovery encouraged a second chance. I wanted a safer stop next."
+            ]
+          ],
+          "more": [
+            "stance"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "explorer",
+          "title": "Explorer",
+          "actor": "BEA · warrior",
+          "shot": "basement",
+          "note": "The door under the bell led to a useful inn, then a cellar. I checked its edges, tried Return Home twice, and visited the shops and three trainers. The inn gave me the strongest reason to come back. On the return trip I crossed the second arch in both directions and reached the den from Briarwood.",
+          "scores": [
+            [
+              null,
+              "Continuing after the trial."
+            ],
+            [
+              8,
+              "Walking into people and using the same selection key worked across services."
+            ],
+            [
+              7,
+              "The bell, stairs and crossroads were reliable landmarks. The cellar felt like a dead end."
+            ],
+            [
+              7,
+              "Stone, timber and crates distinguish rooms. Longer trainer lines run off the edge."
+            ],
+            [
+              null,
+              "Town exploration."
+            ],
+            [
+              null,
+              "Tested services and travel, without taking quests."
+            ],
+            [
+              8,
+              "The cellar and inn rewarded detours, even though the market had no stock."
+            ],
+            [
+              null,
+              "No level or skill gained during the tour."
+            ],
+            [
+              7,
+              "Home worked and the next attempt showed a precise cooldown. The shops disappointed."
+            ],
+            [
+              7,
+              "Branst makes the inn functional. Both merchants contradicted the coin in the bag."
+            ],
+            [
+              null,
+              "Solo tour."
+            ],
+            [
+              9,
+              "Moving between floors and recalling to the inn preserved the hero."
+            ],
+            [
+              8,
+              "The home action finished with a fresh room and a running clock."
+            ],
+            [
+              7,
+              "The inn earned a return trip. The trainers left little to practice."
+            ]
+          ],
+          "more": [
+            "south-arch",
+            "south-pair",
+            "north-arch",
+            "north-pair",
+            "living-grave",
+            "reverse-den"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "adversarial",
+          "title": "Adversarial tester",
+          "actor": "FDA · priest",
+          "shot": "denied",
+          "note": "I retried a taken name, canceled the delete prompt, rushed the locked gate, opened empty menus and tapped attack eight times in quick succession. I also interrupted the server and altered two replies locally. At nightfall the raised bridge returned FDA to shore, where fishing still worked.",
+          "scores": [
+            [
+              7,
+              "A name collision allowed another choice and the original hero remained intact."
+            ],
+            [
+              5,
+              "Clear canceled deletion. All three accepts at the water also cast a line."
+            ],
+            [
+              7,
+              "The closed gate blocked the shortcut without trapping FDA."
+            ],
+            [
+              8,
+              "The short gate warning and empty journal were easy to read."
+            ],
+            [
+              null,
+              "Fired at empty floor, without engaging an enemy."
+            ],
+            [
+              null,
+              "Deliberately avoided accepting the trial."
+            ],
+            [
+              7,
+              "A midday crossing became impassable at night. Falling back to shore was safe."
+            ],
+            [
+              null,
+              "Tested invalid actions without seeking XP."
+            ],
+            [
+              null,
+              "No item or quest reward was sought in this run."
+            ],
+            [
+              null,
+              "Focused on input and recovery."
+            ],
+            [
+              6,
+              "The priest joined successfully three times, each time with an unwanted cast."
+            ],
+            [
+              9,
+              "The ROM recovered from the server restart and retried a damaged reply successfully."
+            ],
+            [
+              8,
+              "A 721 ms delayed response was followed by the correct final position."
+            ],
+            [
+              null,
+              "A fault test cannot establish interest in the next quest."
+            ]
+          ],
+          "more": [
+            "invalid",
+            "prior-night",
+            "nightfalls"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "party",
+          "title": "Two players",
+          "actor": "ADA + BEA",
+          "shot": "heard",
+          "note": "BEA invited ADA. We compared both screens, sent YES, approached the same open space simultaneously three times and stepped apart again.",
+          "scores": [
+            [
+              null,
+              "Both heroes were already in the village."
+            ],
+            [
+              7,
+              "The invitation and Enter confirmation worked. Party creation was tucked under chat."
+            ],
+            [
+              7,
+              "The two sides of the road gave us clear starting marks."
+            ],
+            [
+              5,
+              "Color helped until both sprites shared the same card."
+            ],
+            [
+              null,
+              "This meeting was peaceful. Shared dummy combat was a separate HTTP test."
+            ],
+            [
+              null,
+              "No party quest attempted in this meeting."
+            ],
+            [
+              null,
+              "One meeting point."
+            ],
+            [
+              null,
+              "No progression attempted."
+            ],
+            [
+              null,
+              "No reward attempted."
+            ],
+            [
+              8,
+              "The speaker marker turned a two-letter reply into a visible exchange."
+            ],
+            [
+              6,
+              "Both screens agreed on the leader and colors. All three collisions merged players."
+            ],
+            [
+              8,
+              "No disconnect or crash. Walking apart restored two distinct heroes."
+            ],
+            [
+              8,
+              "The same quick-chat message appeared on both screens within its display window."
+            ],
+            [
+              7,
+              "Shared signals made another outing appealing, provided we kept some distance."
+            ]
+          ],
+          "more": [
+            "meet-a"
+          ]
+        },
+        {
+          "id": "returning",
+          "title": "Returning player",
+          "actor": "BEA + ADA",
+          "shot": "ada-back-after",
+          "note": "I left BEA at the crossroads and restarted jzIntv. The inn timer had fallen from 19:43 to 2:55. After selling one pelt and seven fangs, I relaunched ADA too. The sales and inventory survived.",
+          "scores": [
+            [
+              null,
+              "Existing saves."
+            ],
+            [
+              8,
+              "Clear skipped the story and Enter reopened the saved slot."
+            ],
+            [
+              9,
+              "The same village road and inn aisle were easy to recognize."
+            ],
+            [
+              8,
+              "Level and class were visible at selection. The home timer showed seconds."
+            ],
+            [
+              null,
+              "Tested rest and reconnection."
+            ],
+            [
+              null,
+              "No new quest attempted on re-entry."
+            ],
+            [
+              null,
+              "Checked previously visited rooms."
+            ],
+            [
+              9,
+              "Both levels and ADA’s fishing progress survived."
+            ],
+            [
+              8,
+              "Sold goods stayed sold and the gold remained available."
+            ],
+            [
+              8,
+              "A home timer that kept running made the inn feel persistent."
+            ],
+            [
+              8,
+              "BEA was still blue after leaving and rejoining. The roster reflected ADA in another room."
+            ],
+            [
+              9,
+              "Both profiles loaded successfully after a full emulator exit."
+            ],
+            [
+              8,
+              "Selection and map load completed in seconds on loopback."
+            ],
+            [
+              8,
+              "Keeping position and loot made it easy to resume a longer hunt."
+            ]
+          ],
+          "more": [
+            "cool",
+            "bea-clock",
+            "home-again"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "minmax",
+          "title": "Min-maxer",
+          "actor": "ADA · mage",
+          "shot": "xp-four",
+          "note": "I learned two ranks of Spark, cooked a minnow and routed hunts around the respawn timers. After the last copper reward I killed 37 forest wolves and two lake wolves in 12m 26s, including a sale and relaunch. Six clean shots earned 48 XP at the lake or 96 against two ordinary wolves.",
+          "scores": [
+            [
+              null,
+              "Started with the basic controls established."
+            ],
+            [
+              8,
+              "Aiming down a clear lane allowed three hits from a safe distance."
+            ],
+            [
+              8,
+              "The four forest rooms made a circuit with a short trip back to town."
+            ],
+            [
+              7,
+              "The larger lake sprite warned of danger in daylight. Darkness hid threats off the path."
+            ],
+            [
+              5,
+              "Positioning mattered against Fenris. Repetition dominated the ordinary packs."
+            ],
+            [
+              4,
+              "After The Copper Bell I had no new assignment until level 5."
+            ],
+            [
+              6,
+              "The east shore held a tougher fight, with little incentive to repeat it."
+            ],
+            [
+              4,
+              "The next level required another 39 kills. Two new Spark ranks saved no attacks."
+            ],
+            [
+              6,
+              "Branst showed clear totals after each sale. A six-hit wolf paid the same XP as a three-hit one."
+            ],
+            [
+              6,
+              "The light radius changed how a path looked. Identical hunts weakened the different stories."
+            ],
+            [
+              null,
+              "No shared fights during this circuit."
+            ],
+            [
+              9,
+              "The profile returned with all items after a restart during the level gap."
+            ],
+            [
+              8,
+              "The loop kept moving through multiple gates without a stalled roster."
+            ],
+            [
+              5,
+              "I wanted to test the gold wolf again. The empty journal made the intervening circuits drag."
+            ]
+          ],
+          "more": [
+            "east-wolf",
+            "east-clear",
+            "drank",
+            "sold-all",
+            "summary-five"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "completionist",
+          "title": "Completionist",
+          "actor": "ADA · mage",
+          "shot": "fenris-credit",
+          "note": "I revisited the Elder, Bash and the trainer at level 5. Two contracts tracked the same wolves. Finishing the longer one opened a proper hunt. The dark approach to Fenris, the claw and a separate reward from Bash made the final trip the best one.",
+          "scores": [
+            [
+              null,
+              "This session started on the level 5 banner."
+            ],
+            [
+              8,
+              "The keypad let me line up shots in the dark. Comparing and equipping pants took several menus."
+            ],
+            [
+              8,
+              "The level-up hint and Bash’s instructions led me back to the den."
+            ],
+            [
+              7,
+              "The gold silhouette was easy to pick out. Both new titles lost their endings in the journal."
+            ],
+            [
+              7,
+              "Nine hits and two bites made Fenris a change from three-hit wolves."
+            ],
+            [
+              6,
+              "The survey and expedition shared a kill counter in practice. The named hunt paid off the early sighting."
+            ],
+            [
+              6,
+              "There was a reason to revisit the den at night, though the route was familiar."
+            ],
+            [
+              6,
+              "Level 5 opened three quests. The trainer still offered no new move."
+            ],
+            [
+              8,
+              "A claw on the kill and wearable pants from Bash were distinct rewards. The sheet showed one more armor."
+            ],
+            [
+              8,
+              "Fenris closing in through the dark made the den feel dangerous."
+            ],
+            [
+              null,
+              "The hunt was solo."
+            ],
+            [
+              9,
+              "All three final contracts paid once and cleared from the journal."
+            ],
+            [
+              8,
+              "The last shot, item notice and ready marker all appeared without a restart."
+            ],
+            [
+              5,
+              "I wanted to see what the claw could make. No fresh quest pointed onward."
+            ]
+          ],
+          "more": [
+            "five-journal",
+            "seven-journal",
+            "ruins-xp",
+            "mountain-pay",
+            "close",
+            "claw-detail",
+            "pants-info",
+            "worn",
+            "legs-real",
+            "learn-five",
+            "quickafter",
+            "reset-tree"
+          ],
+          "playStyle": true
+        },
+        {
+          "id": "crowd",
+          "title": "Crowded room",
+          "actor": "20 ROM clients · AC + BC",
+          "shot": "packed",
+          "note": "We entered the Training Grounds in stages. After the room drained, two warriors took Vale’s trial together and fished the moat. Both could catch fish. Only the last attacker got the dummy credit.",
+          "scores": [
+            [
+              null,
+              "The opening sequence was scripted for load."
+            ],
+            [
+              7,
+              "Grouped inputs produced movement. The earliest directional presses were harder to verify in the crowd."
+            ],
+            [
+              null,
+              "Most clients stayed in one room."
+            ],
+            [
+              4,
+              "15P and ROOM FULL were clear. At spawn I could not follow individual heroes in the pile."
+            ],
+            [
+              5,
+              "BC’s first hit helped AC finish the dummy. BC received no credit."
+            ],
+            [
+              6,
+              "Separate counters protected progression. The wait for another dummy was unclear."
+            ],
+            [
+              null,
+              "No exploration route in this session."
+            ],
+            [
+              7,
+              "Only the warrior who had turned in could cross the gate."
+            ],
+            [
+              6,
+              "Both players could fish at the same time. The shared kill rewarded one player."
+            ],
+            [
+              null,
+              "This session focused on shared actions."
+            ],
+            [
+              6,
+              "All five waiting clients entered automatically. Identifying one player among stacked sprites was difficult."
+            ],
+            [
+              9,
+              "All twenty clients survived the staggered admission test. No cohort request returned an HTTP error."
+            ],
+            [
+              7,
+              "Local play p95 rose from 87 ms at two clients to 236 ms at twenty, including retries."
+            ],
+            [
+              null,
+              "The stopping condition was the end of the load test."
+            ]
+          ],
+          "more": [
+            "room-full",
+            "accepted-15",
+            "ac-journal",
+            "bc-journal",
+            "ac-catch",
+            "bc-catch"
+          ]
+        },
+        {
+          "id": "social",
+          "title": "Party controls",
+          "actor": "FDA, BEA, ADA · A, B, C, D",
+          "shot": "call-c",
+          "note": "I checked chat as the third party member, then left an invitation open as other clients disconnected. Colors and speech agreed, but I could no longer trust Enter to perform the action on screen.",
+          "scores": [
+            [
+              null,
+              "All heroes were already in play."
+            ],
+            [
+              4,
+              "Six timed chat sequences moved the priest. A short Enter tap also cast while joining at the moat."
+            ],
+            [
+              null,
+              "Stayed in the Training Grounds."
+            ],
+            [
+              5,
+              "Color made a three-player group legible. The menu lost its cursor after six names in a full room."
+            ],
+            [
+              null,
+              "No combat in this session."
+            ],
+            [
+              null,
+              "No quest in this session."
+            ],
+            [
+              null,
+              "No new room visited."
+            ],
+            [
+              null,
+              "No progression goal."
+            ],
+            [
+              null,
+              "No reward test."
+            ],
+            [
+              7,
+              "Seeing the same words and speaker on three separate screens made the party feel present."
+            ],
+            [
+              3,
+              "Two invitations went to a different player. The third removed D from the party."
+            ],
+            [
+              8,
+              "The clients kept responding and FDA’s party persisted after relaunch."
+            ],
+            [
+              7,
+              "All three clients showed the phrase before it faded. Waiting for roster expiry exposed the stale selection."
+            ],
+            [
+              4,
+              "I would regroup with friends, but would avoid managing the party in a crowded room."
+            ]
+          ],
+          "more": [
+            "bench-missing",
+            "still-b",
+            "shift-result",
+            "d-still-c",
+            "d-after-change"
+          ]
+        },
+        {
+          "id": "after",
+          "title": "After the hunt",
+          "actor": "ADA · mage",
+          "shot": "hud-231738-11",
+          "note": "I returned to Reed, fought the same packs in armor and compared the same wolf at levels 5 and 6. At 7,619 XP, being able to stop beside a wolf without a bite felt like a real upgrade.",
+          "scores": [
+            [
+              null,
+              "This run began after all unique quests."
+            ],
+            [
+              7,
+              "Aiming at the marked water and attacking a chosen wolf both worked repeatedly."
+            ],
+            [
+              8,
+              "The forest loop and east road led straight back to the lake."
+            ],
+            [
+              5,
+              "The silver message replaced LEVEL UP within two samples on the 8 fps recording."
+            ],
+            [
+              6,
+              "Passive wolves made travel easier. Each still needed three hits, and armor left bite damage unchanged."
+            ],
+            [
+              4,
+              "Reed’s request reset correctly. I found no new unique job."
+            ],
+            [
+              5,
+              "Revisiting an old danger revealed a change in behavior but no new path."
+            ],
+            [
+              6,
+              "A formerly hostile wolf let me stand beside it. The same kill now gave a third less XP."
+            ],
+            [
+              5,
+              "Reed paid the promised 60 gold and 120 XP again. The lake wolf cost 40 health for 36 XP."
+            ],
+            [
+              7,
+              "The contrast between a night hunt and a quiet morning made the return feel different."
+            ],
+            [
+              null,
+              "No party member helped on this route."
+            ],
+            [
+              9,
+              "Quest progress, the repeat payment and the next level persisted through multiple map changes."
+            ],
+            [
+              8,
+              "All 53 casts reached the server. A kill and an immediate loot update both reached the HUD."
+            ],
+            [
+              4,
+              "I wanted to check the next chapter. I had already seen each type of assignment."
+            ]
+          ],
+          "more": [
+            "reed-again",
+            "repeat-done",
+            "repeat-paid",
+            "half-six",
+            "near-five",
+            "bitten-five",
+            "beside-six",
+            "peace-six",
+            "again-six"
+          ],
+          "followup": true
+        },
+        {
+          "id": "recovery",
+          "title": "Death and recovery",
+          "actor": "BEA · warrior",
+          "shot": "body-found",
+          "note": "I tried to travel home while a large wolf was chasing me, then again as a spirit. Both refusals made sense. Reconnecting on the walk back cost most of the health I should have recovered. On the last uninterrupted return I turned west immediately and escaped with 30 HP.",
+          "scores": [
+            [
+              null,
+              "Repeated a known route with an existing character."
+            ],
+            [
+              6,
+              "The disc let the spirit pass a player blocking the graveyard exit. On revival I needed to turn quickly."
+            ],
+            [
+              5,
+              "The body was visible in its room. The return through the village relied on remembering which road led to the lake."
+            ],
+            [
+              7,
+              "Gray made the spirit state obvious. The body was a small dark mark beside the wolf."
+            ],
+            [
+              4,
+              "The large wolf could take all 50 recovered health in three bites. A 4 HP return died to one."
+            ],
+            [
+              null,
+              "No quest attempted on the death run."
+            ],
+            [
+              6,
+              "Visiting the graveyard alive and as a spirit gave the same place two uses."
+            ],
+            [
+              null,
+              "No level or unlock sought."
+            ],
+            [
+              null,
+              "Checked survival, not rewards."
+            ],
+            [
+              7,
+              "The silent-looking gray road and sudden return of color clearly marked the state change."
+            ],
+            [
+              7,
+              "Passing the living priest as a spirit worked. The other clients kept their state."
+            ],
+            [
+              4,
+              "The body and location persisted. Two reconnects produced incorrect resurrection health."
+            ],
+            [
+              7,
+              "The screen changed back to color in time for a quick retreat, with little room to recover from hesitation."
+            ],
+            [
+              3,
+              "I was willing to run back once. A second immediate death made me want to leave the lake."
+            ]
+          ],
+          "more": [
+            "combat-home",
+            "ghost-home",
+            "dead-return-after",
+            "spirit-logged",
+            "short-restore",
+            "rise-lake",
+            "normal-risen",
+            "escape-risen",
+            "escape-walk",
+            "living-block",
+            "grave-second-test",
+            "clear-grave"
+          ]
+        },
+        {
+          "id": "slots",
+          "title": "Two heroes, one save",
+          "actor": "BEA + DEE · one SD profile",
+          "shot": "dee-saved",
+          "note": "After a miss I caught three Reed Darters. Use refused to waste one at full health. I canceled two stack warnings. On the same profile I made DEE, earned a separate trial reward and fought a wolf. Switching back put BEA on the original bank with the same three fish.",
+          "scores": [
+            [
+              7,
+              "Choosing a dwarf priest showed the role and Wise bonus before creation. The new character still got Vale’s first lesson."
+            ],
+            [
+              7,
+              "Clear reliably canceled both stack warnings. The guide calls this action Discard One."
+            ],
+            [
+              8,
+              "Character Select was visible in the pause menu. Key 1 selected BEA, who returned to the exact bank."
+            ],
+            [
+              8,
+              "Both slots showed a distinct name, class and icon. The stack count and warning agreed."
+            ],
+            [
+              7,
+              "The new priest could break a target from several steps away with three ranged shots."
+            ],
+            [
+              8,
+              "Vale required a new trial even though the first hero had already opened the gate."
+            ],
+            [
+              7,
+              "The courtyard pool was useful even without buying a pole. The same room at night looked quite different."
+            ],
+            [
+              9,
+              "A clean sheet, independent 20 XP trial and 86 XP after combat made progress easy to reconcile."
+            ],
+            [
+              8,
+              "Reed Darters gave the warrior an early healing supply. No fish was lost on cancellation."
+            ],
+            [
+              7,
+              "Each hero returned to a recognizable place with a separate history."
+            ],
+            [
+              8,
+              "Party membership belonged to the warrior. The new priest did not inherit it."
+            ],
+            [
+              9,
+              "The two bags, XP totals and locations stayed separate after switching."
+            ],
+            [
+              7,
+              "Some rapid inputs after returning from a menu were missed. Waiting for the map made switching reliable."
+            ],
+            [
+              7,
+              "A second role was easy to try without giving up the original traveler."
+            ]
+          ],
+          "more": [
+            "pool-fish",
+            "use-full",
+            "discard-ask",
+            "safe-return",
+            "dee-empty",
+            "dee-sheet",
+            "dee-dummy",
+            "dee-paid",
+            "dee-xp",
+            "pool-restored",
+            "darters-saved"
+          ]
+        },
+        {
+          "id": "cooperation",
+          "title": "Two classes at the lake",
+          "actor": "BEA, FDA + DEE · three heroes",
+          "shot": "dwarf-dark",
+          "note": "I approached the large wolf after dark. The dwarf saw two yellow eyes where the human saw black. On a second trip with a party I moved the warrior in front and shot from behind. The priest could shoot through BEA but could not help the wounded warrior recover. Swapping the final hit changed who got paid.",
+          "scores": [
+            [
+              6,
+              "The priest’s role text was appealing. I could find the ranged attack and no heal."
+            ],
+            [
+              7,
+              "Directional aiming let two characters cover one lane. Key 5 led to a dead end on the priest."
+            ],
+            [
+              7,
+              "The south shore made a reliable approach. I could repeat the same attack from the same cards."
+            ],
+            [
+              8,
+              "Two tiny eyes gave the dwarf useful advance warning. The human saw a dark edge from the same square."
+            ],
+            [
+              7,
+              "Taking the front position while a ranged ally fired was the first fight that felt like a joint plan."
+            ],
+            [
+              null,
+              "Compared live combat and recovery on an enemy outside an active quest."
+            ],
+            [
+              8,
+              "Repeating the bank at night with two races uncovered a difference the creation screen had not explained."
+            ],
+            [
+              4,
+              "Only the last hit moved the XP bar. The priest’s advertised healing role had no usable action."
+            ],
+            [
+              4,
+              "The warrior took 60 damage and got nothing in one fight. Reversing hit order changed everything."
+            ],
+            [
+              8,
+              "The eyes, dark water and emerging oversized wolf made a convincing warning in a few pixels."
+            ],
+            [
+              6,
+              "Both clients agreed on location, party colors and the kill. The reward rule encouraged a race for the last hit."
+            ],
+            [
+              9,
+              "The same target disappeared on both screens. Health and XP remained tied to each hero."
+            ],
+            [
+              8,
+              "The server recorded six hits in under two seconds per paired kill. Both sets of alternating inputs arrived in order."
+            ],
+            [
+              6,
+              "I wanted another cooperative encounter. I would avoid taking all the damage without a share of progress."
+            ]
+          ],
+          "more": [
+            "human-dark",
+            "dwarf-near",
+            "priest-hit",
+            "priest-coin",
+            "joint-dwarf",
+            "joint-fire-a",
+            "joint-end-b",
+            "fda-unpaid",
+            "pack-priest",
+            "pack-start",
+            "pack-mid",
+            "pack-end",
+            "pack-end-b",
+            "reverse-end",
+            "darter-used",
+            "darter-two",
+            "party-again",
+            "bea-moves"
+          ]
+        },
+        {
+          "id": "story",
+          "title": "Story and a full profile",
+          "actor": "E5E · elf mage",
+          "shot": "tale-5",
+          "note": "I advanced through all five story pages, went back one page, filled the last slot and restarted. The last page names the room where play begins. The Moth and the Crimson Forest gave me a reason to look beyond that room.",
+          "scores": [
+            [
+              8,
+              "A named threat, a castle and a specific starting place fit into five pages."
+            ],
+            [
+              8,
+              "Left revisited The Lorefolk and moving forward reached the local realm. Clear was labeled as a shortcut."
+            ],
+            [
+              8,
+              "The last page names the training grounds. All three occupied slots show race and class."
+            ],
+            [
+              7,
+              "Headings and the gold frame separate each page from the footer. Some paragraphs fill the screen edge to edge."
+            ],
+            [
+              null,
+              "This was a story and character selection check."
+            ],
+            [
+              null,
+              "I switched back before taking a quest on the elf."
+            ],
+            [
+              null,
+              "Only the first room was visited on this character."
+            ],
+            [
+              8,
+              "The elf began at zero XP with 12 Intelligence and no home. The warrior retained two hunts."
+            ],
+            [
+              null,
+              "There was no reward event on the new slot."
+            ],
+            [
+              8,
+              "The Moth as a link between two worlds stood out. The southern threat made the first room part of a larger story."
+            ],
+            [
+              null,
+              "The other characters on this profile were offline."
+            ],
+            [
+              9,
+              "All three slots reopened after restarting. The selected warrior’s journal was intact."
+            ],
+            [
+              8,
+              "Going back and forward, loading the roster and opening the new sheet all completed without a retry."
+            ],
+            [
+              7,
+              "I wanted to meet the Moth and see the castle after the final page."
+            ]
+          ],
+          "more": [
+            "tale-1",
+            "tale-back",
+            "tale-3",
+            "tale-4",
+            "end-book",
+            "three-heroes",
+            "elf-out",
+            "elf-sheet",
+            "elf-stats",
+            "saved-three",
+            "three-again-slots",
+            "journal-restored"
+          ],
+          "date": "18–19 Dec 2026"
+        },
+        {
+          "id": "journals",
+          "title": "Two heroes, two journals",
+          "actor": "BEA and FDA · level 1 to 2",
+          "shot": "independent-hunt",
+          "note": "I accepted the same two hunts on both party members and restarted each client. Three kills by the priest in Pine Hollow counted for the priest alone. The warrior hunted in Briarwood and the den. Back in the village, I collected different rewards on each hero. After a second restart, BEA still had the Elder’s request at 2/2. FDA still had Bash’s hunt at 6/8.",
+          "scores": [
+            [
+              null,
+              "This session resumed at the village."
+            ],
+            [
+              7,
+              "Keep Quest was the default. One quick pair of Down presses selected the second quest instead of Back. Slower taps worked."
+            ],
+            [
+              8,
+              "The village road led straight to both contacts. A question mark marked the completed request."
+            ],
+            [
+              7,
+              "Progress was visible for both jobs, though the last letters of the second title made room for the count."
+            ],
+            [
+              6,
+              "Range made the priest’s approach easier. The warrior had to stand next to each wolf."
+            ],
+            [
+              6,
+              "Getting credit for two objectives at once made town visits efficient. Neither contact sent us to a new target."
+            ],
+            [
+              5,
+              "Different forest roads supported the same objectives without forcing both characters down one path."
+            ],
+            [
+              8,
+              "Separate counters survived relaunches and remained correct through six priest and eight warrior kills."
+            ],
+            [
+              8,
+              "The smaller contract paid 10 gold and 20 XP. Bash’s longer one paid five times as much and added a potion."
+            ],
+            [
+              6,
+              "The village gave us two reasons to come home, even though the same pack could satisfy both."
+            ],
+            [
+              8,
+              "Both heroes stayed in the party. A distant partner neither gained credit nor lost a quest when the other turned it in."
+            ],
+            [
+              9,
+              "Both journals, both turn-ins and the remaining quests matched the saved records."
+            ],
+            [
+              7,
+              "Journal contents loaded without a long wait. I had to slow the inputs when selecting an exit."
+            ],
+            [
+              6,
+              "I would finish the remaining short hunt. I was less interested in starting a longer one with the same target."
+            ]
+          ],
+          "date": "18–19 Dec 2026",
+          "more": [
+            "abandon-ask",
+            "journal-kept",
+            "journal-restored",
+            "other-journal",
+            "ally-idle",
+            "priest-journal",
+            "warrior-journal",
+            "edge-wolves",
+            "priest-elder",
+            "elder-settle",
+            "warrior-pay",
+            "warrior-remaining",
+            "fda-remaining"
+          ]
+        },
+        {
+          "id": "talents",
+          "title": "A point in each role",
+          "actor": "FDA · priest and BEA · warrior",
+          "shot": "gentle-one",
+          "note": "Both players arrived at 479 XP with one point. I chose healing on the priest and damage on the warrior. The sheets changed. On the field, my priest still could not mend the warrior and a melee kill took the same three hits. Both bonuses persisted on the cartridge through a restart. The Armory still listed the warrior’s old damage.",
+          "scores": [
+            [
+              null,
+              "Both characters were already level 2."
+            ],
+            [
+              6,
+              "A single confirmation learned the highlighted rank. The spell key never offered an alternative."
+            ],
+            [
+              6,
+              "The fourth page led to the tree. I had to go back to the third and then forward to the fifth to look for the result."
+            ],
+            [
+              8,
+              "The green learned message, new rank, point balance and modified stats were easy to compare."
+            ],
+            [
+              4,
+              "Three wolves still took nine confirmed hits in total. The priest could not help a wounded ally beside him."
+            ],
+            [
+              null,
+              "The point test did not evaluate a new quest."
+            ],
+            [
+              null,
+              "The route was chosen to line up specific combat tests."
+            ],
+            [
+              3,
+              "The two advertised improvements brought no usable new move or measurable change in these fights."
+            ],
+            [
+              3,
+              "Seeing the first rank turn green was satisfying until I tried to use it."
+            ],
+            [
+              4,
+              "Standing next to the wounded warrior made the difference between the priest story and the playable role especially clear."
+            ],
+            [
+              4,
+              "Both figures were easy to distinguish. I could aim at BEA but could not help restore health."
+            ],
+            [
+              8,
+              "Both learned ranks persisted when I left the tree. All combat requests completed."
+            ],
+            [
+              7,
+              "The sheet and field updated within the observation windows. Fast page inputs sometimes needed repeating."
+            ],
+            [
+              4,
+              "I would try another path if the next talent showed what it changes in play."
+            ]
+          ],
+          "date": "2026-12-19",
+          "more": [
+            "heal-three",
+            "heal-five",
+            "hurt-late",
+            "heal-key2",
+            "heal-end2",
+            "edge-before",
+            "edge-one",
+            "edge-after",
+            "talent-armory-bea"
+          ]
+        },
+        {
+          "id": "routes",
+          "title": "The cost of level 7",
+          "actor": "ADA · mage",
+          "shot": "fenris-seven-a",
+          "note": "Five circuits paid 744 XP in 16m 04s, including two visits by Fenris. Fifteen completed deliveries took 47m 32s for 1,800 XP and 900 gold. Each replaced ten ordinary kills. Catch time varied from 24 to 51 casts per payment.",
+          "scores": [
+            [
+              null,
+              "The route began after every unique quest had paid."
+            ],
+            [
+              7,
+              "Directional attacks and repeat turn-ins worked. Eleven timed presses produced nine hits in the last Fenris fight."
+            ],
+            [
+              8,
+              "The four forest rooms form a clear circuit. I could return to Reed with a single turn at the eastern fork."
+            ],
+            [
+              5,
+              "The gold wolf stands out. The 30 fps clip gave the level 7 payoff only seven frames before the loot notice."
+            ],
+            [
+              4,
+              "The named wolf still cost five HP a bite, but three shots were enough for every ordinary kill."
+            ],
+            [
+              3,
+              "The only new offer I could find was the same six perch. It worked even when I gathered first."
+            ],
+            [
+              3,
+              "The route paid for knowing the roads. There was no new room or contact on it."
+            ],
+            [
+              3,
+              "It took 146 kills to earn level 7 and ordinary XP immediately halved again."
+            ],
+            [
+              4,
+              "A new potion covered the level banner. At least catching perch let me earn gold without fighting."
+            ],
+            [
+              5,
+              "The lake and forest felt like neighboring places with different things to do. The repeated dialogue lost its effect."
+            ],
+            [
+              null,
+              "Other tests ran separately. There was no party objective on this circuit."
+            ],
+            [
+              9,
+              "All five circuits completed with the same save, including a request counter rollover."
+            ],
+            [
+              8,
+              "The main waits were for the next pack. Once it appeared the inputs and XP updates kept pace."
+            ],
+            [
+              3,
+              "After the third run I was looking at the respawn time more often than the scenery."
+            ]
+          ],
+          "date": "18–19 Dec 2026",
+          "more": [
+            "seven-prev",
+            "seven-hud",
+            "seven-next",
+            "seven-sheet",
+            "perch-first",
+            "fenris-seven-c",
+            "fenris-seven-e",
+            "after-circuits",
+            "perch-act",
+            "bank-again"
+          ],
+          "followup": true
+        },
+        {
+          "id": "bridge",
+          "title": "Waiting for the bridge",
+          "actor": "A, B and C · warriors",
+          "shot": "crossing-moat",
+          "note": "I watched three clients through dusk and dawn. The changing moat gives the starting room a life of its own. Twice the landing spot swallowed a player’s silhouette. Even with both landing cards free I saw a daylight bridge on one screen and water on another.",
+          "scores": [
+            [
+              null,
+              "The three warriors had already visited this room."
+            ],
+            [
+              5,
+              "One walker needed four Down presses to reach the first card. The other clients showed why the first three had failed."
+            ],
+            [
+              6,
+              "The open span is a clear extension of the road. The old view kept suggesting I should fish there instead."
+            ],
+            [
+              5,
+              "Night colors are striking, but 03P above two figures sent me looking for someone who was already there."
+            ],
+            [
+              null,
+              "No combat on the bridge."
+            ],
+            [
+              null,
+              "No quest submitted in this test."
+            ],
+            [
+              7,
+              "The changing water made me curious enough to go back and test both lanes."
+            ],
+            [
+              null,
+              "These crossings did not test advancement."
+            ],
+            [
+              6,
+              "Two anglers on the same spot caught different fish and each found the right one in the bag."
+            ],
+            [
+              7,
+              "The moat that rises at night gives time a consequence. Watching companions stand over a wall spoiled the effect."
+            ],
+            [
+              4,
+              "The correct coordinates survived. The three players could not reliably agree when it was safe to cross."
+            ],
+            [
+              8,
+              "Movement and inventory recovered on all clients. Relaunching one player preserved a bad overlap."
+            ],
+            [
+              4,
+              "One map took 13.8 seconds after the clock change to show planks. The two walkers saw them in under three."
+            ],
+            [
+              6,
+              "I wanted to try the other lane. Waiting to see the same crossing on three displays wore thin."
+            ]
+          ],
+          "date": "2026-12-19",
+          "more": [
+            "crossing-a",
+            "crossing-restored",
+            "bridge-bank-before",
+            "bridge-stack",
+            "bridge-clear",
+            "lanes-before",
+            "lanes-after",
+            "shore-catch-a",
+            "shore-catch-b"
+          ]
+        }
+      ],
+      "issues": [
+        {
+          "id": "PT-011",
+          "severity": "P1",
+          "title": "An invitation can remove you from your own party",
+          "system": "Party actions and presence",
+          "zone": "Training Grounds",
+          "hero": "A and D in a party, C nearby. All level 1 warriors.",
+          "frequency": "3/3 changes to an open roster. Two wrong recipients and one unintended party exit.",
+          "steps": [
+            "Bring A, C and D to the same room. Form a party with A and D.",
+            "On D open 0 → Party. Highlight Invite C and leave the menu open.",
+            "Quit C and wait for its presence to expire (over ten seconds). With Invite C still selected, press Enter."
+          ],
+          "expected": "Invite only the named hero. If that hero left, refresh the list and ask for a new selection.",
+          "actual": "The selection still read INVITE C. Enter replied YOU LEFT THE PARTY and dissolved the pair. In larger groups, selecting B invited BA and selecting C invited D when an earlier name left.",
+          "cause": "server/screens.py rebuilds the sorted room_heroes list on submit. party_screen interprets the old index against the new list. An index past the last hero becomes Leave.",
+          "fix": "Bind the action to a stable recipient and a separate explicit Leave command. Reject stale choices, refresh the list and cover departures, arrivals and reorderings.",
+          "log": "23:08:51 UTC · /screen/7/2/0 · B selected, BA invited\n23:09:28 · /screen/7/1/0 · C selected, D invited\n23:09:39.004 · /screen/6/0/1 · >INVITE C, LEAVE PARTY below\n23:09:55.609 · /screen/7/1/0 · YOU LEFT THE PARTY",
+          "shots": [
+            "d-still-c",
+            "d-after-change",
+            "still-c",
+            "small-mismatch",
+            "d-received"
+          ]
+        },
+        {
+          "id": "PT-014",
+          "severity": "P1",
+          "title": "Reconnecting as a spirit overwrites resurrection health",
+          "system": "Character persistence and death recovery",
+          "zone": "Grobers Lake, east bank",
+          "hero": "BEA L1 warrior, Will 10, defeated at (144,64), corpse intact",
+          "frequency": "2/2 reconnects after presence expired restored 13 or 4 HP. Both uninterrupted returns restored 50.",
+          "steps": [
+            "Let the east-bank wolf defeat the warrior. As a spirit walk back to the lake. Stop one card west of the body.",
+            "Close the emulator, wait over ten seconds for presence to expire, then reconnect with the same profile.",
+            "Step right onto the body. Check HP on that first reply, before a bite. Repeat the return without disconnecting."
+          ],
+          "expected": "Touching the body should restore half health (50) as specified in docs/PROTOCOL.md. Offline time should not change the revival amount.",
+          "actual": "After a restart in the village, BEA revived at 13 HP. After restarting beside the body, BEA revived at 4 HP. One 20-damage bite immediately sent the hero back. Staying online restored 50 HP on the same card.",
+          "cause": "In server/main.py sync_room first writes 50 HP and clears corpse_area. The next offline-recovery block now sees a living hero and writes health computed from the pre-revival value of zero. The shorter wait produced a smaller result.",
+          "fix": "Resolve resurrection once, consume any pending offline recovery and start the new health clock at 50. Test reconnects before and after presence expiry and a normal return to the same body.",
+          "log": "Grobers Lake · /play/005/144/064 · HP in first three digits after %\n23:26:05.115 UTC · reconnect s=414 → %0131004150\n23:26:54.957 · continuous s=462 → %0501004630\n23:27:49.808 · offline boundary saved for second reconnect\n23:28:04.866 · reconnect s=507 → %0041005080\n23:28:07.459 · RELOAD → Graveyard\n23:28:46.308 · continuous s=554 → %0501005550 · survived by retreating west",
+          "shots": [
+            "spirit-logged",
+            "short-restore",
+            "rise-lake",
+            "normal-risen"
+          ]
+        },
+        {
+          "id": "PT-001",
+          "severity": "P2",
+          "title": "Two heroes can occupy the same card",
+          "system": "Movement and party rendering",
+          "zone": "Village Exterior and Training Grounds",
+          "hero": "ADA L3 mage and BEA L1 warrior at the crossroads. Warriors A, B and C at level 1 on the drawbridge.",
+          "frequency": "3/3 simultaneous arrivals in the village. 2/2 nightfalls, first with two players in one lane and then with one already on the bank. No overlap in the separate control with both return cards free.",
+          "steps": [
+            "Form a party. Put ADA above and BEA below the open tile between Bash and the Elder.",
+            "Press down and up together. Let both clients poll, then move apart and repeat.",
+            "For the nightfall case, leave two heroes on cards (9,10) and (9,8) in the Training Grounds. Wait for the bridge to rise. Restart one emulator without moving the other hero.",
+            "Repeat with A waiting at (9,7), C on the left lane (9,9) and B on the right (10,10). Leave all controls idle through the transition."
+          ],
+          "expected": "Each hero should finish on a separate walkable card.",
+          "actual": "Both profiles saved (72, 40). The two silhouettes merged, with a different hero on top on each screen. Walking apart restored visibility. With no input at dusk the bridge sent both warriors to (72,56). Reconnecting A kept them stacked. One sideways step by B separated them. In the three-player test the left lane sent C onto A’s occupied spot. B arrived next door. The HUD showed 03P over two visible player figures until C moved.",
+          "cause": "In server/main.py, sync_room checks the path but only uses peer positions to choose a spawn. Both clients can see an empty tile before either move arrives. The bridge routine also chooses the first walkable tile due north without reserving distinct destinations.",
+          "fix": "Resolve the second arrival under the room lock and return an explicit collision outcome. Keep local movement responsive and test delayed replies. At dusk reserve a free bank tile for each player, including anyone already fishing there.",
+          "log": "22:30:38.064 BEA → /play/003/072/040 s=240\n22:30:38.157 ADA → /play/003/072/040 s=295\nRoster A3+2B3+0 · both x72 y40\nRepeated 22:30:45 and 22:30:48 UTC\n22:50:46 · 15 admitted in the Training Grounds\nA + CA (24,32) · C + AA (80,32) · DA + EB (80,24)\n19 Dec UTC · audience · two ROM clients\n00:14:59.899 · B310A350 · x=72, y=64 and 80\n00:15:00.134 and .316 · RELOAD\n00:15:02.020 · A3/0B3/0 · both x=72 y=56\n00:15:51.933 · B3/0A3/0 after A restarted\n00:16:06 · A (72,56), B (80,56) after Right\n00:34:59 UTC · A (72,56), B (80,80), C (72,72)\n00:35:00.074 · C RELOAD\n00:35:00.166 · A3/0B550C3/0\n00:35:02.554 · A3/0B5/0C3/0\n00:35:35 · A (72,56), B (80,56), C (72,56)\n00:55:00.815 · C7/0A3/0B5/0 · all three on separate cards",
+          "shots": [
+            "meet-a",
+            "meet-b",
+            "span-pre-a",
+            "span-pre-b",
+            "shore-idle-a",
+            "shore-rejoin-a",
+            "two-shore-b",
+            "bridge-bank-before",
+            "bridge-stack",
+            "bridge-third",
+            "bridge-clear",
+            "lanes-before",
+            "lanes-after"
+          ]
+        },
+        {
+          "id": "PT-002",
+          "severity": "P2",
+          "title": "Spark and Sharp Edge improve the sheet but leave damage fixed",
+          "system": "Talents and combat",
+          "zone": "Pine Hollow and Fenris Den",
+          "hero": "ADA L3 mage with Spark 2/3 and BEA L2 warrior with Sharp Edge 1/3",
+          "frequency": "Three of three fresh wolves per class took three confirmed hits after learning the talent.",
+          "steps": [
+            "Fight ordinary wolves as a mage, then open 7 → Talents → Enter.",
+            "Learn Spark twice. Check Combat and attack fresh wolves again.",
+            "Repeat as a warrior with the first rank of Sharp Edge. Count confirmed hits separately from button presses."
+          ],
+          "expected": "A displayed combat bonus should have a documented effect or be marked inactive.",
+          "actual": "The mage gained +4 Magic and the warrior’s damage rate changed from 18 to 19. All six ordinary wolves still took three confirmed hits each.",
+          "cause": "server/screens.py adds bonuses to the sheet. Forest.attack in server/combat.py subtracts a fixed two health on every hit.",
+          "fix": "Mark inactive bonuses clearly until combat uses them. Add a behavioral check for the first talent point before tuning numbers.",
+          "log": "22:34:43 and 22:34:44 UTC · /screen/8/1/0 → ranks 1, 2\nPine Hollow · confirmed results 9 8 7 / 9 8 8 / 7 6 6\n6 HP per ordinary wolf · fixed 2 damage\n19 Dec UTC · BEA · confirmed melee hit = result 6\nBefore · Fenris Den, serials 756, 757, 759 and 767, 768, 770\nAfter · Pine Hollow, serials 800–802, 808–810 and 817–819\nXP 479 → 542 → 605 → 668",
+          "shots": [
+            "combat2",
+            "spark2",
+            "edge-before",
+            "edge-one",
+            "edge-after",
+            "edge-wolves"
+          ]
+        },
+        {
+          "id": "PT-006",
+          "severity": "P2",
+          "title": "Level 4 runs out of directions",
+          "system": "Pacing and quest discovery",
+          "zone": "Village Exterior and Wolf Forest",
+          "hero": "ADA L4 mage, 11 quests complete",
+          "frequency": "1 full route, both village contacts checked",
+          "steps": [
+            "Finish Vale, the village hunts, the fishing jobs and the two copper follow-ups before level 5.",
+            "Open the journal and talk to the Elder and Bash again. Check the XP bar on 7."
+          ],
+          "expected": "Point to a reachable next goal or say when to return for more work.",
+          "actual": "The journal was empty. Neither contact hinted at the next unlock. The Copper Bell left 1,855 XP to earn. Even 12 kills later, the level bar read 821/2,100. It took 39 kills in total. The level-up finally supplied a clear hint to visit Bash.",
+          "cause": "All three remaining quests require level 5. A level 4 hero earns 48 XP per ordinary wolf. The next two jobs send players to the same packs. Reed’s repeatable delivery remained an alternative. The 39 kills describe this route.",
+          "fix": "Let the Elder preview the survey at level 4. Give the player a destination or an errand that uses another room before asking for another hunt.",
+          "log": "22:37:19 UTC · 2,945 lifetime XP · 11 complete\n22:42:24 · journal → L0\n22:42:34 · Elder → Safe travels, hero.\n22:42:39 · Bash → Hear those bells? The flock’s out!\n22:42:46 · 3,521 lifetime XP · 821/2,100",
+          "shots": [
+            "empty-four",
+            "elder-four",
+            "bash-four",
+            "xp-four",
+            "level-five"
+          ]
+        },
+        {
+          "id": "PT-007",
+          "severity": "P2",
+          "title": "Armory omits worn armor and the warrior’s talent bonus",
+          "system": "Dashboard Armory and character sheet",
+          "zone": "Village Exterior and Copper Bell Inn",
+          "hero": "ADA L5 mage in Gray Pants, BEA L1–2 warrior wearing Leather Armor, then Sharp Edge 1/3",
+          "frequency": "2/2 equipped heroes for armor. BEA’s damage rate also differed after learning Sharp Edge and restarting.",
+          "steps": [
+            "Open a warrior with starter armor or equip Bash’s Gray Pants after the hunt.",
+            "Use 7 → Combat. Open the same saved hero in the dashboard Armory and refresh.",
+            "Spend a warrior point in Sharp Edge at level 2, restart and repeat with Damage rate."
+          ],
+          "expected": "A saved stat should match the cartridge, with any difference between base and modified values labeled.",
+          "actual": "Both heroes show 1 armor on the cartridge. Both Armory pages and both JSON profiles return 0. ADA’s pants have left the bag and are present in the legs slot. After reconnecting at 768 XP, BEA’s cartridge read 1 Armor and 19 Damage rate. The Armory read 0 and 18.",
+          "cause": "The Armory uses character_sheet in server/main.py. The game’s combat page in server/screens.py separately adds worn gear and learned talent bonuses.",
+          "fix": "Compute the displayed stats in a shared read path. Compare them for an equipped hero with one learned rank after reconnecting.",
+          "log": "22:57 UTC · ADA slot 2 gray_pants 20/20\n22:58 UTC · BEA slot 1 leather_armor 20/20\nGET /v1/armory/ADA → armor 0 · XP 6171\nGET /v1/armory/BEA → armor 0 · XP 20\nBoth Combat screens → ARMOR 1\n19 Dec 00:10 UTC · BEA relaunch\nGET /v1/armory/BEA · level=2 experience=768 armor=0 damage_rate=18\nROM 7 → Combat · ARMOR 1, DAMAGE RATE 19",
+          "shots": [
+            "armor-after",
+            "armory-ada",
+            "bea-armor",
+            "armory-bea",
+            "edge-after",
+            "talent-armory-bea"
+          ]
+        },
+        {
+          "id": "PT-008",
+          "severity": "P2",
+          "title": "Accepting a party invite also casts a line",
+          "system": "Controller input, party and fishing",
+          "zone": "Training Grounds moat",
+          "hero": "FDA L1 priest facing the moat, invited by BEA",
+          "frequency": "3/3 accepts with holds of 290, 150 and 100 ms. Clear declined without casting.",
+          "steps": [
+            "Face south from the north bank until ENTER TO FISH appears.",
+            "Have another player invite you. With JOIN PARTY? visible, press Enter once.",
+            "Wait for the line animation, then leave the party and repeat with a short tap."
+          ],
+          "expected": "The invitation should consume Enter. Fishing should require a new press.",
+          "actual": "FDA joined and cast in the same action. The first catch advanced the priest’s fishing level. Two subsequent casts missed.",
+          "cause": "In client/source/fujinet-controller.bas, room_frame calls attack_input before step_local. The shore action can queue a shot before try_start_move handles the invitation.",
+          "fix": "Give an open invitation priority over the fishing action and require release before casting. Test short taps, held presses and Clear on both banks.",
+          "log": "22:59:53.652 UTC · POST /party/1\n22:59:53.947 · FDA d=6 s=025 · catch\n23:00:50.066 · /party/1 then d=6 s=035\n23:01:13.521 · /party/0 · no cast\n23:01:22.721 · /party/1 then d=6 s=036",
+          "shots": [
+            "shore-join2",
+            "cast2"
+          ]
+        },
+        {
+          "id": "PT-009",
+          "severity": "P2",
+          "title": "Cycling chat phrases moves the speaker",
+          "system": "Controller input and quick chat",
+          "zone": "Training Grounds",
+          "hero": "FDA L1 priest in an open lane, BEA in party",
+          "frequency": "6/6 three-tap sequences, including one canceled with Clear. No movement on a resend or single tap.",
+          "steps": [
+            "Stand where both adjacent cards are open. Press 0 for 330 ms and wait 750 ms.",
+            "Tap Right three times, each held 170 ms with 300 ms between presses. Watch your feet and send with Enter.",
+            "Repeat to the left. Try Clear instead of Enter and compare the saved position."
+          ],
+          "expected": "The disc should select phrases without moving the hero.",
+          "actual": "The priest stepped one card in the direction of the third tap, including on Clear. The speech and party colors were correct. After restarting the ROM the extra step was still saved.",
+          "cause": "A room poll overlapped the third press. In fujinet-controller.bas, modal_input polls every 100 frames. fuji_call can run room_frame and step_local while the strip is open. The release guard in chat_done comes later.",
+          "fix": "Keep room updates live while suppressing local map input throughout the strip. Check taps on each side of a keepalive and close with both Enter and Clear.",
+          "log": "23:06:05.617 UTC · /play/001 poll during third tap\n23:06:06.131 · /say/5 then s=039 x80 → 88\n23:06:12.493 · /say/2 then s=040 x88 → 80\n23:06:19.180 · s=041 x80 → 88\n23:06:31.919 · Clear, no /say, s=042 x88 → 80",
+          "shots": [
+            "pre-3",
+            "menu-3",
+            "said-3",
+            "said-4"
+          ]
+        },
+        {
+          "id": "PT-010",
+          "severity": "P2",
+          "title": "Party actions scroll out of sight",
+          "system": "Party screen layout",
+          "zone": "Training Grounds",
+          "hero": "A and B, L1 warriors in a party, 15 heroes in room",
+          "frequency": "3/3 selections beyond the sixth visible row had no highlight. Both actions tested on hidden rows executed.",
+          "steps": [
+            "With two heroes in a party, fill the room to 15. Open 0 → Party.",
+            "Move past the sixth visible invitation. On the eighth choice press Enter.",
+            "Go back, press Down once more and press Enter again."
+          ],
+          "expected": "Each selected target and Leave Party should stay visible. All eligible heroes should be reachable.",
+          "actual": "The cursor disappeared. The eighth choice sent an invite to CB. The ninth left the party. Neither action appeared in the list. The last six names in the room could not be reached.",
+          "cause": "server/screens.py limits room_heroes to eight, advertises nine choices with Leave, then slices the whole screen to eleven rows. Two party members leave room for only six visible choices.",
+          "fix": "Page the list around the cursor, reserve a fixed Leave row and exclude current members from invitations. Cover all 15 occupants and all party sizes.",
+          "log": "23:07:51 UTC · /screen/6/0/5 → INVITE C\n23:07:52–54 · /screen/6/0/6 and /7 → W197, no cursor\n23:07:54.448 · /screen/7/7/0 → INVITE SENT CB\n23:08:04.914 · /screen/6/0/8 → no cursor\n23:08:20.245 · /screen/7/8/0 → YOU LEFT THE PARTY",
+          "shots": [
+            "bench-next",
+            "bench-missing",
+            "bench-invisible",
+            "roster-leave",
+            "roster-left"
+          ]
+        },
+        {
+          "id": "PT-012",
+          "severity": "P2",
+          "title": "Wearing armor leaves every bite unchanged",
+          "system": "Gear and incoming damage",
+          "zone": "Fenris Den and Forest Entrance",
+          "hero": "ADA L5 mage before and after equipping Gray Pants",
+          "frequency": "2/2 unarmored and 4/4 armored Fenris bites dealt five damage. Six armored bites in the forest still dealt two.",
+          "steps": [
+            "At level 5, inspect Combat before equipping leg armor. Let Fenris bite and note the health changes.",
+            "Finish Hunt for Fenris. Equip Gray Pants and verify Armor 1.",
+            "Return to the same creature after it respawns. Compare health, then stand beside an ordinary wolf."
+          ],
+          "expected": "A defensive reward should protect its wearer or explain the conditions for mitigation.",
+          "actual": "The pants appeared in the legs slot at 20/20. Armor became 1. Fenris still dealt five and the smaller wolf still dealt two. There was no sign of protection.",
+          "cause": "Forest.bite in server/combat.py subtracts the monster’s attack from health. The method does not read equipped armor. This also occurs when the ROM shows the bonus correctly.",
+          "fix": "Describe whether armor is active. Test damage with and without the first armor reward against the same monster before selecting a mitigation rule.",
+          "log": "22:56:21–22 UTC · before pants · Fenris 97 → 92 → 87 HP\n23:06:51–54 · wearing pants · Fenris 94 → 89 → 84 → 79 → 74\n23:13:28–33 · ordinary wolf 100 → 98 → 96 → 94 → 92 → 90 → 88",
+          "shots": [
+            "fenris-bare",
+            "legs-real",
+            "fenris-geared",
+            "bitten-five"
+          ]
+        },
+        {
+          "id": "PT-013",
+          "severity": "P2",
+          "title": "A loot or quest message cuts off LEVEL UP",
+          "system": "HUD and progression feedback",
+          "zone": "Pine Hollow and Briarwood",
+          "hero": "ADA crossing levels 5, 6 and 7 at 4,817, 7,619 and 11,219 XP",
+          "frequency": "3/3 recorded level gains on wolf kills. Samples at 8, 8 and 30 fps.",
+          "steps": [
+            "Earn enough XP for the next wolf to trigger a level. Stay on the map.",
+            "Kill a wolf that also produces a quest hint or loot notification.",
+            "Watch the top line at normal speed, then step through the recording."
+          ],
+          "expected": "Give the level announcement enough time to read and then show the reward or new destination.",
+          "actual": "LEVEL UP LV5 survived for one sampled frame before QUEST: BASH. LEVEL UP LV6 survived for two before +1 SILVER. Both levels were saved correctly. At level 7 it lasted about 0.23 seconds before a silver and potion drop took over.",
+          "cause": "In fujinet-controller.bas draw_hud gives notices priority. room_frame decrements the 120-frame level timer even while a 180-frame discovery notice covers it.",
+          "fix": "Queue the second notice or pause the covered banner. Verify both notices are legible on a kill that awards loot and unlocks a quest.",
+          "log": "8 fps · UTC clip start / offset\n22:48:41 +63.750 s · LEVEL UP LV5\n22:48:41 +63.875 s · QUEST: BASH\n23:17:38 +45.375 and +45.500 s · LEVEL UP LV6\n23:17:38 +45.625 s · +1 SILVER\nThese are sample times, not exact display durations.\n19 Dec UTC · 30 fps · first frame #0\n00:01:06.4318 · #863 LEVEL UP LV7\n00:01:06.6651 · #870 +1S +HEALTH POTION\nSeven frames, 233 ms between sampled onsets.",
+          "shots": [
+            "hud-224841-14",
+            "hud-224841-15",
+            "hud-231738-11",
+            "hud-231738-13",
+            "seven-prev",
+            "seven-hud",
+            "seven-next",
+            "seven-sheet"
+          ]
+        },
+        {
+          "id": "PT-015",
+          "severity": "P2",
+          "title": "One idle hero can block an entire exit",
+          "system": "Collision and map transitions",
+          "zone": "Graveyard east gate and Forest Entrance west gate",
+          "hero": "Living BEA L1 warrior, FDA L1 priest or ADA L6 mage at the door",
+          "frequency": "2/2 occupied thresholds blocked travel. Both crossings worked as soon as the player moved.",
+          "steps": [
+            "Leave FDA on the open card just inside the east gate in the graveyard. As a living BEA, enter the room and stand one card farther west at (136,40).",
+            "Tap right and then hold it. Have FDA leave and try right again. Repeat at the west exit of Forest Entrance with ADA at (8,32).",
+            "As a control, approach the occupied graveyard exit as a spirit."
+          ],
+          "expected": "A player waiting just inside a gate should not be able to shut down the only road out. A legal approach should allow travel or offer an explicit alternative.",
+          "actual": "A tap and a long press left BEA in place without feedback. The graveyard has no second road. Moving FDA let BEA cross immediately. A spirit could pass FDA. The forest gate behaved the same way for living heroes.",
+          "cause": "The pass-through rule in fujinet-controller.bas at begin_move requires the next card after the occupied one to be clear floor. A gate has a tile code above that limit. The spirit branch skips cell_taken.",
+          "fix": "Reserve the landing card for arrivals or allow gate activation across one occupied threshold. Keep the destination collision check and test both directions with an idle player.",
+          "log": "UTC · BEA · graveyard, FDA at (144,40)\n23:23:21 · /cross/004/000/032/008 after ADA stepped away\n23:28:18 · spirit /cross/006/152/040/003 with FDA present\n23:29:17 · living /play/006/136/040 s=595 · right 0.24s\n23:31:56 · right 1.4s · no cross\n23:32:11 · FDA gone · /cross/006/152/040/003 → Village Exterior",
+          "shots": [
+            "living-block",
+            "grave-second-test",
+            "clear-grave",
+            "corner-gate",
+            "step-away",
+            "through-gate"
+          ]
+        },
+        {
+          "id": "PT-016",
+          "severity": "P2",
+          "title": "The bag guide understates how many items will be lost",
+          "system": "Inventory instructions",
+          "zone": "Finkeep Courtyard",
+          "hero": "BEA L1 warrior, full health, three Reed Darters in one stack",
+          "frequency": "2/2 visits offered to destroy the entire stack. Both cancellations preserved it.",
+          "steps": [
+            "Catch three of one fish. Follow the inventory section of client/README.md.",
+            "Press 9, select the stack, choose Destroy and stop at the confirmation.",
+            "Read the count. Press Clear and verify the bag quantity."
+          ],
+          "expected": "Instructions for an irreversible option should match the quantity and the key that cancels.",
+          "actual": "The client guide describes Discard One and Keep Item. The ROM says DESTROY ALL 3 and highlights DESTROY. Enter would confirm. Clear returned all three fish. No item was destroyed.",
+          "cause": "The client guide describes the older single-item route. The top-level README and docs/PROTOCOL.md agree with the current icon bag on screens 12 and 13.",
+          "fix": "Update the client guide with the stack warning and the Clear key. Consider making Keep the default when the stack contains more than one item.",
+          "log": "23:34:13 UTC · screen/11/0/0 · HEALTH IS FULL\n23:34:25 and 23:34:41 · screen/12/0/0 · DESTROY ALL 3 REED DARTER?\nTwo Clear presses, no screen/13 request · stack x3",
+          "shots": [
+            "after-bag",
+            "discard-ask",
+            "safe-return"
+          ]
+        },
+        {
+          "id": "PT-017",
+          "severity": "P2",
+          "title": "The priest is introduced as a healer but has no healing action",
+          "system": "Character creation, skills and combat",
+          "zone": "Training Grounds, Grobers Lake and Briarwood",
+          "hero": "DEE L1 Wise dwarf priest and FDA L1–2 Tough human priest. BEA wounded and in FDA’s party.",
+          "frequency": "Neither priest had a move. Two trials with the same wounded teammate, before and after learning Gentle Touch.",
+          "steps": [
+            "At creation select Priest. Check the role text and choose a specialization.",
+            "Open 7 and compare the summary, healing talent and Moves page. Fight alongside a party member.",
+            "Have the ally take damage. Face them, press 5 to pick a spell, then use the directional attack toward them. Watch both HP displays.",
+            "At level 2, learn Gentle Touch. Check Combat and Moves. Stand one card east of the wounded warrior, press 5, then 4 three times."
+          ],
+          "expected": "Players choosing Healer should see how to heal an ally or when the role becomes available.",
+          "actual": "Creation promises to keep the party up. Moves says NONE YET, while 5 says ONLY ONE SPELL YET. The priest fired through the wounded warrior. BEA went from 40 to 41 HP at the normal passive rate. We found no player-facing healing command. On learning Gentle Touch the sheet added +2 Healing. Moves was still empty and three aimed shots left the wound to passive recovery, 89 to 90 HP.",
+          "cause": "Only the warrior has a class file under world/classes. The priest talent tree advertises healing power, but server/combat.py routes the directional input to attack. Its targets are dummies and wolves.",
+          "fix": "Describe the current ranged attack at creation and mark unavailable healing clearly. When healing is available, show its target and the key on Moves.",
+          "log": "23:41 UTC · FDA and BEA at Grobers Lake\n23:41:01.962 · FDA d=4 s=125 · result 4 (no hit)\n23:41:02.724 · FDA d=4 s=126 · result 4\nBEA 40 → 41 HP over three seconds. Both clients stayed in the same party.\n19 Dec UTC · Briarwood, BEA (128,40), FDA (136,40)\n00:06:22.680 through 00:06:24.396 · FDA d=3 s=256,257,258 · result 4 on all three\nBEA 89 → 90 HP over 4.2 s",
+          "shots": [
+            "dee-priest",
+            "dee-moves",
+            "fda-moves",
+            "fda-tree",
+            "pair-ability",
+            "pair-hurt",
+            "pair-end",
+            "gentle-one",
+            "heal-three",
+            "heal-five",
+            "hurt-late",
+            "heal-key2",
+            "heal-end2"
+          ]
+        },
+        {
+          "id": "PT-018",
+          "severity": "P2",
+          "title": "All party XP goes to the last hit",
+          "system": "Cooperative combat and rewards",
+          "zone": "Grobers Lake, southeast bank",
+          "hero": "BEA L1 warrior and FDA L1 priest in one party. Each landed three hits.",
+          "frequency": "3/3 paired kills paid only the finisher. Swapping the timing reversed the recipient.",
+          "steps": [
+            "Group two level 1 heroes. Place the warrior at (16,8) with the priest two cards west. Draw the lake wolf close from the east.",
+            "Press 6 on each client three times with alternating hits. Check both sheets and the two bags.",
+            "Return after respawn and let the other player start the alternating hits. Compare XP again."
+          ],
+          "expected": "A player contributing half the damage and taking the bites should see some progress or know in advance that only the last hit counts.",
+          "actual": "BEA took three 20 HP bites and stayed at 20 XP. FDA advanced from 20 to 86, received a silver and a potion. On the next fight the order reversed and BEA received 66 XP, a silver and a pelt. This is a design concern. The README explicitly awards loot to the killing blow.",
+          "cause": "Combat.attack in server/combat.py credits experience, loot and the defeat to the acting character when health reaches zero. Party contribution is not consulted.",
+          "fix": "Consider sharing quest credit and XP among nearby participants who hit or supported the fight. Keep individual loot rules explicit. Test equal contributions, different last hits, idle bystanders and a disconnect.",
+          "log": "Same party · result 6 = melee hit, 8 = hit three cards away\n23:40:57–58 UTC · BEA 6, FDA 8, BEA 6, FDA 8, BEA 6, FDA 8 · BEA +0, FDA +66\n23:44:05–07 · FDA 8, BEA 6, FDA 8, BEA 6, FDA 8, BEA 6 · BEA +66, FDA +0\n23:47:14–16 · same order as second test, offensive stance · BEA +66, FDA +0",
+          "shots": [
+            "pack-end-b",
+            "pack-warrior-xp",
+            "pack-priest-xp",
+            "reverse-end",
+            "reversed-xp",
+            "other-xp"
+          ]
+        },
+        {
+          "id": "PT-021",
+          "severity": "P2",
+          "title": "The same bridge is open for one player and underwater for another",
+          "system": "Realm clock, terrain and movement",
+          "zone": "Training Grounds",
+          "hero": "Three level 1 warriors, A and B at the bank and C watching",
+          "frequency": "4/4 timed transitions showed different terrain. Two dawn tests included movement.",
+          "steps": [
+            "Use three clients in the Training Grounds. Wait for the natural drawbridge change. Record each view against the same clock.",
+            "At dawn, start A at (9,7), B at (10,7) and C two cards north of A. Have B open the bag six seconds before the change and close it two seconds after.",
+            "Try Down on A at about +6, +7, +8 and +11 seconds. Compare the map and the first accepted move against C’s view.",
+            "For two walkers, stand C at (11,7), keep C’s bag open across dawn, then close at about +4.6 seconds. Walk A and B straight south as the bridge opens."
+          ],
+          "expected": "Nearby clients should agree on whether the bridge can be crossed. A short redraw should make the transition clear.",
+          "actual": "C showed planks 2.8 seconds after dawn. At +6.2 seconds A and B still showed water and ENTER TO FISH. A’s first two presses faced the water. The third fell during the redraw. The fourth moved across the bank. The first frame with planks on A came about 6.6 seconds after C’s. At the next dawn A and B reached the far end at +4.8 seconds. C saw their new positions over a wall with water in front of it, until the bridge appeared at +13.8 seconds.",
+          "cause": "The cartridge checks the clock after 20 map exchanges and reloads the room when the bridge phase differs. These counters and reloads run independently on each client. The clock reply already includes seconds to the change.",
+          "fix": "Use the reported time remaining to check the phase near the change and refresh the bridge before resuming map input. Retest with one client in a menu.",
+          "log": "19 Dec UTC · audience · 5 samples per second per client\n00:35:02.981 A bridge, .983 C water\n00:40:02.776 C bridge\n00:40:06.174 A water, .176 B water, .178 C bridge\nA Down +6.054, +7.054, +8.345, +11.165\nFirst planks B +8.775, A +9.374\n+11.395 /v1/play/001/072/064 · s=040 · A310B5/0C3+0\n00:55 UTC · clear bank control · water first seen at +2.556 A, +2.757 B, +10.158 C\n01:00 UTC · B planks +2.557, A planks +2.755\n+4.753 A (72,80), +4.782 B (80,80)\n+5.726 C7/0A350B550 · both at south end\n+8.555, +8.558 A and B bridge, +8.560 C water\n+13.757 C planks",
+          "shots": [
+            "day-early",
+            "day-late",
+            "day-menu",
+            "day-a-seven",
+            "day-bridge",
+            "day-step",
+            "day-step-other",
+            "bridge-closed-late",
+            "bridge-closed-early",
+            "lanes-planks",
+            "lanes-water",
+            "crossing-a",
+            "crossing-moat",
+            "crossing-restored"
+          ]
+        },
+        {
+          "id": "PT-003",
+          "severity": "P3",
+          "title": "Both market vendors say the realm has no coin",
+          "system": "Vendor dialogue",
+          "zone": "Village Market",
+          "hero": "BEA L1 warrior with 10 gold",
+          "frequency": "2/2 vendors",
+          "steps": [
+            "Collect 10 gold from Vale. Walk east from the village.",
+            "Select Browse wares at Smith Garra and Armorer Hale."
+          ],
+          "expected": "An empty shop should state that stock is unavailable and offer a useful next stop.",
+          "actual": "Both vendors refer to a lack of coin. Vale already pays gold and Reed accepts it. There is no armor or weapon purchase here.",
+          "cause": "The two NPC greeting files still describe a world before currency. The wares service only returns the greeting.",
+          "fix": "Give the shops honest out-of-stock text and direct players to a working merchant until stock exists.",
+          "log": "BEA · 10 gold at 22:28 UTC\n/talk/010/003/004 · Smith Garra\n/talk/010/016/004 · Armorer Hale\nADA · Fine Pole 125 → 100 gold at Reed",
+          "shots": [
+            "smith-talk",
+            "armor-talk"
+          ]
+        },
+        {
+          "id": "PT-004",
+          "severity": "P3",
+          "title": "The fishing guide points to the wrong key",
+          "system": "Controls and documentation",
+          "zone": "Finkeep Courtyard and Training Grounds",
+          "hero": "ADA L1 mage and BEA L1 warrior",
+          "frequency": "2/2 classes checked",
+          "steps": [
+            "Follow the fishing section in the root README and press 5 on the map.",
+            "Open 7 and move right to page 5 of 7."
+          ],
+          "expected": "The guide should take players to their current fishing level.",
+          "actual": "Key 5 reported a single spell on the mage and toggled stance on the warrior. Moves on the character sheet displayed Fishing LV 9.",
+          "cause": "The same README has incompatible directions in its keypad table and fishing paragraph. The protocol guide also points to a retired third-page location.",
+          "fix": "Update the fishing paragraph to say 7 → Moves. Explain that the latest catch appears briefly on the HUD.",
+          "log": "ADA · 22:17:20 UTC · key 5 → ONLY ONE SPELL YET\nBEA · 22:22 UTC · key 5 → STANCE:DEFENSIVE\nADA · /screen/0/4/0 → FISHING LV 9",
+          "shots": [
+            "profession",
+            "stance",
+            "moves-mage"
+          ]
+        },
+        {
+          "id": "PT-005",
+          "severity": "P3",
+          "title": "Fixed-width labels end mid-word",
+          "system": "Journal and inventory",
+          "zone": "Village Exterior and Forest Entrance",
+          "hero": "ADA L1 with three quests, L3 with Fine Pole",
+          "frequency": "2/2 journal reads, plus the pole description",
+          "steps": [
+            "Accept A Village Request and open 1 before and after killing a wolf.",
+            "After buying the Fine Pole, select it in the bag."
+          ],
+          "expected": "Short labels should fit the available columns and preserve the counters.",
+          "actual": "The journal reads A VILLAGE REQUES and the pole’s description ends at POL. The objectives and item still work. The two level 5 titles shrink to THE FORGOTTEN RU and THE MOUNTAIN EX. A wrong-class visit to the mage trainer also cut off the final R in TRAINER.",
+          "cause": "The journal slices quest names around the counter. The bag supplies a 21-character description for 20 columns.",
+          "fix": "Author short labels such as Village Request and Better fishing pole. Check both one- and two-digit counters.",
+          "log": "/journal/00000 · A Village Reques 0/2 then 1/2\nserver/screens.py · A BETTER FISHING POLE (21)",
+          "shots": [
+            "shared-kill",
+            "fullbag",
+            "five-journal",
+            "wrong-mage"
+          ]
+        },
+        {
+          "id": "PT-019",
+          "severity": "P3",
+          "title": "Stance changes have no combat effect and the HUD gives no hint",
+          "system": "Warrior controls and combat feedback",
+          "zone": "Grobers Lake, southeast bank",
+          "hero": "BEA L1 Tough warrior with Leather Armor and an Iron Sword. FDA L1 priest helped from (14,8).",
+          "frequency": "Two stance settings, three bites at each. All six cost 20 health.",
+          "steps": [
+            "On a warrior, press 5 until the HUD reports DEFENSIVE. Stand at (16,8) and let the lake wolf close.",
+            "Trade three hits each with a priest positioned behind the warrior. Record the warrior’s health after each bite.",
+            "Wait for health and the wolf to return. Repeat the same sequence with OFFENSIVE selected."
+          ],
+          "expected": "If stances are placeholders, the HUD should make that clear before players rely on them.",
+          "actual": "Both fights took six hits. Defensive lost 60 HP, from 93 to 33. Offensive also lost 60, from 89 to 29. The README calls the feature inactive. Only the stance label is visible in the game.",
+          "cause": "The ROM’s toggle_stance changes the local label. The attack and bite paths have no input for stance. This matches the documented implementation limit.",
+          "fix": "Label the toggle as a preview until a difference is playable. Include incoming damage and hit count in the future combat regression test.",
+          "log": "23:41:30 UTC · STANCE DEFENSIVE\n23:44:05–07 · BEA s=673/674/675 · HP 93 → 73 → 53 → 33\n23:44:40 · STANCE OFFENSIVE\n23:47:14–16 · BEA s=680/681/682 · HP 89 → 69 → 49 → 29",
+          "shots": [
+            "stance-on",
+            "reverse-start",
+            "reverse-mid",
+            "stance-two",
+            "offense-warrior",
+            "offense-end"
+          ]
+        },
+        {
+          "id": "PT-020",
+          "severity": "P3",
+          "title": "The title and the dashboard spell the game differently",
+          "system": "Game identity",
+          "zone": "Title, story and dashboard",
+          "hero": "Before sign-in and with five local characters",
+          "frequency": "2 cartridge screens and 1 dashboard header",
+          "steps": [
+            "Launch the ROM. Read the title, then advance to page one of the story.",
+            "Open the realm dashboard and read the masthead."
+          ],
+          "expected": "Use the same name for the game wherever players see it.",
+          "actual": "The title and first story page read PARALLELIA. The masthead reads PARALELLIA. The project README contains both forms.",
+          "cause": "The string is written separately in fujinet-controller.bas, tools/story.py and dashboard.jsx.",
+          "fix": "Confirm the intended spelling and align display text. Leave working download paths and realm identifiers alone.",
+          "log": "ROM · client/source/fujinet-controller.bas 202, 3715, 4745 · PARALLELIA\nStory · tools/story.py 13 · PARALLELIA\nDashboard · server/dashboard/src/dashboard.jsx 245 · PARALELLIA\nREADME.md 3 and 70 · both variants",
+          "shots": [
+            "title-repeat",
+            "tale-1",
+            "overview-name"
+          ]
+        }
+      ],
+      "captures": {
+        "reward": "Vale pays 10 gold and 20 XP for the dummy.",
+        "shared-kill": "One kill, three counters. The last quest name loses its final letter.",
+        "fenris-first": "Level 2 ADA faces Fenris at 61 HP.",
+        "perch-journal": "Bash’s census and Reed’s delivery are both ready.",
+        "mines-active": "Bash sends ADA back to Wolf Forest.",
+        "said": "ADA says YES in party colors.",
+        "heard": "BEA sees the same message and speaker.",
+        "meet-a": "ADA’s view of the merged sprites.",
+        "meet-b": "BEA’s view of the same tile.",
+        "combat2": "Combat lists +4 Magic after two ranks of Spark.",
+        "spark2": "The tree records rank 2 and zero remaining points.",
+        "smith-talk": "Garra says his forge is cold until Lelia has coin.",
+        "armor-talk": "Hale gives the same explanation for missing armor.",
+        "profession": "Mage response to 5 beside the courtyard pool.",
+        "stance": "Warrior response to 5 in the grounds.",
+        "moves-mage": "Moves is the page that actually shows fishing level.",
+        "fullbag": "The selected pole’s green description loses its last letter.",
+        "spirit": "BEA awakens in a monochrome graveyard after the first defeat.",
+        "basement": "BEA finds a staircase back up in the Copper Bell cellar.",
+        "denied": "FDA tries to leave without passing Vale’s trial.",
+        "bell-pay": "The Elder pays 60 XP for The Copper Bell, bringing ADA to 2,945 XP.",
+        "ada-back-after": "After relaunch ADA returned to Branst’s aisle, at level 4 and 92 HP.",
+        "sold-all": "Seven wolf fangs added 35 gold, bringing the purse to 385.",
+        "east-wolf": "The larger Grobers Wolf guards the eastern shore.",
+        "east-clear": "ADA survived the encounter at 60 HP.",
+        "cool": "The first trip started a 20-minute cooldown.",
+        "bea-clock": "The clock resumed with 2:55 remaining.",
+        "home-again": "Return Home worked again after the timer expired.",
+        "drank": "A potion restored 5 HP, from 81 to 86.",
+        "empty-four": "The journal has no active quests.",
+        "elder-four": "The Elder offers a farewell.",
+        "bash-four": "Bash mentions the bells, with no new objective.",
+        "xp-four": "After a forest circuit and one lake wolf, the bar was still below halfway.",
+        "five-kill": "A single wolf in Pine Hollow tipped ADA into level 5 at 4,817 XP.",
+        "summary-five": "The level 5 character sheet reads 17 of 2,800 XP.",
+        "level-five": "A few seconds later the HUD points back to Bash.",
+        "five-journal": "The longer quest names lose their endings beside 0/8 and 0/12.",
+        "seven-journal": "Seven more kills moved both new counters together.",
+        "ruins-xp": "The Elder paid 60 gold and 120 XP once the crew was safe.",
+        "ac-journal": "AC landed the final hit. The Gate Trial reads 1/1.",
+        "bc-journal": "BC hit the same dummy first but stayed at 0/1.",
+        "ac-out": "AC enters Finkeep Courtyard after collecting the reward.",
+        "bc-barrier": "The same gate stays closed for BC.",
+        "ac-catch": "A Reed Darter for AC on the first cast.",
+        "bc-catch": "At the next square BC gets NO BITE.",
+        "packed": "The HUD reads 15P in the crowded Training Grounds.",
+        "room-full": "AC waits with ROOM FULL / RETRYING.",
+        "accepted-15": "AC enters automatically after a place opens.",
+        "invalid": "FDA reached the intended tile after an invalid response and retry.",
+        "before-logout": "BEA at the crossroads before quitting.",
+        "bea-rejoin": "BEA returns to the same card in the leader’s color.",
+        "prior-night": "FDA stands at the end of the open drawbridge.",
+        "nightfalls": "At nightfall, FDA is back on shore with a fishing prompt.",
+        "fenris-directions": "Bash gives two directions and a visual target.",
+        "close": "The gold wolf advances into the pool of light.",
+        "reward-drop": "The night hunt dropped five silver, a Fenris Claw and two other stacks.",
+        "fenris-credit": "Hunt for Fenris is ready, with 1/1 credited.",
+        "mountain-pay": "Bash pays 80 gold and 160 XP for the mountain trail.",
+        "armor-after": "ADA’s Combat page with 1 armor.",
+        "armory-ada": "Chrome, ADA’s Armory profile with 0 armor.",
+        "bea-armor": "BEA’s Combat page with 1 armor.",
+        "armory-bea": "Chrome, BEA’s Armory profile with 0 armor.",
+        "legs-real": "Gray Pants in the legs slot, at 20/20 durability.",
+        "boss-pay": "Bash pays 500 XP, two silver and Gray Pants.",
+        "claw-detail": "The epic claw is a material. It has no Equip action.",
+        "pants-info": "The bag offered one point of armor and an Equip action.",
+        "worn": "The cartridge confirms the legs slot is equipped.",
+        "shore-join2": "The party invitation and fishing prompt are both visible.",
+        "cast2": "One 150 ms press turned FDA white and cast the line.",
+        "pre-3": "FDA starts on the bridge centerline.",
+        "menu-3": "The third tap selects HEAL ME.",
+        "said-3": "The message appears and the white priest is one card east.",
+        "said-4": "Cycling back to COME HERE also returns FDA to the center.",
+        "call-a": "ADA sees the white priest call COME HERE.",
+        "call-b": "The same phrase and speaker on BEA’s client.",
+        "call-c": "FDA sees the outgoing phrase above the map.",
+        "priest-after": "After a relaunch FDA kept the party and saved position.",
+        "learn-five": "At level 5 the mage trainer still offered no moves.",
+        "quickafter": "Two ranks of Quick Casting used the last two points.",
+        "reset-tree": "Reset Talents returned four unspent points.",
+        "wrong-mage": "The last word of FIND YOUR OWN TRAINE is cut short.",
+        "bench-next": "C is the last visible invitation.",
+        "bench-missing": "The selection continues but the cursor is gone.",
+        "bench-invisible": "Enter invited CB, a name absent from the list.",
+        "roster-leave": "One more step reveals no Leave option.",
+        "roster-left": "Enter on the last invisible row left the party.",
+        "d-still-c": "With C gone, D still sees INVITE C highlighted above Leave Party.",
+        "d-after-change": "Enter removes D from the two-person party.",
+        "still-c": "Earlier, A highlighted C while B was leaving the room.",
+        "small-mismatch": "The reply names D.",
+        "d-received": "D’s own screen confirms receipt.",
+        "still-b": "A has B highlighted. AA has already gone offline.",
+        "shift-result": "After AA disappears, the same selection sends to BA.",
+        "shift-target": "BA receives the invitation on a separate emulator.",
+        "fenris-bare": "Before the reward, the second bite left 87 HP.",
+        "fenris-geared": "After equipping the pants, Fenris still takes five per bite.",
+        "bitten-five": "At level 5, standing beside an ordinary wolf costs two HP per bite.",
+        "repeat-done": "The journal again shows Six Yellow Perch at 6/6.",
+        "repeat-paid": "A second delivery paid 60 gold and 120 XP.",
+        "near-five": "ADA reaches the card west of a wolf at level 5. Health reads 98.",
+        "hud-224841-14": "Level 5 announcement, 63.750 s into the recording.",
+        "hud-224841-15": "The very next sample names Bash.",
+        "hud-231738-11": "Briarwood, 45.375 s into the level 6 recording.",
+        "hud-231738-13": "Two frames later a silver drop occupies the whole line.",
+        "peace-six": "The living wolf stands beside ADA for over six seconds. HP rises from 86 to 88.",
+        "again-six": "Walking back after stepping away leaves the wolf calm. HP reaches 90.",
+        "half-six": "At the lake, two bites cost 40 health for another 36 XP kill.",
+        "beside-six": "The wolf returns to its spot beside the level 6 mage.",
+        "reed-again": "Reed offers Six Yellow Perch again after the last unique turn-in.",
+        "south-arch": "BEA lines up with the right-hand south gate.",
+        "south-pair": "The right-hand arch leads back to Training Grounds.",
+        "north-arch": "The right lane at the top of the courtyard.",
+        "north-pair": "The other leaf also reaches the village.",
+        "living-grave": "BEA can walk into the graveyard alive. The trees and path keep their color.",
+        "reverse-den": "The north gate in Briarwood reaches the southern edge of Fenris Den.",
+        "priest-hit": "FDA breaks a dummy four cards away with three upward shots.",
+        "priest-coin": "The priest received the same first reward as the warrior and mage.",
+        "combat-home": "The wolf’s pursuit prevents Return Home.",
+        "ghost-home": "Return Home explains that spirits need their bodies.",
+        "spirit-logged": "A restarted client shows BEA one step west of the body.",
+        "short-restore": "The first visible health is 4.",
+        "rise-lake": "Restarting farther away restored 13 HP.",
+        "normal-risen": "The uninterrupted control shows 50 HP at the same spot.",
+        "escape-risen": "A second continuous recovery restored 50 HP.",
+        "escape-walk": "Escaping west along the southern shore left 30 HP.",
+        "dead-return-after": "After the first restart, BEA is still a spirit in the village.",
+        "body-found": "A small black marker identifies the body at the far shore.",
+        "living-block": "The priest stands between BEA and the only exit.",
+        "grave-second-test": "Holding right for 1.4 seconds leaves BEA beside the priest.",
+        "clear-grave": "Once the priest moves, BEA reaches the village.",
+        "corner-gate": "A mage parked at the west gate blocks the road to Briarwood.",
+        "step-away": "The mage moves up one card.",
+        "through-gate": "The warrior can now cross to Briarwood.",
+        "after-bag": "A stack of three Reed Darters before the test.",
+        "discard-ask": "The warning covers all three fish, with Destroy selected.",
+        "safe-return": "Clear leaves all three fish in the bag.",
+        "use-full": "The Use command refused to spend a fish at full health.",
+        "dee-saved": "BEA and DEE share a profile. New characters fill the first free row.",
+        "dee-empty": "The new priest’s bag starts empty.",
+        "dee-sheet": "A separate level 1 character with zero XP.",
+        "dee-paid": "Vale paid the priest separately for the trial.",
+        "dee-xp": "DEE’s total after the shared fight was 86 XP.",
+        "pool-restored": "BEA returned to the exact pool bank after switching back.",
+        "darters-saved": "The warrior’s three fish stayed on the first character.",
+        "pool-fish": "Reed Darter appeared by name above the courtyard pool.",
+        "dee-dummy": "Three ranged shots broke the dummy in the dark.",
+        "dwarf-dark": "Dwarf priest at (13,9). Two yellow eyes are visible on the far right.",
+        "human-dark": "Human priest, same spot and night. The shadow conceals the wolf.",
+        "dwarf-near": "From (15,8) the eyes resolve into a large gray wolf.",
+        "joint-dwarf": "Two priests wait on the east bank outside a shared party.",
+        "joint-fire-a": "FDA took the bites. Both priests hit from the same line.",
+        "joint-end-b": "Only DEE got the silver notification.",
+        "fda-unpaid": "After three hits and two bites, FDA still had the trial’s 20 XP.",
+        "pack-priest": "The blue warrior and white priest start in the same party.",
+        "pack-start": "The lake wolf has closed on BEA.",
+        "pack-mid": "BEA at 40 HP after three hits and three bites.",
+        "pack-end": "The warrior got no reward message.",
+        "dee-priest": "Creation calls the priest a healer.",
+        "dee-moves": "The dwarf priest has no listed moves.",
+        "fda-moves": "The human priest has the same empty list.",
+        "fda-tree": "Gentle Touch offers a healing bonus in the talent tree.",
+        "pair-ability": "Key 5 reports only one spell.",
+        "pair-hurt": "The party warrior has 40 HP after the fight.",
+        "pair-end": "After two aimed presses the warrior has recovered one HP.",
+        "pack-end-b": "The priest finished first and got a silver and a health potion.",
+        "pack-warrior-xp": "BEA remained on 20 XP after taking all three bites.",
+        "pack-priest-xp": "FDA advanced to 86 XP.",
+        "reverse-end": "The other order paid BEA a silver and a wolf pelt.",
+        "reversed-xp": "BEA advanced to 86 XP.",
+        "other-xp": "This time FDA stayed at 86 XP.",
+        "darter-used": "Once wounded, the warrior could use a darter to recover three HP.",
+        "darter-two": "One use reduced the stack to two.",
+        "bea-moves": "The warrior’s Moves page lists Power Strike.",
+        "party-again": "The blue warrior and white priest are together on the south shore.",
+        "stance-on": "Defensive selected at the lake.",
+        "reverse-start": "The defensive trial began at 93 HP.",
+        "reverse-mid": "BEA dropped to 33 after the third bite.",
+        "stance-two": "Offensive selected after recovering with a fish.",
+        "offense-warrior": "The offensive trial began at 89 HP.",
+        "offense-end": "BEA dropped to 29 after the third bite.",
+        "seven-prev": "Briarwood, the last frame before the banner. ADA is still level 6.",
+        "seven-hud": "Seven consecutive frames at 30 fps show LEVEL UP LV7.",
+        "seven-next": "The next sample reports silver and a health potion.",
+        "seven-sheet": "The next ordinary wolf paid 12 XP. The level 7 sheet now reads 31 / 4500.",
+        "title-repeat": "The game title above v0.2.0 reads PARALLELIA.",
+        "tale-1": "PARALLELIA appears twice in the opening story.",
+        "overview-name": "Realm Overview in Chrome. The upper left reads PARALELLIA.",
+        "tale-back": "Left from The Moth returns to The Lorefolk.",
+        "tale-3": "The Moth raises the first question about travel between realms.",
+        "tale-4": "The Crimson Forest page places the threat south of Finkeep.",
+        "tale-5": "The final page leads directly to the training grounds.",
+        "end-book": "After the fifth page the local PLAYTEST realm is available.",
+        "three-heroes": "Three occupied slots with distinct names, races and classes.",
+        "elf-out": "The new elf starts in the training grounds.",
+        "elf-sheet": "E5E is a Wise elf mage with 0 / 400 XP.",
+        "elf-stats": "The Wise mage has 12 Intelligence.",
+        "saved-three": "BEA had an inn. The elf on the same profile still needs to bind a home.",
+        "three-again-slots": "On the next launch all three characters are still selectable.",
+        "journal-restored": "BEA’s two hunts survive a restart and a switch to the elf.",
+        "abandon-ask": "Keep Quest is the selected action when trying to abandon a hunt.",
+        "journal-kept": "Backing out leaves the hunt alongside the village request.",
+        "other-journal": "FDA also returned to both hunts at zero after relaunching.",
+        "independent-hunt": "Three priest kills in Pine Hollow advance both counters.",
+        "ally-idle": "The warrior stayed at 0/8 and 0/2 in the village.",
+        "priest-journal": "FDA has 6/8 and 2/2 after clearing Forest Entrance.",
+        "warrior-journal": "BEA reached 3/8 and 2/2 in Briarwood.",
+        "priest-elder": "The Elder marks the ready job with a question mark.",
+        "elder-settle": "The Elder gives FDA 10 gold and 20 XP.",
+        "edge-wolves": "BEA reached 8/8 and 2/2 after a third pack.",
+        "warrior-pay": "Bash gives BEA 50 gold, 100 XP and a potion.",
+        "warrior-remaining": "BEA still has A Village Request ready to turn in.",
+        "fda-remaining": "FDA has Bash’s hunt at 6/8. The other hero’s turn-in did not remove it.",
+        "edge-before": "Before learning Sharp Edge, BEA’s damage rate is 18.",
+        "edge-one": "BEA spends the only available point on Sharp Edge.",
+        "edge-after": "The combat sheet immediately shows 19 damage rate. Ordinary wolves still take three hits.",
+        "gentle-one": "FDA learns Gentle Touch, spending one point for +2 Healing.",
+        "heal-three": "Healing is visible on the combat sheet.",
+        "heal-five": "The next page after Talents still lists no special moves.",
+        "hurt-late": "BEA at 89 HP beside the level 2 priest in Briarwood.",
+        "heal-key2": "Even after learning Gentle Touch, key 5 only reports one spell.",
+        "heal-end2": "After three shots toward the warrior, BEA is at 90 HP.",
+        "talent-armory-bea": "Chrome Armory at 768 XP shows BEA with 0 Armor and 18 Damage rate. The cartridge still reads 1 and 19 after reconnect.",
+        "perch-act": "After accepting with six perch already in the bag, the marker is ready for turn-in.",
+        "perch-first": "The third delivery of six perch still pays 60 gold and 120 XP.",
+        "bank-again": "Back at the water, Reed’s exclamation point has already returned.",
+        "span-pre-a": "A and B before nightfall, two spaces apart on the same lane.",
+        "span-pre-b": "B is closest to the bank. A is at the far end.",
+        "shore-idle-a": "After the drawbridge lifts, 02P is visible but there is only one figure on the bank.",
+        "shore-rejoin-a": "A rejoined in the same spot. The bank still shows one figure.",
+        "two-shore-b": "After B presses Right, both figures are visible again.",
+        "same-cast-a": "A’s line is in the water from the shared bank tile.",
+        "shore-catch-a": "A caught a Reed Darter.",
+        "shore-catch-b": "B caught a Silver Pike from the same water.",
+        "shore-a-bag": "A’s bag contains the Reed Darter after relaunch.",
+        "shore-b-bag": "Only B has the Silver Pike.",
+        "fenris-seven-a": "On circuit five, Fenris and both ordinary wolves are back in the den.",
+        "fenris-seven-c": "FENRIS remains visible while the wolf closes on the level 7 mage.",
+        "fenris-seven-e": "The gold wolf has fallen. ADA has 73 HP and the last ordinary wolf remains.",
+        "after-circuits": "Back on the bank after five circuits. The fishing prompt returns.",
+        "bridge-bank-before": "Three warriors just before dusk. A is already on the bank. B and C stand on the two different bridge lanes.",
+        "bridge-stack": "A sees two figures and 03P. A and C share the left spot and B has the right.",
+        "bridge-third": "From B’s side, only one gray figure is visible on the left.",
+        "bridge-clear": "C moves north from the bank and all three player figures are visible again.",
+        "day-early": "At 00:40:06.178 UTC, C sees the bridge in daylight.",
+        "day-late": "Four milliseconds earlier, A sees water at night with ENTER TO FISH.",
+        "day-menu": "B has put the bag away. It is still dark on the right bank.",
+        "day-a-seven": "Daylight reaches A before the planks. The prompt still says ENTER TO FISH.",
+        "day-bridge": "A’s bridge is now down. The fishing prompt is gone.",
+        "day-step": "The fourth Down press puts A on the bridge.",
+        "day-step-other": "C also sees A one row onto the bridge.",
+        "bridge-closed-late": "At 00:35:02.981 UTC, A still sees the bridge down after dusk.",
+        "bridge-closed-early": "At 00:35:02.983 UTC, C sees the moat instead.",
+        "lanes-before": "In the control case A and B are on different bridge lanes and C stands clear of both landing cards.",
+        "lanes-after": "All three figures remain distinct at night. Both return tiles were free.",
+        "lanes-planks": "5.76 seconds after dusk, C sees both warriors back on land while the bridge is still down.",
+        "lanes-water": "At the same time A sees water. The figures agree even though the terrain does not.",
+        "crossing-motion": "A and B walk south in adjacent lanes as the bridge opens.",
+        "crossing-duo": "The same movement from B’s side.",
+        "crossing-a": "A sees both warriors on planks at the far end, +8.555 seconds from dawn.",
+        "crossing-b": "B also sees a continuous road, +8.558 seconds.",
+        "crossing-moat": "C sees the warriors at the far end, over the wall with no planks under them, +8.560 seconds.",
+        "crossing-restored": "C has caught up. Both figures are still on the far end."
+      },
+      "network": [
+        {
+          "title": "One room, twenty clients",
+          "copy": "All 20 heroes could be created. Fifteen entered and five waited. When the first five clients quit, all five waiting clients entered automatically after presence expired. No HTTP error appeared in the cohort log.",
+          "shots": [
+            "room-full",
+            "accepted-15"
+          ],
+          "topic": "Realm and recovery"
+        },
+        {
+          "title": "A party at the crossroads",
+          "copy": "BEA invited ADA at the village crossroads. Both clients agreed on blue for BEA and red for ADA. YES and its speaker marker appeared on both screens. When both players stepped onto the middle card together, the server saved both there in three trials. They separated again on the next moves.",
+          "shots": [
+            "said",
+            "heard"
+          ],
+          "topic": "Party and chat"
+        },
+        {
+          "title": "Shared dummy, separate journals",
+          "copy": "After the crowd dispersed, two warriors took Vale’s trial together. BC hit first. AC struck twice and received the only credit. AC passed through the gate after turning in, while BC remained outside.",
+          "shots": [
+            "ac-journal",
+            "bc-journal",
+            "ac-out",
+            "bc-barrier"
+          ],
+          "topic": "Quests and combat"
+        },
+        {
+          "title": "The same stretch of moat",
+          "copy": "AC caught four fish in four paired attempts. BC missed the first, then both caught fish together in each of the last three rounds. We saw no resource lockout.",
+          "shots": [
+            "ac-catch",
+            "bc-catch"
+          ],
+          "topic": "Fishing"
+        },
+        {
+          "title": "Interrupted play",
+          "copy": "During a local restart FDA walked down two tiles. After reconnecting, the server saved both steps. A delayed reply took 721 ms. An invalid reply triggered a retry of move 008, then move 009 reached the intended tile. BEA’s party color and exact position survived a client exit and realm restart. ADA reconnected in the inn with 4,049 XP, 385 gold and the same Armory inventory. Only health changed, from 91 to 92 during regeneration.",
+          "shots": [
+            "before-logout",
+            "bea-rejoin"
+          ],
+          "topic": "Realm and recovery"
+        },
+        {
+          "title": "A single key does two jobs",
+          "copy": "The invitation and fishing prompt competed for Enter. FDA joined the party and cast on all three attempts, even with a 100 ms tap. Clear declined without a cast. See PT-008.",
+          "shots": [
+            "shore-join2",
+            "cast2"
+          ],
+          "topic": "Party and chat"
+        },
+        {
+          "title": "Three screens, one speaker",
+          "copy": "Blue BEA, red ADA and white FDA agreed on who said COME HERE. The priest’s party and location survived a relaunch. Cycling phrases also exposed a one-card drift (PT-009).",
+          "shots": [
+            "call-a",
+            "call-b",
+            "call-c",
+            "priest-after"
+          ],
+          "topic": "Party and chat"
+        },
+        {
+          "title": "When the list changes",
+          "copy": "With the menu open we closed a client and let presence expire. A had selected B. The invitation went to BA. A second test with four players repeated the mix-up. With three players the same sequence dissolved a party.",
+          "shots": [
+            "still-b",
+            "shift-result",
+            "shift-target",
+            "d-after-change"
+          ],
+          "topic": "Party and chat"
+        },
+        {
+          "title": "Two priests after dark",
+          "copy": "From the same shoreline card DEE saw a pair of yellow eyes that FDA could not see. Both priests could hit the wolf. The dwarf’s early warning was the clearest difference between them.",
+          "shots": [
+            "dwarf-dark",
+            "human-dark"
+          ],
+          "topic": "Quests and combat"
+        },
+        {
+          "title": "Who gets the reward?",
+          "copy": "The warrior and priest each hit the same wolf three times. The warrior took all the bites. Only the last hit earned XP. Reversing the order transferred all 66 XP and the loot to the warrior.",
+          "shots": [
+            "pack-end-b",
+            "reverse-end"
+          ],
+          "topic": "Quests and combat"
+        },
+        {
+          "title": "Different rewards on the same road",
+          "copy": "Both party members accepted the same jobs and restarted. After three kills by FDA, the distant BEA still had zero. FDA returned to the Elder. BEA went to Bash. Neither turn-in removed the other player’s quest.",
+          "shots": [
+            "independent-hunt",
+            "ally-idle",
+            "fda-remaining",
+            "warrior-remaining"
+          ],
+          "topic": "Quests and combat"
+        },
+        {
+          "title": "Two lines at one spot",
+          "copy": "At dusk the bridge deposited two warriors on one card. Both cast from that same spot. B’s request reached the server 416 ms before A’s. Two fish were awarded and each went to the correct bag. Rejoining preserved the collision until B stepped aside.",
+          "shots": [
+            "span-pre-a",
+            "shore-idle-a",
+            "same-cast-a",
+            "shore-catch-a",
+            "shore-catch-b",
+            "shore-a-bag",
+            "shore-b-bag",
+            "two-shore-b"
+          ],
+          "topic": "Fishing"
+        },
+        {
+          "title": "A crowded landing",
+          "copy": "At dusk, A waited on the bank while B and C stood on different lanes. C landed on A. B was safe in the other lane. The counter stayed at three, but only two silhouettes were visible until C moved. With both landing spots free all three stayed visible.",
+          "shots": [
+            "bridge-bank-before",
+            "bridge-stack",
+            "bridge-third",
+            "bridge-clear",
+            "lanes-before",
+            "lanes-after"
+          ],
+          "topic": "Drawbridge"
+        },
+        {
+          "title": "Two versions of dawn",
+          "copy": "At the same instant, C saw planks and A still saw water. Within one six-second window the view went from night to a bright fishing spot, then a blank map, then a usable bridge. Only the last of four Down presses moved A.",
+          "shots": [
+            "day-early",
+            "day-late",
+            "day-a-seven",
+            "day-bridge",
+            "day-step",
+            "day-step-other"
+          ],
+          "topic": "Drawbridge"
+        },
+        {
+          "title": "Two walkers, one observer",
+          "copy": "Both walkers reached the far edge in under five seconds. C put away the bag and saw where they had gone. The road under them took another seven seconds to appear. All three positions stayed correct.",
+          "shots": [
+            "crossing-motion",
+            "crossing-duo",
+            "crossing-a",
+            "crossing-b",
+            "crossing-moat",
+            "crossing-restored"
+          ],
+          "topic": "Drawbridge"
+        }
+      ],
+      "waves": [
+        [
+          2,
+          2,
+          0,
+          70.05,
+          106.27
+        ],
+        [
+          5,
+          5,
+          0,
+          141.8,
+          227.8
+        ],
+        [
+          10,
+          10,
+          0,
+          258.56,
+          447.44
+        ],
+        [
+          15,
+          15,
+          0,
+          357.66,
+          665.85
+        ],
+        [
+          20,
+          15,
+          5,
+          374.26,
+          708.29
+        ]
+      ],
+      "load": "Ten synchronized rounds per cohort. Each client polled twice and attempted eight moves. The 20-player median and p95 include FULL replies. Five clients were refused each round. A previously refused player entered after presence expired. Two HTTP attackers also reproduced final-hit credit. Replaying a fishing serial returned the same result. A repeat simulation with 20 clients admitted 15, completed all 120 possible moves and measured a p95 of 712.25 ms.",
+      "emulators": [
+        [
+          2,
+          2,
+          0,
+          63.29,
+          87.32
+        ],
+        [
+          5,
+          5,
+          0,
+          66.2,
+          99.81
+        ],
+        [
+          10,
+          10,
+          0,
+          72.35,
+          151.58
+        ],
+        [
+          15,
+          15,
+          0,
+          121.84,
+          195.98
+        ],
+        [
+          20,
+          15,
+          5,
+          84.66,
+          235.72
+        ]
+      ],
+      "timing": "Every client ran its own ROM, SD profile and FujiNet process. Each row covers movement, polls and retries between the start and movement checkpoints. The server timed 54, 112, 225, 422 and 480 play requests respectively. These figures exclude emulator input and rendering time. We sent keys to all clients. At the two largest steps, 14 profiles submitted movement requests during each sample.",
+      "experience": {
+        "period": "From the first lesson through Bash’s final reward. The bars show XP earned at each level.",
+        "rows": [
+          {
+            "level": 1,
+            "kills": 6,
+            "combat": 396,
+            "quest": 30
+          },
+          {
+            "level": 2,
+            "kills": 9,
+            "combat": 584,
+            "quest": 340
+          },
+          {
+            "level": 3,
+            "kills": 19,
+            "combat": 1157,
+            "quest": 220
+          },
+          {
+            "level": 4,
+            "kills": 40,
+            "combat": 1920,
+            "quest": 170
+          },
+          {
+            "level": 5,
+            "kills": 15,
+            "combat": 574,
+            "quest": 780
+          }
+        ],
+        "note": "89 kills and 14 quest rewards totaled 6,171 XP. At level 4, combat supplied 92% of the XP. The named hunt shifted that balance at level 5."
+      },
+      "verdict": "I wanted to go back for Fenris. The gold silhouette, the climb through the forest and Bash’s reward gave the trip a clear ending. I would have stopped there. The longest stretch with no clear goal came earlier, when 39 kills stood between the copper jobs and level 5.",
+      "progression": {
+        "intro": "ADA reached level 5 in 34m 03s. Bash paid for the last of 14 distinct quests at 41m 25s. Select a row for the XP, kills and time behind it.",
+        "timing": "Elapsed time starts at the first controller input. It includes reading, interruptions, other tests and waiting for spawns. These are times for this run with assisted inputs. The first level change comes from the sixth kill in the realm log. Later times use half-second database samples.",
+        "levels": [
+          {
+            "level": 1,
+            "kills": 6,
+            "combat": 396,
+            "unique": 2,
+            "first": 30,
+            "deliveries": 0,
+            "repeat": 0,
+            "seconds": 312.871,
+            "title": "The gate opens",
+            "note": "Vale’s two jobs and six 66 XP kills made the first level. One wolf could count toward three active hunts."
+          },
+          {
+            "level": 2,
+            "kills": 9,
+            "combat": 584,
+            "unique": 4,
+            "first": 340,
+            "deliveries": 0,
+            "repeat": 0,
+            "seconds": 845.172,
+            "title": "A detour to the water",
+            "note": "Fenris paid 80 XP. The three village jobs and Reed’s first delivery added 340. I bought a pole and tried different spots before heading back."
+          },
+          {
+            "level": 3,
+            "kills": 19,
+            "combat": 1157,
+            "unique": 3,
+            "first": 220,
+            "deliveries": 0,
+            "repeat": 0,
+            "seconds": 1239.855,
+            "title": "The same trail, a new story",
+            "note": "The Elder’s delivery, Bash’s census and The Copper Mines paid another 220 XP. Combat supplied the rest, including 77 for Fenris."
+          },
+          {
+            "level": 4,
+            "kills": 40,
+            "combat": 1920,
+            "unique": 2,
+            "first": 170,
+            "deliveries": 0,
+            "repeat": 0,
+            "seconds": 2043.087,
+            "title": "Forty kills in one level",
+            "note": "The first kill finished a counter. After collecting both rewards I needed 1,855 XP. The next 39 kills each paid 48."
+          },
+          {
+            "level": 5,
+            "kills": 15,
+            "combat": 574,
+            "unique": 3,
+            "first": 780,
+            "deliveries": 0,
+            "repeat": 0,
+            "seconds": 2485.252,
+            "title": "The hunt for Fenris",
+            "note": "Revisiting Bash turned a familiar silhouette into a goal. Three new jobs paid 780 XP, including 500 for the named hunt. This row ends at the reward, partway through level 5.",
+            "label": "L5 hunt"
+          }
+        ],
+        "observations": [
+          {
+            "title": "The longest gap before level 5",
+            "copy": "After The Copper Bell there was no new job until 4,800 XP. The journal stayed empty for 12m 26s. The 39th wolf finally brought Bash back onto the screen.",
+            "shots": [
+              "bell-pay",
+              "five-kill"
+            ]
+          },
+          {
+            "title": "Why I went back to Bash",
+            "copy": "The gold wolf was easy to spot at level 2. At level 5, Bash finally gave me a reason to track it down. Nine hits filled the journal counter. Returning to town paid 500 XP, two silver and a first piece of armor.",
+            "shots": [
+              "fenris-directions",
+              "fenris-credit",
+              "boss-pay",
+              "pants-info",
+              "worn"
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

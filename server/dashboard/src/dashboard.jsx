@@ -6,6 +6,7 @@ import { Armory } from "./armory";
 import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
 import { Features } from "./features";
+import { Playtesting } from "./playtesting";
 
 const glyphs = {
   tower: [
@@ -209,11 +210,12 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory", "Beta keys"];
+const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Beta keys"];
 const tabHash = tab => "#" + tab.toLowerCase().replaceAll(" ", "-");
 
 function currentRoute() {
   const hash = window.location.hash;
+  if (hash.startsWith("#playtesting/")) return { view: "Playtesting", name: hash.slice(13) };
   if (hash.startsWith("#armory/")) return { view: "Armory", name: hash.slice(8).toUpperCase() };
   return { view: tabs.find((tab) => hash === tabHash(tab)) ?? "Overview" };
 }
@@ -259,6 +261,8 @@ function App() {
       <main>
         {view === "Beta keys" ? (
           <BetaKeys />
+        ) : view === "Playtesting" ? (
+          <Playtesting route={name} />
         ) : view === "Armory" ? (
           <Armory name={name} realm={data} presenceAvailable={!!data && !failed} />
         ) : view === "Features" ? (

@@ -232,6 +232,11 @@ Open **Armory** at `/dashboard#armory` to see a hero’s cartridge sprite, level
 progress, attributes, combat stats, and inventory. Choose **Find character** to
 browse saved heroes or search by name. Each character has a shareable profile link.
 
+Open **Playtesting** at `/dashboard#playtesting` for the latest field report,
+emulator screenshots, scorecards, reproducible findings and a comparison with
+vanilla World of Warcraft starting zones. The [playtesting guide](playtesting/README.md)
+explains how to run the isolated lab and add another report.
+
 ## Starting this project with Claude
 
 Open Claude Code in the repo and paste:

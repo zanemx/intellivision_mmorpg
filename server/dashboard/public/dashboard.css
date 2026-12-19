@@ -932,10 +932,10 @@ footer i {
   .armory-identity { padding-block: clamp(24px, 3.5vw, 44px); }
   .armory-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 880px) {
+@media (max-width: 960px) {
   .bar { height: auto; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
-  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(5, auto); gap: 0; height: 44px; }
-  .dashboard-tabs a { justify-content: center; }
+  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(6, auto); gap: 0; height: 44px; }
+  .dashboard-tabs a { justify-content: center; white-space: nowrap; }
 }
 
 .beta { padding-bottom: 48px; }
@@ -975,6 +975,12 @@ footer i {
   .beta-row > div { margin-top: 6px; }
   .beta-row span:first-of-type::before { content: "Last sign-in · "; }
 }
-@media (max-width: 430px) {
-  .dashboard-tabs a { font-size: 12px; }
+@media (max-width: 550px) {
+  .dashboard-tabs { grid-template-columns: repeat(3, 1fr); height: auto; }
+  .dashboard-tabs a { font-size: 13px; min-height: 42px; }
+  .dashboard-tabs a[aria-current="page"] { background: #e7bf750b; }
+}
+@media (max-width: 350px) {
+  .brand { font-size: 11px; gap: 8px; }
+  .status { padding-inline: 6px; }
 }
