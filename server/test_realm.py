@@ -2785,7 +2785,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             # A regular wolf in the same den cannot satisfy the named hunt.
             db.execute("UPDATE player_positions SET area_id=9,x=112,y=32 WHERE player_id=%s", (pid,))
             post("play/9?fight=1&elite=1", token)
-            for serial in range(1, 13):
+            for serial in range(1, 31):  # Three hits on a regular wolf, then 27 on Fenris.
                 if serial == 4:
                     self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
                     db.execute("UPDATE player_positions SET x=40 WHERE player_id=%s", (pid,))
@@ -2827,13 +2827,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             poll = "play/9?fight=1&audio=1"
             self.assertEqual(post(poll, observer)[12:19], b"ODHIFD!")
             self.assertEqual(post(poll + "&elite=1", fighter)[12:19], b"ODHIfD!")
-            # Exercise a movement tick even when the nine requests take less than half a second.
+            # Exercise a movement tick even when the 27 requests take less than half a second.
             db.execute("UPDATE forest_wolves SET next_step=extract(epoch from now()) WHERE area_id=9")
-            for serial in range(1, 10):
+            for serial in range(1, 28):
                 db.execute("UPDATE characters SET attack_ready=0 WHERE name='HUNT'")
                 strike = f"play/9/40/32?fight=1&order=1&elite=1&h=HUNT&d=1&s={serial}"
                 reply = post(strike, fighter)
-                self.assertEqual(reply[10:12], b"60" if serial < 9 else b"61")
+                self.assertEqual(reply[10:12], b"60" if serial < 27 else b"61")
             self.assertEqual(reply[12:17], b"ODHI!")
             delay, = db.execute("""SELECT round(next_step * 1000)::bigint - vitals_ms
                 FROM forest_wolves, room_presence JOIN characters USING(player_id)
@@ -2859,7 +2859,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE forest_wolves SET next_step=extract(epoch from now())-.05 WHERE home_x=5")
             self.assertEqual(post(poll + "&elite=1", observer)[12:19], b"ODHIfD!")
             self.assertEqual(db.execute("SELECT health,death_count FROM forest_wolves WHERE home_x=5").fetchone(),
-                             (18, 1))
+                             (54, 1))
 
     def test_objective_counts_and_room_death_audio(self):
         with TemporaryDirectory() as folder:

@@ -2,8 +2,8 @@ id: fenris
 name: Fenris
 sprite: assets/sprites/monsters/forest_wolf.png
 level: 5
-max_health: 18
-attack: 5
+max_health: 54
+attack: 10
 respawn_seconds: 600
 loot_table_id: fenris
 skinnable: true

@@ -258,20 +258,20 @@ class ForestTest(unittest.TestCase):
         hero = Hero((5, 4), 1, 100, 17)
         den.heroes[1] = hero
         den.advance(0)
-        self.assertEqual((elite.health, elite.target, hero.health), (18, 1, 95))
-        for hit in range(9):
+        self.assertEqual((elite.health, elite.target, hero.health), (54, 1, 90))
+        for hit in range(27):
             self.assertEqual(den.attack(hero.pos, 1, 0, 1, 1, hit * .5), 6)
-            self.assertEqual(elite.health, 16 - hit * 2)
-        self.assertEqual(elite.next_step, 604)
+            self.assertEqual(elite.health, 54 - (hit + 1) * 2)
+        self.assertEqual(elite.next_step, 613)
         den.heroes.clear()
-        den.advance(603.999)
+        den.advance(612.999)
         self.assertEqual(elite.health, 0)
         den.bystanders.add(elite.home)
-        den.advance(604)
+        den.advance(613)
         self.assertEqual(elite.health, 0)
         den.bystanders.clear()
-        den.advance(604.5)
-        self.assertEqual((elite.pos, elite.health, elite.target), (elite.home, 18, None))
+        den.advance(613.5)
+        self.assertEqual((elite.pos, elite.health, elite.target), (elite.home, 54, None))
 
     def test_wolf_drop_rates_and_hud(self):
         # Every kill drops coin; items are occasional.

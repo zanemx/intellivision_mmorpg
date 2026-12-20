@@ -23,7 +23,7 @@ village road north to Forest Entrance. Its east trail leads to Grobers Lake.
 From Forest Entrance, head north to **Pine Hollow** or west to **Briarwood**.
 Both trails lead to **Fenris Den** in the northwest. Look for the
 [gold wolf and FENRIS on the HUD](docs/screenshots/fenris.png).
-He takes nine hits, bites for five health and returns ten minutes after defeat.
+He has 54 health (27 standard hits), deals 10 damage per bite and returns ten minutes after defeat.
 Ordinary wolves take three hits and return after three minutes.
 
 Starting at level 5, turn in **The Mountain Expedition** to Bash to unlock
