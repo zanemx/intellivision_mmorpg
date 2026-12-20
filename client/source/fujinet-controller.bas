@@ -37,7 +37,7 @@
     DIM #cell_style(440), #room_art(2012)
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(21)  ' a corner box saves at most 21 cards
-    DIM #ls_cell(2), #ls_r(2), #ptorch(3), #tmx(7)  ' party torches lighting this room (page 4)
+    DIM #ls_cell(2), #ls_r(2), #ptorch(3), #tmx(7), #tmy(7)  ' party torches lighting this room (page 4)
     DIM #pad_q(2), #corpse_d(8)
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
@@ -2470,10 +2470,12 @@ title:
     DEFINE 59,3,big_bitmaps3 : WAIT
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
+    ' The moths start off screen and fly in one by one while the title forms.
+    FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = tm_start(#moth_i) : #tmy(#moth_i) = tm_y(#moth_i) : NEXT #moth_i
     ' The letters grow out of the dark a card at a time, in scattered order...
     FOR #ly = 0 TO 56
         #lq = big_order(#ly) : #lc = 6 : GOSUB big_card
-        WAIT
+        GOSUB title_moths : WAIT
     NEXT #ly
     ' ...then a white glint sweeps across them and the border flashes.
     FOR #lx = 0 TO 22
@@ -2482,12 +2484,11 @@ title:
             IF #ly = #lx OR #ly + 1 = #lx THEN #lc = 7 : GOSUB big_card
             IF #ly + 2 = #lx THEN #lc = 6 : GOSUB big_card
         NEXT #lq
-        WAIT : WAIT
+        GOSUB title_moths : WAIT : GOSUB title_moths : WAIT
     NEXT #lx
-    BORDER 7 : FOR #lx = 1 TO 3 : WAIT : NEXT #lx
-    BORDER 6 : FOR #lx = 1 TO 4 : WAIT : NEXT #lx
+    BORDER 7 : FOR #lx = 1 TO 3 : GOSUB title_moths : WAIT : NEXT #lx
+    BORDER 6 : FOR #lx = 1 TO 4 : GOSUB title_moths : WAIT : NEXT #lx
     BORDER 0
-    FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = tm_start(#moth_i) : NEXT #moth_i
 title_link:
     IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
         IF (PEEK(FN_LINK) AND 255) = 1 THEN GOTO title_ready
@@ -2508,30 +2509,51 @@ title_wait:
     FOR #moth_i = 0 TO 6 : SPRITE #moth_i,0 : NEXT #moth_i
     GOTO find_server
 
-' Seven moths at different heights, speeds, directions, drift and colors
-' (never the letters' yellow or the vine's greens). #tmx is in 1/8 pixels.
+' Seven moths at different speeds, directions, drift and colors (never the
+' letters' yellow or the vine's greens). #tmx is in 1/8 pixels over a
+' 256-pixel loop, of which 168-255 is off screen. Each time a moth leaves,
+' it waits off screen a varying while and comes back at a new height.
 title_moths: PROCEDURE
     #moth_t = #moth_t + 1
     FOR #moth_i = 0 TO 6
-        #pk = tm_speed(#moth_i)
+        #pk = tm_speed(#moth_i) : #moth_x = #tmx(#moth_i)
         IF #moth_i AND 1 THEN
-            IF #tmx(#moth_i) < #pk THEN #tmx(#moth_i) = #tmx(#moth_i) + 1408
-            #tmx(#moth_i) = #tmx(#moth_i) - #pk
+            ' Flying left: past the left edge it starts over off the right.
+            IF #moth_x < #pk THEN
+                GOSUB moth_reentry
+            ELSE
+                #moth_x = #moth_x - #pk
+            END IF
         ELSE
-            #tmx(#moth_i) = #tmx(#moth_i) + #pk : IF #tmx(#moth_i) >= 1408 THEN #tmx(#moth_i) = #tmx(#moth_i) - 1408
+            ' Flying right: leaving the right edge it waits, then wraps to the left.
+            #moth_x = #moth_x + #pk
+            IF #moth_x >= 2048 THEN #moth_x = #moth_x - 2048
+            IF #moth_x >= 1344 AND #moth_x < 1344 + #pk THEN
+                GOSUB moth_reentry
+            END IF
         END IF
+        #tmx(#moth_i) = #moth_x
         #pf = #moth_t / tm_rate(#moth_i) + #moth_i * 5
-        SPRITE #moth_i,$0200 + #tmx(#moth_i) / 8,$0100 + tm_y(#moth_i) + moth_bob(#pf AND 15) * tm_amp(#moth_i),tm_card(#moth_i) + ((#pf / 2) AND 1) * 8
+        SPRITE #moth_i,$0200 + #moth_x / 8,$0100 + #tmy(#moth_i) + moth_bob(#pf AND 15) * tm_amp(#moth_i),tm_card(#moth_i) + ((#pf / 2) AND 1) * 8
     NEXT #moth_i
     RETURN
 END
 
-' Per moth: start (1/8 px), speed (1/8 px a frame; odd moths fly left),
+' A new wait off screen (#moth_x, up to 64 px) and a new height for moth
+' #moth_i, mixed from the frame count (RANDOM's library doesn't fit).
+moth_reentry: PROCEDURE
+    #pf = #moth_t * 73 + #moth_i * 151
+    #moth_x = 1344 + (#pf AND 511) : #tmy(#moth_i) = 8 + (#pf / 8) % 86
+    RETURN
+END
+
+' Per moth: start off screen (1/8 px, timed so they arrive one by one while
+' the letters form), speed (1/8 px a frame; odd moths fly left), first
 ' height, drift, frames per drift step, card and color.
 tm_start:
-    DATA 0, 300, 700, 1000, 200, 1200, 520
+    DATA 1988, 1444, 1768, 1619, 1838, 1769, 1648
 tm_speed:
-    DATA 6, 4, 9, 5, 3, 7, 4
+    DATA 6, 4, 7, 5, 3, 5, 4
 tm_y:
     DATA 10, 26, 40, 54, 68, 80, 92
 tm_amp:
@@ -5175,7 +5197,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.26"
+    ASM @@version: STRING "v0.2.27"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
