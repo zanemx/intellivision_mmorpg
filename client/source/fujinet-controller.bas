@@ -44,7 +44,7 @@
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
-    DIM #wolves(28), #incoming_wolves(28), #gauge(32)
+    DIM #wolves(28), #incoming_wolves(28), #gauge(16)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4), #body_spr(4)
     DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
@@ -186,7 +186,7 @@ CONST STORY_PAGES = 5
     MODE 0,0,0,0,0
     CLS
     ' GRAM 0 fallback hero, 1-9 masonry, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
-    ' 26-33 health and energy bars and 34-38 bolt, float and catch (redefined in the world),
+    ' 26-29 health and energy bars, 30-33 free, 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
     ' (defined by show_splash), 53 eyes in the dark, 54-55 quest markers.
     DEFINE 0,10,hero_wall_bitmaps
@@ -3279,18 +3279,15 @@ END
 
 
 draw_gauges: PROCEDURE
-    ' Bars only, no numbers. GRAM 26 is a full card and 27 an empty one (the
-    ' track line alone); 28-29 hold the partial cards of your health and energy
-    ' bars (four cards each, map cells 1-4 and 15-18), 30-33 those of the party's.
-    #gauge(0) = 0 : #gauge(1) = $FFFF : #gauge(2) = $FFFF : #gauge(3) = $FF00
-    #gauge(4) = 0 : #gauge(5) = 0 : #gauge(6) = 0 : #gauge(7) = $FF00
-    FOR #g = 0 TO 5
-        GOSUB bar_px
-        #lc = fill_bits(#fill AND 7) * 257
-        #gauge(#g * 4 + 8) = 0 : #gauge(#g * 4 + 9) = #lc
-        #gauge(#g * 4 + 10) = #lc : #gauge(#g * 4 + 11) = $FF00
+    ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
+    ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
+    ' fill four cards each (map cells 1-4 and 15-18), the party's two.
+    FOR #g = 0 TO 3
+        #lc = fill_bits(#g * 2 + 2)
+        #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
+        #gauge(#g * 4 + 2) = #lc * 257 : #gauge(#g * 4 + 3) = #lc
     NEXT #g
-    DEFINE 26,8,#gauge
+    DEFINE 26,4,#gauge
     FOR #g = 0 TO 1
         FOR #lx = 0 TO 3
             GOSUB bar_card : ecell = 1 + #lx + #g * 14 : GOSUB overlay_art : GOSUB show_card
@@ -3300,7 +3297,7 @@ draw_gauges: PROCEDURE
 END
 
 ' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
-' #fill lit pixels out of #index cards (4 yours, 2 the party's).
+' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
 bar_px: PROCEDURE
     #val = #hp : #index = 4
     IF #g = 1 THEN #val = #energy
@@ -3313,19 +3310,18 @@ bar_px: PROCEDURE
             NEXT #lc
         END IF
     END IF
-    #fill = (#val * #index * 8 + 99) / 100 : IF #fill > #index * 8 THEN #fill = #index * 8
+    #fill = (#val * #index * 4 + 99) / 100 : IF #fill > #index * 4 THEN #fill = #index * 4
     RETURN
 END
 
-' #ecard for card #lx of bar #g: full, partial or empty, orange for health
-' and cyan for energy.
+' #ecard for card #lx of bar #g: a space when empty, else GRAM 26-29, orange
+' (10) for health and cyan (9) for energy.
 bar_card: PROCEDURE
     GOSUB bar_px
-    #ecard = 27
-    IF #lx < #fill / 8 THEN #ecard = 26
-    IF #lx = #fill / 8 AND (#fill AND 7) <> 0 THEN #ecard = 28 + #g
-    #ecard = #ecard * 8 + $1802  ' orange (10)
-    IF #g AND 1 THEN #ecard = #ecard - 1  ' cyan (9)
+    IF #fill <= #lx * 4 THEN #ecard = 7 : RETURN
+    #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
+    #ecard = (25 + #fill) * 8 + $1802
+    IF #g AND 1 THEN #ecard = #ecard - 1
     RETURN
 END
 
@@ -5179,7 +5175,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.25"
+    ASM @@version: STRING "v0.2.26"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
