@@ -446,17 +446,18 @@ paint_room:
 try_gate:
     ' The server checks the gate against our saved card, so sync first.
     IF #queued_steps OR #shot THEN GOTO sync_step
-    ' No question: bumping a gate goes through. The disc must be let go once
-    ' in the next room, so a held direction doesn't walk straight back out.
-    in_world = 0 : #release_disc = RELEASE_FRAMES
-    GOSUB door_box : GOSUB start_door
-preview_gate:
-    GOSUB loading_room
+    ' Ask where the gate leads while the room is still on screen, so a closed
+    ' gate only costs a message.
     target_x = gate_col * 8 : target_y = gate_row * 8
     request_kind = PREVIEW_GATE
     GOSUB fetch_map
     IF map_ok = 0 THEN GOTO gate_failed
     IF pending_area = area_id THEN GOTO gate_failed
+    ' No question: bumping a gate goes through. The disc must be let go once
+    ' in the next room, so a held direction doesn't walk straight back out.
+    in_world = 0 : #release_disc = RELEASE_FRAMES
+    GOSUB door_box : GOSUB start_door
+    GOSUB loading_room
 confirm_gate:
     request_kind = CROSS_GATE
     GOSUB api_post
@@ -479,15 +480,16 @@ confirm_gate:
     GOSUB retry_delay
     GOTO confirm_gate
 gate_failed:
-    GOSUB reset_world
-    #door_pending = 0
-    CLS
-    ASM CALL say_text
-    ASM DECLE $200 + 84, 7
-    ASM STRING "GATE CLOSED"
-    ASM DECLE 0
-    GOSUB retry_delay
-    GOTO return_to_map
+    ' The room stays as it is; GATE CLOSED joins the message stack. The disc
+    ' must be let go before the next bump asks again.
+    gate_request = 0 : #release_disc = RELEASE_FRAMES
+    FOR #pk = 0 TO 19 : #notice_text(#pk) = 32 : NEXT #pk
+    FOR #pk = 0 TO 10 : #notice_text(#pk) = gate_closed_text(#pk) : NEXT #pk
+    #notice_color = 7 : GOSUB push_notice
+    GOTO play
+
+gate_closed_text:
+    DATA 71,65,84,69,32,67,76,79,83,69,68  ' GATE CLOSED
 
 fetch_map: PROCEDURE
     map_ok = 0
@@ -5201,7 +5203,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.28"
+    ASM @@version: STRING "v0.2.29"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
