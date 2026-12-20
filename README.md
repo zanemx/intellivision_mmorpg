@@ -254,7 +254,7 @@ Both launchers join the same hosted realm, FINKEEP. Each computer can use its
 default profile. To host a separate realm for development, follow the
 [local server instructions](server/README.md#start-it).
 
-## Public dashboard
+## Realm dashboard
 
 Open the [realm dashboard](https://paralellia.73-114-44-177.sslip.io/dashboard) in a browser.
 **Overview** joins room maps edge to edge at their gates. Grobers Lake is east of Forest Entrance.
@@ -263,8 +263,13 @@ It shows realm-wide player counts, capacity,
 and the time since the last successful Git deployment restarted the server.
 Select the short commit hash to see what changed.
 
+Choose **Sign in** to use an approved Google staff account. Moderators can read
+Analytics. Admins can also use Database and Beta keys. The Owner can grant,
+change and revoke roles in **Staff** at `/dashboard#staff`. Player profiles and
+beta keys never grant dashboard access.
+
 The [Database tab](https://paralellia.73-114-44-177.sslip.io/dashboard#database) opens a separate
-read-only browser for public realm records. Choose a collection, page through
+read-only browser for staff. Choose a collection, page through
 ten records at a time, or expand a character to see their stats. Quick links
 on Overview lead to [Swagger docs](https://paralellia.73-114-44-177.sslip.io/docs),
 [readiness](https://paralellia.73-114-44-177.sslip.io/readyz), and the [dashboard API](https://paralellia.73-114-44-177.sslip.io/v1/dashboard).
@@ -278,8 +283,7 @@ Open **Armory** at `/dashboard#armory` to see a hero’s cartridge sprite, level
 progress, attributes, combat stats, and inventory. Choose **Find character** to
 browse saved heroes or search by name. Each character has a shareable profile link.
 
-Open **Analytics** at `/dashboard#analytics` (administrator password, as for
-Beta keys) to see who plays and for how long, who comes back, where new players
+Open **Analytics** at `/dashboard#analytics` to see who plays and for how long, who comes back, where new players
 stop, and how classes, rooms, quests and the economy are used.
 
 Open **Playtesting** at `/dashboard#playtesting` for the latest field report,

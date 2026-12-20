@@ -1,3 +1,4 @@
+import { adminFetch } from "./access";
 import React, { useState, useEffect } from "react";
 import { colors } from "./map";
 
@@ -106,7 +107,7 @@ export function Database() {
     const timeout = setTimeout(() => controller.abort(), 8000);
     async function load() {
       try {
-        const response = await fetch(
+        const response = await adminFetch(
           `/v1/dashboard/database/${query.collection}?page=${query.page}`,
           { signal: controller.signal },
         );

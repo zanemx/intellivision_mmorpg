@@ -34,7 +34,7 @@ def server(world_path=None, json_base="/v1/dashboard"):
         listener.bind(("127.0.0.1", 0))
         listener.listen()
         base = f"http://127.0.0.1:{listener.getsockname()[1]}"
-        env = {k: v for k, v in os.environ.items() if k != "INVOCATION_ID"}
+        env = {k: v for k, v in os.environ.items() if k not in ("INVOCATION_ID", "INTV_GOOGLE_CLIENT_ID")}
         if world_path is not None:
             env["WORLD_PATH"] = str(world_path)
         process = subprocess.Popen(
@@ -79,14 +79,17 @@ def fishers(db):
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
     @patch.dict(os.environ, INTV_NIGHT_SECONDS="0")
+    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
     def test_rom_and_concurrency(self):
         with server() as (post, dashboard):
             self.assertEqual(post("realms"), b"10100FINKEEP     ")
             self.assertEqual(post("realms/1"), b"=")
-            empty = dashboard("/database/characters")
+            def records_page(path):
+                return dashboard(path, {"Authorization": "Bearer preview-admin"})
+            empty = records_page("/database/characters")
             self.assertEqual((empty["total"], empty["page"], empty["rows"]), (0, 1, []))
             tokens = [post("players") for _ in range(16)]
-            profile_page = dashboard("/database/profiles?page=2")
+            profile_page = records_page("/database/profiles?page=2")
             self.assertEqual(profile_page["rows"], [{"name": None}] * 6)
 
             create = lambda n, t: post("characters/0/0/0/0/" + n, t)
@@ -107,18 +110,18 @@ class RealmTest(unittest.TestCase):
             for token in tokens[:3]:
                 post("room", token)
             views = [post("room", t) for t in tokens[:3]]
-            first = dashboard("/database/characters")
-            last = dashboard("/database/characters?page=999")
+            first = records_page("/database/characters")
+            last = records_page("/database/characters?page=999")
             self.assertEqual([first["pages"], last["page"], last["total"]], [2, 2, 18])
             names = [r["name"] for r in first["rows"] + last["rows"]]
             self.assertEqual(names, sorted(set(names)))
             self.assertEqual(len(names), 18)
             for collection, fields in (("colors", {"name", "slot"}), ("positions", {"name", "x", "y"}),
                                        ("presence", {"name", "last_seen"})):
-                records = dashboard("/database/" + collection)
+                records = records_page("/database/" + collection)
                 self.assertEqual(records["total"], 3)
                 self.assertTrue(all(set(row) == fields for row in records["rows"]))
-            self.assertIn({"version": "001_realm.sql"}, dashboard("/database/migrations")["rows"])
+            self.assertIn({"version": "001_realm.sql"}, records_page("/database/migrations")["rows"])
             snapshot = dashboard()
             self.assertEqual(sum(e["kind"] == "registration" and e["name"] is None
                                  for e in snapshot["events"]), 16)
@@ -564,6 +567,77 @@ class QuestAndRecoveryTest(unittest.TestCase):
         dsn = psycopg.conninfo.make_conninfo(os.environ["INTV_DATABASE_URL"], options=f"-c search_path={schema}")
         self.enterContext(patch.dict(os.environ, INTV_DATABASE_URL=dsn))
         migrate()
+
+    @patch.dict(os.environ, INTV_GOOGLE_CLIENT_ID="client", INTV_DASHBOARD_OWNER_EMAIL="Owner@gmail.com",
+                INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
+    def test_google_dashboard(self):
+        from fastapi.testclient import TestClient
+        from main import create_app
+
+        migrate()
+        with patch.dict(os.environ, INTV_DASHBOARD_OWNER_EMAIL="other@gmail.com"):
+            migrate()
+
+        def browser():
+            return TestClient(create_app(), base_url="https://testserver", headers={"X-Dashboard": "1"})
+
+        def login(client, email, **changes):
+            nonce = client.post("/v1/admin/challenge").json()["nonce"]
+            claims = dict(sub=email, email=email, email_verified=True, nonce=nonce,
+                          aud="client", iss="https://accounts.google.com")
+            claims.update(changes)
+            with patch("dashboard_access.id_token.verify_oauth2_token", return_value=claims) as verify:
+                result = client.post("/v1/admin/session", json={"credential": "test"})
+                verify.assert_called_once()
+                self.assertEqual(verify.call_args.args[2], "client")
+                return result
+
+        staff, keys = "/v1/admin/staff", "/v1/admin/beta-keys"
+        report, records = "/v1/admin/analytics", "/v1/dashboard/database/characters"
+        with browser() as owner, browser() as member:
+            self.assertEqual(member.get("/v1/dashboard").status_code, 200)
+            for url in (staff, keys, report, records):
+                self.assertEqual(member.get(url).status_code, 401)
+                self.assertEqual(member.get(url, headers={"Authorization": "Bearer preview-admin"}).status_code, 401)
+            self.assertEqual(member.post("/v1/admin/challenge", headers={"Origin": "https://foreign.test"}).status_code, 403)
+            self.assertEqual(login(member, "other@gmail.com").status_code, 403)
+            for invalid in ({"email_verified": False}, {"nonce": "wrong"}, {"aud": "other"}, {"iss": "wrong"}):
+                self.assertEqual(login(member, "owner@gmail.com", **invalid).status_code, 401)
+            self.assertEqual(member.post("/v1/admin/session", json={"credential": "test"}).status_code, 401)
+            signed = login(owner, "owner@gmail.com")
+            self.assertEqual(signed.json()["user"]["role"], "owner")
+            for flag in ("HttpOnly", "Secure", "SameSite=strict"):
+                self.assertIn(flag, signed.headers["set-cookie"])
+            self.assertEqual(login(member, "owner@gmail.com", sub="different").status_code, 403)
+            self.assertEqual(owner.get(records).headers["cache-control"], "no-store")
+            self.assertEqual(owner.get(staff, headers={"X-Dashboard": ""}).status_code, 403)
+            self.assertEqual(owner.post(staff, json={"email": "owner@gmail.com", "role": "revoke"}).status_code, 409)
+            grant = {"email": "helper@gmail.com", "role": "moderator"}
+            self.assertEqual(owner.post(staff, json=grant, headers={"Sec-Fetch-Site": "cross-site"}).status_code, 403)
+            self.assertEqual(owner.post(staff, json=grant).status_code, 200)
+            self.assertEqual(login(member, grant["email"]).status_code, 200)
+            self.assertEqual(member.get(report).status_code, 200)
+            for url in (staff, keys, records):
+                self.assertEqual(member.get(url).status_code, 403)
+            self.assertEqual(member.post(keys, json={"labels": ["tester"]}).status_code, 403)
+            grant["role"] = "admin"
+            self.assertEqual(owner.post(staff, json=grant).status_code, 200)
+            self.assertEqual(member.get(report).status_code, 401)
+            self.assertEqual(login(member, grant["email"]).status_code, 200)
+            self.assertEqual(member.get(records).status_code, 200)
+            self.assertEqual(member.post(keys, json={"labels": ["tester"]}).status_code, 200)
+            self.assertEqual(member.post(staff, json=grant).status_code, 403)
+            self.assertEqual(owner.get(staff).json()["audit"][0]["action"], "beta.create")
+            grant["role"] = "revoke"
+            self.assertEqual(owner.post(staff, json=grant).status_code, 200)
+            self.assertEqual(member.get(keys).status_code, 401)
+            self.assertEqual(login(member, grant["email"]).status_code, 403)
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("UPDATE dashboard_sessions SET seen_at=now()-interval '16 minutes'")
+            self.assertEqual(owner.get(staff).status_code, 401)
+            self.assertEqual(login(owner, "owner@gmail.com").status_code, 200)
+            self.assertEqual(owner.post("/v1/admin/logout").status_code, 200)
+            self.assertEqual(owner.get(staff).status_code, 401)
 
     def inn_choice(self, packet, label):
         self.assertEqual((packet[:1], len(packet)), (b"C", 121), packet)
@@ -1825,6 +1899,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(last, {"characters": [{"name": "P10", "hero_class": "Priest", "level": 1}],
                                     "next_after": None})
 
+    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
     def test_experience_thresholds_and_character_views(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
@@ -1843,7 +1918,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     self.assertEqual(sheet[:108], post(f"sheet/{page}", token))
                     self.assertEqual(int(sheet[2:4]), level)
                     self.assertEqual(sheet[108:].strip(), bar)
-            hero = next(row for row in dashboard("/database/characters")["rows"] if row["name"] == "DUSK")
+            rows = dashboard("/database/characters", {"Authorization": "Bearer preview-admin"})["rows"]
+            hero = next(row for row in rows if row["name"] == "DUSK")
             self.assertEqual((hero["level"], hero["experience"], hero["experience_needed"]), (60, 5000000, 0))
 
     def test_quest_markers_track_each_heroes_dialogue_without_selecting_it(self):

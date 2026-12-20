@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
 import { Armory } from "./armory";
+import { useAccess, SignIn, Staff } from "./access";
 import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
 import { Analytics } from "./analytics";
@@ -211,7 +212,13 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Analytics", "Beta keys"];
+const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Analytics", "Beta keys", "Staff", "Sign in"];
+const permissions = {
+  Database: ["admin", "owner"],
+  Analytics: ["moderator", "admin", "owner"],
+  "Beta keys": ["admin", "owner"],
+  Staff: ["owner"],
+};
 const tabHash = tab => "#" + tab.toLowerCase().replaceAll(" ", "-");
 
 function currentRoute() {
@@ -229,6 +236,8 @@ function App() {
     return () => window.removeEventListener("hashchange", changed);
   }, []);
   const { data, failed, noticedCommit } = useRealm();
+  const access = useAccess();
+  const allowed = tab => !permissions[tab] || permissions[tab].includes(access.user?.role);
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
@@ -246,11 +255,14 @@ function App() {
             PARALELLIA
           </div>
           <nav className="dashboard-tabs" aria-label="Dashboard views">
-            {tabs.map((tab) => (
+            {tabs.filter(tab => allowed(tab) && tab !== "Sign in").map((tab) => (
               <a key={tab} href={tabHash(tab)} aria-current={view === tab ? "page" : undefined}>
                 {tab}
               </a>
             ))}
+            {access.user ? (
+              <button title={access.user.email + " · " + access.user.role} onClick={access.signOut}>Sign out</button>
+            ) : <a href="#sign-in" aria-current={view === "Sign in" ? "page" : undefined}>Sign in</a>}
           </nav>
           <span className={"status " + (failed ? "warn" : "")}>
             <i />
@@ -260,7 +272,12 @@ function App() {
       </header>
       <RealmNotifications data={data} />
       <main>
-        {view === "Beta keys" ? (
+        {access.error && <p role="alert" className="notice">{access.error}</p>}
+        {!allowed(view) || (view === "Sign in" && !access.user) ? (
+          <SignIn access={access} />
+        ) : view === "Staff" ? (
+          <Staff />
+        ) : view === "Beta keys" ? (
           <BetaKeys />
         ) : view === "Analytics" ? (
           <Analytics />

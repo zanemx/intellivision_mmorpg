@@ -15,6 +15,15 @@ def migrate():
                 db.execute(script.read_text())
                 db.execute("INSERT INTO schema_migrations VALUES (%s)", (script.name,))
 
+        # Bootstrap once under the migration lock. A config change must never
+        # promote an existing account or silently create another owner.
+        owner = os.getenv("INTV_DASHBOARD_OWNER_EMAIL", "").strip().lower()
+        if owner and os.getenv("INTV_GOOGLE_CLIENT_ID"):
+            db.execute("""INSERT INTO dashboard_staff(email, role)
+                          SELECT %s, 'owner'
+                          WHERE NOT EXISTS (SELECT 1 FROM dashboard_staff WHERE role='owner')""",
+                       (owner,))
+
 
 if __name__ == "__main__":
     migrate()

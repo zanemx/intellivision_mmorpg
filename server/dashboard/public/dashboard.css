@@ -932,10 +932,14 @@ footer i {
   .armory-identity { padding-block: clamp(24px, 3.5vw, 44px); }
   .armory-details { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
-@media (max-width: 960px) {
+@media (max-width: 1150px) {
   .bar { height: auto; flex-wrap: wrap; gap: 10px; padding-top: 14px; }
-  .dashboard-tabs { order: 3; width: 100%; display: grid; grid-template-columns: repeat(6, auto); gap: 0; height: 44px; }
-  .dashboard-tabs a { justify-content: center; white-space: nowrap; }
+  .dashboard-tabs { order: 3; display: flex; width: 100%; justify-content: space-between; height: 44px; }
+}
+@media (max-width: 760px) {
+  .dashboard-tabs { display: grid; grid-template-columns: repeat(3, 1fr); height: auto; gap: 0; }
+  .dashboard-tabs a, .dashboard-tabs button { min-height: 42px; font-size: 13px; justify-content: center; }
+  .staff .title { flex-wrap: wrap; }
 }
 
 .beta { padding-bottom: 48px; }
@@ -976,8 +980,6 @@ footer i {
   .beta-row span:first-of-type::before { content: "Last sign-in · "; }
 }
 @media (max-width: 550px) {
-  .dashboard-tabs { grid-template-columns: repeat(3, 1fr); height: auto; }
-  .dashboard-tabs a { font-size: 13px; min-height: 42px; }
   .dashboard-tabs a[aria-current="page"] { background: #e7bf750b; }
 }
 @media (max-width: 350px) {
@@ -1053,3 +1055,21 @@ footer i {
   .an-funnel li { grid-template-columns: 1fr 70px; }
   .an-funnel .an-track, .an-funnel .an-lost { grid-column: 1 / -1; }
 }
+
+.dashboard-tabs button {
+  color: var(--gold); background: transparent; border: 0; padding: 0;
+  cursor: pointer; font: inherit; font-size: 14px; white-space: nowrap;
+}
+.dashboard-tabs a, .bar .status { white-space: nowrap; }
+.beta-login p { margin: 16px 0; color: var(--muted); }
+.staff select {
+  font: inherit; background: var(--bg); color: var(--ink);
+  border: 1px solid #526363; border-radius: 4px; padding: 10px 12px;
+}
+.staff h2 { margin: 24px 0 12px; }
+.staff-row {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 14px;
+  padding: 14px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.staff-row strong { flex: 1; }
+.staff-row span, .staff-row time { color: var(--muted); font-size: 14px; }

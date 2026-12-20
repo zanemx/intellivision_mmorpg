@@ -1,17 +1,11 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-// Analytics tab: who plays, for how long, who comes back and where new
-// players stop. Data comes from GET /v1/admin/analytics (administrator
-// password, the same one Beta keys uses), held in memory only.
+import { adminFetch } from "./access";
 
 const RANGES = [7, 30, 90, 365];
 
-async function fetchReport(password, days) {
-  const response = await fetch(`/v1/admin/analytics?days=${days}`, {
-    headers: { Authorization: "Bearer " + password },
-    cache: "no-store",
-    redirect: "error",
-  });
+async function fetchReport(days) {
+  const response = await adminFetch(`/v1/admin/analytics?days=${days}`);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.detail === "string" ? data.detail : "Couldn't load analytics.");
   return data;
@@ -40,20 +34,17 @@ function ago(when) {
 const shortDay = (day) => new Date(day + "T12:00:00").toLocaleDateString(undefined, { month: "short", day: "numeric" });
 
 export function Analytics() {
-  const [password, setPassword] = useState(null);
   const [days, setDays] = useState(30);
   const [report, setReport] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  const lock = useCallback(() => { setPassword(null); setReport(null); }, []);
 
-  const load = useCallback(async (pw, range) => {
+  const load = useCallback(async (range) => {
     setBusy(true);
     setError("");
     try {
-      const data = await fetchReport(pw, range);
-      setPassword(pw);
+      const data = await fetchReport(range);
       setReport({ ...data, loaded: new Date() });
     } catch (err) {
       setError(err instanceof TypeError ? "Connection lost. Try again." : err.message);
@@ -62,42 +53,12 @@ export function Analytics() {
     }
   }, []);
 
-  // Lock after 15 idle minutes or when the page is left, as Beta keys does.
-  useEffect(() => {
-    if (!password) return undefined;
-    let timeout;
-    const reset = () => { clearTimeout(timeout); timeout = setTimeout(lock, 15 * 60 * 1000); };
-    reset();
-    window.addEventListener("keydown", reset);
-    window.addEventListener("pointerdown", reset);
-    window.addEventListener("pagehide", lock);
-    return () => {
-      clearTimeout(timeout);
-      window.removeEventListener("keydown", reset);
-      window.removeEventListener("pointerdown", reset);
-      window.removeEventListener("pagehide", lock);
-    };
-  }, [password, lock]);
+  useEffect(() => { load(30); }, [load]);
 
-  if (!password || !report) {
-    return (
-      <section className="beta analytics">
-        <div className="title"><h1>Analytics</h1></div>
-        <form className="panel beta-login" onSubmit={(e) => {
-          e.preventDefault();
-          load(e.currentTarget.elements.password.value.trim(), days);
-        }}>
-          <div className="label gold">Administrator access</div>
-          <h2>Players and play</h2>
-          <label>Administrator password
-            <input type="password" name="password" autoComplete="current-password" required />
-          </label>
-          <button className="primary" disabled={busy}>{busy ? "Loading…" : "Open analytics"}</button>
-          {error && <div role="alert">{error}</div>}
-        </form>
-      </section>
-    );
-  }
+  if (!report) return <section className="analytics">
+    <div className="title"><h1>Analytics</h1></div>
+    {error ? <div role="alert">{error} <button onClick={() => load(days)}>Retry</button></div> : "Loading…"}
+  </section>;
 
   return (
     <section className="analytics">
@@ -110,13 +71,12 @@ export function Analytics() {
           <div className="an-range" role="group" aria-label="Date range">
             {RANGES.map((r) => (
               <button key={r} aria-pressed={r === days} disabled={busy}
-                onClick={() => { setDays(r); load(password, r); }}>
+                onClick={() => { setDays(r); load(r); }}>
                 {r === 365 ? "1 year" : `${r} days`}
               </button>
             ))}
           </div>
-          <button disabled={busy} onClick={() => load(password, days)}>{busy ? "Loading…" : "Refresh"}</button>
-          <button onClick={lock}>Lock</button>
+          <button disabled={busy} onClick={() => load(days)}>{busy ? "Loading…" : "Refresh"}</button>
         </div>
       </div>
       {error && <div role="alert" className="notice">{error}</div>}

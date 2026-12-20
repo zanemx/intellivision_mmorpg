@@ -1,12 +1,11 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { adminFetch } from "./access";
 
-async function request(password, command) {
-  const response = await fetch("/v1/admin/beta-keys", {
+async function request(command) {
+  const response = await adminFetch("/v1/admin/beta-keys", {
     method: command ? "POST" : "GET",
-    headers: { Authorization: "Bearer " + password, "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(command),
-    cache: "no-store",
-    redirect: "error",
   });
   const data = await response.json();
   if (!response.ok) {
@@ -16,46 +15,7 @@ async function request(password, command) {
 }
 
 export function BetaKeys() {
-  const [session, setSession] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const lock = useCallback(() => setSession(null), []);
-
-  async function unlock(event) {
-    event.preventDefault();
-    const password = event.currentTarget.elements.password.value.trim();
-    setBusy(true);
-    setError("");
-    try {
-      const { testers } = await request(password);
-      setSession({ password, testers });
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (session) return <KeyList session={session} lock={lock} />;
-  return (
-    <section className="beta">
-      <div className="title"><h1>Beta keys</h1></div>
-      <form className="panel beta-login" onSubmit={unlock}>
-        <div className="label gold">Administrator access</div>
-        <h2>Manage web testers</h2>
-        <label>Administrator password
-          <input type="password" name="password" autoComplete="current-password" required />
-        </label>
-        <button className="primary" disabled={busy}>{busy ? "Checking…" : "Unlock beta keys"}</button>
-        {error && <div role="alert">{error}</div>}
-      </form>
-    </section>
-  );
-}
-
-function KeyList({ session, lock }) {
-  const [rows, setRows] = useState(session.testers);
+  const [rows, setRows] = useState([]);
   const [issued, setIssued] = useState([]);
   const [labels, setLabels] = useState("");
   const [query, setQuery] = useState("");
@@ -68,30 +28,14 @@ function KeyList({ session, lock }) {
   ));
   const active = rows.filter(row => !row.revoked_at).length;
 
-  useEffect(() => {
-    let timeout;
-    function reset() {
-      clearTimeout(timeout);
-      timeout = setTimeout(lock, 15 * 60 * 1000);
-    }
-    reset();
-    window.addEventListener("keydown", reset);
-    window.addEventListener("pointerdown", reset);
-    window.addEventListener("pagehide", lock);
-    return () => {
-      clearTimeout(timeout);
-      window.removeEventListener("keydown", reset);
-      window.removeEventListener("pointerdown", reset);
-      window.removeEventListener("pagehide", lock);
-    };
-  }, [lock]);
+  useEffect(() => { update(); }, []);
 
   async function update(command) {
     setBusy(true);
     setNotice("");
     setError("");
     try {
-      const result = await request(session.password, command);
+      const result = await request(command);
       setRows(result.testers);
       if (command?.labels) setLabels("");
       setIssued(Object.entries(result.keys || {}));
@@ -125,7 +69,6 @@ function KeyList({ session, lock }) {
     <section className="beta">
       <div className="title">
         <div><h1>Beta keys</h1><p>{active} active · {rows.length - active} revoked</p></div>
-        <button onClick={lock} disabled={busy}>Lock</button>
       </div>
       <form className="panel beta-controls" onSubmit={event => { event.preventDefault(); update({ labels: names }); }}>
         <label>Tester names

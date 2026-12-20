@@ -24,6 +24,7 @@ from starlette.concurrency import run_in_threadpool
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
 import analytics
+import dashboard_access as access
 import beta
 import gear
 import screens
@@ -858,19 +859,6 @@ async def sign_in(request: Request) -> PlainTextResponse:
     return await run_in_threadpool(redeem_key, body.decode("ascii"))
 
 
-def require_admin(request: Request, response: Response):
-    # Generated high-entropy bearer secret, explicitly supplied on every request.
-    # No cookie authentication, including on cross-origin web player requests.
-    expected = os.getenv("INTV_BETA_ADMIN_SHA256", "")
-    if not re.fullmatch(r"[0-9a-f]{64}", expected):
-        raise HTTPException(503, "Beta key management is disabled.")
-    scheme, _, password = request.headers.get("Authorization", "").partition(" ")
-    if scheme != "Bearer" or not password or not secrets.compare_digest(
-            sha256(password.encode()).hexdigest(), expected):
-        raise HTTPException(401, "Incorrect administrator password.")
-    response.headers["Cache-Control"] = "no-store"
-
-
 class CreateKeys(BaseModel, extra="forbid"):
     labels: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=100)
 
@@ -881,27 +869,29 @@ class ChangeKey(BaseModel, extra="forbid"):
     action: Literal["regenerate", "revoke"]
 
 
-@router.get("/v1/admin/beta-keys", dependencies=[Depends(require_admin)])
+@router.get("/v1/admin/beta-keys", dependencies=[Depends(access.require_admin)])
 def list_keys():
     with open_db() as db:
         return {"testers": beta.testers(db)}
 
 
-@router.post("/v1/admin/beta-keys", dependencies=[Depends(require_admin)])
-def manage_keys(command: CreateKeys | ChangeKey):
+@router.post("/v1/admin/beta-keys")
+def manage_keys(command: CreateKeys | ChangeKey, staff: access.Staff = Depends(access.require_admin)):
     try:
         with open_db() as db:
             if isinstance(command, CreateKeys):
                 keys = beta.issue(db, command.labels)
+                access.audit(db, staff.email, "beta.create", ", ".join(command.labels))
             else:
                 keys = beta.change(db, command.label, regenerate=command.action == "regenerate",
                                    revision=command.revision)
+                access.audit(db, staff.email, "beta." + command.action, command.label)
             return {"keys": keys, "testers": beta.testers(db)}
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from None
 
 
-@router.get("/v1/admin/analytics", dependencies=[Depends(require_admin)])
+@router.get("/v1/admin/analytics", dependencies=[Depends(access.require_analytics)])
 def analytics_report(areas: LiveAreas, world: LiveWorld,
                      days: Annotated[int, Query(ge=1, le=365)] = 30):
     """The dashboard's Analytics tab: players, sessions, retention and play."""
@@ -1339,7 +1329,7 @@ def dashboard_state(request: Request, areas: LiveAreas):
         return state.dashboard_snapshot
 
 
-@router.get("/v1/dashboard/database/{collection}")
+@router.get("/v1/dashboard/database/{collection}", dependencies=[Depends(access.require_admin)])
 def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=2147483647)] = 1):
     if collection == "characters":
         table = "characters"
@@ -1391,6 +1381,7 @@ def create_app(world_path: str | Path | None = None) -> FastAPI:
     application.state.dashboard_snapshot = None
     application.state.dashboard_expires = 0.0
     application.include_router(router)
+    application.include_router(access.router)
     # The web player (client/web) runs on the project site and calls the realm.
     origins = os.environ.get("INTV_WEB_ORIGINS", WEB_ORIGINS).split()
     application.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],

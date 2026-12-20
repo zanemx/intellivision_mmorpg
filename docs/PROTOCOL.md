@@ -743,9 +743,30 @@ The top-level `map` still
 contains the training grounds layout. The roster uses the same ten-second
 presence window as the realm. Valid gate activity refreshes active presence.
 
+## Dashboard authentication
+
+Use same-origin HTTPS and `X-Dashboard: 1` for dashboard session requests and
+private APIs. `GET /v1/admin/session` returns `google_client_id`, `password`
+(a boolean) and `user` (null or email and role). For Google, POST to
+`/v1/admin/challenge` for a five-minute nonce and matching HttpOnly cookie.
+Pass the nonce to Google Identity Services, then POST `{"credential":"<ID token>"}`
+to `/v1/admin/session`. The server consumes the nonce, verifies the token and
+checks the linked staff identity. The response sets a Secure HttpOnly SameSite
+Strict cookie. POST to `/v1/admin/logout` to invalidate it. Sessions last up to
+eight hours with a 15-minute idle timeout. Session checks do not extend it.
+
+The Owner can GET `/v1/admin/staff` for accounts and recent activity or POST
+`{"email":"helper@gmail.com","role":"moderator"}` there. Allowed actions are
+`moderator`, `admin` and `revoke`. Owners cannot be changed through this API.
+A role change or removal invalidates existing sessions. Insufficient access
+returns 403. Database collections at `GET /v1/dashboard/database/{collection}`
+require Admin or Owner. On password-only realms, send `Authorization: Bearer
+<admin password>` with an empty JSON object to the session POST or directly
+to Admin APIs. This method is disabled when Google is configured.
+
 ## Beta key administration
 
-`GET /v1/admin/beta-keys` requires `Authorization: Bearer <admin password>`.
+`GET /v1/admin/beta-keys` requires Admin or Owner.
 It returns `testers` with label, last_used, heroes, revoked_at and revision.
 `POST` to the same path with the same authorization and JSON body
 `{"labels":["TESTER01","TESTER02"]}` creates up to 100 accounts atomically.
@@ -760,8 +781,8 @@ When configured, `GET /v1/web/` serves the static web player and its assets.
 
 ## Analytics
 
-`GET /v1/admin/analytics?days=N` (N 1-365, default 30) requires the same
-`Authorization: Bearer <admin password>` and returns the dashboard's Analytics
+`GET /v1/admin/analytics?days=N` (N 1-365, default 30) requires Moderator, Admin
+or Owner and returns the dashboard's Analytics
 report as JSON: `summary` (online, active today/7/30 days, new players, play
 hours, session length), `daily`, `hours`, retention `cohorts` (day 1/7/30 and
 any return, by first day played), the new-player `funnel`, `stopped` (players
