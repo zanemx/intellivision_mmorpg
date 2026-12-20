@@ -1188,7 +1188,7 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=13)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=14)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=15)],
                player: int = Depends(player_id)):
     """A page of a server-composed cartridge screen (see screens.py)."""
@@ -1199,6 +1199,8 @@ def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=13)],
             reply = screens.chapter_screen(connection, player, page, selection)
         elif screen == 10:
             reply = screens.bag_screen(connection, world, player, selection)
+        elif screen == 14:
+            reply = screens.party_screen(connection, player, screen, page, selection)
         elif screen >= 11:
             reply = screens.item_screen(connection, world, player, screen, page, selection)
         elif screen == 8:

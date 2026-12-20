@@ -223,14 +223,15 @@ without a character receives `NOCHR`.
 | 3 | slot 0-7 | Removes that item to the bag, then confirms |
 | 4 | bag 0-15 | The bag item at that position (bag order is by item ID; money is not a slot) with its choices as the last rows: USE (food and potions, screen 11), EQUIP (gear, screen 5), DESTROY (screen 12). `selection` picks the choice, and the header's target is the selected choice's screen |
 | 5 | bag 0-15 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
-| 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room, each with its ping in ms (see `m` above) (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
+| 6 | 0-1 | Party screen, two tabs (`W2`): page 0 YOUR PARTY lists the members in their party colors with pings, then REMOVE NAME for each other member (leader only, the lowest position) and LEAVE PARTY, opening screen 14; page 1 INVITE lists the other heroes in the room who aren't in the caller's party (present within 10 s, by name, up to 8) with pings, opening screen 7. Both end with `YOU nMS SRV nMS` (see `m` above) |
 | 9 | 0-1 | Chapter choice after entering a hero: the chapters reached, newest first, with the level the hero plays at in each; `page` 1 plays the selected chapter and replies `OK`. The target `*` marks a pick list: ENTER sends page 1 and the cartridge goes into the world, CLEAR keeps the latest chapter, and with one chapter the cartridge skips the screen |
 | 8 | 0-1 | Talent tree: the class's three paths as a five-tier ladder (tier 1 at the bottom) on the left, the selected box's name, path, rank, per-rank bonus and status on the right; `page` 1 first spends a point on the selected box. Boxes are numbered (tier − 1) × 3 + path |
 | 10 | 0 | Bag (keypad **9**): eight 16x16 icons in two rows of four with their counts, the selected item's name and use below, the hero's coin in the title (`40S 50C`). A top-down grid (`Wd`) of 8 slots, or 16 (two bag pages) when there are more than eight kinds of item; ENTER opens screen 4 for the selected slot. The art version `0`-`@` loads screen 1 pages 4-5 |
 | 11 | bag 0-15 | Uses one of that bag item, then shows the result |
 | 12 | bag 0-15 | Asks before destroying the whole stack (ENTER opens screen 13, CLEAR returns to the bag) |
 | 13 | bag 0-15 | Destroys the whole stack, then confirms |
-| 7 | choice | Invites that hero (`page` is the INVITE line's index) or, for the line after them, leaves the party, then confirms |
+| 7 | choice | Invites that hero (`page` is the INVITE tab's line index), then confirms |
+| 14 | choice | Removes that member (`page` is the REMOVE line's index; leader only) or, for the line after them, leaves the party, then confirms |
 
 Every reply except screen 1 is at most 255 ASCII bytes: `W`, the page count
 digit, the selectable item count, the screen ENTER opens (`-` for none), the
@@ -998,3 +999,8 @@ a three-second cooldown even on a miss. The ROM animates the float for
 during cooldown returns 0 without using bait. Replaying the same serial
 returns its result without repeating the cast. Fishing preserves
 out-of-combat health recovery.
+
+
+Screen footers are blank: the cartridge no longer prints control hints (the
+top side button selects, CLEAR goes back). A `0`-`9` or `:`-`>` target digit
+names the screen to open (`>` is 14).

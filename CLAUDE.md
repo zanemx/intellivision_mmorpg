@@ -109,16 +109,21 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.15): about 15 words at $5000, 203 at $A000 (after the DATA_RETURN data), 13
-  at $C040, 4 at $D000, 9 at $F000 and 21 in page 1. JLP RAM has about 20 words
+  now (v0.2.17): about 230 words at $5000, 300 at $A000 (after the DATA_RETURN data), 13
+  at $C040, 80 at $D000, 95 at $F000 and 66 in page 1. JLP RAM has about 20 words
   left: check the last `var_`/`array_` address in the listing stays below $9C00. New world code can go at
   $5000 or in page 1; new pre-game screens in page 3; anything else in its own
   page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
   the server-composed screen viewer) is switched in at startup by writing $7A51 to
   $7FFF and stays in during play. Page 2 (`ASM ORG $7000:2`, about 3,400 words
-  free) holds the intro story: the title writes $7A52 before `GOTO story`, and
-  the story leaves through `story_exit`, unpaged code that writes $7A53. Page 3
-  (`ASM ORG $7000:3`, about 2,260 words free) holds finding a realm, connecting,
+  free) holds the intro story: `story_entry` writes $7A52 before `GOTO story`, and
+  the story leaves through `story_exit`, unpaged code that writes $7A53. The
+  story plays once per FujiNet device after connecting (AppKey 4, `STORY_KEY`):
+  `characters` jumps to `story_entry` (unpaged, writes $7A52) the first time,
+  and `story_exit` returns to `story_seen` in page 3, or to `find_server` after
+  REPLAY INTRODUCTION. Page 3
+  (`ASM ORG $7000:3`, about 800 words free) holds the title screen (its big
+  letters use GRAM 26-34, free until the world), finding a realm, connecting,
   the character list and hero creation: every `GOTO` into it from unpaged code
   writes $7A53 first, and it leaves only through `slot_screen` ($F000), which
   writes $7A51 so the world and the slot screen's viewer run with page 1.

@@ -1458,8 +1458,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 return reply[reply.index(b"$") + 1:reply.index(b"$") + 8].decode()
 
             self.assertEqual(social(lead), "-------")
-            screen = post("screen/6/0/0", lead).decode()
-            self.assertIn("INVITE JOIN", screen)
+            self.assertIn("NOT IN A PARTY", post("screen/6/0/0", lead).decode())  # YOUR PARTY tab
+            screen = post("screen/6/1/0", lead).decode()  # INVITE tab: the other heroes here
+            self.assertTrue(screen.startswith("W217-"), screen)
+            self.assertIn(">JOIN", screen)
             self.assertIn("INVITE SENT", post("screen/7/0/0", lead).decode())
             inviter = social(join)[6]
             self.assertNotEqual(inviter, "-")
@@ -1469,7 +1471,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertNotEqual(block[1], "-")
             self.assertEqual(block[2] + block[6], "--")
             self.assertEqual(social(lead)[:3], block[:3])  # everyone sees the same colors
-            self.assertIn("LEAVE PARTY", post("screen/6/0/0", join).decode())
+            joined = post("screen/6/0/0", join).decode()
+            self.assertIn("LEAVE PARTY", joined)
+            self.assertNotIn("REMOVE", joined)  # only the leader removes
+            self.assertIn("REMOVE JOIN", post("screen/6/0/0", lead).decode())
+            self.assertNotIn("JOIN", post("screen/6/1/0", lead).decode())  # members aren't offered
             # p=1 ends the combat flag with the other members' vitals, wherever they are.
             vitals = post("play/1?fight=1&b=1&n=1&k=1&p=1", lead).decode()
             self.assertIn("%11JO99", vitals)
@@ -1502,8 +1508,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             with self.assertRaises(HTTPError):
                 post("say/7", lead)
 
-            self.assertEqual(post("party/2", join), b"OK")
+            self.assertIn("REMOVED", post("screen/14/0/0", lead).decode())  # the leader removes JOIN
             self.assertEqual(social(lead)[:3], "---")  # a party of one is no party
+            self.assertEqual(post("party/2", join), b"OK")
 
     def test_drawbridge_uses_realm_clock_and_returns_stranded_heroes(self):
         def cards(packet):
