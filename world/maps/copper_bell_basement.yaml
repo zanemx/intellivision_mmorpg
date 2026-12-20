@@ -1,6 +1,6 @@
 id: copper_bell_basement
 name: Copper Bell Basement
-zone_id: starting_village
+zone_id: copper_bell_basement
 area_id: 13
 
 # Casks and crates line the walls. Stone piers flank the open aisle.
@@ -23,3 +23,11 @@ transitions:
   - at: {x: 14, y: 0}
     to_map_id: copper_bell_inn
     to_spawn_id: from_basement
+monster_spawns:
+  - monster_id: cellar_rat
+    positions:
+      - {x: 14, y: 5}
+      - {x: 8, y: 2}
+      - {x: 3, y: 5}
+      - {x: 8, y: 7}
+      - {x: 13, y: 7}

@@ -1,0 +1,12 @@
+id: cellar_rats
+name: Cellar Rats
+description: Clear five rats from the Copper Bell Inn basement.
+objectives:
+  - type: defeat
+    monster_id: cellar_rat
+    zone_id: copper_bell_basement
+    count: 5
+turn_in_npc_id: innkeeper_branst
+rewards:
+  copper: 50
+  experience: 20

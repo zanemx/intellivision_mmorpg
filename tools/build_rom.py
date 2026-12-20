@@ -69,7 +69,7 @@ def main() -> None:
         shutil.copyfile(SOURCE / "fujinet-controller.bas", build / "fujinet-controller.bas")
         for asset in ("classes/warrior", "classes/warrior_step", "classes/priest",
                       "classes/priest_step", "classes/mage", "classes/mage_step",
-                      "npcs/village_elder", "monsters/forest_wolf"):
+                      "npcs/village_elder", "monsters/forest_wolf", "monsters/cellar_rat"):
             sprite = SPRITES / (asset + ".png")
             (build / (sprite.stem + ".bas")).write_text(bitmap_rows(sprite), encoding="ascii")
         asm = build / "game.asm"

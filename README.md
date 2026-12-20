@@ -47,8 +47,11 @@ the pool) for 1 silver each: walk into her and choose **Browse wares**.
 In Village Exterior, walk north through the [door under the copper bell](docs/screenshots/copper-bell-door.png)
 on the right. Inside [The Copper Bell Inn](docs/screenshots/copper-bell-inn.png),
 walk up to Innkeeper Branst in the center aisle to **Sell goods** for coin
-or **Set as Home**. Stairs in the southeast corner lead to the
-[Copper Bell Basement](docs/screenshots/copper-bell-basement.png).
+or **Set as Home**. Choose **Cellar Rats** and take the southeast stairs to
+the [Copper Bell Basement](docs/screenshots/copper-bell-basement.png).
+Each [rat](docs/screenshots/cellar-rat.png) falls in one hit. Kill five and return to
+Branst for 50 copper and 20 XP.
+
 Each hero can have one Home across all chapters. Setting another replaces it.
 While alive and out of combat, press **3**, choose **RETURN HOME** and
 confirm the inn's name with **ENTER**. Each hero can teleport home for free

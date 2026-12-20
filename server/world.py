@@ -16,7 +16,7 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
-WOLF_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris"})
+COMBAT_MONSTER_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris", "cellar_rat"})
 
 
 @dataclass(frozen=True)
@@ -133,6 +133,7 @@ START_AREA_ID = 1  # Shared by saved positions and the original training room ro
 _FIGURES = MappingProxyType({
     "assets/sprites/npcs/village_elder.png": 1,
     "assets/sprites/monsters/forest_wolf.png": 2,
+    "assets/sprites/monsters/cellar_rat.png": 2,
     "assets/sprites/classes/warrior.png": 3,
 })
 
@@ -190,9 +191,9 @@ def build_areas(world: WorldRegistry) -> Areas:
         fenris_count += sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "fenris")
         if fenris_count > 1:
             raise ValueError(f"{room.id}: only one Fenris spawn is supported per realm")
-        # The ROM has 28 slots for living wolf coordinates.
-        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in WOLF_IDS) > 28:
-            raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
+        # The ROM has 28 slots for living monster coordinates.
+        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in COMBAT_MONSTER_IDS) > 28:
+            raise ValueError(f"{room.id}: the combat roster supports at most 28 monsters")
         figures = _monster_tiles(world, room)
         # Code 8 marks fishing on water, planks on a path and a raised gate
         # on a wall. The same packet covers both phases of the drawbridge.

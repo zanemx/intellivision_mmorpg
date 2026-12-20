@@ -3002,10 +3002,11 @@ edit_name:
     ASM DECLE 0
     name_pos = 0
 edit_name_draw:
-    FOR fn_i = 0 TO 7
+    ' Names are at most six characters (they always fit the party display).
+    FOR fn_i = 0 TO 5
         key_char = #char_name(fn_i)
         IF key_char = 32 THEN key_char = 45
-        text_pos = 86 + fn_i
+        text_pos = 87 + fn_i
         IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
         GOSUB print_char
     NEXT fn_i
@@ -3037,7 +3038,7 @@ edit_name_input:
         IF name_pos > 0 THEN name_pos = name_pos - 1
         GOTO edit_name_draw
     ELSEIF input_code = IN_RIGHT THEN
-        IF name_pos < 7 THEN name_pos = name_pos + 1
+        IF name_pos < 5 THEN name_pos = name_pos + 1
         GOTO edit_name_draw
     ELSEIF input_code = IN_BUTTON THEN
         GOTO edit_name_done
@@ -3049,7 +3050,7 @@ edit_name_input:
 edit_name_done:
     ' The name ends at the first blank and must start with a letter.
     name_len = 0
-    FOR fn_i = 0 TO 7
+    FOR fn_i = 0 TO 5
         IF #char_name(fn_i) = 32 THEN EXIT FOR
         name_len = name_len + 1
     NEXT fn_i
@@ -3695,11 +3696,13 @@ sound_frame: PROCEDURE
     IF #deaths_waiting AND (#howl_frames = 0) THEN
         IF #fx_hit = 0 AND #hit_frames < 3 THEN
             #deaths_waiting = #deaths_waiting - 1 : #howl_frames = 26
+            IF area_id = BASEMENT THEN #howl_frames = 7
         END IF
     END IF
     IF #howl_frames THEN
         #howl_frames = #howl_frames - 1
         #howl_period = 790 - #howl_frames * 20 + (#howl_frames AND 2) * 9
+        IF area_id = BASEMENT THEN #howl_period = 80 - #howl_frames * 7
         #howl_volume = #howl_frames / 3 + 3
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
@@ -4525,6 +4528,13 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 41,12,edge_bitmaps
     WAIT
+    ' Figure 2 uses one shared card for both the map and live combat.
+    IF area_id = BASEMENT THEN
+        DEFINE 25,1,rat_bitmap
+    ELSE
+        DEFINE 25,1,wolf_bitmap
+    END IF
+    WAIT
     DEFINE 53,6,eyes_bitmap
     WAIT
     IF #inside_inn OR area_id = VILLAGE THEN
@@ -5090,7 +5100,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.19"
+    ASM @@version: STRING "v0.2.21"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5752,13 +5762,16 @@ area_ground:
 tile_words:
     DATA $0000,$08B3,$1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
 
-' Figure codes: terrain, elder (white), wolf (gray), warrior (yellow).
+' Figure codes: terrain, elder (white), wolf or rat (gray), warrior (yellow).
 figure_words:
     DATA 0,$08C7,$18C8,$0856
 
 figure_bitmaps:
     INCLUDE "village_elder.bas"
+wolf_bitmap:
     INCLUDE "forest_wolf.bas"
+rat_bitmap:
+    INCLUDE "cellar_rat.bas"
 
 grave_bitmaps:
     ' GRAM 59: headstone. 60: cross. 61: statue on a plinth. 62: the angel.
