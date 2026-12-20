@@ -44,9 +44,9 @@
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
-    DIM #wolves(28), #incoming_wolves(28), #gauge(28)
+    DIM #wolves(28), #incoming_wolves(28), #gauge(32)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
-    DIM #bodies(4), #next_bodies(4)
+    DIM #bodies(4), #next_bodies(4), #body_spr(4)
     DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
@@ -185,8 +185,8 @@ CONST STORY_PAGES = 5
     ASM MVO R0,$7FFF
     MODE 0,0,0,0,0
     CLS
-    ' GRAM 0 spare hero card (party gauge in the world), 1-9 masonry, 10-15 class heroes,
-    ' 16-23 terrain, 24-25 world figures, 26-31 your gauges, 32-33 and 41 and 0 party gauges, and 34-38 bolt, float and catch (redefined in the world),
+    ' GRAM 0 fallback hero, 1-9 masonry, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
+    ' 26-33 health and energy bars and 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
     ' (defined by show_splash), 53 eyes in the dark, 54-55 quest markers.
     DEFINE 0,10,hero_wall_bitmaps
@@ -521,6 +521,7 @@ start_effect: PROCEDURE
     IF #fx_hit THEN #hit_frames = 6
     IF #fx_cell <> ABSENT THEN
         ecell = #fx_cell : #fx_cell = ABSENT : GOSUB draw_cell
+        IF #area_tiles(ecell) = 1 THEN SPRITE 7,0
     END IF
     #fx_steps = #result : #fx_hit = 0
     IF #result > 5 THEN #fx_steps = #result - 5 : #fx_hit = 1
@@ -538,53 +539,6 @@ start_effect: PROCEDURE
     RETURN
 END
 
-
-' Wolves move between cards as sprites: one sliding from its last card
-' (#slide_t frames left) or standing on a road gets one of sprites 3-5 (3-4 at
-' the lake, whose wolf has 5). With none free, or in the dark, the wolf is a
-' card. #wolf_spr remembers which wolves have a sprite so wolf_art leaves their
-' card to the ground; a change redraws the card.
-mob_sprites: PROCEDURE
-    #ms = 3 : #ms_end = 5
-    IF area_id = GROBERS_LAKE THEN #ms_end = 4
-    IF #wolf_count THEN
-        FOR #wi = 0 TO #wolf_count - 1
-            #ns = 0 : #wolf_cell = #wolves(#wi)
-            IF #slide_t(#wi) OR (#area_tiles(#wolf_cell) = 1 AND area_id <> GROBERS_LAKE) THEN
-                #gcard = PEEK(#active_styles + #wolf_cell)
-                IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN
-                    #slide_t(#wi) = 0
-                ELSEIF #ms <= #ms_end THEN
-                    #mx = (#wolf_cell % 20) * 8 : #my = (#wolf_cell / 20) * 8
-                    #from = #slide_from(#wi)
-                    ' The wolf faces left; one that last went right turns around.
-                    IF #from % 20 < #wolf_cell % 20 THEN #my = #my + FLIP
-                    IF #slide_t(#wi) THEN
-                        #slide_t(#wi) = #slide_t(#wi) - 1
-                        IF #from % 20 > #wolf_cell % 20 THEN #mx = #mx + #slide_t(#wi)
-                        IF #from % 20 < #wolf_cell % 20 THEN #mx = #mx - #slide_t(#wi)
-                        IF #from / 20 > #wolf_cell / 20 THEN #my = #my + #slide_t(#wi)
-                        IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
-                    END IF
-                    #wolf_art = figure_words(2)
-                    IF #wi = #fenris THEN #wolf_art = $08CE
-                    IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
-                    SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
-                    #ns = #ms : #ms = #ms + 1
-                END IF
-            END IF
-            IF (#ns = 0) <> (#wolf_spr(#wi) = 0) THEN
-                #wolf_spr(#wi) = #ns : ecell = #wolf_cell : GOSUB draw_cell
-            ELSE
-                #wolf_spr(#wi) = #ns
-            END IF
-        NEXT #wi
-    END IF
-    WHILE #ms <= #ms_end
-        SPRITE #ms,0 : #ms = #ms + 1
-    WEND
-    RETURN
-END
 
 
 wolf_art: PROCEDURE
@@ -753,20 +707,8 @@ END
 ' The XP bar: "XP n / m" ends a 128-byte sheet (its last 20 bytes). The bottom row's first
 ' n * 20 / m cards draw their art in blue, always lit (show_card).
 read_xp_bar: PROCEDURE
-    #xn = 0 : #xm = 0 : #qi = 108
-    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
-    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
-        #xn = #xn * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
-    WEND
-    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
-    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
-        #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
-    WEND
-    IF #xm = 0 THEN RETURN
-    #xn = #xn / ((#xm + 19) / 20)
-    IF #xn > 20 THEN #xn = 20
-    IF #xn = #xp_cells THEN RETURN
-    #xp_cells = #xn
+    POKE $7FFF,$7A54 : GOSUB p4_xp_parse : POKE $7FFF,$7A51
+    IF #xm = 0 THEN RETURN  ' no change
     IF in_world THEN FOR ecell = 200 TO 219 : GOSUB draw_cell : NEXT ecell
     RETURN
 END
@@ -777,6 +719,79 @@ cast_now: PROCEDURE
     #shot = #facing + 4 : #fish_cell = #shore_cell : #fish_frames = 240 : #fire_wait = FIRE_FRAMES
     #fish_result = 0 : #fish_feedback = 0 : #menu_len = 0
     ecell = #fish_cell : GOSUB draw_cell
+    RETURN
+END
+
+' Wolves move between cards as sprites: one sliding from its last card
+' (#slide_t frames left) or standing on a road gets one of sprites 3-5 (3-4 at
+' the lake, whose wolf has 5). With none free, or in the dark, the wolf is a
+' card. #wolf_spr remembers which wolves have a sprite so wolf_art leaves their
+' card to the ground; a change redraws the card.
+mob_sprites: PROCEDURE
+    #ms = 3 : #ms_end = 5
+    IF area_id = GROBERS_LAKE THEN #ms_end = 4
+    IF #wolf_count THEN
+        FOR #wi = 0 TO #wolf_count - 1
+            #ns = 0 : #wolf_cell = #wolves(#wi)
+            IF #slide_t(#wi) OR (#area_tiles(#wolf_cell) = 1 AND area_id <> GROBERS_LAKE) THEN
+                #gcard = PEEK(#active_styles + #wolf_cell)
+                IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN
+                    #slide_t(#wi) = 0
+                ELSEIF #ms <= #ms_end THEN
+                    #mx = (#wolf_cell % 20) * 8 : #my = (#wolf_cell / 20) * 8
+                    #from = #slide_from(#wi)
+                    ' The wolf faces left; one that last went right turns around.
+                    IF #from % 20 < #wolf_cell % 20 THEN #my = #my + FLIP
+                    IF #slide_t(#wi) THEN
+                        #slide_t(#wi) = #slide_t(#wi) - 1
+                        IF #from % 20 > #wolf_cell % 20 THEN #mx = #mx + #slide_t(#wi)
+                        IF #from % 20 < #wolf_cell % 20 THEN #mx = #mx - #slide_t(#wi)
+                        IF #from / 20 > #wolf_cell / 20 THEN #my = #my + #slide_t(#wi)
+                        IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
+                    END IF
+                    #wolf_art = figure_words(2)
+                    IF #wi = #fenris THEN #wolf_art = $08CE
+                    IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
+                    SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
+                    #ns = #ms : #ms = #ms + 1
+                END IF
+            END IF
+            IF (#ns = 0) <> (#wolf_spr(#wi) = 0) THEN
+                #wolf_spr(#wi) = #ns : ecell = #wolf_cell : GOSUB draw_cell
+            ELSE
+                #wolf_spr(#wi) = #ns
+            END IF
+        NEXT #wi
+    END IF
+    ' A body on a road takes a spare sprite so the road shows around it.
+    IF #body_count THEN
+        FOR #wi = 0 TO #body_count - 1
+            #ns = 0 : #wolf_cell = #bodies(#wi)
+            IF #area_tiles(#wolf_cell) = 1 AND #wolf_cell <> #corpse_cell AND #ms <= #ms_end THEN
+                #gcard = PEEK(#active_styles + #wolf_cell)
+                IF #gcard < VARPTR #room_art(NEAR_DARK) OR #gcard >= VARPTR #room_art(DIM_PLANE) THEN
+                    SPRITE #ms,$0208 + (#wolf_cell % 20) * 8,$0110 + (#wolf_cell / 20) * 8,$1800 + 63 * 8
+                    #ns = #ms : #ms = #ms + 1
+                END IF
+            END IF
+            IF (#ns = 0) <> (#body_spr(#wi) = 0) THEN
+                #body_spr(#wi) = #ns : ecell = #wolf_cell : GOSUB draw_cell
+            ELSE
+                #body_spr(#wi) = #ns
+            END IF
+        NEXT #wi
+    END IF
+    WHILE #ms <= #ms_end
+        SPRITE #ms,0 : #ms = #ms + 1
+    WEND
+    RETURN
+END
+
+' #keep = 1 when ecell is among the #kn cells listed at #kp.
+keep_cell: PROCEDURE
+    #keep = 0
+    IF #kn THEN FOR #k = 0 TO #kn - 1 : IF PEEK(#kp + #k) = ecell THEN #keep = 1
+    NEXT #k
     RETURN
 END
 
@@ -824,8 +839,8 @@ draw_map: PROCEDURE
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            ' Ground at both corners, black behind gauges in columns 2-4 and 16-18.
-            IF ecell = 0 OR ecell = 2 OR ecell = 5 OR ecell = 16 OR ecell = 19 THEN #style = EDGE_PLANE
+            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
+            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
         END IF
         IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
@@ -876,8 +891,11 @@ hero_card: PROCEDURE
     #hc = #hero_class(eh)
     #ghost = (#hc >= 3 AND #hc <= 5)
     IF #ghost THEN #hc = #hc - 3
-    IF #hc > 2 THEN #hc = 0  ' GRAM 0 is a party gauge in the world
-    #ecard = CLASS_CARD + #hc * 16 + #hero_ink
+    IF #hc < 3 THEN
+        #ecard = CLASS_CARD + #hc * 16 + #hero_ink
+    ELSE
+        #ecard = $0800 + #hero_ink
+    END IF
     IF #spirit THEN #gcard = #ecard : GOSUB spirit_gray : #ecard = #gcard
     IF #ghost THEN #ecard = (#ecard AND $EFF8) + ghost_inks(#ghost_phase)
     RETURN
@@ -894,8 +912,8 @@ END
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
-    IF #combat AND ((ecell >= 2 AND ecell < 5) OR (ecell >= 16 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell < 49 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
+    IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
+    IF #party_n THEN IF ecell < 85 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -903,7 +921,7 @@ draw_cell: PROCEDURE
     ' A body on the ground (a spirit's own is sprite 7, below).
     IF #body_count THEN
         FOR ei = 1 TO #body_count
-            IF #bodies(ei - 1) = ecell AND ecell <> #corpse_cell THEN #ecard = $1800 + 63 * 8
+            IF #bodies(ei - 1) = ecell AND ecell <> #corpse_cell AND #body_spr(ei - 1) = 0 THEN #ecard = $1800 + 63 * 8
         NEXT ei
     END IF
     #spot_lit = 0
@@ -920,7 +938,10 @@ draw_cell: PROCEDURE
     ' The body is sprite 7 (a spirit never shoots or fishes), so the tile under
     ' it keeps its own colors: black on a white road, black on gray ground.
     IF ecell = #corpse_cell THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,CORPSE_CARD
-    IF ecell = #fx_cell THEN #ecard = #fx_art
+    IF ecell = #fx_cell THEN
+        ' On a road the strike is sprite 7 over the road (no bolt is flying).
+        IF #area_tiles(ecell) = 1 THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,#fx_art ELSE #ecard = #fx_art
+    END IF
     ' The float is sprite 7 over the water card (the bolt's sprite: no bolt
     ' flies while the line is out), bobbing between its two frames.
     IF ecell = #fish_cell THEN SPRITE 7,$0208 + (ecell % 20) * 8,$0110 + (ecell / 20) * 8,$0922 + (#fish_frames AND 8)
@@ -1639,7 +1660,7 @@ wall_card: PROCEDURE
     IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
     ' Close the runs beside the inset gauges as well as freestanding blocks.
     IF ecell = 5 THEN #west = 0
-    IF ecell = 15 THEN #east = 0
+    IF ecell = 14 THEN #ecard = $1800 + 41 * 8 : RETURN
     #ecard = $1800 + 2 * 8
     IF #west = 0 THEN #ecard = $1800 + 1 * 8
     IF #east = 0 THEN #ecard = $1800 + 3 * 8
@@ -3243,75 +3264,68 @@ END
 
 
 draw_gauges: PROCEDURE
-    ' Your health (red) and energy (cyan) read up to 100 in three cards each,
-    ' map cells 2-4 and 16-18 (GRAM 26-31), over a 24-pixel bar.
+    ' Bars only, no numbers. GRAM 26 is a full card and 27 an empty one (the
+    ' track line alone); 28-29 hold the partial cards of your health and energy
+    ' bars (four cards each, map cells 1-4 and 15-18), 30-33 those of the party's.
+    #gauge(0) = 0 : #gauge(1) = $FFFF : #gauge(2) = $FFFF : #gauge(3) = $FF00
+    #gauge(4) = 0 : #gauge(5) = 0 : #gauge(6) = 0 : #gauge(7) = $FF00
     FOR #g = 0 TO 5
-        #val = #hp : #ink = 2
-        IF #g >= 3 THEN #val = #energy : #ink = $1001
-        #index = #g % 3
-        IF #index = 0 THEN #glyph = #val / 100
-        IF #index = 1 THEN #glyph = (#val / 10) % 10
-        IF #index = 2 THEN #glyph = #val % 10
-        IF #index = 0 AND #val < 100 THEN #glyph = 12
-        IF #index = 1 AND #val < 10 THEN #glyph = 12
-        FOR #j = 0 TO 2
-            #gauge(#g * 4 + #j) = gauge_chars(#glyph * 3 + #j)
-        NEXT #j
-        #fill = (#val * 24 + 99) / 100
-        IF #fill <= #index * 8 THEN
-            #fill = 0
-        ELSE
-            #fill = #fill - #index * 8
-            IF #fill > 8 THEN #fill = 8
-        END IF
-        #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
-        ecell = 2 + #g
-        IF #g >= 3 THEN ecell = ecell + 11
-        #ecard = $0800 + (26 + #g) * 8 + #ink
-        GOSUB overlay_art : GOSUB show_card
+        GOSUB bar_px
+        #lc = fill_bits(#fill AND 7) * 257
+        #gauge(#g * 4 + 8) = 0 : #gauge(#g * 4 + 9) = #lc
+        #gauge(#g * 4 + 10) = #lc : #gauge(#g * 4 + 11) = $FF00
     NEXT #g
-    DEFINE 26,6,#gauge
-    RETURN
-END
-
-' The party's condensed vitals: one card per value, two digits side by side
-' (capped at 99, 9 shows as 09) over an 8-pixel bar. Member 1 uses GRAM 32
-' (health) and 33 (energy), member 2 GRAM 41 and 0.
-party_gauges: PROCEDURE
-    WAIT  ' let a pending DEFINE of your own gauges land first
-    FOR #g = 0 TO 3
-        #val = 0 : #lq = #g / 2
-        IF #lq < #party_n THEN
-            #pf = #lq * 13 + 7 + (#g AND 1) * 3
-            FOR #lx = 0 TO 2
-                IF #pv(#pf + #lx) >= 48 AND #pv(#pf + #lx) <= 57 THEN #val = #val * 10 + #pv(#pf + #lx) - 48
-            NEXT #lx
-        END IF
-        #glyph = #val : IF #glyph > 99 THEN #glyph = 99
-        #j = #glyph / 10 : #fill = #glyph % 10
-        FOR #lc = 0 TO 2
-            #gauge(24 + #lc) = gauge_chars(#j * 3 + #lc) OR ((gauge_chars(#fill * 3 + #lc) / 16) AND $0F0F)
-        NEXT #lc
-        #fill = (#val * 8 + 99) / 100 : IF #fill > 8 THEN #fill = 8
-        #gauge(27) = fill_bits(#fill) * 256
-        DEFINE party_gram(#g),1,VARPTR #gauge(24) : WAIT
+    DEFINE 26,8,#gauge
+    FOR #g = 0 TO 1
+        FOR #lx = 0 TO 3
+            GOSUB bar_card : ecell = 1 + #lx + #g * 14 : GOSUB overlay_art : GOSUB show_card
+        NEXT #lx
     NEXT #g
     RETURN
 END
 
-party_gram:
-    DATA 32,33,41,0
+' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
+' #fill lit pixels out of #index cards (4 yours, 2 the party's).
+bar_px: PROCEDURE
+    #val = #hp : #index = 4
+    IF #g = 1 THEN #val = #energy
+    IF #g >= 2 THEN
+        #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
+        IF #glyph < #party_n THEN
+            #pf = #glyph * 13 + 7 + (#g AND 1) * 3
+            FOR #lc = 0 TO 2
+                IF #pv(#pf + #lc) >= 48 AND #pv(#pf + #lc) <= 57 THEN #val = #val * 10 + #pv(#pf + #lc) - 48
+            NEXT #lc
+        END IF
+    END IF
+    #fill = (#val * #index * 8 + 99) / 100 : IF #fill > #index * 8 THEN #fill = #index * 8
+    RETURN
+END
+
+' #ecard for card #lx of bar #g: full, partial or empty, orange for health
+' and cyan for energy.
+bar_card: PROCEDURE
+    GOSUB bar_px
+    #ecard = 27
+    IF #lx < #fill / 8 THEN #ecard = 26
+    IF #lx = #fill / 8 AND (#fill AND 7) <> 0 THEN #ecard = 28 + #g
+    #ecard = #ecard * 8 + $1802  ' orange (10)
+    IF #g AND 1 THEN #ecard = #ecard - 1  ' cyan (9)
+    RETURN
+END
 
 draw_party: PROCEDURE
-    ' Per member one row under your gauges: health, energy, then the name.
+    ' Per member two rows at the left: the name, then its health and energy bars.
     IF #party_n = 0 THEN RETURN
-    GOSUB party_gauges
-    FOR #pk = 0 TO #party_n * 8 - 1
-        #lq = #pk / 8 : #lx = #pk % 8
-        ecell = (#lq + 1) * 20 + 1 + #lx
-        IF #lx = 0 THEN #ecard = $0800 + party_gram(#lq * 2) * 8 + 2
-        IF #lx = 1 THEN #ecard = $1800 + party_gram(#lq * 2 + 1) * 8 + 1
-        IF #lx >= 2 THEN #ecard = (#pv(#lq * 13 + #lx - 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
+    GOSUB draw_gauges
+    FOR #pk = 0 TO #party_n * 10 - 1
+        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
+        IF #lx < 6 THEN
+            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
+        ELSE
+            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
+            #lx = (#lx - 6) AND 1 : GOSUB bar_card
+        END IF
         GOSUB overlay_art : GOSUB show_card
     NEXT #pk
     RETURN
@@ -3328,30 +3342,6 @@ push_notice: PROCEDURE
     #msg_ink(0) = #msg_ink(1) : #msg_ink(1) = #msg_ink(2) : #msg_ink(2) = #msg_ink(3) : #msg_ink(3) = #notice_color
     IF #msg_count < 4 THEN #msg_count = #msg_count + 1
     #notice_frames = 180 : GOSUB show_notices
-    RETURN
-END
-
-' Paint the stack: newest on the bottom row, or one row up (three at most)
-' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
-show_notices: PROCEDURE
-    GOSUB clear_bottom_notice
-    #msg_base = 220 : IF #box_up THEN #msg_base = 200 : IF #msg_count > 3 THEN #msg_count = 3
-    #notice_at = #msg_base + 20 - #msg_count * 20 : #msg_last = #msg_base - 1
-    FOR #qi = 0 TO #msg_count - 1
-        #pk = (3 - #qi) * 10 : text_pos = #msg_base - #qi * 20 : text_color = #msg_ink(3 - #qi)
-        FOR ei = 0 TO 19
-            #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
-            #notice_text(ei) = #mc
-        NEXT ei
-        #notice_len = 0
-        FOR ei = 0 TO 19 : IF #notice_text(ei) <> 32 THEN #notice_len = ei + 1
-        NEXT ei
-        IF #notice_len THEN
-            FOR ei = 0 TO #notice_len - 1
-                POKE $0200 + text_pos + ei,(PEEK($0200 + text_pos + ei) AND $2000) + #notice_text(ei) * 8 - 256 + text_color
-            NEXT ei
-        END IF
-    NEXT #qi
     RETURN
 END
 
@@ -3610,15 +3600,23 @@ combat_roster:
         #deaths_waiting = #deaths_waiting + ((#incoming_deaths - #death_seen) AND 63)
     END IF
     #death_seen = #incoming_deaths
+    ' Redraw only what changed: clearing a card that stays makes it flicker.
     #old_count = #body_count : #body_count = 0
-    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
+    #kp = VARPTR #next_bodies(0) : #kn = #next_body_count
+    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #bodies(#i) : GOSUB keep_cell : IF #keep = 0 THEN GOSUB draw_cell
+    NEXT #i
     #body_count = #next_body_count
     IF #body_count THEN
-        FOR #i = 0 TO #body_count - 1 : #bodies(#i) = #next_bodies(#i) : ecell = #bodies(#i) : GOSUB draw_cell : NEXT #i
+        FOR #i = 0 TO #body_count - 1
+            IF #i >= #old_count THEN #body_spr(#i) = 0 ELSE IF #bodies(#i) <> #next_bodies(#i) THEN #body_spr(#i) = 0
+            #bodies(#i) = #next_bodies(#i) : ecell = #bodies(#i) : GOSUB draw_cell
+        NEXT #i
     END IF
     IF #next_combat <> ABSENT THEN #in_combat = #next_combat
     #old_count = #spot_count : #spot_count = 0
-    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #spots(#i) : GOSUB draw_cell : NEXT #i
+    #kp = VARPTR #next_spots(0) : #kn = #next_spot_count
+    IF #old_count THEN FOR #i = 0 TO #old_count - 1 : ecell = #spots(#i) : GOSUB keep_cell : IF #keep = 0 THEN GOSUB draw_cell
+    NEXT #i
     #spot_count = #next_spot_count
     IF #spot_count THEN
         FOR #i = 0 TO #spot_count - 1
@@ -3627,9 +3625,10 @@ combat_roster:
     END IF
     GOSUB apply_party
     #old_count = #wolf_count : #wolf_count = 0
+    #kp = VARPTR #incoming_wolves(0) : #kn = #incoming_count
     IF #old_count THEN
         FOR #i = 0 TO #old_count - 1
-            ecell = #wolves(#i) : GOSUB draw_cell
+            ecell = #wolves(#i) : GOSUB keep_cell : IF #keep = 0 THEN GOSUB draw_cell
         NEXT #i
     END IF
     #wolf_count = #incoming_count : #fenris = #incoming_fenris
@@ -3696,6 +3695,7 @@ effect_frame: PROCEDURE
     #fx_ticks = #fx_ticks - 1
     IF #fx_ticks THEN RETURN
     ecell = #fx_cell : #fx_cell = ABSENT
+    IF #area_tiles(ecell) = 1 THEN SPRITE 7,0
     IF #fx_hit THEN
         #hit_frames = 6
         #fx_cell = ecell : #fx_hit = 0 : #fx_art = (42-32)*8+2 : #fx_ticks = 8
@@ -4789,8 +4789,8 @@ fishing_frame: PROCEDURE
 END
 
 
-' Party vitals under your health gauge: per other member one row with its
-' health and energy cards (party_gauges) and its name in its party color.
+' Party vitals at the left: per other member its name in its party color and
+' under it its health and energy cards (party_gauges).
 apply_party: PROCEDURE
     #party_new = (#party_n <> #next_party)
     FOR #pk = 0 TO 25 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
@@ -4800,20 +4800,26 @@ apply_party: PROCEDURE
     ' Give back the cells of a member who left, then draw who is there.
     #pf = #party_n : #party_n = 0
     IF #pf > #next_party THEN
-        FOR #pk = #next_party * 8 TO 15
-            ecell = (#pk / 8 + 1) * 20 + 1 + #pk % 8 : GOSUB draw_cell
+        FOR #pk = #next_party * 10 TO 19
+            ecell = party_at(#pk) : GOSUB draw_cell
         NEXT #pk
     END IF
     #party_n = #next_party : GOSUB draw_party
     RETURN
 END
 
-' Which party member (1 or 2) owns each map cell 0-48 (rows 1 and 2,
-' columns 1-8: health, energy, then the name); 9 for none.
+' Map cells of the party vitals, per member the six name letters (row 1 or
+' 3) and under them its health and energy bars, two cards each.
+party_at:
+    DATA 21,22,23,24,25,26,41,42,43,44
+    DATA 61,62,63,64,65,66,81,82,83,84
+' Which party member (1 or 2) owns each map cell 0-84; 9 for none.
 party_cells:
     DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,1,1,1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,2,2,2,2,2,2,2,2
+    DATA 9,1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,2,2,2,2
 
 vital_inks:
     DATA 1,2,7,7
@@ -4839,9 +4845,51 @@ place_bolt: PROCEDURE
     RETURN
 END
 
+' Paint the stack: newest on the bottom row, or one row up (three at most)
+' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
+show_notices: PROCEDURE
+    GOSUB clear_bottom_notice
+    #msg_base = 220 : IF #box_up THEN #msg_base = 200 : IF #msg_count > 3 THEN #msg_count = 3
+    #notice_at = #msg_base + 20 - #msg_count * 20 : #msg_last = #msg_base - 1
+    FOR #qi = 0 TO #msg_count - 1
+        #pk = (3 - #qi) * 10 : text_pos = #msg_base - #qi * 20 : text_color = #msg_ink(3 - #qi)
+        FOR ei = 0 TO 19
+            #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
+            #notice_text(ei) = #mc
+        NEXT ei
+        #notice_len = 0
+        FOR ei = 0 TO 19 : IF #notice_text(ei) <> 32 THEN #notice_len = ei + 1
+        NEXT ei
+        IF #notice_len THEN
+            FOR ei = 0 TO #notice_len - 1
+                POKE $0200 + text_pos + ei,(PEEK($0200 + text_pos + ei) AND $2000) + #notice_text(ei) * 8 - 256 + text_color
+            NEXT ei
+        END IF
+    NEXT #qi
+    RETURN
+END
+
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no change
+    #xn = 0 : #xm = 0 : #qi = 108
+    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
+    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
+        #xn = #xn * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
+    WEND
+    WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
+    WHILE #qi < 128 AND #menu_text(#qi) >= 48 AND #menu_text(#qi) <= 57
+        #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
+    WEND
+    IF #xm = 0 THEN RETURN
+    #xn = #xn / ((#xm + 19) / 20)
+    IF #xn > 20 THEN #xn = 20
+    IF #xn = #xp_cells THEN #xm = 0 : RETURN
+    #xp_cells = #xn
+    RETURN
+END
+
 ' ---- Page 4: torches (only through light_block, light_check, mix_light) ----
 ' Your light slot sets your own lit radius (1-3 cards, #light_lit is the
 ' squared distance build_light_field uses); party members in the room add
@@ -5116,7 +5164,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.22"
+    ASM @@version: STRING "v0.2.23"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6358,24 +6406,22 @@ stage_light_row: PROCEDURE
     IF #ls_n THEN IF #light_row THEN GOSUB mix_light  ' party torches
     IF #inn_exterior THEN GOSUB facade_field
     IF #light_row = 0 THEN
-        ' The gauges sit two cards in from each corner (columns 2-4, 16-18).
-        ' Clear only their lit bits before deriving the color stack edges.
+        ' The gauges are inset one card from each corner. Clear only their
+        ' lit bits before deriving the color stack edges across this row.
         ASM MVI var_&FIELD_PTR,R4
         ASM MVII #array_&TOP_FIELD,R5
-        ASM REPEAT 2
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
-        ASM ENDR
-        ASM REPEAT 3
+        ASM REPEAT 4
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
         ASM ENDR
-        ASM REPEAT 11
+        ASM REPEAT 10
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
         ASM ENDR
-        ASM REPEAT 3
+        ASM REPEAT 4
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
