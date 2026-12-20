@@ -10,9 +10,9 @@ race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
 Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
 to accept **The Gate Trial**. Stand beside a straw dummy, face it (push the
-disc toward it) and press a **side button**. Each press makes one attack the
+disc toward it) and press the **top side button**. Each press makes one attack the
 way your hero faces. For example, stand directly below a fresh dummy, push up
-once and press a side button three times, at least half a second apart, to
+once and press the top side button three times, at least half a second apart, to
 break it.
 When Vale's marker turns into a gold **?**, walk into Vale again to collect
 **50 copper and 20 XP** and open both leaves of the north gate for your hero.
@@ -105,7 +105,7 @@ otherwise you stop where you are.
 
 | Key | In the world |
 | --- | --- |
-| **Side button** | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered never attacks (on a harvest spot it gathers). Out of combat, pushing toward water from the shore casts a line instead. Warriors hit the adjacent tile, priests and mages shoot up to four tiles. Enemies block the way |
+| **Top side button** (Right Shift, Space on the web) | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered never attacks (on a harvest spot it gathers). Out of combat, pushing toward water from the shore casts a line instead. Warriors hit the adjacent tile, priests and mages shoot up to four tiles. Enemies block the way. The two lower side buttons are kept free for later uses and don't attack |
 | **2** / **4** / **6** / **8** | Free for future actions |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
@@ -114,7 +114,7 @@ otherwise you stop where you are.
 | **ENTER** | Gates, NPCs, and fishing at a shore |
 | **9** | Bag |
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
-| **ENTER** (or side button + disc toward the water) | Fish when facing water from shore, out of combat |
+| **ENTER** (or top side button + disc toward the water) | Fish when facing water from shore, out of combat |
 
 The bottom row of the map doubles as your **XP bar**: from the left, the art of
 as many of its 20 cards as your progress through the level fills is drawn in
@@ -129,9 +129,16 @@ Each hero starts in the first stance (offensive, shadow or fire). Switching
 plays a short tink and shows the stance at the lower left. A noise burst
 sounds whenever a bite costs you health.
 
-Every message (stance, realm notices such as quest discoveries, and chat)
-appears at the lower left. Up to four stack there, the newest on the bottom row
+Every message (stance, realm notices such as quest discoveries, fishing and
+chat) appears at the lower left. Up to four stack there, the newest on the bottom row
 pushing older ones up; they all clear three seconds after the last one arrives.
+While a prompt such as JOIN PARTY? holds the bottom row, the messages sit one
+row higher (three at most). The XP bar on the bottom row is blue by day and
+white at night, when walls turn blue.
+
+To try parties without another player, run `python3 tools/party_bots.py
+--invite YOURHERO` and stand in the village: two bot heroes (ABOT and ZBOT)
+invite you, chat, and show on your party row. See the script for details.
 
 A quick-chat phrase shows in that stack for everyone in the room, in the
 speaker's color (white outside a party), with a bobbing **!** over the
@@ -158,7 +165,7 @@ back; at the bag, it closes it.
 
 Copper nodes (an orange **@**) and honeyweed (a yellow **\***) grow in the
 forest, and slain wolves leave a gray body for five minutes. Stand on one and
-press a side button with no enemy in reach: for now the lower left tells you
+press the top side button with no enemy in reach: for now the lower left tells you
 which profession to learn (mining, herbalism or skinning).
 
 Fishing has to be learned: walk into Fisherman Reed at Grobers Lake and
