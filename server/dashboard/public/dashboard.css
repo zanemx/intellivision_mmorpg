@@ -978,8 +978,57 @@ button.account-badge small { color: var(--mint); }
 }
 
 .beta { padding-bottom: 48px; }
-.beta-login, .beta-issued { padding: 24px; }
-.beta-login { max-width: 430px; margin: 4vh auto; }
+.beta-issued { padding: 24px; }
+#root:has(.beta-login) {
+  min-height: 100svh;
+  display: grid;
+  grid-template-rows: auto 1fr;
+}
+main:has(.beta-login) { align-self: center; padding-block: 24px; }
+.beta-login {
+  width: min(100%, 440px);
+  margin-inline: auto;
+  padding: 0;
+  overflow: hidden;
+  text-align: center;
+  background: linear-gradient(#112029, #19282c);
+  border: 1px solid #776244;
+  border-radius: 12px;
+  box-shadow: 0 18px 50px #050c1080, 0 4px 0 #0a1216;
+}
+.signin-art { display: block; width: 100%; height: auto; }
+.signin-body { padding: 28px clamp(18px, 5vw, 40px) 36px; }
+.signin-body .label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.signin-body .label::before, .signin-body .label::after {
+  content: "";
+  width: 30px;
+  height: 1px;
+  background: #776244;
+}
+.signin-body h1 {
+  margin: 10px 0;
+  font-size: clamp(16px, 4.8vw, 22px);
+  letter-spacing: -1px;
+  line-height: 1.5;
+}
+.signin-body p { margin: 0; color: #c0ceca; font-size: 15px; overflow-wrap: anywhere; }
+.google-button {
+  color-scheme: light;
+  width: min(100%, 320px);
+  min-height: 40px;
+  margin: 24px auto 0;
+}
+.google-button:not([hidden]) { display: grid; place-items: center; }
+@media (max-height: 540px) {
+  .signin-art { display: none; }
+  .signin-body { padding-block: 18px; }
+  main:has(.beta-login) { padding-block: 12px; }
+}
 .beta label { display: grid; gap: 6px; flex: 1 1 240px; min-width: 0; font-size: 14px; }
 .beta-login label { margin: 22px 0 14px; }
 .beta input, .beta textarea, .beta button {
@@ -1093,7 +1142,6 @@ button.account-badge small { color: var(--mint); }
 }
 
 .dashboard-tabs a, .bar .status { white-space: nowrap; }
-.beta-login p { margin: 16px 0; color: var(--muted); }
 .staff select {
   font: inherit; background: var(--bg); color: var(--ink);
   border: 1px solid #526363; border-radius: 4px; padding: 10px 12px;

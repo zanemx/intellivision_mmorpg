@@ -5,8 +5,8 @@ const href = tale => "#lore/" + tale.id;
 const number = value => String(value).padStart(2, "0");
 
 // Finkeep at twilight. The square steps echo the cartridge's tile silhouettes.
-function Finkeep() {
-  return <svg className="lore-art" viewBox="0 0 300 100" aria-hidden="true" shapeRendering="crispEdges">
+export function Finkeep({ className = "lore-art" }) {
+  return <svg className={className} viewBox="0 0 300 100" aria-hidden="true" shapeRendering="crispEdges">
     <defs>
       <linearGradient id="dusk" x2="0" y2="1">
         <stop stopColor="#152838" /><stop offset=".48" stopColor="#71465a" />

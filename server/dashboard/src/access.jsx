@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { Finkeep } from "./lore";
 
 const SESSION = "/v1/admin/session";
 
@@ -119,6 +120,7 @@ export function SignIn({ access }) {
     if (!client || user) return;
     let active = true;
     const target = button.current;
+    let observer;
     async function render() {
       try {
         const google = await googleLogin();
@@ -128,25 +130,42 @@ export function SignIn({ access }) {
         google.initialize({ client_id: client, nonce, callback: ({ credential }) => {
           if (active) submit(credential);
         } });
-        google.renderButton(target, { theme: "outline", size: "large" });
+        // Google's iframe has a fixed pixel width. Resize it without restarting sign-in.
+        let width = 0;
+        observer = new ResizeObserver(([entry]) => {
+          const next = Math.floor(entry.contentRect.width);
+          if (!active || !next || width === next) return;
+          width = next;
+          target.replaceChildren();
+          google.renderButton(target, {
+            size: "large", type: "standard", theme: "outline", shape: "pill",
+            logo_alignment: "center", text: "signin_with", width,
+          });
+        });
+        observer.observe(target);
       } catch (err) {
         if (active) setError(err.message);
       }
     }
     render();
-    return () => { active = false; target.replaceChildren(); };
+    return () => {
+      active = false;
+      observer?.disconnect();
+      target.replaceChildren();
+    };
   }, [client, !!user, attempt]);
 
-  return <section className="beta">
-    <div className="panel beta-login">
-      <div className="label gold">Staff access</div>
-      <h2>{user ? "Access restricted" : "Dashboard sign in"}</h2>
+  return <section className="beta beta-login" aria-labelledby="signin-heading">
+    <Finkeep className="signin-art" />
+    <div className="signin-body">
+      <div className="label gold">Realm dashboard</div>
+      <h1 id="signin-heading">{user ? "Access restricted" : "Staff sign in"}</h1>
       {user ? <p>{user.email} doesn’t have access to this page.</p>
         : !session ? <p>{access.error || "Checking access…"}</p>
         : client ? <>
-          <p>Use the Google account approved by the realm owner.</p>
-          <div hidden={busy} ref={button} />
-          {busy && <p>Signing in…</p>}
+          <p>Use your approved Google account.</p>
+          <div className="google-button" hidden={busy} ref={button} />
+          {busy && <p role="status">Signing in…</p>}
         </> : session.password ? <form onSubmit={event => {
           event.preventDefault();
           submit(undefined, event.currentTarget.elements.password.value.trim());
