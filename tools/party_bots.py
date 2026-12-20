@@ -61,9 +61,12 @@ def load_tokens(realm: Realm) -> dict:
 
 def invite(realm: Realm, token: str, name: str) -> bool:
     """Invite NAME from the party screen; True once the invite went out."""
-    screen = realm.post("screen/6/0/0", token)
-    lines = [line for line in screen.replace("|", "\n").splitlines() if "INVITE " in line]
-    names = [line.split("INVITE ", 1)[1].strip() for line in lines]
+    screen = realm.post("screen/6/1/0", token)  # the INVITE tab
+    names = []
+    for row in screen.split("|")[1:11]:
+        text = row[2:] if row.startswith("~") else row
+        if text[:1] in (">", " ") and text[1:].strip():
+            names.append(text[1:].split()[0])
     if name not in names:
         return False
     status = realm.post(f"screen/7/{names.index(name)}/0", token)

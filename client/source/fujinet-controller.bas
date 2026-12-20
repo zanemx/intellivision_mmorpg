@@ -37,7 +37,7 @@
     DIM #cell_style(440), #room_art(2012)
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(21)  ' a corner box saves at most 21 cards
-    DIM #ls_cell(2), #ls_r(2), #ptorch(3)  ' party torches lighting this room (page 4)
+    DIM #ls_cell(2), #ls_r(2), #ptorch(3), #tmx(7)  ' party torches lighting this room (page 4)
     DIM #pad_q(2), #corpse_d(8)
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
@@ -73,6 +73,7 @@ CONST FN_TX = $9C40
 CONST FN_RX = $9D40
 CONST TOKEN_LEN = 32
 CONST SERVER_KEY = 2
+CONST STORY_KEY = 4    ' AppKey: set once the intro story has been seen
 ' Each realm keeps its own credential in AppKey 16 + realm id, so a token
 ' is only ever sent to the realm that issued it.
 CONST REALM_KEY_BASE = 16
@@ -207,49 +208,8 @@ CONST STORY_PAGES = 5
 
 ' ---- 1. Title --------------------------------------------------------------
     GOSUB show_splash
-title:
-    CLS
-    text_pos = 20 : GOSUB draw_vine
-    text_pos = 180 : GOSUB draw_vine
-    ASM CALL say_text
-    ASM DECLE $200 + 45, 6
-    ASM STRING "PARALLELIA"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 83, 2
-    ASM STRING "KINGDOM OF THE"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 103, 2
-    ASM STRING "CRIMSON FOREST"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 221, 5
-    ASM STRING "ONLINE VIA FUJINET"
-    ASM DECLE 0
-title_link:
-    IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
-        IF (PEEK(FN_LINK) AND 255) = 1 THEN GOTO title_ready
-    END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 141, 2
-    ASM STRING "FUJINET OFFLINE"
-    ASM DECLE 0
-    GOSUB retry_delay
-    GOTO title_link
-title_ready:
-    ASM CALL say_text
-    ASM DECLE $200 + 141, 2
-    ASM STRING "  PRESS ENTER  "
-    ASM DECLE 0
-title_wait:
-    ' Any disc direction, side button or keypad key goes on.
-    GOSUB read_input
-    GOSUB moth_frame
-    GOSUB read_pad
-    IF input_code = 0 AND #pad_key = KEY_NONE THEN GOTO title_wait
-    POKE $7FFF,$7A52  ' the story lives in page 2 of the $7000 window
-    GOTO story
+    POKE $7FFF,$7A53  ' the title and finding a realm live in page 3
+    GOTO title
 
 ' ---- 5. The world -----------------------------------------------------------
 ' Heroes stand on 8x8 background cards. A step slides a hardware sprite to the
@@ -1125,8 +1085,9 @@ try_start_move: PROCEDURE
         #release_disc = 0
     END IF
     IF #invite_open THEN
-        ' JOIN PARTY? in the corner: ENTER accepts, CLEAR declines.
+        ' JOIN PARTY? in the corner: the top button or ENTER accepts, CLEAR declines.
         #ck = CONT.KEY
+        IF (#pad_now AND $E0) = $A0 THEN #ck = KEY_ENTER
         IF #ck = KEY_ENTER OR #ck = KEY_CLEAR THEN
             #chat_arg = 0 : IF #ck = KEY_ENTER THEN #chat_arg = 1
             GOSUB door_restore : #invite_open = 0
@@ -1416,10 +1377,6 @@ submit_item:
         ASM STRING "CHECK YOUR INVENTORY"
         ASM DECLE 0
     END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "ENTER: BACK TO BAG "
-    ASM DECLE 0
 item_result_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU THEN RETURN
@@ -1636,15 +1593,6 @@ picker_prompt: PROCEDURE
         ASM CALL say_text
         ASM DECLE $200 + 20, 7
         ASM STRING "20 MIN COOLDOWN"
-        ASM DECLE 0
-        ASM CALL say_text
-        ASM DECLE $200 + 220, 2
-        ASM STRING "ENTER: GO  CLR: BACK"
-        ASM DECLE 0
-    ELSE
-        ASM CALL say_text
-        ASM DECLE $200 + 220, 2
-        ASM STRING "ENTER: OPEN"
         ASM DECLE 0
     END IF
     RETURN
@@ -1994,7 +1942,7 @@ screen_fetch:
     END IF
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
-    IF #scr_target < 0 OR #scr_target > 13 THEN #scr_target = 0
+    IF #scr_target < 0 OR #scr_target > 14 THEN #scr_target = 0
     ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
     ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
     ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
@@ -2098,8 +2046,8 @@ story:
     #story_page = 0
 story_draw:
     CLS
-    #story_ptr = #story_page * 90
-    FOR fn_i = 0 TO 8
+    #story_ptr = #story_page * 100
+    FOR fn_i = 0 TO 9
         IF fn_i = 0 THEN #story_pos = 0 : text_color = 6 ELSE #story_pos = (fn_i + 1) * 20 : text_color = 7
         FOR #story_c = 0 TO 9
             #story_w = story_text(#story_ptr)
@@ -2109,18 +2057,13 @@ story_draw:
         NEXT #story_c
     NEXT fn_i
     text_pos = 20 : GOSUB draw_vine
-    text_pos = 200 : GOSUB draw_vine
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "DISC:PAGE CLR:SKIP"
-    ASM DECLE 0
+    text_pos = 220 : GOSUB draw_vine
 story_wait:
-    ' Disc left reads the previous page again; any other direction or a side
-    ' button turns to the next; CLEAR skips the story.
+    ' Disc left reads the previous page again; any other direction or the top
+    ' button turns to the next. The story plays once and can't be skipped.
     GOSUB read_input
     GOSUB moth_frame
     GOSUB read_pad
-    IF #pad_key = KEY_CLEAR THEN GOTO story_done
     IF input_code = 0 THEN GOTO story_wait
     IF input_code = IN_LEFT THEN
         IF #story_page = 0 THEN GOTO story_wait
@@ -2134,7 +2077,7 @@ story_done:
 
 
 story_text:
-    DATA PACKED "     PARALLELIA     "
+    DATA PACKED "    LELIA ONLINE    "
     DATA PACKED "ALONGSIDE OUR WORLD "
     DATA PACKED "LIES PARALLELIA,    "
     DATA PACKED "A REALM OF LEGEND   "
@@ -2143,6 +2086,7 @@ story_text:
     DATA PACKED "AS THE AGE OF REASON"
     DATA PACKED "GREW, DOUBT DROVE   "
     DATA PACKED "THE LOREFOLK AWAY.  "
+    DATA PACKED "                    "
     DATA PACKED "    THE LOREFOLK    "
     DATA PACKED "DRAGONS, FAIRIES AND"
     DATA PACKED "CREATURES FROM THE  "
@@ -2152,6 +2096,7 @@ story_text:
     DATA PACKED "THESE BEINGS LIVE ON"
     DATA PACKED "IN A VAST WORLD     "
     DATA PACKED "STILL MAGICAL.      "
+    DATA PACKED "                    "
     DATA PACKED "      THE MOTH      "
     DATA PACKED "FEW ON EARTH KNOW   "
     DATA PACKED "THIS REALM EXISTS.  "
@@ -2159,26 +2104,29 @@ story_text:
     DATA PACKED "ONLY THE MOTH STILL "
     DATA PACKED "CARRIES MESSAGES    "
     DATA PACKED "BETWEEN THE REALM OF"
-    DATA PACKED "THE REAL AND        "
+    DATA PACKED "EARTH AND           "
     DATA PACKED "LELIA.              "
-    DATA PACKED " THE CRIMSON FOREST "
-    DATA PACKED "THE WIZARD CROWVEL  "
-    DATA PACKED "HAS TAKEN THE SOUTH "
-    DATA PACKED "OF THE KINGDOM OF   "
-    DATA PACKED "THE CRIMSON FOREST. "
     DATA PACKED "                    "
+    DATA PACKED " THE CRIMSON FOREST "
+    DATA PACKED "THE DARK WIZARD     "
+    DATA PACKED "CROWVEL PLAGUES YOUR"
+    DATA PACKED "KINGDOM OF THE      "
+    DATA PACKED "CRIMSON FOREST.     "
     DATA PACKED "FINKEEP CASTLE IS   "
     DATA PACKED "THE LAST STAND.     "
+    DATA PACKED "RISE, HERO, TO HELP "
+    DATA PACKED "RESTORE PEACE!      "
     DATA PACKED "                    "
-    DATA PACKED "     YOUR STORY     "
-    DATA PACKED "ADVENTURERS ARE     "
-    DATA PACKED "NEEDED.             "
-    DATA PACKED "                    "
-    DATA PACKED "YOUR HERO BEGINS IN "
-    DATA PACKED "THE TRAINING        "
-    DATA PACKED "GROUNDS OUTSIDE     "
-    DATA PACKED "FINKEEP.            "
-    DATA PACKED "                    "
+    DATA PACKED "YOUR HERO'S JOURNEY "
+    DATA PACKED "BEGINS IN THE       "
+    DATA PACKED "TRAINING GROUNDS,   "
+    DATA PACKED "SAFE INSIDE THE     "
+    DATA PACKED "WALLS OF FINKEEP    "
+    DATA PACKED "CASTLE, WHERE YOU   "
+    DATA PACKED "CAN PREPARE YOURSELF"
+    DATA PACKED "FOR WHAT AWAITS     "
+    DATA PACKED "OUTSIDE THE CAPITAL "
+    DATA PACKED "CITY.               "
 
 ' The sale line is itself the confirmation. A Q stack has an exact decimal
 ' limit, a classic C menu has two keyed offers, and a single item arrives
@@ -2262,8 +2210,6 @@ sale_dialog: PROCEDURE
     IF text_pos = 50 THEN RETURN
     IF #sale_mode = SALE_STACK THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: AMOUNT"
     IF #sale_mode = SALE_CLASSIC THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: ONE/ALL"
-    PRINT AT 200 COLOR 2,"ENTER: SELL"
-    PRINT AT 220 COLOR 2,"CLEAR: CANCEL"
 sale_one:
     FOR cell = 0 TO 17 : #sale_digits(cell) = 48 : NEXT cell
     #sale_digits(18) = 49
@@ -2480,6 +2426,166 @@ END
     ' The slot screen switches page 1 back before resuming.
     ASM ORG $7000:3
 
+' ---- 1. Title: LELIA ONLINE in big yellow letters, moths drifting by -------
+' The letters are quarter-block cards (GRAM 26-35, free until the world) at
+' map cells listed in big_cells (cell * 16 + card). Any input goes on.
+title:
+    CLS
+    DEFINE 26,9,big_bitmaps : WAIT
+    text_pos = 20 : GOSUB draw_vine
+    text_pos = 200 : GOSUB draw_vine
+    FOR #pk = 0 TO 58
+        #pf = big_cells(#pk)
+        PRINT AT #pf / 16,$0800 + (26 + (#pf AND 15)) * 8 + 6
+    NEXT #pk
+    FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = tm_start(#moth_i) : NEXT #moth_i
+title_link:
+    IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
+        IF (PEEK(FN_LINK) AND 255) = 1 THEN GOTO title_ready
+    END IF
+    ASM CALL say_text
+    ASM DECLE $200 + 222, 2
+    ASM STRING "FUJINET OFFLINE"
+    ASM DECLE 0
+    FOR #pk = 1 TO 60 : GOSUB title_moths : WAIT : NEXT #pk
+    GOTO title_link
+title_ready:
+    PRINT AT 220,"                    "
+title_wait:
+    GOSUB read_input
+    GOSUB title_moths
+    GOSUB read_pad
+    IF input_code = 0 AND #pad_key = KEY_NONE THEN GOTO title_wait
+    FOR #moth_i = 0 TO 6 : SPRITE #moth_i,0 : NEXT #moth_i
+    GOTO find_server
+
+' Seven moths at different heights, speeds, directions, drift and colors
+' (never the letters' yellow or the vine's greens). #tmx is in 1/8 pixels.
+title_moths: PROCEDURE
+    #moth_t = #moth_t + 1
+    FOR #moth_i = 0 TO 6
+        #pk = tm_speed(#moth_i)
+        IF #moth_i AND 1 THEN
+            IF #tmx(#moth_i) < #pk THEN #tmx(#moth_i) = #tmx(#moth_i) + 1408
+            #tmx(#moth_i) = #tmx(#moth_i) - #pk
+        ELSE
+            #tmx(#moth_i) = #tmx(#moth_i) + #pk : IF #tmx(#moth_i) >= 1408 THEN #tmx(#moth_i) = #tmx(#moth_i) - 1408
+        END IF
+        #pf = #moth_t / tm_rate(#moth_i) + #moth_i * 5
+        SPRITE #moth_i,$0200 + #tmx(#moth_i) / 8,$0100 + tm_y(#moth_i) + moth_bob(#pf AND 15) * tm_amp(#moth_i),tm_card(#moth_i) + ((#pf / 2) AND 1) * 8
+    NEXT #moth_i
+    RETURN
+END
+
+' Per moth: start (1/8 px), speed (1/8 px a frame; odd moths fly left),
+' height, drift, frames per drift step, card and color.
+tm_start:
+    DATA 0, 300, 700, 1000, 200, 1200, 520
+tm_speed:
+    DATA 6, 4, 9, 5, 3, 7, 4
+tm_y:
+    DATA 10, 26, 40, 54, 68, 80, 92
+tm_amp:
+    DATA 2, 1, 3, 2, 1, 2, 3
+tm_rate:
+    DATA 4, 6, 3, 5, 7, 4, 5
+tm_card:
+    DATA $0800 + 39 * 8 + 7, $0800 + 39 * 8 + 1, $0800 + 39 * 8 + 4, $1800 + 39 * 8 + 4
+    DATA $1800 + 39 * 8 + 1, $1800 + 39 * 8 + 7, $1800 + 39 * 8 + 2
+
+big_cells:
+    DATA 720, 753, 770, 784, 819, 834, 849, 864, 1040, 1073
+    DATA 1104, 1140, 1169, 1184, 1365, 1378, 1397, 1410, 1429, 1442
+    DATA 1461, 1474, 1490, 1506, 1972, 1987, 2004, 2022, 2032, 2048
+    DATA 2083, 2098, 2119, 2132, 2148, 2165, 2292, 2308, 2324, 2344
+    DATA 2352, 2368, 2404, 2432, 2451, 2468, 2482, 2616, 2629, 2648
+    DATA 2674, 2693, 2706, 2725, 2738, 2754, 2776, 2792, 2805
+big_bitmaps:
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11110000"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "11111111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00001111"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+    BITMAP "00000000"
+
+' The intro story plays once per FujiNet device (AppKey STORY_KEY), after
+' connecting: characters jumps to it the first time, and story_exit comes
+' back to story_seen, which marks it seen.
+story_seen:
+    key_id = STORY_KEY : key_mode = 1 : GOSUB open_key
+    IF fn_ok THEN
+        POKE FN_TX,49 : fn_cmd = $DE : fn_payload = 1 : GOSUB fuji_call
+        GOSUB close_key
+    END IF
+    GOTO characters
+
+
 ' ---- 2. Find a server: ask the master list ---------------------------------
 find_server:
     CLS
@@ -2529,11 +2635,13 @@ find_server:
     NEXT menu_row
     GOSUB api_close
     ASM CALL say_text
-    ASM DECLE $200 + 222, 2
-    ASM STRING "ENTER: CONNECT "
+    ASM DECLE $200 + 201, 7
+    ASM STRING "REPLAY INTRODUCTION"
     ASM DECLE 0
     menu_pick = 0
 pick_server:
+    ' The last choice (below the realms) replays the intro story.
+    IF menu_pick = realm_count THEN PRINT AT 200 COLOR 6,">" ELSE PRINT AT 200 COLOR 6," "
     FOR menu_row = 0 TO realm_count - 1
         IF menu_row = menu_pick THEN
             PRINT AT 61 + menu_row * 20 COLOR 6,">"
@@ -2544,8 +2652,9 @@ pick_server:
 pick_server_input:
     GOSUB read_input
     IF input_code = IN_UP AND menu_pick > 0 THEN menu_pick = menu_pick - 1 : GOTO pick_server
-    IF input_code = IN_DOWN AND menu_pick < realm_count - 1 THEN menu_pick = menu_pick + 1 : GOTO pick_server
+    IF input_code = IN_DOWN AND menu_pick < realm_count THEN menu_pick = menu_pick + 1 : GOTO pick_server
     IF input_code <> IN_BUTTON THEN GOTO pick_server_input
+    IF menu_pick = realm_count THEN #story_replay = 1 : GOTO story_entry
     realm_id = #realm_ids(menu_pick)
     GOTO connect_realm
 master_bad_reply:
@@ -2602,6 +2711,15 @@ connect_failed:
 characters:
     #spirit = 0
     GOSUB restore_menu_art
+    IF #story_checked = 0 THEN
+        ' First time on this FujiNet device: the intro story (it can't be skipped).
+        #story_checked = 1
+        key_id = STORY_KEY : GOSUB read_key
+        IF fn_ok THEN
+            #pk = key_len : GOSUB close_key
+            IF #pk = 0 THEN GOTO story_entry
+        END IF
+    END IF
     request_kind = LIST_CHARACTERS
     GOSUB api_post
     IF fn_ok = 0 THEN GOTO connect_failed
@@ -2634,16 +2752,6 @@ edit_name:
     ASM DECLE $200 + 182, 2
     ASM STRING "LEFT/RIGHT: MOVE"
     ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 202, 2
-    ASM STRING "ENTER: DONE "
-    ASM DECLE 0
-    IF char_count THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 222, 2
-        ASM STRING "CLEAR: BACK"
-        ASM DECLE 0
-    END IF
     name_pos = 0
 edit_name_draw:
     FOR fn_i = 0 TO 7
@@ -2739,12 +2847,6 @@ hero_options:
     ASM DECLE $200 + 141, 7
     ASM STRING "CREATE"
     ASM DECLE 0
-    IF char_count THEN
-        ASM CALL say_text
-        ASM DECLE $200 + 222, 2
-        ASM STRING "CLEAR: BACK"
-        ASM DECLE 0
-    END IF
     text_pos = 49 : text_color = 7 : GOSUB print_name
     FOR option_row = 1 TO 4
         GOSUB option_get
@@ -2834,8 +2936,8 @@ option_describe: PROCEDURE
     GOSUB option_get
     IF option_row = 0 THEN
         ASM CALL say_text
-        ASM DECLE $200 + 180, 2
-        ASM STRING "ENTER: CHANGE NAME "
+        ASM DECLE $200 + 180, 7
+        ASM STRING "CHANGE NAME"
         ASM DECLE 0
     ELSEIF option_row = 1 THEN
         ASM CALL say_text
@@ -2875,8 +2977,8 @@ option_describe: PROCEDURE
         IF option_value = 2 THEN PRINT AT 180 COLOR 7,"KEEN MIND" : PRINT AT 200 COLOR 7,"+2 INTELLIGENCE"
     ELSE
         ASM CALL say_text
-        ASM DECLE $200 + 180, 2
-        ASM STRING "ENTER: CREATE HERO "
+        ASM DECLE $200 + 180, 7
+        ASM STRING "CREATE HERO"
         ASM DECLE 0
     END IF
     RETURN
@@ -3393,10 +3495,6 @@ END
 
 
 back_prompt: PROCEDURE
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "ENTER: BACK "
-    ASM DECLE 0
     RETURN
 END
 
@@ -3407,10 +3505,6 @@ game_menu: PROCEDURE
     ASM CALL say_text
     ASM DECLE $200 + 1, 6
     ASM STRING "MENU"
-    ASM DECLE 0
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "DISC:MOVE ENTER:PICK"
     ASM DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 41, 7
@@ -3622,10 +3716,6 @@ journal_actions:
     text_color = 7
     IF #list_pick THEN text_color = 6
     PRINT AT 180 COLOR text_color,"ABANDON QUEST"
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "ENTER: SELECT "
-    ASM DECLE 0
 journal_action_wait:
     GOSUB modal_input
     IF reload_area THEN RETURN
@@ -3713,15 +3803,7 @@ fetch_dialog:
         NEXT cell
         IF #dialog_kind = 79 THEN
             GOSUB draw_choices
-            ASM CALL say_text
-            ASM DECLE $200 + 220, 2
-            ASM STRING "ENTER: SELECT "
-            ASM DECLE 0
         ELSEIF #dialog_kind = 77 THEN
-            ASM CALL say_text
-            ASM DECLE $200 + 220, 2
-            ASM STRING "ENTER: MORE "
-            ASM DECLE 0
         ELSE
             GOSUB back_prompt
         END IF
@@ -4737,13 +4819,13 @@ show_splash: PROCEDURE
     ASM STRING "presents"
     ASM DECLE 0
     ASM CALL say_text
-    ASM DECLE $200 + 145, 7
-    ASM STRING "PARALLELIA"
+    ASM DECLE $200 + 144, 7
+    ASM STRING "LELIA ONLINE"
     ASM DECLE 0
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.16"
+    ASM @@version: STRING "v0.2.17"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -4777,10 +4859,14 @@ gray_map:
 gray_lines:
     DATA PACKED "  + NEW CHARACTER   "
 
+story_entry:
+    POKE $7FFF,$7A52  ' the story lives in page 2 of the $7000 window
+    GOTO story
+
 story_exit:
-    ' Back to page 1 (quick chat, parties, screens) from unpaged code.
-    POKE $7FFF,$7A53  ' finding a realm lives in page 3
-    GOTO find_server
+    IF #story_replay THEN #story_replay = 0 : POKE $7FFF,$7A53 : GOTO find_server
+    POKE $7FFF,$7A53  ' back to page 3, to mark the story seen
+    GOTO story_seen
 
 ' Where a spirit's body lies: area (2 digits), x and y (3 digits each), or
 ' NONE. The body is drawn only in its own room.
@@ -5012,27 +5098,14 @@ draw_slot_help: PROCEDURE
             IF #char_name(fn_i) = 32 THEN EXIT FOR
         NEXT fn_i
         PRINT AT 207 + fn_i COLOR 7,"?"
-        ASM CALL say_text
-        ASM DECLE $200 + 220, 2
-        ASM STRING "ENTER:YES  CLEAR:NO "
-        ASM DECLE 0
         RETURN
     END IF
-    IF #slot_pick < char_count THEN
+    IF NOT (#slot_pick < char_count) THEN
         ASM CALL say_text
-        ASM DECLE $200 + 200, 2
-        ASM STRING "ENTER:PLAY CLR:DEL "
-        ASM DECLE 0
-    ELSE
-        ASM CALL say_text
-        ASM DECLE $200 + 200, 2
-        ASM STRING "ENTER:NEW CHARACTER "
+        ASM DECLE $200 + 200, 7
+        ASM STRING "NEW CHARACTER"
         ASM DECLE 0
     END IF
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "DISC:MOVE 1-3:SLOT  "
-    ASM DECLE 0
     RETURN
 END
 
@@ -5085,7 +5158,8 @@ read_input: PROCEDURE
         RETURN
     END IF
     IF #pad_raw THEN
-        input_code = IN_BUTTON
+        ' Only the top side button selects; the lower ones are kept free.
+        IF #pad_raw = $A0 THEN input_code = IN_BUTTON
     ELSEIF #pad_now AND 4 THEN
         input_code = IN_UP
     ELSEIF #pad_now AND 1 THEN

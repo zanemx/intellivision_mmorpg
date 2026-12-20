@@ -5,7 +5,7 @@ online through FujiNet. Heroes start in the training grounds outside
 Finkeep Castle, in the Kingdom of the Crimson Forest.
 
 The ROM boots to a title screen, asks the server for its list of realms
-("find a server"), connects, and has you create a hero (name, gender,
+("find a server"), connects, plays the intro story the first time, and has you create a hero (name, gender,
 race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
 Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
@@ -74,20 +74,27 @@ the disc to move. Arrow keys and Right Shift also work. On the console, use the
 physical controller as usual.
 
 The game opens with a classic Intellivision-style title card, "Part12 Studios
-presents PARALLELIA". After the title screen, a short illustrated story
-introduces the realm: the lorefolk who fled to Parallelia as the age of reason
-spread doubt, the moth
-that still carries messages between the realms, and Crowvel's siege of the
-Kingdom of the Crimson Forest. The disc or a side button turns each page,
-disc left goes back a page to read it again, and **CLEAR** skips to the server
-list. Any disc direction, side button or keypad key also gets past the title
-card and the title screen. To change the story, edit the pages in
-`tools/story.py`, run it, then rebuild the ROM with `tools/build_rom.py`.
+presents LELIA ONLINE" with the version, then the title screen: LELIA ONLINE in
+big yellow letters with moths of many colors drifting across at different
+heights and speeds. Any button goes on to **Choose a Server**.
+
+The first time a FujiNet device connects, a short illustrated story plays
+before Character Select: the lorefolk who fled to Lelia as the age of reason
+spread doubt, the moth that still carries messages between Earth and Lelia,
+Crowvel plaguing the Kingdom of the Crimson Forest, and where your journey
+begins. The disc or the top button turns each page and disc left goes back; it
+can't be skipped the first time. Later visits go straight to Character Select
+(the device remembers in FujiNet AppKey 4). **REPLAY INTRODUCTION**, the last
+choice on Choose a Server, plays it again. To change the story, edit the pages
+in `tools/story.py`, run it, then rebuild the ROM with `tools/build_rom.py`.
 
 Each player has three character slots. On **Character Select**, move with the
-disc or press **1**–**3**, press **ENTER** to play a hero or to start a
-**+ NEW CHARACTER**, and press **CLEAR** then **ENTER** to delete one. On every
-menu, **ENTER** does what a side button does, and the screens ask for ENTER.
+disc or press **1**–**3**, press the top button to play a hero or to start a
+**+ NEW CHARACTER**, and press **CLEAR** then the top button to delete one.
+
+On every menu the **top side button** selects (ENTER does the same) and
+**CLEAR** goes back; the two lower side buttons do nothing yet. Screens no longer
+spell out the controls.
 Once a hero has reached level 11, **CHOOSE A CHAPTER** follows: every ten
 levels opens a new chapter of Lelia, and you only meet heroes in the chapter
 you pick. Back in an earlier chapter you play at its top level (10, 20, ...)
@@ -150,9 +157,12 @@ wherever they are: two letters of the name in their party color and their
 health (red), with their energy (blue) on the row below. Heroes and wolves
 walking over those cards are hidden there.
 
-The party screen (keypad 0, PARTY...) shows each online hero's ping in
-milliseconds and, on its last row, yours and the realm's average time to
-answer (`YOU 133MS SRV 4MS`).
+The party screen (keypad 0, PARTY...) has two tabs; Left and Right switch
+between them. **YOUR PARTY** lists the members with their pings, REMOVE NAME
+for each other member (party leader only) and LEAVE PARTY. **INVITE** lists the
+other heroes in the room who aren't in your party, with their pings; picking
+one invites them. Both show, on their last row, your ping and the realm's
+average time to answer (`YOU 133MS SRV 4MS`).
 
 At night your torch lights the cards around you, and each party member's
 torch lights the cards around them on your screen too. The starter torch
