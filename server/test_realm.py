@@ -1488,7 +1488,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertFalse(db.execute("SELECT 1 FROM character_inventory WHERE character_id = %s "
                                             "AND item_id IN ('lantern', 'starter_torch')", (cid,)).fetchone())
             self.assertIn("%11JO40*12", post("play/1?fight=1&b=1&n=1&k=1&p=1&l=1", lead).decode())
-            self.assertIn("%11JO 35  0*12", post("play/1?fight=1&b=1&n=1&k=1&p=2&l=1&m=9", lead).decode())
+            self.assertIn("$11JO 35  0*12", post("play/1?fight=1&b=1&n=1&k=1&p=1&f=1&l=1&m=9", lead).decode())
+            self.assertIn("$11JO 35  0", post("play/1?fight=1&b=1&n=1&k=1&p=2", lead).decode())
             party = post("screen/6/0/0", lead).decode()
             self.assertIn("YOU 150MS SRV ", party)
             self.assertIn("LIGHTS 2 SPACES", post("screen/0/7/0", join).decode())
