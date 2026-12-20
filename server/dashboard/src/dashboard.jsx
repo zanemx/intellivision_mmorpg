@@ -123,6 +123,36 @@ function useRealm() {
   }, []);
   return state;
 }
+function AccountBadge({ user, signOut }) {
+  const content = (
+    <>
+      <svg viewBox="0 0 16 16" width="32" height="32" shapeRendering="crispEdges" aria-hidden="true">
+        {user ? (
+          <>
+            <path fill="#ad753d" d="M7 1h2v1h3v1h3v7h-1v2h-2v2h-2v1H6v-1H4v-2H2v-2H1V3h3V2h3z" />
+            <path fill="#ffda8b" d="M7 1h2v1h3v1h3v1h-2v6h-1v2h-2v1H8v1H6v-1H4v-2H3V9H2V4H1V3h3V2h3z" />
+            <path fill="#22635c" d="M7 3h2v1h3v1h1v4h-1v2h-2v1H9v1H7v-1H6v-1H4V9H3V5h1V4h3z" />
+            <path fill="#113c3b" d="M8 3h1v1h3v1h1v4h-1v2h-2v1H9v1H8z" />
+            <path fill="#adf5d3" d="M7 5h2v2h2v1H9v2H7V8H5V7h2z" />
+          </>
+        ) : (
+          <>
+            <path fill="#aa6c30" fillRule="evenodd" d="M9 1h5v2h2v5h-2v2H9v1H7v2H5v2H1v-4h2V9h2V7h2V3h2zm1 3v3h3V4z" />
+            <path fill="#f2b755" fillRule="evenodd" d="M9 1h5v2h1v4h-2v2H9L7 11H5v2H3v1H1v-3h2V9h2V7h2V3h2zm1 2v4h3V3z" />
+            <path fill="#fff1af" d="M9 1h5v1H9zM7 3h1v4H7zM5 7h2v1H5zM3 9h2v1H3zM1 11h2v1H1z" />
+          </>
+        )}
+      </svg>
+      <span><small>{user?.role ?? "Staff"}</small>{user ? "Sign out" : "Sign in"}</span>
+    </>
+  );
+  return user ? (
+    <button className="account-badge" title={user.email} onClick={signOut}>{content}</button>
+  ) : (
+    <a className="account-badge" href="#sign-in">{content}</a>
+  );
+}
+
 function RealmNotifications({ data }) {
   const previous = React.useRef(null);
   const [notice, setNotice] = useState(null);
@@ -160,26 +190,24 @@ function RealmNotifications({ data }) {
     return () => clearTimeout(timer);
   }, [notice]);
   return (
-    <div className="realm-notifications">
-      <div role="status" aria-live="polite" aria-atomic="true">
-        {notice && (
-          <div className="realm-notice">
-            <div>
-              <span className="label gold">Realm activity</span>
-              {notice.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss realm notification"
-              onClick={() => setNotice(null)}
-            >
-              ×
-            </button>
+    <div role="status" aria-live="polite" aria-atomic="true">
+      {notice && (
+        <div className="realm-notice">
+          <div>
+            <span className="label gold">Realm activity</span>
+            {notice.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
           </div>
-        )}
-      </div>
+          <button
+            type="button"
+            aria-label="Dismiss realm notification"
+            onClick={() => setNotice(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -238,6 +266,7 @@ function App() {
   const { data, failed, noticedCommit } = useRealm();
   const access = useAccess();
   const allowed = tab => !permissions[tab] || permissions[tab].includes(access.user?.role);
+  const showLogin = !allowed(view) || (view === "Sign in" && !access.user);
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
@@ -260,9 +289,6 @@ function App() {
                 {tab}
               </a>
             ))}
-            {access.user ? (
-              <button title={access.user.email + " · " + access.user.role} onClick={access.signOut}>Sign out</button>
-            ) : <a href="#sign-in" aria-current={view === "Sign in" ? "page" : undefined}>Sign in</a>}
           </nav>
           <span className={"status " + (failed ? "warn" : "")}>
             <i />
@@ -270,10 +296,13 @@ function App() {
           </span>
         </div>
       </header>
-      <RealmNotifications data={data} />
+      <div className="realm-corner">
+        <RealmNotifications data={data} />
+        {(access.user || !showLogin) && <AccountBadge user={access.user} signOut={access.signOut} />}
+      </div>
       <main>
         {access.error && <p role="alert" className="notice">{access.error}</p>}
-        {!allowed(view) || (view === "Sign in" && !access.user) ? (
+        {showLogin ? (
           <SignIn access={access} />
         ) : view === "Staff" ? (
           <Staff />
