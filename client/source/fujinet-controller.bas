@@ -2471,7 +2471,8 @@ title:
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
     ' The moths start off screen and fly in one by one while the title forms.
-    FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = tm_start(#moth_i) : #tmy(#moth_i) = tm_y(#moth_i) : NEXT #moth_i
+    FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = 2040 - (#moth_i AND 1) * 690 : #tmy(#moth_i) = tm_y(#moth_i) : NEXT #moth_i
+    #moth_t = 0
     ' The letters grow out of the dark a card at a time, in scattered order...
     FOR #ly = 0 TO 56
         #lq = big_order(#ly) : #lc = 6 : GOSUB big_card
@@ -2516,6 +2517,8 @@ title_wait:
 title_moths: PROCEDURE
     #moth_t = #moth_t + 1
     FOR #moth_i = 0 TO 6
+        ' Each moth waits its turn (tm_delay frames) before it first flies in.
+        IF #moth_t < tm_delay(#moth_i) THEN SPRITE #moth_i,0 : GOTO moth_next
         #pk = tm_speed(#moth_i) : #moth_x = #tmx(#moth_i)
         IF #moth_i AND 1 THEN
             ' Flying left: past the left edge it starts over off the right.
@@ -2535,6 +2538,7 @@ title_moths: PROCEDURE
         #tmx(#moth_i) = #moth_x
         #pf = #moth_t / tm_rate(#moth_i) + #moth_i * 5
         SPRITE #moth_i,$0200 + #moth_x / 8,$0100 + #tmy(#moth_i) + moth_bob(#pf AND 15) * tm_amp(#moth_i),tm_card(#moth_i) + ((#pf / 2) AND 1) * 8
+moth_next:
     NEXT #moth_i
     RETURN
 END
@@ -2547,11 +2551,11 @@ moth_reentry: PROCEDURE
     RETURN
 END
 
-' Per moth: start off screen (1/8 px, timed so they arrive one by one while
-' the letters form), speed (1/8 px a frame; odd moths fly left), first
-' height, drift, frames per drift step, card and color.
-tm_start:
-    DATA 1988, 1444, 1768, 1619, 1838, 1769, 1648
+' Per moth: frames before it first flies in (staggered over about four
+' seconds, from either side), speed (1/8 px a frame; odd moths fly left),
+' first height, drift, frames per drift step, card and color.
+tm_delay:
+    DATA 5, 45, 150, 90, 240, 195, 115
 tm_speed:
     DATA 6, 4, 7, 5, 3, 5, 4
 tm_y:
@@ -5197,7 +5201,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.27"
+    ASM @@version: STRING "v0.2.28"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
