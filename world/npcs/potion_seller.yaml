@@ -5,4 +5,4 @@ map_id: village_market
 position: {x: 10, y: 3}
 sprite: assets/sprites/npcs/village_elder.png
 role: potion_vendor
-wares: [health_potion, energy_potion]
+wares: [health_potion, energy_potion, lantern, bright_lantern]

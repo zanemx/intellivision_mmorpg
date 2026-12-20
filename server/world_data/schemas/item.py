@@ -1,6 +1,6 @@
-from typing import Literal, get_args
+from typing import Annotated, Literal, get_args
 
-from pydantic import NonNegativeInt, PositiveInt, field_validator, model_validator
+from pydantic import Field, NonNegativeInt, PositiveInt, field_validator, model_validator
 
 from .base import WorldDefinition, WorldId
 
@@ -58,6 +58,17 @@ class WeaponDefinition(GearDefinition):
 class ArmorDefinition(GearDefinition):
     slot: GearSlot = "chest"
     defense: PositiveInt
+
+
+ToolSlot = Literal["light"]
+
+
+class ToolDefinition(ItemDefinition):
+    """An item for a dedicated tool slot (shown on the character screen's TOOLS
+    page, never in the bag). Getting a better one replaces the current one."""
+    tool_slot: ToolSlot = "light"
+    # Light: how many cards around the hero a torch or lantern lights at night.
+    light_radius: Annotated[int, Field(ge=1, le=3)] = 1
 
 
 class ConsumableDefinition(ItemDefinition):

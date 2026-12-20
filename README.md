@@ -138,16 +138,28 @@ white at night, when walls turn blue.
 
 To try parties without another player, run `python3 tools/party_bots.py
 --invite YOURHERO` and stand in the village: two bot heroes (ABOT and ZBOT)
-invite you, chat, and show on your party row. See the script for details.
+invite you, chat, and show in your party vitals. See the script for details.
 
 A quick-chat phrase shows in that stack for everyone in the room, in the
 speaker's color (white outside a party), with a bobbing **!** over the
 speaker. The party screen lists your party and the heroes in the room: pick
 INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
 **JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
-In a party, the top row between your gauges shows each other member, wherever
-they are: two letters of the name in their party color, then health (red) and
-energy (blue) as one digit each (9 is 81 or more, 0 is none).
+In a party, the upper left (under your H gauge) shows each other member,
+wherever they are: two letters of the name in their party color and their
+health (red), with their energy (blue) on the row below. Heroes and wolves
+walking over those cards are hidden there.
+
+The party screen (keypad 0, PARTY...) shows each online hero's ping in
+milliseconds and, on its last row, yours and the realm's average time to
+answer (`YOU 133MS SRV 4MS`).
+
+At night your torch lights the cards around you, and each party member's
+torch lights the cards around them on your screen too. The starter torch
+lights one card around you; a Lantern (two) and a Bright Lantern (three) are
+upgrades, sold for now by Herbalist Wren. Lights go in a dedicated tool slot,
+not the bag: the character screen's last page, TOOLS (keypad 7, then Left),
+shows it.
 
 Mages and priests spend 10 of their 100 energy on each spell; energy refills
 only out of combat. With less than 10, the lower left says **OUT OF ENERGY**.

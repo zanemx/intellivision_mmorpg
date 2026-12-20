@@ -11,6 +11,8 @@ import inn
 import service_orders
 from service_orders import dialogue
 from screens import restores
+from world_data.schemas import ToolDefinition
+import tools
 
 
 def offer_key(revision, item):
@@ -61,6 +63,10 @@ def vendor(db, world, npc, cid, copper, selected, page, accept, qty=None):
     if item is None:
         return dialogue(npc.name, ["My wares changed.", "Please ask again."])
     what = restores(item).title() or "One for your bag."
+    if isinstance(item, ToolDefinition):
+        what = f"Lights {item.light_radius} around you."
+        if not tools.is_upgrade(db, world, cid, item):
+            return dialogue(item.name, [what, "Your light is as", "good already."])
     if copper < item.price:
         return dialogue(item.name, [what, f"Costs {coins(item.price)}.", "Not enough coin."])
     if not accept:

@@ -5,7 +5,8 @@ import time
 
 from coins import coins
 from quest_progress import credit_objective
-from world_data.schemas import ConsumableDefinition
+from world_data.schemas import ConsumableDefinition, ToolDefinition
+import tools
 
 MEAL_DURATION_MS = 5 * 60 * 1000
 
@@ -33,6 +34,12 @@ def remove_from_stack(db, cid, item_id, quantity, amount):
 
 
 def grant_item(db, world, character_id, item_id, quantity):
+    item = world.items.get(item_id)
+    if isinstance(item, ToolDefinition):
+        # Tools go to their dedicated slot (if better), never the bag.
+        tools.equip(db, world, character_id, item)
+        credit_objective(db, world, character_id, f"collect/{item_id}", quantity)
+        return
     db.execute("""
         INSERT INTO character_inventory (character_id, item_id, quantity) VALUES (%s, %s, %s)
         ON CONFLICT (character_id, item_id) DO UPDATE

@@ -13,7 +13,7 @@
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
     DIM #dm_col(20)
     DIM #icon_buf(64)
-    DIM #pv(10), #next_pv(10)  ' party vitals (apply_party)
+    DIM #pv(18), #next_pv(18)  ' party vitals (apply_party): 9 per member
     DIM #pflip(15)  ' FLIP when a walking hero last went right
     DIM #party_ink(15)  ' 1 blue, 2 red, 7 white by party position; 0 outside the party
     DIM #social(7)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
@@ -36,7 +36,8 @@
     CONST MAP_BACKTAB = $0214
     DIM #cell_style(440), #room_art(2012)
     DIM #light_field(332), #top_field(20), #light_writes(440)
-    DIM #door_save(80)
+    DIM #door_save(21)  ' a corner box saves at most 21 cards
+    DIM #ls_cell(2), #ls_r(2), #ptorch(3)  ' party torches lighting this room (page 4)
     DIM #pad_q(2), #corpse_d(8)
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
@@ -167,8 +168,8 @@ CONST LAST_GRASS = GRASS_CARD + 16
 ' Night: GRAM 53 holds a pair of eyes (what dwarves see in the dark).
 CONST EYES_CARD = $0800 + 53 * 8 + 6
 CONST CORPSE_CARD = $0800 + 63 * 8   ' a spirit's body, black: nothing a spirit walks on is black
-' Light radius in tiles (3 for everyone until light items exist): squared
-' distance up to LIGHT_LIT is lit, up to LIGHT_DIM dim, beyond that dark.
+' Your light radius comes from your light slot (#light_lit, set by
+' light_check); LIGHT_LIT/LIGHT_DIM are the old fixed torch, kept for reference.
 CONST LIGHT_LIT = 12
 CONST LIGHT_DIM = 12  ' no dim ring: a card is lit or dark (was 30)
 CONST NIGHT_SIGHT = 49
@@ -863,10 +864,8 @@ draw_map: PROCEDURE
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            ' Ground at both corners, black behind the gauges and party in columns
-            ' 1-18, where the dim ring's art keeps ground-colored walls visible.
-            IF ecell >= 1 AND ecell <= 18 THEN #style = DIM_PLANE
-            IF ecell = 0 OR ecell = 1 OR ecell = 19 THEN #style = #style + EDGE_PLANE
+            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
+            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
         END IF
         IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
@@ -939,7 +938,7 @@ END
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell >= 5 AND ecell < 15 THEN RETURN  ' party vitals
+    IF #party_n THEN IF ecell < 86 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -1058,6 +1057,7 @@ room_frame: PROCEDURE
         RETURN
     END IF
     IF #light_row = 11 THEN GOSUB publish_light
+    GOSUB light_check
     IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
     GOSUB mob_sprites
     IF #bang_frames THEN GOSUB bang_frame
@@ -2917,17 +2917,14 @@ END
 
 draw_party: PROCEDURE
     IF #party_n = 0 THEN RETURN
-    FOR ecell = 5 TO 14
-        #pf = party_field(ecell - 5) : #ecard = 0
-        IF #pf THEN
-            IF #pf / 5 < #party_n THEN
-                #ink = 2 : IF #pf % 5 = 4 THEN #ink = 1
-                IF #pf % 5 < 3 THEN #ink = vital_inks((#pv((#pf / 5) * 5) - 48) AND 3)
-                #ecard = (#pv(#pf) - 32) * 8 + #ink
-            END IF
-        END IF
+    FOR #pk = 0 TO #party_n * 8 - 1
+        ecell = party_spots(#pk * 2) : #pf = party_spots(#pk * 2 + 1)
+        #ink = vital_inks((#pv((#pf / 9) * 9) - 48) AND 3)  ' name in party color
+        IF #pf % 9 >= 3 THEN #ink = 2  ' health red
+        IF #pf % 9 >= 6 THEN #ink = 1  ' energy blue
+        #ecard = (#pv(#pf) - 32) * 8 + #ink
         GOSUB overlay_art : GOSUB show_card
-    NEXT ecell
+    NEXT #pk
     RETURN
 END
 
@@ -3197,16 +3194,17 @@ combat_roster:
     END IF
     IF #next_combat > 1 AND #next_combat <> ABSENT THEN RETURN
     ' Party: "%", a count, then per other member its position, two letters of
-    ' its name, and health and energy in tenths.
+    ' its name, and health and energy as three characters each.
     #next_party = 0
     IF #i + 2 <= reply_len THEN
         IF (PEEK(FN_RX + #i) AND 255) = 37 THEN
             #next_party = (PEEK(FN_RX + #i + 1) AND 255) - 48
-            IF #next_party > 2 OR #i + 2 + #next_party * 5 > reply_len THEN RETURN
-            FOR #pk = 0 TO 9
-                #next_pv(#pk) = 0 : IF #pk < #next_party * 5 THEN #next_pv(#pk) = PEEK(FN_RX + #i + 2 + #pk) AND 255
+            IF #next_party > 2 OR #i + 2 + #next_party * 9 > reply_len THEN RETURN
+            FOR #pk = 0 TO 17
+                #next_pv(#pk) = 0 : IF #pk < #next_party * 9 THEN #next_pv(#pk) = PEEK(FN_RX + #i + 2 + #pk) AND 255
             NEXT #pk
-            #i = #i + 2 + #next_party * 5
+            #i = #i + 2 + #next_party * 9
+            GOSUB light_block
         END IF
     END IF
     #roster_bytes = reply_len - #i
@@ -3981,6 +3979,7 @@ END
 ' Append /d for one creation choice.
 ' On success leave the reply in FN_RX until the caller has consumed it.
 api_post: PROCEDURE
+    #ping_last = #ping_acc : #ping_acc = 0  ' frames the last exchange took
     POKE FN_TX,78 : POKE (FN_TX + 1),58
     FOR fn_i = 0 TO origin_len - 1
         POKE (FN_TX + 2 + fn_i),#origin(fn_i)
@@ -4155,6 +4154,7 @@ fuji_call: PROCEDURE
     WEND
     RETURN
 fuji_answer:
+    #ping_acc = #ping_acc + #fn_frames
     IF ((PEEK(FN_REPLY_COMMAND) AND 255) = $06) AND ((PEEK(FN_ERROR) AND 255) = 0) THEN
         fn_ok = 1
     END IF
@@ -4359,26 +4359,6 @@ fire_frames:
 
 
 ' Keep roster, vitals and wolves in a single FujiNet exchange.
-append_fight: PROCEDURE
-    FOR fn_i = 0 TO 48
-        POKE FN_TX + fn_payload, fight_query(fn_i)
-        fn_payload = fn_payload + 1
-    NEXT fn_i
-    GOSUB append_hero_query
-    IF request_kind = MOVE_IN_ROOM THEN
-        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
-        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
-        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
-        POKE FN_TX + fn_payload + 6,61
-        POKE FN_TX + fn_payload + 7,48 + #serial / 100
-        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
-        POKE FN_TX + fn_payload + 9,48 + #serial % 10
-        POKE FN_TX + fn_payload + 10,38 : POKE FN_TX + fn_payload + 11,116  ' &t= stance
-        POKE FN_TX + fn_payload + 12,61 : POKE FN_TX + fn_payload + 13,48 + #stance
-        fn_payload = fn_payload + 14
-    END IF
-    RETURN
-END
 
     ' Keep graphics and URL data in the standard static $F000 cartridge window.
 
@@ -4437,9 +4417,7 @@ fishing_frame: PROCEDURE
         FOR #pk = 0 TO 18 : #notice_text(#pk) = #menu_text(23 + #pk) : NEXT #pk
         #notice_color = 6
     ELSE
-        #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4
-        FOR #pk = 0 TO 19 : #notice_text(#pk) = fish_lines(#pf * 20 + #pk) : NEXT #pk
-        #notice_color = fish_inks(#pf)
+        GOSUB fish_text
     END IF
     GOSUB push_notice
     RETURN
@@ -4451,26 +4429,34 @@ END
 ' in tenths. Columns 5 and 14 stay blank.
 apply_party: PROCEDURE
     #party_new = (#party_n <> #next_party)
-    FOR #pk = 0 TO 9 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
+    FOR #pk = 0 TO 17 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
     NEXT #pk
     IF #party_new = 0 THEN RETURN
-    FOR #pk = 0 TO 9 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
-    IF #next_party THEN #party_n = #next_party : GOSUB draw_party : RETURN
-    #party_n = 0
-    FOR ecell = 5 TO 14 : GOSUB draw_cell : NEXT ecell
+    FOR #pk = 0 TO 17 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
+    ' Give back the cells of a member who left, then draw who is there.
+    #pf = #party_n : #party_n = 0
+    IF #pf > #next_party THEN
+        FOR #pk = 0 TO 15
+            IF #pk / 8 >= #next_party THEN ecell = party_spots(#pk * 2) : GOSUB draw_cell
+        NEXT #pk
+    END IF
+    #party_n = #next_party : GOSUB draw_party
     RETURN
 END
 
-party_field:
-    DATA 0,1,2,3,4,6,7,8,9,0
-fish_lines:
-    DATA 69,78,84,69,82,32,84,79,32,70,73,83,72,32,32,32,32,32,32,32  ' ENTER TO FISH
-    DATA 76,73,78,69,32,67,65,83,84,46,46,46,32,32,32,32,32,32,32,32  ' LINE CAST...
-    DATA 67,65,85,71,72,84,32,65,32,70,73,83,72,33,32,32,32,32,32,32  ' CAUGHT A FISH!
-    DATA 78,79,32,66,73,84,69,32,32,32,32,32,32,32,32,32,32,32,32,32  ' NO BITE
-    DATA 70,73,83,72,73,78,71,32,76,69,86,69,76,32,85,80,33,32,32,32  ' FISHING LEVEL UP!
-fish_inks:
-    DATA 2,7,6,7,5
+' Party vitals at the upper left, under your H gauge (map cells, playfield):
+' per member a row with two letters of the name and the health, then the
+' energy under the health. Pairs: map cell, index into #pv.
+party_spots:
+    DATA 21,1, 22,2, 23,3, 24,4, 25,5, 43,6, 44,7, 45,8
+    DATA 61,10, 62,11, 63,12, 64,13, 65,14, 83,15, 84,16, 85,17
+' Which member (1 or 2) owns each map cell 0-85; 9 for none.
+party_cells:
+    DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,9,9,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,9,9,2,2,2
 
 vital_inks:
     DATA 1,2,7,7
@@ -4498,7 +4484,156 @@ END
 
     ASM DATA_RETURN:
 
+    ASM ORG $7000:4
+' ---- Page 4: torches (only through light_block, light_check, mix_light) ----
+' Your light slot sets your own lit radius (1-3 cards, #light_lit is the
+' squared distance build_light_field uses); party members in the room add
+' their own torch's light around them, row by row, in mix_row.
+
+' "*", your light radius, then one per party member listed in the vitals.
+p4_light_block: PROCEDURE
+    IF #i + 2 + #next_party > reply_len THEN RETURN
+    IF (PEEK(FN_RX + #i) AND 255) <> 42 THEN RETURN
+    #own_torch = (PEEK(FN_RX + #i + 1) AND 255) - 48 : IF #own_torch > 3 THEN #own_torch = 1
+    #ptorch(0) = 1 : #ptorch(1) = 1 : #ptorch(2) = 1
+    IF #next_party THEN
+        FOR #lq = 0 TO #next_party - 1
+            #lx = (#next_pv(#lq * 9) - 48) AND 3 : IF #lx > 2 THEN #lx = 2
+            #ly = (PEEK(FN_RX + #i + 2 + #lq) AND 255) - 48 : IF #ly > 3 THEN #ly = 1
+            #ptorch(#lx) = #ly
+        NEXT #lq
+    END IF
+    #i = #i + 2 + #next_party
+    RETURN
+END
+
+' Each frame in the world: your radius, then the party torches in the room at
+' night. A change asks for a relight (not while a step is lighting rows).
+p4_light_check: PROCEDURE
+    #lx = light_lits(#own_torch AND 3)
+    IF #lx <> #light_lit THEN #light_lit = #lx : GOSUB build_light_field : #light_sig = $FFFF
+    #ls_n = 0 : #lc = #light_lit
+    IF #night <> 0 AND #party_n <> 0 THEN
+        FOR #lq = 0 TO 14
+            IF #party_ink(#lq) <> 0 AND #ls_n < 2 AND #lq <> local_slot THEN
+                IF #room_xy(#lq) <> ABSENT THEN
+                    #ly = ((#room_xy(#lq) AND 255) / 8) * 20 + (#room_xy(#lq) / 2048)
+                    #lx = 0 : IF #party_ink(#lq) = 2 THEN #lx = 1
+                    IF #party_ink(#lq) = 7 THEN #lx = 2
+                    #ls_cell(#ls_n) = #ly : #ls_r(#ls_n) = #ptorch(#lx)
+                    IF #ls_r(#ls_n) = 0 OR #ls_r(#ls_n) > 3 THEN #ls_r(#ls_n) = 1
+                    #lc = #lc + (#ly + 1) * 5 + #ls_r(#ls_n) * 3 + #ls_n * 1000
+                    #ls_n = #ls_n + 1
+                END IF
+            END IF
+        NEXT #lq
+    END IF
+    IF #lc <> #light_sig AND #light_row = 12 THEN #light_sig = #lc : #relight_due = 1
+    RETURN
+END
+
+' Light this row's cells within each party torch's reach: copy the row's
+' field into #top_field (free once row 0 is done) and mark them lit.
+p4_mix_row: PROCEDURE
+    #mixed = 0
+    FOR #lq = 0 TO #ls_n - 1
+        #ly = ABS(#light_row - #ls_cell(#lq) / 20)
+        IF #ly < 5 THEN
+            #lw = light_widths(#ls_r(#lq) * 5 + #ly)
+            IF #lw THEN
+                IF #mixed = 0 THEN
+                    FOR #lx = 0 TO 19 : #top_field(#lx) = PEEK(#field_ptr + #lx) : NEXT #lx
+                    #mixed = 1
+                END IF
+                #lc = #ls_cell(#lq) % 20 + 1
+                #lx = 1 : IF #lc > #lw THEN #lx = #lc - #lw + 1
+                #ly = #lc + #lw - 1 : IF #ly > 20 THEN #ly = 20
+                FOR #lx = #lx TO #ly : #top_field(#lx - 1) = EDGE_PLANE : NEXT #lx
+            END IF
+        END IF
+    NEXT #lq
+    IF #mixed THEN #field_ptr = VARPTR #top_field(0)
+    RETURN
+END
+
+
+' The combat poll's query (see api_post).
+p4_append_fight: PROCEDURE
+    FOR fn_i = 0 TO 52
+        POKE FN_TX + fn_payload, fight_query(fn_i)
+        fn_payload = fn_payload + 1
+    NEXT fn_i
+    ' m= the last exchange's round trip in frames, for the party screen.
+    #pk = #ping_last : IF #pk > 99 THEN #pk = 99
+    POKE FN_TX + fn_payload,109 : POKE FN_TX + fn_payload + 1,61
+    POKE FN_TX + fn_payload + 2,48 + #pk / 10 : POKE FN_TX + fn_payload + 3,48 + #pk % 10
+    POKE FN_TX + fn_payload + 4,38 : fn_payload = fn_payload + 5
+    GOSUB append_hero_query
+    IF request_kind = MOVE_IN_ROOM THEN
+        POKE FN_TX + fn_payload,38 : POKE FN_TX + fn_payload + 1,100
+        POKE FN_TX + fn_payload + 2,61 : POKE FN_TX + fn_payload + 3,48 + #sent_shot
+        POKE FN_TX + fn_payload + 4,38 : POKE FN_TX + fn_payload + 5,115
+        POKE FN_TX + fn_payload + 6,61
+        POKE FN_TX + fn_payload + 7,48 + #serial / 100
+        POKE FN_TX + fn_payload + 8,48 + (#serial / 10) % 10
+        POKE FN_TX + fn_payload + 9,48 + #serial % 10
+        POKE FN_TX + fn_payload + 10,38 : POKE FN_TX + fn_payload + 11,116  ' &t= stance
+        POKE FN_TX + fn_payload + 12,61 : POKE FN_TX + fn_payload + 13,48 + #stance
+        fn_payload = fn_payload + 14
+    END IF
+    RETURN
+END
+
+' The fishing message for #fish_label into #notice_text and #notice_color.
+p4_fish_text: PROCEDURE
+    #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4
+    FOR #pk = 0 TO 19 : #notice_text(#pk) = fish_lines(#pf * 20 + #pk) : NEXT #pk
+    #notice_color = fish_inks(#pf)
+    RETURN
+END
+
+fish_lines:
+    DATA 69,78,84,69,82,32,84,79,32,70,73,83,72,32,32,32,32,32,32,32  ' ENTER TO FISH
+    DATA 76,73,78,69,32,67,65,83,84,46,46,46,32,32,32,32,32,32,32,32  ' LINE CAST...
+    DATA 67,65,85,71,72,84,32,65,32,70,73,83,72,33,32,32,32,32,32,32  ' CAUGHT A FISH!
+    DATA 78,79,32,66,73,84,69,32,32,32,32,32,32,32,32,32,32,32,32,32  ' NO BITE
+    DATA 70,73,83,72,73,78,71,32,76,69,86,69,76,32,85,80,33,32,32,32  ' FISHING LEVEL UP!
+fish_inks:
+    DATA 2,7,6,7,5
+
+' Squared lit distance by radius (0 means the starter torch): 1 card lights
+' the 3x3 around you, 2 a 5x5 without its corners, 3 the old torch.
+light_lits:
+    DATA 2,2,5,12
+' Half-width plus one of a torch's light at each row distance 0-4, by radius.
+light_widths:
+    DATA 0,0,0,0,0, 2,2,0,0,0, 3,3,2,0,0, 4,4,3,2,0
+
     ASM ORG $F000
+
+fish_text: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_fish_text : POKE $7FFF,$7A51
+    RETURN
+END
+
+
+' Torch light lives in page 4 of the $7000 window. These calls switch it in
+' and back to page 1 (the world's page); page-4 code calls only unpaged code
+' that never switches pages, and asks for a relight through #relight_due.
+light_block: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_light_block : POKE $7FFF,$7A51
+    RETURN
+END
+
+light_check: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_light_check : POKE $7FFF,$7A51
+    IF #relight_due THEN #relight_due = 0 : GOSUB relight
+    RETURN
+END
+mix_light: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_mix_row : POKE $7FFF,$7A51
+    RETURN
+END
 append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
     IF url_coord < 10 THEN
         POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
@@ -4597,7 +4732,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.14"
+    ASM @@version: STRING "v0.2.15"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5181,7 +5316,8 @@ audio_query:
     DATA 98,61,49,38  ' b=1& (bodies on the ground)
     DATA 110,61,49,38  ' n=1& (harvest spots)
     DATA 107,61,49,38  ' k=1& (combat flag)
-    DATA 112,61,49,38  ' p=1& (party vitals)
+    DATA 112,61,50,38  ' p=2& (party vitals, full values)
+    DATA 108,61,49,38  ' l=1& (light radii)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
@@ -5552,6 +5688,13 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+
+append_fight: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_append_fight : POKE $7FFF,$7A51
+    RETURN
+END
+
+
 gate_card: PROCEDURE
     ' Forest and lake exits are just the trail running on (areas 4-9).
     IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
@@ -5792,8 +5935,7 @@ build_light_field: PROCEDURE
             #distance = #fx * #fx + #fy * #fy
             #style = FAR_DARK
             IF #distance <= NIGHT_SIGHT THEN #style = NEAR_DARK
-            IF #distance <= LIGHT_DIM THEN #style = DIM_PLANE
-            IF #distance <= LIGHT_LIT THEN #style = EDGE_PLANE
+            IF #distance <= #light_lit THEN #style = EDGE_PLANE  ' your torch (light_check)
             #light_field(#fy * 39 + 19 - #fx) = #style
             #light_field(#fy * 39 + 19 + #fx) = #style
         NEXT #fx
@@ -5832,15 +5974,25 @@ stage_light_row: PROCEDURE
     ELSE
         #field_ptr = VARPTR #light_field(#fy * 39 + 19 - me_col)
     END IF
+    IF #ls_n THEN IF #light_row THEN GOSUB mix_light  ' party torches
     IF #inn_exterior THEN GOSUB facade_field
     IF #light_row = 0 THEN
-        ' The gauges and party vitals are inset one card from each corner. Clear
-        ' only their lit bits before deriving the color stack edges across this row.
+        ' The gauges are inset one card from each corner. Clear only their
+        ' lit bits before deriving the color stack edges across this row.
         ASM MVI var_&FIELD_PTR,R4
         ASM MVII #array_&TOP_FIELD,R5
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
-        ASM REPEAT 18
+        ASM REPEAT 4
+        ASM MVI@ R4,R0
+        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
+        ASM MVO@ R0,R5
+        ASM ENDR
+        ASM REPEAT 10
+        ASM MVI@ R4,R0
+        ASM MVO@ R0,R5
+        ASM ENDR
+        ASM REPEAT 4
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
