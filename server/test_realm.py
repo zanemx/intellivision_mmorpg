@@ -1207,7 +1207,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             cast = "play/5/48/48?fight=1&order=1&h=ANGLER&d=8&s="
             serial = int(post("play/5?fight=1&order=1&h=ANGLER", token)[7:10])
             self.assertEqual(post(cast + str(serial), token)[10:11], b"0")
-            self.assertEqual(notice(), b"TRAIN WITH REED")
+            self.assertEqual(notice(), b"TRAIN TO FISH")
             # Reed (5,5) teaches fishing.
             db.execute("UPDATE player_positions SET x=48,y=40 WHERE player_id=%s", (pid,))  # beside Reed
             def reed_menu():
