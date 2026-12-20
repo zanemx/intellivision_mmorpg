@@ -108,7 +108,7 @@ class ForestTest(unittest.TestCase):
                     self.assertGreater(chance, previous[i])
                     previous[i] = chance
         for area_id, phase, target, size in ((2, "D", (9, 6), 2), (1, "D", (5, 8), 15),
-                                             (1, "N", (9, 8), 34), (5, "D", (7, 6), 53)):
+                                             (1, "N", (9, 8), 32), (5, "D", (7, 6), 53)):
             room = Forest(self.db, self.world, areas[area_id].for_phase(phase), area_id, 0)
             with (self.subTest(area=area_id, phase=phase), patch.object(room, "catch_fish") as caught,
                   patch("combat.random.random", side_effect=[.75, .749])):

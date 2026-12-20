@@ -13,7 +13,7 @@ terrain:
   - "TT.::::::::::::::.TT"
   - "TT~~~~~~~BB~~~~~~~TT"
   - "T~~~~~~~~BB~~~~~~~~T"
-  - "TTTTTTT##BB##TTTTTTT"
+  - "TTTTTTT##gg##TTTTTTT"
 spawn_points:
   from_courtyard: {x: 9, y: 1}
 transitions:

@@ -1591,22 +1591,22 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("play/1", hero)
             self.assertEqual(post("play/1/72/56", hero)[1:7], b"072056")
             self.assertEqual(post("play/1/64/64", hero)[1:7], b"072056")
-            self.assertEqual(post("play/1/72/80", hero)[1:7], b"072080")
-            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080080")
+            self.assertEqual(post("play/1/72/72", hero)[1:7], b"072072")
+            self.assertEqual(post("play/1/80/72", hero)[1:7], b"080072")
         with patch.dict(os.environ, INTV_DAY_SECONDS="0"), server() as (post, dashboard):
             self.assertEqual(cards(post("map", hero))[169:171], [4, 4])
-            self.assertEqual(cards(post("map", hero))[209:211], [2, 2])
+            self.assertEqual(cards(post("map", hero))[189:191], [2, 2])
             self.assertEqual(cards(post("objects/1", hero))[169:171], [8, 8])
-            self.assertEqual(cards(post("objects/1", hero))[209:211], [8, 8])
+            self.assertEqual(cards(post("objects/1", hero))[189:191], [8, 8])
             self.assertEqual(dashboard()["map"][8][8:12], "~~~~")
             query = "?fight=1&order=1&h=BRIDGE"
             self.assertEqual(post("play/1" + query, hero), b"RELOAD")
             self.assertEqual(post("play/1", hero)[1:7], b"080056")
             self.assertEqual(post("play/1/80/64" + query + "&s=1&d=0", hero), b"RELOAD")
             self.assertEqual(post("room/80/60", hero)[1:7], b"080056")
-            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080056")
+            self.assertEqual(post("play/1/80/72", hero)[1:7], b"080056")
         with patch.dict(os.environ, INTV_NIGHT_SECONDS="0"), server() as (post, _):
-            self.assertEqual(post("play/1/80/80", hero)[1:7], b"080080")
+            self.assertEqual(post("play/1/80/72", hero)[1:7], b"080072")
 
     def test_training_dummy_and_personal_gate(self):
         def states(post, token, name):

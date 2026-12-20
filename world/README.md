@@ -79,7 +79,9 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 ### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-opens for each hero who turns in The Gate Trial to Drillmaster Vale.
+opens for each hero who turns in The Gate Trial to Drillmaster Vale. The
+drawbridge ends at a south gate with no transition, so bumping it shows
+GATE CLOSED.
 It leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
 through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
