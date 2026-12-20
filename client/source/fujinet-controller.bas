@@ -913,7 +913,7 @@ END
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell < 85 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
+    IF #party_n THEN IF ecell < 84 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -4811,15 +4811,15 @@ END
 ' Map cells of the party vitals, per member the six name letters (row 1 or
 ' 3) and under them its health and energy bars, two cards each.
 party_at:
-    DATA 21,22,23,24,25,26,41,42,43,44
-    DATA 61,62,63,64,65,66,81,82,83,84
-' Which party member (1 or 2) owns each map cell 0-84; 9 for none.
+    DATA 20,21,22,23,24,25,40,41,42,43
+    DATA 60,61,62,63,64,65,80,81,82,83
+' Which party member (1 or 2) owns each map cell 0-83; 9 for none.
 party_cells:
     DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,2,2,2,2
+    DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 2,2,2,2
 
 vital_inks:
     DATA 1,2,7,7
@@ -5164,7 +5164,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.23"
+    ASM @@version: STRING "v0.2.24"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
