@@ -75,7 +75,7 @@ physical controller as usual.
 
 The game opens with a classic Intellivision-style title card, "Part12 Studios
 presents LELIA ONLINE" with the version, then the title screen: LELIA ONLINE in
-big yellow letters with moths of many colors drifting across at different
+big yellow vine-style letters, centered between the two vines, with moths of many colors drifting across at different
 heights and speeds. Any button goes on to **Choose a Server**.
 
 The first time a FujiNet device connects, a short illustrated story plays
