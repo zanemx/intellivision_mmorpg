@@ -481,8 +481,9 @@ confirm_gate:
     GOTO confirm_gate
 gate_failed:
     ' The room stays as it is; GATE CLOSED joins the message stack. The disc
-    ' must be let go before the next bump asks again.
-    gate_request = 0 : #release_disc = RELEASE_FRAMES
+    ' must be let go before the next bump asks again, or held for two seconds
+    ' (a controller that never reads centred must not lock the hero).
+    gate_request = 0 : #release_disc = 120
     FOR #pk = 0 TO 19 : #notice_text(#pk) = 32 : NEXT #pk
     FOR #pk = 0 TO 10 : #notice_text(#pk) = gate_closed_text(#pk) : NEXT #pk
     #notice_color = 7 : GOSUB push_notice
@@ -5203,7 +5204,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.29"
+    ASM @@version: STRING "v0.2.30"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

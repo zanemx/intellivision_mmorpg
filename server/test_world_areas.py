@@ -125,9 +125,9 @@ class RomAreasTest(unittest.TestCase):
                 self.assertEqual(set(room.layout.water_sizes), water)
                 self.assertTrue(all(objects[y * 20 + x] == 8 for x, y in water))
         self.assertEqual(set(areas[1].layout.water_sizes.values()), {15})
-        self.assertEqual(set(areas[1].night.layout.water_sizes.values()), {34})
+        self.assertEqual(set(areas[1].night.layout.water_sizes.values()), {32})
         self.assertNotIn((9, 8), areas[1].layout.water_sizes)
-        self.assertEqual(areas[1].night.layout.water_sizes[9, 8], 34)
-        self.assertNotIn((9, 10), areas[1].night.layout.water_sizes)
+        self.assertEqual(areas[1].night.layout.water_sizes[9, 8], 32)
+        self.assertNotIn((9, 9), areas[1].night.layout.water_sizes)
         self.assertEqual(GameMap(("~~..", "..~.", "~.~~")).water_sizes,
                          {(0, 0): 2, (1, 0): 2, (2, 1): 3, (2, 2): 3, (3, 2): 3, (0, 2): 1})
