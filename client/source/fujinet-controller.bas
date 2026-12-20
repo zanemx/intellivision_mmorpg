@@ -2884,6 +2884,16 @@ END
 
     ASM ORG $D000
 
+light_check: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_light_check : POKE $7FFF,$7A51
+    IF #relight_due THEN
+        #relight_due = 0 : GOSUB relight
+        IF #notice_at THEN GOSUB show_notices  ' the relight wrote over the messages
+    END IF
+    RETURN
+END
+
+
 draw_gauges: PROCEDURE
     FOR #g = 0 TO 7
         #val = #hp : #glyph = 10 : #ink = 2
@@ -3193,20 +3203,7 @@ combat_roster:
         IF (PEEK(FN_RX + #i) AND 255) = 126 THEN #next_combat = (PEEK(FN_RX + #i + 1) AND 255) - 48 : #i = #i + 2
     END IF
     IF #next_combat > 1 AND #next_combat <> ABSENT THEN RETURN
-    ' Party: "%", a count, then per other member its position, two letters of
-    ' its name, and health and energy as three characters each.
-    #next_party = 0
-    IF #i + 2 <= reply_len THEN
-        IF (PEEK(FN_RX + #i) AND 255) = 37 THEN
-            #next_party = (PEEK(FN_RX + #i + 1) AND 255) - 48
-            IF #next_party > 2 OR #i + 2 + #next_party * 9 > reply_len THEN RETURN
-            FOR #pk = 0 TO 17
-                #next_pv(#pk) = 0 : IF #pk < #next_party * 9 THEN #next_pv(#pk) = PEEK(FN_RX + #i + 2 + #pk) AND 255
-            NEXT #pk
-            #i = #i + 2 + #next_party * 9
-            GOSUB light_block
-        END IF
-    END IF
+    GOSUB party_block : IF #parse_bad THEN RETURN  ' party vitals and lights (page 4)
     #roster_bytes = reply_len - #i
     IF #roster_bytes = 0 OR #roster_bytes > 60 OR (#roster_bytes % 4 <> 0) THEN RETURN
     FOR record_offset = #i TO reply_len - 1 STEP 4
@@ -4490,6 +4487,26 @@ END
 ' squared distance build_light_field uses); party members in the room add
 ' their own torch's light around them, row by row, in mix_row.
 
+' Party vitals: "$" (f=1), a count, then per other member its position, two
+' letters of its name, and health and energy as three characters each. A
+' realm without f=1 sends "%" with one digit each: skipped. Then the lights.
+p4_party_block: PROCEDURE
+    #parse_bad = 0 : #next_party = 0
+    IF #i + 2 > reply_len THEN RETURN
+    #pf = PEEK(FN_RX + #i) AND 255
+    IF #pf <> 36 AND #pf <> 37 THEN RETURN
+    #next_party = (PEEK(FN_RX + #i + 1) AND 255) - 48
+    #pk = 9 : IF #pf = 37 THEN #pk = 5
+    IF #next_party > 2 OR #i + 2 + #next_party * #pk > reply_len THEN #parse_bad = 1 : RETURN
+    FOR #lq = 0 TO 17
+        #next_pv(#lq) = 0 : IF #lq < #next_party * 9 THEN #next_pv(#lq) = PEEK(FN_RX + #i + 2 + #lq) AND 255
+    NEXT #lq
+    #i = #i + 2 + #next_party * #pk
+    IF #pf = 37 THEN #next_party = 0 : RETURN
+    GOSUB p4_light_block
+    RETURN
+END
+
 ' "*", your light radius, then one per party member listed in the vitals.
 p4_light_block: PROCEDURE
     IF #i + 2 + #next_party > reply_len THEN RETURN
@@ -4559,7 +4576,7 @@ END
 
 ' The combat poll's query (see api_post).
 p4_append_fight: PROCEDURE
-    FOR fn_i = 0 TO 52
+    FOR fn_i = 0 TO 56
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -4620,14 +4637,8 @@ END
 ' Torch light lives in page 4 of the $7000 window. These calls switch it in
 ' and back to page 1 (the world's page); page-4 code calls only unpaged code
 ' that never switches pages, and asks for a relight through #relight_due.
-light_block: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_light_block : POKE $7FFF,$7A51
-    RETURN
-END
-
-light_check: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_light_check : POKE $7FFF,$7A51
-    IF #relight_due THEN #relight_due = 0 : GOSUB relight
+party_block: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_party_block : POKE $7FFF,$7A51
     RETURN
 END
 mix_light: PROCEDURE
@@ -4732,7 +4743,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.15"
+    ASM @@version: STRING "v0.2.16"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5316,7 +5327,8 @@ audio_query:
     DATA 98,61,49,38  ' b=1& (bodies on the ground)
     DATA 110,61,49,38  ' n=1& (harvest spots)
     DATA 107,61,49,38  ' k=1& (combat flag)
-    DATA 112,61,50,38  ' p=2& (party vitals, full values)
+    DATA 112,61,49,38  ' p=1& (party vitals)
+    DATA 102,61,49,38  ' f=1& (full health and energy)
     DATA 108,61,49,38  ' l=1& (light radii)
 
 rarity_query:

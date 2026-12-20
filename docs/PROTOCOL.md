@@ -839,7 +839,7 @@ A combat reply contains the following fields, in order.
 | 2 + 2 per body | With `&b=1`: the body block (below) |
 | 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
 | 2 | With `&b=1&n=1&k=1`: the combat flag, `~0` or `~1` (below) |
-| 2 + 5 per member | With `&b=1&n=1&k=1&p=1`: party vitals (below; 9 per member with `p=2`) |
+| 2 + 5 per member | With `&b=1&n=1&k=1&p=1`: party vitals (below; 9 per member with `f=1`) |
 | 2 + 1 per member | With `&b=1&n=1&k=1&p=1&l=1`: light radii (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
@@ -877,8 +877,10 @@ With `&p=1` as well (and room in the mailbox), the combat flag is followed by
 position order and wherever they are: the position digit (0–2), the first two
 letters of the name and health and energy as one digit each, in tenths of the
 100-point scale rounded up (`0` only at zero, `9` from 81 up). A spirit's
-health is `0`. With `&p=2` (v0.2.15 cartridges) health and energy are three
-right-aligned characters each instead (` 95`, `100`), 9 bytes per member.
+health is `0`. With `&f=1` as well (v0.2.15 cartridges; `p=2` means the
+same) the block starts with `$` instead of `%` and health and energy are three
+right-aligned characters each (` 95`, `100`), 9 bytes per member. A realm that
+predates `f` sends `%`, which those cartridges skip.
 
 `&m=NN` (0-99) on a room poll reports the cartridge's previous FujiNet
 exchange in frames (a sixtieth of a second each). The party screen shows it in

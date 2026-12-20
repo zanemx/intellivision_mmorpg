@@ -393,7 +393,7 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                 fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None, elite: bool = False,
                 b: bool = False, n: bool = False, k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0,
-                l: bool = False, m: Annotated[int | None, Query(ge=0, le=99)] = None,
+                l: bool = False, m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
                 player: int = Depends(player_id)) -> str:
     """`b=1` adds the bodies on the ground to a combat reply; with it, `n=1` adds
     harvest spots, then `k=1` the hero's combat flag, `p=1` party vitals and
@@ -401,7 +401,7 @@ def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
     return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None,
                      audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
-                     party=p if fight and b and n and k else 0, light=fight and b and n and k and p and l,
+                     party=(2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
                      ping=m)
 
 
@@ -736,14 +736,15 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               order: bool = False, h: str | None = None, elite: bool = False,
               t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
               k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0, l: bool = False,
-              m: Annotated[int | None, Query(ge=0, le=99)] = None, player: int = Depends(player_id)) -> str:
+              m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
+              player: int = Depends(player_id)) -> str:
     """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
                      ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
-                     party=p if fight and b and n and k else 0, light=fight and b and n and k and p and l,
+                     party=(2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
                      ping=m)
 
 

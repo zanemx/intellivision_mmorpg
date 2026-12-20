@@ -89,7 +89,7 @@ def main() -> None:
                 try:
                     realm.post("party/1", token)  # accept any pending invite
                     began = time.monotonic()
-                    reply = realm.post(f"play/{args.area}?fight=1&b=1&n=1&k=1&p=2&l=1&m={ping[name]}", token)
+                    reply = realm.post(f"play/{args.area}?fight=1&b=1&n=1&k=1&p=1&f=1&l=1&m={ping[name]}", token)
                     ping[name] = min(99, round((time.monotonic() - began) * 60))  # frames, as the cartridge reports
                     if reply.startswith("RELOAD") or reply.startswith("NOCHR"):
                         realm.post(f"characters/{name}/enter", token)
