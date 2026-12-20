@@ -215,7 +215,7 @@ without a character receives `NOCHR`.
 
 | Screen | Page | Reply |
 | --- | --- | --- |
-| 0 | 0-6 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY; `selection` is the highlighted gear slot or bag item |
+| 0 | 0-7 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY, TOOLS; `selection` is the highlighted gear slot or bag item |
 | 1 | 0-1 | Icon art for gear slots 0-3 or 4-7: 128 raw bytes, four 16x16 icons of four GRAM cards (top left, top right, bottom left, bottom right), eight row bytes each |
 | 1 | 4-5 | Bag art: the icons of bag slots 0-3 / 4-7 on the bag page holding `selection` (selection ÷ 8), blank for empty slots (128 bytes each) |
 | 1 | 2-3 | Talent art: page 2 is the fifteen boxed 8x8 talent icons and the ladder arrow (GRAM 26-41), page 3 is blank (128 bytes each) |
@@ -223,7 +223,7 @@ without a character receives `NOCHR`.
 | 3 | slot 0-7 | Removes that item to the bag, then confirms |
 | 4 | bag 0-15 | The bag item at that position (bag order is by item ID; money is not a slot) with its choices as the last rows: USE (food and potions, screen 11), EQUIP (gear, screen 5), DESTROY (screen 12). `selection` picks the choice, and the header's target is the selected choice's screen |
 | 5 | bag 0-15 | Equips that bag item (a weapon goes to the first free weapon slot; anything in the way returns to the bag), then confirms |
-| 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
+| 6 | 0 | Party screen: the members in their party colors, then INVITE NAME for each other hero in the room, each with its ping in ms (see `m` above) (present within 10 s, by name, up to 8) and LEAVE PARTY when in one; ENTER opens screen 7 |
 | 9 | 0-1 | Chapter choice after entering a hero: the chapters reached, newest first, with the level the hero plays at in each; `page` 1 plays the selected chapter and replies `OK`. The target `*` marks a pick list: ENTER sends page 1 and the cartridge goes into the world, CLEAR keeps the latest chapter, and with one chapter the cartridge skips the screen |
 | 8 | 0-1 | Talent tree: the class's three paths as a five-tier ladder (tier 1 at the bottom) on the left, the selected box's name, path, rank, per-rank bonus and status on the right; `page` 1 first spends a point on the selected box. Boxes are numbered (tier − 1) × 3 + path |
 | 10 | 0 | Bag (keypad **9**): eight 16x16 icons in two rows of four with their counts, the selected item's name and use below, the hero's coin in the title (`40S 50C`). A top-down grid (`Wd`) of 8 slots, or 16 (two bag pages) when there are more than eight kinds of item; ENTER opens screen 4 for the selected slot. The art version `0`-`@` loads screen 1 pages 4-5 |
@@ -839,7 +839,8 @@ A combat reply contains the following fields, in order.
 | 2 + 2 per body | With `&b=1`: the body block (below) |
 | 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
 | 2 | With `&b=1&n=1&k=1`: the combat flag, `~0` or `~1` (below) |
-| 2 + 5 per member | With `&b=1&n=1&k=1&p=1`: party vitals (below) |
+| 2 + 5 per member | With `&b=1&n=1&k=1&p=1`: party vitals (below; 9 per member with `p=2`) |
+| 2 + 1 per member | With `&b=1&n=1&k=1&p=1&l=1`: light radii (below) |
 | 4 per hero | Color slot A–O, then two bytes encoding x and y as ASCII 33 plus the pixel coordinate divided by four, then the existing class digit. The caller is first. |
 
 The social block is `$` followed by seven characters, each `-` when absent:
@@ -876,7 +877,27 @@ With `&p=1` as well (and room in the mailbox), the combat flag is followed by
 position order and wherever they are: the position digit (0–2), the first two
 letters of the name and health and energy as one digit each, in tenths of the
 100-point scale rounded up (`0` only at zero, `9` from 81 up). A spirit's
-health is `0`.
+health is `0`. With `&p=2` (v0.2.15 cartridges) health and energy are three
+right-aligned characters each instead (` 95`, `100`), 9 bytes per member.
+
+`&m=NN` (0-99) on a room poll reports the cartridge's previous FujiNet
+exchange in frames (a sixtieth of a second each). The party screen shows it in
+milliseconds for each online hero (`--` when unknown or offline), with the
+caller's own and the realm's average time to answer a room poll on its last
+row (`YOU 133MS SRV 4MS`).
+
+With `&l=1` as well, the party vitals are followed by `*`, the caller's light
+radius digit (1-3 cards) and one radius digit per member listed in the party
+vitals, in the same order. The light is a dedicated tool slot (below).
+
+#### Tool slots
+
+Items under `world/items/tools/` (`tool_slot: light`, `light_radius` 1-3) never
+go in the bag: granting one (vendor, quest reward or loot) puts it in its slot
+when it lights farther than the one there, and otherwise does nothing. A vendor
+refuses to sell a light that is no better. A hero with an empty light slot
+carries the starter torch (radius 1). Character screen page 7, TOOLS, shows
+the slots.
 
 Mages and priests spend 10 of their 100 energy on each spell. Energy refills
 only out of combat; a caster with less than 10 does not cast and gets the loot

@@ -35,6 +35,7 @@ from bodies import MAILBOX, body_block, body_cells, spot_block
 import inn
 import service_orders
 import social
+import tools
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue
 import npc_services
@@ -146,7 +147,18 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
               combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
               elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False,
-              combat_flag: bool = False, party: bool = False) -> str:
+              combat_flag: bool = False, party: int = 0, light: bool = False,
+              ping: int | None = None) -> str:
+    started = time.perf_counter()
+    try:
+        return _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
+                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping)
+    finally:
+        social.server_time((time.perf_counter() - started) * 1000)
+
+
+def _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
+               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -249,9 +261,10 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if position != previous:
             write_position(connection, player, *position, area_id)
         connection.execute("""
-            INSERT INTO room_presence (player_id, last_seen, combat) VALUES (%s, %s, %s)
-            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
-        """, (player, now, forest is not None))
+            INSERT INTO room_presence (player_id, last_seen, combat, ping_frames) VALUES (%s, %s, %s, %s)
+            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat,
+                ping_frames = COALESCE(excluded.ping_frames, room_presence.ping_frames)
+        """, (player, now, forest is not None, ping))
         if corpse_area == area_id and position == (corpse_x, corpse_y):
             # The spirit touched its body: revive at half health.
             corpse_area = None
@@ -289,9 +302,13 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
                     if combat_flag and body_space(prefix, block, heroes) >= 2:
                         block += "~" + str(int(forest.in_combat(cid)))
                         if party:
-                            vitals = social.party_block(connection, cid)
+                            vitals, members = social.party_block(connection, cid, full=party == 2)
                             if body_space(prefix, block, heroes) >= len(vitals):
                                 block += vitals
+                                if light:
+                                    lights = tools.light_block(connection, combat_world, cid, members)
+                                    if body_space(prefix, block, heroes) >= len(lights):
+                                        block += lights
             return prefix + block + heroes
     return "".join(
         f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
@@ -375,14 +392,17 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                 fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None, elite: bool = False,
-                b: bool = False, n: bool = False, k: bool = False, p: bool = False,
+                b: bool = False, n: bool = False, k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0,
+                l: bool = False, m: Annotated[int | None, Query(ge=0, le=99)] = None,
                 player: int = Depends(player_id)) -> str:
     """`b=1` adds the bodies on the ground to a combat reply; with it, `n=1` adds
-    harvest spots, then `k=1` the hero's combat flag and `p=1` party vitals."""
+    harvest spots, then `k=1` the hero's combat flag, `p=1` party vitals and
+    `l=1` the light radii. `m` is the cartridge's last round trip in frames."""
     return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None,
                      audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
-                     party=fight and b and n and k and p)
+                     party=p if fight and b and n and k else 0, light=fight and b and n and k and p and l,
+                     ping=m)
 
 
 def hero_is_spirit(player: int) -> bool:
@@ -715,14 +735,16 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               s: Annotated[int | None, Query(ge=0, le=999)] = None, audio: bool = False,
               order: bool = False, h: str | None = None, elite: bool = False,
               t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
-              k: bool = False, p: bool = False, player: int = Depends(player_id)) -> str:
+              k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0, l: bool = False,
+              m: Annotated[int | None, Query(ge=0, le=99)] = None, player: int = Depends(player_id)) -> str:
     """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
                      ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
-                     party=fight and b and n and k and p)
+                     party=p if fight and b and n and k else 0, light=fight and b and n and k and p and l,
+                     ping=m)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,

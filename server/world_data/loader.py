@@ -14,7 +14,7 @@ from yaml.composer import ComposerError
 
 from .schemas import (
     ArmorDefinition, CharacterClassDefinition, ConsumableDefinition, DialogueDefinition,
-    ItemDefinition, LootTableDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
+    ItemDefinition, LootTableDefinition, ToolDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
     QuestDefinition, SkillDefinition, TalentTreeDefinition, WeaponDefinition, WorldDefinition,
     ZoneDefinition,
 )
@@ -28,6 +28,7 @@ _ITEM_SCHEMAS = MappingProxyType({
     "accessories": ItemDefinition,
     "materials": ItemDefinition,
     "quest_items": ItemDefinition,
+    "tools": ToolDefinition,
 })
 
 

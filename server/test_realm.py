@@ -25,6 +25,7 @@ import yaml
 from migrate import migrate
 from quest_dialogue import choice_key
 from inventory import grant_item
+import tools
 from world_data.initialization import initialize_world
 
 
@@ -1438,7 +1439,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn("DAMAGE RATE       19", combat)  # 18 + Sharp Edge
             self.assertIn("CRITICAL          3%", combat)  # 2 + Keen Eye
             summary = post("screen/0/3/0", token).decode()
-            self.assertTrue(summary.startswith("W718"))  # ENTER opens the tree
+            self.assertTrue(summary.startswith("W818"))  # ENTER opens the tree
             self.assertIn("DAMAGE             2", summary)
 
     def test_party_invite_chat_and_leave(self):
@@ -1476,6 +1477,22 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 db.execute("UPDATE characters SET health = 35, energy = 0 WHERE name = 'JOIN'")
             self.assertIn("%11JO40", post("play/1?fight=1&b=1&n=1&k=1&p=1", lead).decode())
             self.assertNotIn("%", post("play/1?fight=1&b=1&n=1&k=1", lead).decode())
+            # l=1 adds the light radii: the caller's, then each listed member's.
+            self.assertIn("%11JO40*11", post("play/1?fight=1&b=1&n=1&k=1&p=1&l=1", lead).decode())
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                cid = db.execute("SELECT character_id FROM characters WHERE name = 'JOIN'").fetchone()[0]
+                world = initialize_world()
+                grant_item(db, world, cid, "lantern", 1)
+                grant_item(db, world, cid, "starter_torch", 1)  # no better: ignored
+                self.assertEqual(tools.light_radius(db, world, cid), 2)
+                self.assertFalse(db.execute("SELECT 1 FROM character_inventory WHERE character_id = %s "
+                                            "AND item_id IN ('lantern', 'starter_torch')", (cid,)).fetchone())
+            self.assertIn("%11JO40*12", post("play/1?fight=1&b=1&n=1&k=1&p=1&l=1", lead).decode())
+            self.assertIn("%11JO 35  0*12", post("play/1?fight=1&b=1&n=1&k=1&p=2&l=1&m=9", lead).decode())
+            party = post("screen/6/0/0", lead).decode()
+            self.assertIn("YOU 150MS SRV ", party)
+            self.assertIn("LIGHTS 2 SPACES", post("screen/0/7/0", join).decode())
+            self.assertIn("LIGHTS 1 SPACE", post("screen/0/7/0", lead).decode())
 
             self.assertEqual(post("say/5", lead), b"OK")
             self.assertEqual(social(join)[3:6], inviter + "51")

@@ -10,8 +10,8 @@ can invite them from your own party screen (keypad 0, PARTY...).
 
 While running, the bots stand at the room's arrival spot and each says a
 quick-chat phrase every few seconds (they show at your lower left), and your
-top row shows their party vitals (AB and ZB, full health and energy since they
-don't fight). Leave the room and the vitals stay. Ctrl+C stops them; they
+upper left shows their party vitals (AB and ZB with health and energy, full
+since they don't fight); the party screen shows their ping. Leave the room and the vitals stay. Ctrl+C stops them; they
 leave the party and go offline.
 
 The bots' tokens are kept in ~/.lelia-party-bots.json so later runs reuse the
@@ -80,6 +80,7 @@ def main() -> None:
     tokens = load_tokens(realm)
     print(f"Bots online in area {args.area}: {', '.join(tokens)}. Ctrl+C stops them.")
     you_invited = bot_invited = args.invite is None
+    ping = {name: 0 for name, _, _ in BOTS}
     step = 0
     try:
         while True:
@@ -87,7 +88,9 @@ def main() -> None:
                 token = tokens[name]
                 try:
                     realm.post("party/1", token)  # accept any pending invite
-                    reply = realm.post(f"play/{args.area}?fight=1&b=1&n=1&k=1&p=1", token)
+                    began = time.monotonic()
+                    reply = realm.post(f"play/{args.area}?fight=1&b=1&n=1&k=1&p=2&l=1&m={ping[name]}", token)
+                    ping[name] = min(99, round((time.monotonic() - began) * 60))  # frames, as the cartridge reports
                     if reply.startswith("RELOAD") or reply.startswith("NOCHR"):
                         realm.post(f"characters/{name}/enter", token)
                     if step % 9 == 3 + 3 * i:

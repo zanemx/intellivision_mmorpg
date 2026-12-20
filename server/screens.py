@@ -27,11 +27,12 @@ import gear
 from coins import coins
 import inventory
 import social
+import tools
 import talents
 
 WHITE, YELLOW, RED, GREEN = 7, 6, 2, 5
 FOOTER = f"~{RED}L/R:PAGE ENTER:BACK"
-TITLES = ("SUMMARY", "ATTRIBUTES", "COMBAT", "TALENTS", "MOVES", "GEAR", "INVENTORY")
+TITLES = ("SUMMARY", "ATTRIBUTES", "COMBAT", "TALENTS", "MOVES", "GEAR", "INVENTORY", "TOOLS")
 ATTRIBUTE_ROWS = (("HEALTH", "health"), ("STRENGTH", "strength"), ("AGILITY", "agility"),
                   ("INTELLIGENCE", "intelligence"), ("WILL", "will"), ("STAMINA", "stamina"),
                   ("LUCK", "luck"))
@@ -379,6 +380,8 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
         body = moves_rows(world, sheet["hero_class"], fishing_level)
     elif page == 0:
         body = summary_rows(sheet, hero_class)
+    elif page == 7:
+        body = tools_rows(db, world, character_id)
     else:
         stacks = bag(db, character_id)
         items = min(len(stacks), 9)
@@ -392,6 +395,14 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
         if len(reply) <= 255 or not body:
             return reply
         body = body[:-1]  # The cartridge reads at most 255 bytes.
+
+
+def tools_rows(db, world, character_id: int) -> list[str]:
+    """The TOOLS page: dedicated slots that never use the bag."""
+    light = world.items[tools.tool_in(db, character_id, "light")]
+    spaces = "SPACE" if light.light_radius == 1 else "SPACES"
+    return [f"~{GREEN}LIGHT", f"~{WHITE} {clean(light.name)[:19]}", f"~{WHITE} LIGHTS {light.light_radius} {spaces}",
+            "", f"~{WHITE}BETTER LIGHTS COME", f"~{WHITE}FROM VENDORS, QUESTS", f"~{WHITE}AND DROPS."]
 
 
 def pack(header: str, rows: list[str]) -> str:
@@ -585,6 +596,14 @@ def room_heroes(db, player: int) -> list[tuple[int, str]]:
                          ORDER BY c.name LIMIT 8""", (player, time.time() - 10, player, player)).fetchall()
 
 
+def online_pings(db) -> dict[int, str]:
+    """character id -> the online hero's last round trip in ms (party screen)."""
+    rows = db.execute("""SELECT c.character_id, r.ping_frames FROM room_presence r
+                         JOIN characters c ON c.player_id = r.player_id AND c.active
+                         WHERE r.last_seen > %s""", (time.time() - 10,)).fetchall()
+    return {cid: social.ping_text(frames) for cid, frames in rows}
+
+
 def party_screen(db, player: int, screen: int, page: int, selected: int) -> str | None:
     row = active_hero(db, player)
     if row is None:
@@ -602,15 +621,16 @@ def party_screen(db, player: int, screen: int, page: int, selected: int) -> str 
         else:
             lines = [("NOBODY TO INVITE", WHITE)]
         return detail_page("PARTY", lines, "CLEAR:BACK")
-    rows = [f"~{YELLOW}PARTY", ""]
+    rows = [f"~{YELLOW}PARTY           PING", ""]
+    pings = online_pings(db)
     names = dict(db.execute("SELECT character_id, name FROM characters WHERE character_id = ANY(%s)",
                             ([c for _, c in members],)).fetchall()) if members else {}
     for position, member in members:
-        rows.append(f"~{PARTY_INK[position]}{clean(names[member])[:20]}")
+        rows.append(f"~{PARTY_INK[position]}{clean(names[member])[:15]:<15} {pings.get(member, '--'):>4}")
     if not members:
         rows.append(f"~{WHITE}NOT IN A PARTY")
     rows.append("")
-    choices = [f"INVITE {clean(name)}"[:19] for _, name in heroes]
+    choices = [f"{'INVITE ' + clean(name):<14} {pings.get(cid, '--'):>4}"[:19] for cid, name in heroes]
     if members:
         choices.append("LEAVE PARTY")
     if not choices:
@@ -618,6 +638,8 @@ def party_screen(db, player: int, screen: int, page: int, selected: int) -> str 
     selected = min(selected, max(len(choices) - 1, 0))
     for i, choice in enumerate(choices):
         rows.append(f"~{YELLOW}>{choice}" if i == selected else f"~{WHITE} {choice}")
-    rows = rows[:11]
+    rows = rows[:10] + [""] * (10 - len(rows[:10]))
+    me = pings.get(character_id, "--")
+    rows.append(f"~{GREEN}YOU {me}MS SRV {social.server_ms()}MS"[:22])
     target = "7" if choices else "-"
     return pack(f"W1{min(len(choices), 9)}{target}-", rows + [""] * (11 - len(rows)) + [f"~{RED}DISC:PICK ENTER:OK"])

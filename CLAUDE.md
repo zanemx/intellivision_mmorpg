@@ -109,8 +109,8 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.14): about 10 words at $5000, 11 at $A000 (after the DATA_RETURN data), 9
-  at $C040, 4 at $D000, 76 at $F000 and 21 in page 1. JLP RAM has about 20 words
+  now (v0.2.15): about 15 words at $5000, 203 at $A000 (after the DATA_RETURN data), 13
+  at $C040, 4 at $D000, 9 at $F000 and 21 in page 1. JLP RAM has about 20 words
   left: check the last `var_`/`array_` address in the listing stays below $9C00. New world code can go at
   $5000 or in page 1; new pre-game screens in page 3; anything else in its own
   page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
@@ -122,6 +122,13 @@ Text color tells players what it is. Follow this on every screen:
   the character list and hero creation: every `GOTO` into it from unpaged code
   writes $7A53 first, and it leaves only through `slot_screen` ($F000), which
   writes $7A51 so the world and the slot screen's viewer run with page 1.
+  Page 4 (`ASM ORG $7000:4`, about 3,000 words free) holds torch light, the
+  combat poll's query and fishing text. It is switched in only by small calls
+  in unpaged code (`light_block`, `light_check`, `mix_light`, `append_fight`,
+  `fish_text`) that write $7A54, call the page-4 procedure and write $7A51
+  back. Page-4 code must not draw (draw_cell reaches `spirit_gray` in page 1)
+  and asks for a relight through `#relight_due`. Put new code that needs no
+  page-1 procedure there behind the same kind of call.
   Code in a page may call unpaged procedures but never another page, and never
   switches its own page (the next instruction would come from the new page).
   The startup write of $7A51 happens
