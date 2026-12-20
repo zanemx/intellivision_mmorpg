@@ -157,7 +157,8 @@ Text color tells players what it is. Follow this on every screen:
 - Map screens alternate black and the room's `area_ground` color. The $2000
   bit advances the color stack at each light boundary, including across rows.
   The status row and your health and energy bars (cells 1-4 and 15-18) stay
-  on black. The bars, yours and the party's, use GRAM 26-33. Update map artwork through
+  on black. The bars, yours and the party's, share GRAM 26-29
+  (2-pixel steps); 30-33 are free in the world. Update map artwork through
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
