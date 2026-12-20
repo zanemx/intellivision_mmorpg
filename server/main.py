@@ -61,6 +61,9 @@ REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("
 # One character per player for now; the tables and replies already allow more.
 MAX_CHARACTERS = 3
 CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,7}")
+# New heroes get at most six characters, so a name always fits the party
+# display; older heroes keep their longer names (enter and delete still take them).
+NEW_CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,5}")
 REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
 # Placeholder starting sheet from the Quicksilver character screen. The formulas
 # linking these (and how race, class and gear change them) are still to be designed.
@@ -997,7 +1000,7 @@ def create_character(
     world: LiveWorld,
     player: int = Depends(player_id),
 ) -> str:
-    if not CHARACTER_NAME.fullmatch(name):
+    if not NEW_CHARACTER_NAME.fullmatch(name):
         return "BADNM"
     stats = dict(STARTING_STATS)
     stats[SPECIALIZATION_STAT[specialization]] += SPECIALIZATION_BONUS
