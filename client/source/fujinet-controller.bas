@@ -13,7 +13,7 @@
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
     DIM #dm_col(20)
     DIM #icon_buf(64)
-    DIM #pv(18), #next_pv(18)  ' party vitals (apply_party): 9 per member
+    DIM #pv(26), #next_pv(26)  ' party vitals (apply_party): 13 per member
     DIM #pflip(15)  ' FLIP when a walking hero last went right
     DIM #party_ink(15)  ' 1 blue, 2 red, 7 white by party position; 0 outside the party
     DIM #social(7)  ' one group of four 16x16 icons for DEFINE  ' death sweep: rows painted black in each column
@@ -898,7 +898,7 @@ END
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell < 86 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
+    IF #party_n THEN IF ecell < 106 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -2437,11 +2437,23 @@ title:
     DEFINE 59,3,big_bitmaps3 : WAIT
     text_pos = 20 : GOSUB draw_vine
     text_pos = 200 : GOSUB draw_vine
-    FOR #pk = 0 TO 56
-        #pf = big_cells(#pk) AND 31
-        IF #pf >= 13 THEN #pf = #pf + 4  ' tiles 13 and up are cards 43 and up
-        PRINT AT big_cells(#pk) / 32,$0800 + (26 + #pf) * 8 + 6
-    NEXT #pk
+    ' The letters grow out of the dark a card at a time, in scattered order...
+    FOR #ly = 0 TO 56
+        #lq = big_order(#ly) : #lc = 6 : GOSUB big_card
+        WAIT
+    NEXT #ly
+    ' ...then a white glint sweeps across them and the border flashes.
+    FOR #lx = 0 TO 22
+        FOR #lq = 0 TO 56
+            #ly = (big_cells(#lq) / 32) % 20
+            IF #ly = #lx OR #ly + 1 = #lx THEN #lc = 7 : GOSUB big_card
+            IF #ly + 2 = #lx THEN #lc = 6 : GOSUB big_card
+        NEXT #lq
+        WAIT : WAIT
+    NEXT #lx
+    BORDER 7 : FOR #lx = 1 TO 3 : WAIT : NEXT #lx
+    BORDER 6 : FOR #lx = 1 TO 4 : WAIT : NEXT #lx
+    BORDER 0
     FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = tm_start(#moth_i) : NEXT #moth_i
 title_link:
     IF (PEEK(FN_MAGIC0) AND 255) = 70 AND (PEEK(FN_MAGIC1) AND 255) = 78 THEN
@@ -2496,6 +2508,20 @@ tm_rate:
 tm_card:
     DATA $0800 + 39 * 8 + 7, $0800 + 39 * 8 + 1, $0800 + 39 * 8 + 4, $1800 + 39 * 8 + 4
     DATA $1800 + 39 * 8 + 1, $1800 + 39 * 8 + 7, $1800 + 39 * 8 + 2
+
+' Draw title letter card #lq (index into big_cells) in color #lc.
+big_card: PROCEDURE
+    #pf = big_cells(#lq) AND 31
+    IF #pf >= 13 THEN #pf = #pf + 4  ' tiles 13 and up are cards 43 and up
+    PRINT AT big_cells(#lq) / 32,$0800 + (26 + #pf) * 8 + #lc
+    RETURN
+END
+
+big_order:
+    DATA 28, 43, 11, 40, 49, 0, 56, 21, 8, 54, 16, 38, 10, 45, 19
+    DATA 29, 47, 22, 31, 24, 48, 44, 55, 39, 17, 36, 33, 1, 12, 30
+    DATA 18, 50, 14, 7, 46, 53, 35, 42, 15, 51, 26, 27, 5, 2, 13
+    DATA 32, 52, 37, 23, 6, 34, 4, 3, 41, 25, 9, 20
 
 big_cells:
     DATA 2080, 2113, 2722, 3363, 3396, 2149, 2182, 2791, 2824, 3433
@@ -3251,11 +3277,11 @@ END
 
 draw_party: PROCEDURE
     IF #party_n = 0 THEN RETURN
-    FOR #pk = 0 TO #party_n * 8 - 1
+    FOR #pk = 0 TO #party_n * 12 - 1
         ecell = party_spots(#pk * 2) : #pf = party_spots(#pk * 2 + 1)
-        #ink = vital_inks((#pv((#pf / 9) * 9) - 48) AND 3)  ' name in party color
-        IF #pf % 9 >= 3 THEN #ink = 2  ' health red
-        IF #pf % 9 >= 6 THEN #ink = 1  ' energy blue
+        #ink = vital_inks((#pv((#pf / 13) * 13) - 48) AND 3)  ' name in party color
+        IF #pf % 13 >= 7 THEN #ink = 2  ' health red
+        IF #pf % 13 >= 10 THEN #ink = 1  ' energy blue
         #ecard = (#pv(#pf) - 32) * 8 + #ink
         GOSUB overlay_art : GOSUB show_card
     NEXT #pk
@@ -4730,15 +4756,15 @@ END
 ' in tenths. Columns 5 and 14 stay blank.
 apply_party: PROCEDURE
     #party_new = (#party_n <> #next_party)
-    FOR #pk = 0 TO 17 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
+    FOR #pk = 0 TO 25 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
     NEXT #pk
     IF #party_new = 0 THEN RETURN
-    FOR #pk = 0 TO 17 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
+    FOR #pk = 0 TO 25 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
     ' Give back the cells of a member who left, then draw who is there.
     #pf = #party_n : #party_n = 0
     IF #pf > #next_party THEN
-        FOR #pk = 0 TO 15
-            IF #pk / 8 >= #next_party THEN ecell = party_spots(#pk * 2) : GOSUB draw_cell
+        FOR #pk = 0 TO 23
+            IF #pk / 12 >= #next_party THEN ecell = party_spots(#pk * 2) : GOSUB draw_cell
         NEXT #pk
     END IF
     #party_n = #next_party : GOSUB draw_party
@@ -4746,18 +4772,22 @@ apply_party: PROCEDURE
 END
 
 ' Party vitals at the upper left, under your H gauge (map cells, playfield):
-' per member a row with two letters of the name and the health, then the
-' energy under the health. Pairs: map cell, index into #pv.
+' per member the name (up to six letters, party color) on one row and its
+' health (red) and energy (blue) side by side under it. Pairs: map cell,
+' index into #pv.
 party_spots:
-    DATA 21,1, 22,2, 23,3, 24,4, 25,5, 43,6, 44,7, 45,8
-    DATA 61,10, 62,11, 63,12, 64,13, 65,14, 83,15, 84,16, 85,17
-' Which member (1 or 2) owns each map cell 0-85; 9 for none.
+    DATA 20,1, 21,2, 22,3, 23,4, 24,5, 25,6
+    DATA 40,7, 41,8, 42,9, 43,10, 44,11, 45,12
+    DATA 60,14, 61,15, 62,16, 63,17, 64,18, 65,19
+    DATA 80,20, 81,21, 82,22, 83,23, 84,24, 85,25
+' Which member (1 or 2) owns each map cell 0-105; 9 for none.
 party_cells:
     DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,9,9,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,9,9,2,2,2
+    DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,9,9,9,9,9
 
 vital_inks:
     DATA 1,2,7,7
@@ -4798,13 +4828,26 @@ p4_party_block: PROCEDURE
     #parse_bad = 0 : #next_party = 0
     IF #i + 2 > reply_len THEN RETURN
     #pf = PEEK(FN_RX + #i) AND 255
-    IF #pf <> 36 AND #pf <> 37 THEN RETURN
+    IF #pf < 35 OR #pf > 37 THEN RETURN
     #next_party = (PEEK(FN_RX + #i + 1) AND 255) - 48
+    ' "#" (w=1): 13 bytes a member; "$": 9 (two letters); "%": 5, skipped.
     #pk = 9 : IF #pf = 37 THEN #pk = 5
+    IF #pf = 35 THEN #pk = 13
     IF #next_party > 2 OR #i + 2 + #next_party * #pk > reply_len THEN #parse_bad = 1 : RETURN
-    FOR #lq = 0 TO 17
-        #next_pv(#lq) = 0 : IF #lq < #next_party * 9 THEN #next_pv(#lq) = PEEK(FN_RX + #i + 2 + #lq) AND 255
-    NEXT #lq
+    ' Kept as 13 a member: position, six letters, health (3), energy (3).
+    FOR #lq = 0 TO 25 : #next_pv(#lq) = 32 : NEXT #lq
+    IF #pf <> 37 AND #next_party THEN
+        FOR #lq = 0 TO #next_party - 1
+            #lc = FN_RX + #i + 2 + #lq * #pk : #lx = #lq * 13
+            #next_pv(#lx) = PEEK(#lc) AND 255
+            IF #pk = 13 THEN
+                FOR #ly = 1 TO 12 : #next_pv(#lx + #ly) = PEEK(#lc + #ly) AND 255 : NEXT #ly
+            ELSE
+                #next_pv(#lx + 1) = PEEK(#lc + 1) AND 255 : #next_pv(#lx + 2) = PEEK(#lc + 2) AND 255
+                FOR #ly = 3 TO 8 : #next_pv(#lx + #ly + 4) = PEEK(#lc + #ly) AND 255 : NEXT #ly
+            END IF
+        NEXT #lq
+    END IF
     #i = #i + 2 + #next_party * #pk
     IF #pf = 37 THEN #next_party = 0 : RETURN
     GOSUB p4_light_block
@@ -4819,7 +4862,7 @@ p4_light_block: PROCEDURE
     #ptorch(0) = 1 : #ptorch(1) = 1 : #ptorch(2) = 1
     IF #next_party THEN
         FOR #lq = 0 TO #next_party - 1
-            #lx = (#next_pv(#lq * 9) - 48) AND 3 : IF #lx > 2 THEN #lx = 2
+            #lx = (#next_pv(#lq * 13) - 48) AND 3 : IF #lx > 2 THEN #lx = 2
             #ly = (PEEK(FN_RX + #i + 2 + #lq) AND 255) - 48 : IF #ly > 3 THEN #ly = 1
             #ptorch(#lx) = #ly
         NEXT #lq
@@ -4880,7 +4923,7 @@ END
 
 ' The combat poll's query (see api_post).
 p4_append_fight: PROCEDURE
-    FOR fn_i = 0 TO 56
+    FOR fn_i = 0 TO 60
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -5047,7 +5090,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.18"
+    ASM @@version: STRING "v0.2.19"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5625,6 +5668,7 @@ audio_query:
     DATA 107,61,49,38  ' k=1& (combat flag)
     DATA 112,61,49,38  ' p=1& (party vitals)
     DATA 102,61,49,38  ' f=1& (full health and energy)
+    DATA 119,61,49,38  ' w=1& (six-letter names)
     DATA 108,61,49,38  ' l=1& (light radii)
 
 rarity_query:
