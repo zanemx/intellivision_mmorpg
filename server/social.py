@@ -99,11 +99,12 @@ def tenths(value: int) -> str:
     return str(min(9, -(-max(0, value) // 10)))
 
 
-def party_block(db, character_id: int, full: bool = False) -> tuple[str, list[int]]:
+def party_block(db, character_id: int, full: bool = False, wide: bool = False) -> tuple[str, list[int]]:
     """`%`, a count and, per other party member wherever it is: its position,
     the first two letters of its name and its health and energy in tenths
-    (`full`: `$` instead of `%` and three right-aligned characters each);
-    with the members' character ids in that order."""
+    (`full`: `$` instead of `%` and three right-aligned characters each;
+    `wide` as well: `#` and the first six letters of the name); with the
+    members' character ids in that order."""
     rows = db.execute("""SELECT m.position, c.name,
                                 CASE WHEN c.corpse_area IS NULL THEN c.health ELSE 0 END, c.energy,
                                 c.character_id
@@ -114,8 +115,9 @@ def party_block(db, character_id: int, full: bool = False) -> tuple[str, list[in
                          ORDER BY m.position LIMIT 2""", (character_id, character_id)).fetchall()
     def value(points):
         return f"{max(0, min(points, 999)):>3}" if full else tenths(points)
-    return ("$" if full else "%") + str(len(rows)) + "".join(
-        str(position) + (name.upper() + "  ")[:2] + value(health) + value(energy)
+    letters = 6 if wide else 2
+    return ("#" if wide else "$" if full else "%") + str(len(rows)) + "".join(
+        str(position) + (name.upper() + " " * letters)[:letters] + value(health) + value(energy)
         for position, name, health, energy, _ in rows), [row[4] for row in rows]
 
 

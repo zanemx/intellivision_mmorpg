@@ -881,7 +881,10 @@ letters of the name and health and energy as one digit each, in tenths of the
 health is `0`. With `&f=1` as well (v0.2.15 cartridges; `p=2` means the
 same) the block starts with `$` instead of `%` and health and energy are three
 right-aligned characters each (` 95`, `100`), 9 bytes per member. A realm that
-predates `f` sends `%`, which those cartridges skip.
+predates `f` sends `%`, which those cartridges skip. With `&w=1` too (v0.2.19
+cartridges) the block starts with `#` and carries the first six letters of the
+name (space padded): position, 6 letters, health (3), energy (3), 13 bytes per
+member. A realm without `w` answers `$`, which those cartridges also read.
 
 `&m=NN` (0-99) on a room poll reports the cartridge's previous FujiNet
 exchange in frames (a sixtieth of a second each). The party screen shows it in

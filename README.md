@@ -153,8 +153,8 @@ speaker. The party screen lists your party and the heroes in the room: pick
 INVITE NAME to invite one or LEAVE PARTY to leave. The invited hero sees
 **JOIN PARTY?** in the bottom-left corner: **ENTER** accepts, **CLEAR** declines.
 In a party, the upper left (under your H gauge) shows each other member,
-wherever they are: two letters of the name in their party color and their
-health (red), with their energy (blue) on the row below. Heroes and wolves
+wherever they are: their name (up to six letters) in their party color, and
+under it their health (red) and energy (blue) side by side, like `100100`. Heroes and wolves
 walking over those cards are hidden there.
 
 The party screen (keypad 0, PARTY...) has two tabs; Left and Right switch

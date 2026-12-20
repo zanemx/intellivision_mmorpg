@@ -110,7 +110,7 @@ Text color tells players what it is. Follow this on every screen:
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
   now (v0.2.17): about 230 words at $5000, 300 at $A000 (after the DATA_RETURN data), 13
-  at $C040, 80 at $D000, 95 at $F000 and 66 in page 1. JLP RAM has about 20 words
+  at $C040, 80 at $D000, 95 at $F000 and 66 in page 1. JLP RAM has about 12 words
   left: check the last `var_`/`array_` address in the listing stays below $9C00. New world code can go at
   $5000 or in page 1; new pre-game screens in page 3; anything else in its own
   page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
