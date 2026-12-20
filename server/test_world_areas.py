@@ -41,7 +41,11 @@ class RomAreasTest(unittest.TestCase):
         self.assertEqual(set(paths((9, 9), floor, set())), floor)
         cellar = areas[13]
         self.assertEqual(cellar.map_id, "copper_bell_basement")
-        self.assertEqual(world.maps[cellar.map_id].zone_id, room.zone_id)
+        basement = world.maps[cellar.map_id]
+        self.assertTrue(world.zones[basement.zone_id].rules.combat_allowed)
+        rats, = basement.monster_spawns
+        self.assertEqual(rats.monster_id, "cellar_rat")
+        self.assertEqual(len({(p.x, p.y) for p in rats.positions}), 5)
         self.assertIsNone(cellar.innkeeper)
         floor = {(x // CARD, y // CARD) for x, y in cellar.spawns}
         self.assertEqual(set(paths((14, 1), floor, set())), floor)

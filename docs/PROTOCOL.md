@@ -515,7 +515,10 @@ Innkeeper Branst at (9, 5) in area 12 uses the same `talk` and `accept`
 packets. A living hero can choose **Set as Home** and confirm the `O`
 offer. The realm stores a single map ID per hero across chapters. Confirming
 another inn replaces the previous one. **Your Home** returns an `A` greeting
-if this inn is already Home.
+if this inn is already Home. After Home and Sell goods, Branst offers
+**Cellar Rats** with a standard quest selector. The journal counts five
+`cellar_rat` defeats in `copper_bell_basement`. Returning to Branst pays
+50 copper and 20 XP once.
 
 **Sell goods** and **Sell fish** open a paged `C` list of available stacks.
 On keyed `talk` requests, `&qty=0` advertises support for choosing a quantity.
@@ -821,11 +824,16 @@ desktop emulator. Each report folds events older than 180 days into
   on the players table. Readiness failures return HTTP 503. World initialization
   errors during normal startup stop the worker before it serves HTTP requests.
 
-## Wolf combat exchange
+## Monster combat exchange
 
 The combat ROM adds `?fight=1` to both forms of `/v1/play`. The unqualified
 routes retain their eight-byte hero records. Earlier realms ignore the query
 and the cartridge can still display their static figures and roster.
+
+Copper Bell Basement (13) uses the same roster for its five 1 HP rats.
+In that area the ROM draws figure 2 as a rat and plays a short squeak for
+each death. No extra bytes are needed. Rats respawn after 60 seconds
+when their home card is clear.
 
 A combat reply contains the following fields, in order.
 
@@ -835,8 +843,8 @@ A combat reply contains the following fields, in order.
 | 3 + 3 | Current health and energy in decimal points |
 | 3 | Next action serial, wrapping from 999 to 000 |
 | 1 | Action result. Zero for a poll, blocked action, or cooldown. Values 1–4 give the clear swing/shot distance, 5 confirms a fish caught, and 6–9 indicate a hit at distance 1–4. |
-| 2 per living wolf | Column and row, each encoded as ASCII `A` plus its zero-based card index |
-| 1 | Literal `!` ending the wolf list |
+| 2 per living monster | Column and row, each encoded as ASCII `A` plus its zero-based card index |
+| 1 | Literal `!` ending the monster list |
 | 8 | Social block (below) |
 | 2 + 2 per body | With `&b=1`: the body block (below) |
 | 2 + 3 per spot | With `&b=1&n=1`: the harvest spot block (below) |
@@ -959,7 +967,7 @@ home tile is clear. Retried killing blows grant no additional loot or XP.
 
 Combat cartridges can add `&audio=1` to both forms of the `?fight=1` request.
 The reply then starts with `#` and inserts one byte after the result digit,
-before the list of wolves. Subtract ASCII 48 for the room’s cumulative wolf
+before the list of monsters. Subtract ASCII 48 for the room’s cumulative monster
 deaths modulo 64. The ROM takes its first validated snapshot as a baseline.
 Later increases trigger death sounds, including kills by other heroes. A
 retried hit retains its result and death count. With 28 wolves and 15 heroes
