@@ -498,7 +498,7 @@ Casting needs fishing training (Reed's **Learn fishing 10c**: an `O` offer, then
 fee). Quests with `requirements.trained: [fishing]` are offered only afterwards.
 Casting also needs a Used Fishing Rod or the Fine
 Pole in the bag. Without them a cast returns result 0 and the loot notice field
-says `TRAIN WITH REED` or `NEED A FISHING ROD`. Fishmonger Tull across the lake
+says `TRAIN TO FISH` or `NEED A FISHING ROD`. Fishmonger Tull across the lake
 adds **Sell fish** (the innkeeper's sale flow, limited to items a lake's fishing
 table awards) and **Browse wares** (the vendor flow) to his menu.
 

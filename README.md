@@ -197,7 +197,7 @@ Fishing has to be learned: walk into Fisherman Reed at Grobers Lake and
 choose **Learn fishing 10c** (it costs 10 copper). His fishing quests, and the
 other perch quests, open only after the lesson. You also need a rod in your bag. Fishmonger Tull,
 across the lake from Reed, sells a **Used Fishing Rod** for 20 copper and buys
-the fish you catch (**Sell fish**). Until then a cast shows **TRAIN WITH REED**
+the fish you catch (**Sell fish**). Until then a cast shows **TRAIN TO FISH**
 or **NEED A FISHING ROD** at the lower left.
 
 Face any water from shore and press **ENTER** to fish. Try the courtyard

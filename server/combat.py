@@ -409,7 +409,7 @@ class Forest:
         trained, = self.db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s",
                                    (cid,)).fetchone()
         if not trained:
-            return "TRAIN WITH REED"
+            return "TRAIN TO FISH"
         if "fine_pole" not in tackle and "fishing_rod" not in tackle:
             return "NEED A FISHING ROD"
         return None
