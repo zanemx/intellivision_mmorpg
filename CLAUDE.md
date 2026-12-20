@@ -156,7 +156,8 @@ Text color tells players what it is. Follow this on every screen:
   press can return a partial code that looks like the disc or a side button.
 - Map screens alternate black and the room's `area_ground` color. The $2000
   bit advances the color stack at each light boundary, including across rows.
-  The status row and the H/E gauges stay on black. Update map artwork through
+  The status row and your health and energy gauges (cells 2-4 and 16-18) stay
+  on black. Party vitals use GRAM 32-33 (member 1) and 41 and 0 (member 2). Update map artwork through
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
