@@ -44,7 +44,7 @@
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
-    DIM #wolves(28), #incoming_wolves(28), #gauge(32)
+    DIM #wolves(28), #incoming_wolves(28), #gauge(28)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4)
     DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
@@ -185,8 +185,8 @@ CONST STORY_PAGES = 5
     ASM MVO R0,$7FFF
     MODE 0,0,0,0,0
     CLS
-    ' GRAM 0 fallback hero, 1-9 masonry, 10-15 class heroes, 16-23 terrain, 24-25 world figures,
-    ' 26-33 gauges and 34-38 bolt, float and catch (redefined in the world),
+    ' GRAM 0 spare hero card (party gauge in the world), 1-9 masonry, 10-15 class heroes,
+    ' 16-23 terrain, 24-25 world figures, 26-31 your gauges, 32-33 and 41 and 0 party gauges, and 34-38 bolt, float and catch (redefined in the world),
     ' 39-40 moth, 41-42 vine, 43-51 gray letters, 52 title-card bar
     ' (defined by show_splash), 53 eyes in the dark, 54-55 quest markers.
     DEFINE 0,10,hero_wall_bitmaps
@@ -824,8 +824,8 @@ draw_map: PROCEDURE
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
-            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
+            ' Ground at both corners, black behind gauges in columns 2-4 and 16-18.
+            IF ecell = 0 OR ecell = 2 OR ecell = 5 OR ecell = 16 OR ecell = 19 THEN #style = EDGE_PLANE
         END IF
         IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
@@ -876,11 +876,8 @@ hero_card: PROCEDURE
     #hc = #hero_class(eh)
     #ghost = (#hc >= 3 AND #hc <= 5)
     IF #ghost THEN #hc = #hc - 3
-    IF #hc < 3 THEN
-        #ecard = CLASS_CARD + #hc * 16 + #hero_ink
-    ELSE
-        #ecard = $0800 + #hero_ink
-    END IF
+    IF #hc > 2 THEN #hc = 0  ' GRAM 0 is a party gauge in the world
+    #ecard = CLASS_CARD + #hc * 16 + #hero_ink
     IF #spirit THEN #gcard = #ecard : GOSUB spirit_gray : #ecard = #gcard
     IF #ghost THEN #ecard = (#ecard AND $EFF8) + ghost_inks(#ghost_phase)
     RETURN
@@ -897,8 +894,8 @@ END
 ' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
-    IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell < 106 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
+    IF #combat AND ((ecell >= 2 AND ecell < 5) OR (ecell >= 16 AND ecell < 19)) THEN RETURN
+    IF #party_n THEN IF ecell < 49 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -1642,7 +1639,7 @@ wall_card: PROCEDURE
     IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
     ' Close the runs beside the inset gauges as well as freestanding blocks.
     IF ecell = 5 THEN #west = 0
-    IF ecell = 14 THEN #ecard = $1800 + 41 * 8 : RETURN
+    IF ecell = 15 THEN #east = 0
     #ecard = $1800 + 2 * 8
     IF #west = 0 THEN #ecard = $1800 + 1 * 8
     IF #east = 0 THEN #ecard = $1800 + 3 * 8
@@ -3246,19 +3243,21 @@ END
 
 
 draw_gauges: PROCEDURE
-    FOR #g = 0 TO 7
-        #val = #hp : #glyph = 10 : #ink = 2
-        IF #g >= 4 THEN #val = #energy : #glyph = 11 : #ink = $1001
-        #index = #g % 4
-        IF #index = 1 THEN #glyph = #val / 100
-        IF #index = 2 THEN #glyph = (#val / 10) % 10
-        IF #index = 3 THEN #glyph = #val % 10
-        IF #index = 1 AND #val < 100 THEN #glyph = 12
-        IF #index = 2 AND #val < 10 THEN #glyph = 12
+    ' Your health (red) and energy (cyan) read up to 100 in three cards each,
+    ' map cells 2-4 and 16-18 (GRAM 26-31), over a 24-pixel bar.
+    FOR #g = 0 TO 5
+        #val = #hp : #ink = 2
+        IF #g >= 3 THEN #val = #energy : #ink = $1001
+        #index = #g % 3
+        IF #index = 0 THEN #glyph = #val / 100
+        IF #index = 1 THEN #glyph = (#val / 10) % 10
+        IF #index = 2 THEN #glyph = #val % 10
+        IF #index = 0 AND #val < 100 THEN #glyph = 12
+        IF #index = 1 AND #val < 10 THEN #glyph = 12
         FOR #j = 0 TO 2
             #gauge(#g * 4 + #j) = gauge_chars(#glyph * 3 + #j)
         NEXT #j
-        #fill = (#val * 32 + 99) / 100
+        #fill = (#val * 24 + 99) / 100
         IF #fill <= #index * 8 THEN
             #fill = 0
         ELSE
@@ -3266,24 +3265,53 @@ draw_gauges: PROCEDURE
             IF #fill > 8 THEN #fill = 8
         END IF
         #gauge(#g * 4 + 3) = fill_bits(#fill) * 256
-        ecell = 1 + #g
-        IF #g >= 4 THEN ecell = ecell + 10
+        ecell = 2 + #g
+        IF #g >= 3 THEN ecell = ecell + 11
         #ecard = $0800 + (26 + #g) * 8 + #ink
         GOSUB overlay_art : GOSUB show_card
     NEXT #g
-    DEFINE 26,8,#gauge
+    DEFINE 26,6,#gauge
     RETURN
 END
 
+' The party's condensed vitals: one card per value, two digits side by side
+' (capped at 99, 9 shows as 09) over an 8-pixel bar. Member 1 uses GRAM 32
+' (health) and 33 (energy), member 2 GRAM 41 and 0.
+party_gauges: PROCEDURE
+    WAIT  ' let a pending DEFINE of your own gauges land first
+    FOR #g = 0 TO 3
+        #val = 0 : #lq = #g / 2
+        IF #lq < #party_n THEN
+            #pf = #lq * 13 + 7 + (#g AND 1) * 3
+            FOR #lx = 0 TO 2
+                IF #pv(#pf + #lx) >= 48 AND #pv(#pf + #lx) <= 57 THEN #val = #val * 10 + #pv(#pf + #lx) - 48
+            NEXT #lx
+        END IF
+        #glyph = #val : IF #glyph > 99 THEN #glyph = 99
+        #j = #glyph / 10 : #fill = #glyph % 10
+        FOR #lc = 0 TO 2
+            #gauge(24 + #lc) = gauge_chars(#j * 3 + #lc) OR ((gauge_chars(#fill * 3 + #lc) / 16) AND $0F0F)
+        NEXT #lc
+        #fill = (#val * 8 + 99) / 100 : IF #fill > 8 THEN #fill = 8
+        #gauge(27) = fill_bits(#fill) * 256
+        DEFINE party_gram(#g),1,VARPTR #gauge(24) : WAIT
+    NEXT #g
+    RETURN
+END
+
+party_gram:
+    DATA 32,33,41,0
 
 draw_party: PROCEDURE
+    ' Per member one row under your gauges: health, energy, then the name.
     IF #party_n = 0 THEN RETURN
-    FOR #pk = 0 TO #party_n * 12 - 1
-        ecell = party_spots(#pk * 2) : #pf = party_spots(#pk * 2 + 1)
-        #ink = vital_inks((#pv((#pf / 13) * 13) - 48) AND 3)  ' name in party color
-        IF #pf % 13 >= 7 THEN #ink = 2  ' health red
-        IF #pf % 13 >= 10 THEN #ink = 1  ' energy blue
-        #ecard = (#pv(#pf) - 32) * 8 + #ink
+    GOSUB party_gauges
+    FOR #pk = 0 TO #party_n * 8 - 1
+        #lq = #pk / 8 : #lx = #pk % 8
+        ecell = (#lq + 1) * 20 + 1 + #lx
+        IF #lx = 0 THEN #ecard = $0800 + party_gram(#lq * 2) * 8 + 2
+        IF #lx = 1 THEN #ecard = $1800 + party_gram(#lq * 2 + 1) * 8 + 1
+        IF #lx >= 2 THEN #ecard = (#pv(#lq * 13 + #lx - 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
         GOSUB overlay_art : GOSUB show_card
     NEXT #pk
     RETURN
@@ -4761,9 +4789,8 @@ fishing_frame: PROCEDURE
 END
 
 
-' Party vitals on the top row between your gauges: per other member two
-' letters of its name in its party color, then health (red) and energy (blue)
-' in tenths. Columns 5 and 14 stay blank.
+' Party vitals under your health gauge: per other member one row with its
+' health and energy cards (party_gauges) and its name in its party color.
 apply_party: PROCEDURE
     #party_new = (#party_n <> #next_party)
     FOR #pk = 0 TO 25 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
@@ -4773,31 +4800,20 @@ apply_party: PROCEDURE
     ' Give back the cells of a member who left, then draw who is there.
     #pf = #party_n : #party_n = 0
     IF #pf > #next_party THEN
-        FOR #pk = 0 TO 23
-            IF #pk / 12 >= #next_party THEN ecell = party_spots(#pk * 2) : GOSUB draw_cell
+        FOR #pk = #next_party * 8 TO 15
+            ecell = (#pk / 8 + 1) * 20 + 1 + #pk % 8 : GOSUB draw_cell
         NEXT #pk
     END IF
     #party_n = #next_party : GOSUB draw_party
     RETURN
 END
 
-' Party vitals at the upper left, under your H gauge (map cells, playfield):
-' per member the name (up to six letters, party color) on one row and its
-' health (red) and energy (blue) side by side under it. Pairs: map cell,
-' index into #pv.
-party_spots:
-    DATA 20,1, 21,2, 22,3, 23,4, 24,5, 25,6
-    DATA 40,7, 41,8, 42,9, 43,10, 44,11, 45,12
-    DATA 60,14, 61,15, 62,16, 63,17, 64,18, 65,19
-    DATA 80,20, 81,21, 82,22, 83,23, 84,24, 85,25
-' Which member (1 or 2) owns each map cell 0-105; 9 for none.
+' Which party member (1 or 2) owns each map cell 0-48 (rows 1 and 2,
+' columns 1-8: health, energy, then the name); 9 for none.
 party_cells:
     DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
-    DATA 9,9,9,9,9,9
+    DATA 9,1,1,1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9
+    DATA 9,2,2,2,2,2,2,2,2
 
 vital_inks:
     DATA 1,2,7,7
@@ -5100,7 +5116,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.21"
+    ASM @@version: STRING "v0.2.22"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6342,22 +6358,24 @@ stage_light_row: PROCEDURE
     IF #ls_n THEN IF #light_row THEN GOSUB mix_light  ' party torches
     IF #inn_exterior THEN GOSUB facade_field
     IF #light_row = 0 THEN
-        ' The gauges are inset one card from each corner. Clear only their
-        ' lit bits before deriving the color stack edges across this row.
+        ' The gauges sit two cards in from each corner (columns 2-4, 16-18).
+        ' Clear only their lit bits before deriving the color stack edges.
         ASM MVI var_&FIELD_PTR,R4
         ASM MVII #array_&TOP_FIELD,R5
+        ASM REPEAT 2
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
-        ASM REPEAT 4
+        ASM ENDR
+        ASM REPEAT 3
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
         ASM ENDR
-        ASM REPEAT 10
+        ASM REPEAT 11
         ASM MVI@ R4,R0
         ASM MVO@ R0,R5
         ASM ENDR
-        ASM REPEAT 4
+        ASM REPEAT 3
         ASM MVI@ R4,R0
         ASM ANDI #$FFFF-const_EDGE_PLANE,R0
         ASM MVO@ R0,R5
