@@ -726,9 +726,19 @@ Other replies: `FULL` (15 heroes already present; the ROM retries) and
 
 A hero leaves the room ten seconds after its last request.
 
-## Public dashboard
+## Dashboard visibility
 
-`GET /v1/dashboard` returns a realm-wide snapshot. Each entry in `players`
+The dashboard shell, **Lore**, `GET /v1/armory` and `GET /v1/armory/{name}`
+are public. Lore readings ship in the dashboard bundle. Anonymous visitors
+do not receive live presence or realm notifications. Overview, Features,
+Playtesting and Analytics require Moderator, Admin or Owner access. The
+backlog, technical debt, reports and screenshots under `/dashboard/assets/`
+also require staff access. Private files return `Cache-Control: private, no-store`.
+Browser loads of same-origin images, styles and document links can use the
+session cookie without a custom header for these files and the snapshot.
+Neither file loads nor snapshot polls renew a session.
+
+`GET /v1/dashboard` returns a staff-only realm-wide snapshot. Each entry in `players`
 is an online hero with a numeric `area_id` and coordinates local to that area.
 `areas` lists every configured area, including empty ones, with its numeric
 `id`, display `name`, tile rows in `map`, and `connections`, the distinct

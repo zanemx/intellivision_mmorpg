@@ -1249,6 +1249,21 @@ def character_sheet(row):
 DASHBOARD_FILES = Path(__file__).with_name("dashboard") / "public"
 
 
+class DashboardAssets(StaticFiles):
+    # Only the shared shell and public artwork are anonymous. Authorize new
+    # files by default, including reports and embedded screenshot requests.
+    PUBLIC = frozenset({"index.html", "dashboard.js", "dashboard.css", "press-start.ttf",
+                        "font-license.txt", "dagre-graphlib-license.txt", "armory-terrace.webp"})
+
+    async def get_response(self, path, scope):
+        if path in self.PUBLIC:
+            return await super().get_response(path, scope)
+        await run_in_threadpool(access.require_snapshot, Request(scope), Response())
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+
 @router.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(DASHBOARD_FILES / "index.html", headers={"Cache-Control": "no-cache"})
@@ -1274,9 +1289,9 @@ def last_git_restart():
 _server_instance = os.environ.get("INVOCATION_ID") or secrets.token_hex(16)
 
 
-@router.get("/v1/dashboard")
+@router.get("/v1/dashboard", dependencies=[Depends(access.require_snapshot)])
 def dashboard_state(request: Request, areas: LiveAreas):
-    """Share one short-lived public snapshot across spectators on this worker."""
+    """Share a short-lived snapshot among authorized staff on this worker."""
     state = request.app.state
     with state.dashboard_lock:
         if time.monotonic() >= state.dashboard_expires:
@@ -1386,7 +1401,7 @@ def create_app(world_path: str | Path | None = None) -> FastAPI:
     origins = os.environ.get("INTV_WEB_ORIGINS", WEB_ORIGINS).split()
     application.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
                                allow_headers=["Content-Type"])
-    application.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
+    application.mount("/dashboard/assets", DashboardAssets(directory=DASHBOARD_FILES), name="dashboard-assets")
     # Optional, separately built static web player. Only publish its public files.
     if directory := os.environ.get("INTV_WEB_PLAYER_DIR"):
         application.mount("/v1/web", StaticFiles(directory=directory, html=True), name="web-player")

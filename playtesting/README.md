@@ -2,7 +2,13 @@
 
 The first report covers levels 1–5 through Hunt for Fenris. Two later checks are grouped separately under Follow-up.
 
-Open **Playtesting** on the [local dashboard](http://127.0.0.1:28743/dashboard#playtesting) for the illustrated route, interactive XP and time chart, scorecards, findings, multiplayer evidence and the Classic comparison. A running game server can serve a checked-in report without the QA harness or any lab data.
+Open **Playtesting** on the [local dashboard](http://127.0.0.1:28743/dashboard#playtesting) for the illustrated route, interactive XP and time chart, scorecards, findings, multiplayer evidence and the Classic comparison. A running game server can serve a checked-in report to signed-in staff without the QA harness or any lab data.
+
+The loopback lab generates a separate local administrator password on each start.
+For the field lab, sign in using the contents of the ignored file
+`playtesting/state/local/dashboard-28743.key`. The audience lab uses port 28744
+and its own key. The automated checks read these files directly. Keep the keys
+out of reports and use disposable databases for both labs.
 
 [Status](STATUS.md) · [Sessions](sessions/README.md) · [Bugs](BUGS.md) · [Coverage](COVERAGE.md) · [Player feedback](GAMEPLAY_FEEDBACK.md) · [Progression](PROGRESSION_ANALYSIS.md) · [Recommendations](RECOMMENDATIONS.md) · [Plan](TEST_PLAN.md)
 

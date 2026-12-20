@@ -5,7 +5,7 @@ import json
 import os
 import time
 from urllib.error import HTTPError
-from urllib.request import build_opener, ProxyHandler
+from urllib.request import build_opener, ProxyHandler, Request
 
 from play import Pad, BASE
 from session import running, start, stop
@@ -88,7 +88,9 @@ if __name__ == "__main__":
         list(workers.map(lambda i: client(i, args.action, args.count), range(args.count)))
     if args.action != "stop":
         time.sleep(3.2)
-        with local.open(ORIGIN + "/v1/dashboard", timeout=10) as result:
+        password = (STATE / "dashboard-28744.key").read_text().strip()
+        snapshot = Request(ORIGIN + "/v1/dashboard", headers={"Authorization": "Bearer " + password})
+        with local.open(snapshot, timeout=10) as result:
             data = json.load(result)
         print(json.dumps(dict(t=time.time(), clients=args.count, action=args.action, heroes=data["heroes"],
                               online=len(data["players"]), names=[p["name"] for p in data["players"]])))

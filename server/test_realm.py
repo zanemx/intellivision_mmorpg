@@ -35,6 +35,10 @@ def server(world_path=None, json_base="/v1/dashboard"):
         listener.listen()
         base = f"http://127.0.0.1:{listener.getsockname()[1]}"
         env = {k: v for k, v in os.environ.items() if k not in ("INVOCATION_ID", "INTV_GOOGLE_CLIENT_ID")}
+        # The default helper reads private realm snapshots in disposable realms.
+        if json_base == "/v1/dashboard":
+            password = uuid4().hex
+            env["INTV_BETA_ADMIN_SHA256"] = sha256(password.encode()).hexdigest()
         if world_path is not None:
             env["WORLD_PATH"] = str(world_path)
         process = subprocess.Popen(
@@ -49,6 +53,8 @@ def server(world_path=None, json_base="/v1/dashboard"):
                 with urlopen(Request(base + "/v1/" + path, data=body, headers=headers or {}), timeout=8) as r:
                     return r.read()
             def get_json(suffix="", headers=None):
+                if headers is None and json_base == "/v1/dashboard":
+                    headers = {"Authorization": "Bearer " + password}
                 with urlopen(Request(base + json_base + suffix, headers=headers or {}), timeout=8) as response:
                     return json.load(response)
             yield post, get_json
@@ -79,17 +85,14 @@ def fishers(db):
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
     @patch.dict(os.environ, INTV_NIGHT_SECONDS="0")
-    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
     def test_rom_and_concurrency(self):
         with server() as (post, dashboard):
             self.assertEqual(post("realms"), b"10100FINKEEP     ")
             self.assertEqual(post("realms/1"), b"=")
-            def records_page(path):
-                return dashboard(path, {"Authorization": "Bearer preview-admin"})
-            empty = records_page("/database/characters")
+            empty = dashboard("/database/characters")
             self.assertEqual((empty["total"], empty["page"], empty["rows"]), (0, 1, []))
             tokens = [post("players") for _ in range(16)]
-            profile_page = records_page("/database/profiles?page=2")
+            profile_page = dashboard("/database/profiles?page=2")
             self.assertEqual(profile_page["rows"], [{"name": None}] * 6)
 
             create = lambda n, t: post("characters/0/0/0/0/" + n, t)
@@ -110,18 +113,18 @@ class RealmTest(unittest.TestCase):
             for token in tokens[:3]:
                 post("room", token)
             views = [post("room", t) for t in tokens[:3]]
-            first = records_page("/database/characters")
-            last = records_page("/database/characters?page=999")
+            first = dashboard("/database/characters")
+            last = dashboard("/database/characters?page=999")
             self.assertEqual([first["pages"], last["page"], last["total"]], [2, 2, 18])
             names = [r["name"] for r in first["rows"] + last["rows"]]
             self.assertEqual(names, sorted(set(names)))
             self.assertEqual(len(names), 18)
             for collection, fields in (("colors", {"name", "slot"}), ("positions", {"name", "x", "y"}),
                                        ("presence", {"name", "last_seen"})):
-                records = records_page("/database/" + collection)
+                records = dashboard("/database/" + collection)
                 self.assertEqual(records["total"], 3)
                 self.assertTrue(all(set(row) == fields for row in records["rows"]))
-            self.assertIn({"version": "001_realm.sql"}, records_page("/database/migrations")["rows"])
+            self.assertIn({"version": "001_realm.sql"}, dashboard("/database/migrations")["rows"])
             snapshot = dashboard()
             self.assertEqual(sum(e["kind"] == "registration" and e["name"] is None
                                  for e in snapshot["events"]), 16)
@@ -595,8 +598,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
         staff, keys = "/v1/admin/staff", "/v1/admin/beta-keys"
         report, records = "/v1/admin/analytics", "/v1/dashboard/database/characters"
         with browser() as owner, browser() as member:
-            self.assertEqual(member.get("/v1/dashboard").status_code, 200)
-            for url in (staff, keys, report, records):
+            assets = "/dashboard/assets/"
+            for url in ("/dashboard", "/v1/armory", assets + "dashboard.js", assets + "armory-terrace.webp"):
+                self.assertEqual(member.get(url).status_code, 200)
+            private = ("/v1/dashboard", assets + "backlog.md", assets + "techdebt.md", assets + "playtesting.css",
+                       assets + "playtesting/reports.json", assets + "playtesting/valley.svg",
+                       assets + "playtesting/finkeep/abandon-ask.png")
+            for url in (staff, keys, report, records, *private):
                 self.assertEqual(member.get(url).status_code, 401)
                 self.assertEqual(member.get(url, headers={"Authorization": "Bearer preview-admin"}).status_code, 401)
             self.assertEqual(member.post("/v1/admin/challenge", headers={"Origin": "https://foreign.test"}).status_code, 403)
@@ -617,6 +625,20 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(owner.post(staff, json=grant).status_code, 200)
             self.assertEqual(login(member, grant["email"]).status_code, 200)
             self.assertEqual(member.get(report).status_code, 200)
+            for url in private:
+                result = member.get(url)
+                self.assertEqual(result.status_code, 200)
+                self.assertIn("no-store", result.headers["cache-control"])
+            image = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "image", "X-Dashboard": ""}
+            self.assertEqual(member.get(private[-1], headers=image).status_code, 200)
+            self.assertEqual(member.get(private[-1], headers={**image, "Sec-Fetch-Site": "cross-site"}).status_code, 403)
+            with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
+                db.execute("UPDATE dashboard_sessions SET seen_at=now()-interval '10 minutes' WHERE google_sub=%s",
+                           (grant["email"],))
+                db.commit()
+                self.assertEqual(member.get("/v1/dashboard").status_code, 200)
+                self.assertTrue(db.execute("SELECT seen_at < now()-interval '9 minutes' FROM dashboard_sessions WHERE google_sub=%s",
+                                           (grant["email"],)).fetchone()[0])
             for url in (staff, keys, records):
                 self.assertEqual(member.get(url).status_code, 403)
             self.assertEqual(member.post(keys, json={"labels": ["tester"]}).status_code, 403)
@@ -631,6 +653,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             grant["role"] = "revoke"
             self.assertEqual(owner.post(staff, json=grant).status_code, 200)
             self.assertEqual(member.get(keys).status_code, 401)
+            for url in private:
+                self.assertEqual(member.get(url).status_code, 401)
             self.assertEqual(login(member, grant["email"]).status_code, 403)
             with psycopg.connect(os.environ["INTV_DATABASE_URL"]) as db:
                 db.execute("UPDATE dashboard_sessions SET seen_at=now()-interval '16 minutes'")
@@ -1899,7 +1923,6 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(last, {"characters": [{"name": "P10", "hero_class": "Priest", "level": 1}],
                                     "next_after": None})
 
-    @patch.dict(os.environ, INTV_BETA_ADMIN_SHA256=sha256(b"preview-admin").hexdigest())
     def test_experience_thresholds_and_character_views(self):
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")
@@ -1918,7 +1941,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                     self.assertEqual(sheet[:108], post(f"sheet/{page}", token))
                     self.assertEqual(int(sheet[2:4]), level)
                     self.assertEqual(sheet[108:].strip(), bar)
-            rows = dashboard("/database/characters", {"Authorization": "Bearer preview-admin"})["rows"]
+            rows = dashboard("/database/characters")["rows"]
             hero = next(row for row in rows if row["name"] == "DUSK")
             self.assertEqual((hero["level"], hero["experience"], hero["experience_needed"]), (60, 5000000, 0))
 

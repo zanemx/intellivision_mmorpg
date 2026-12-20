@@ -55,7 +55,7 @@ An explicit path takes precedence over `WORLD_PATH`.
    [authoring guide](../world/README.md#add-a-definition) and run its
    [offline validation command](../world/README.md#validating-world-relationships).
 2. Restart the local FastAPI process with the intended `WORLD_PATH`. Check
-   `GET /readyz`, then open `/dashboard` to see numbered maps and gate
+   `GET /readyz`, then sign in at `/dashboard#overview` to see numbered maps and gate
    connections. The atlas reads the same areas as the game.
 3. Point the ROM at that server and re-enter the area. For a new room, walk
    the outbound and return gates. For new artwork, use the [rebuilt cartridge](../client/README.md#add-or-update-sprite-artwork).
@@ -154,7 +154,14 @@ not start the other.
 ## Realm dashboard
 
 FastAPI serves the React dashboard and its Press Start 2P font at `/dashboard`.
-**Overview** polls `GET /v1/dashboard` every five seconds. The roster counts active heroes across every area using the same ten-second
+Visitors can read **Lore** at `#lore` or `#lore/<chapter>` and browse **Armory**.
+The readings are in `dashboard/src/lore.mjs`. Rebuild the bundle after editing.
+All other tabs require a staff account. The server checks access to the snapshot
+and each private resource, including the backlog, reports and screenshots.
+Only explicitly listed shared assets are public. Files committed to a public
+repository are still public there. Keep sensitive material out of the repository.
+
+For staff, **Overview** polls `GET /v1/dashboard` every five seconds. The roster counts active heroes across every area using the same ten-second
 activity window as the ROM. The atlas shows each area and its gate connections together. Select a
 hero in the roster to highlight their position as they move across rooms. **Last Git restart** shows
 elapsed time and links to the deployed commit. Hover over the time for the
@@ -191,9 +198,9 @@ change its role with **Save access**, revoke access and review recent activity.
 For Google apps in Testing, also add the account under Google Auth Platform →
 Audience → Test users if required. The first verified login links the Google
 account ID to that address. Role changes terminate the affected sessions.
-Moderators can read Analytics. Admins and the Owner can also read Database
-and manage Beta keys. Sessions expire after 15 minutes without a private API
-request or eight hours total. Sign out before leaving a shared device.
+Moderators can read Overview, Features, Playtesting and Analytics. Admins and the Owner can also read Database
+and manage Beta keys. Sessions expire after 15 minutes without an active private API
+request or eight hours total. Automatic snapshot polls and asset loads do not extend a session. Sign out before leaving a shared device.
 
 On installations without Google only, `INTV_BETA_ADMIN_SHA256` (the lowercase
 SHA-256 hex digest of a random administrator password) enables legacy Admin
@@ -265,7 +272,7 @@ cat ~/.local/share/paralellia/deployed
 ```
 
 
-While any dashboard tab is open, in-page notifications announce new registrations,
+While staff are signed in, in-page notifications announce new registrations,
 characters entering the room, and server restarts. The first snapshot sets the
-baseline. Subsequent five-second polls compare a rolling window of 128 public
+baseline. Subsequent five-second polls compare a rolling window of 128 recent
 game events and the running service instance. Registrations are anonymous.

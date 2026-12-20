@@ -56,10 +56,19 @@ def audit(db, actor, action, target=None):
 
 
 def browser_request(request: Request):
+    check_origin(request)
+
+
+def check_origin(request, *, read_only=False):
     # Only the same-origin dashboard can set this header. It is deliberately
     # excluded from the game's CORS allow_headers. Check the origin as well.
     origin = request.headers.get("origin")
-    if (request.headers.get("X-Dashboard") != "1" or
+    # Same-origin assets and links from the dashboard cannot set custom
+    # headers. Limit this exception to read-only resources, never mutations.
+    embedded = (read_only and request.method in {"GET", "HEAD"} and
+                request.headers.get("sec-fetch-site") == "same-origin" and
+                request.headers.get("sec-fetch-dest") in {"image", "document", "style"})
+    if ((not embedded and request.headers.get("X-Dashboard") != "1") or
             request.headers.get("sec-fetch-site", "same-origin") != "same-origin" or
             (origin and origin != str(request.base_url).rstrip("/"))):
         raise HTTPException(403, "Use the realm dashboard.")
@@ -74,11 +83,11 @@ def password_user(request: Request):
     return Staff("password", "admin")
 
 
-def current_user(request: Request, *, touch=True):
+def current_user(request: Request, *, touch=True, read_only=False):
     raw = request.cookies.get(COOKIE)
     if not raw or not (client_id() or password_hash()):
         return None
-    browser_request(request)
+    check_origin(request, read_only=read_only)
     key = digest(raw)
     with connect() as db:
         row = db.execute("""
@@ -99,7 +108,7 @@ def current_user(request: Request, *, touch=True):
             return Staff("password", "admin")
 
 
-def require(role):
+def require(role, *, background=False):
     def check(request: Request, response: Response):
         response.headers["Cache-Control"] = "no-store"
         if not client_id() and not password_hash():
@@ -107,7 +116,7 @@ def require(role):
         if "authorization" in request.headers:
             staff = password_user(request)
         else:
-            staff = current_user(request)
+            staff = current_user(request, touch=not background, read_only=background)
         if not staff:
             raise HTTPException(401, "Sign in to the dashboard.")
         if LEVEL[staff.role] < LEVEL[role]:
@@ -116,6 +125,8 @@ def require(role):
     return check
 
 
+# Neither passive map polling nor loading evidence should prolong a session.
+require_snapshot = require("moderator", background=True)
 require_admin = require("admin")
 require_analytics = require("moderator")
 require_owner = require("owner")

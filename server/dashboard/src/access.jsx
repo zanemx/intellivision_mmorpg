@@ -68,7 +68,7 @@ export function useAccess() {
       const result = await request("/v1/admin/logout", {});
       version.current++;
       setSession(result);
-      location.hash = "#overview";
+      location.hash = "#lore";
     } catch {
       setError("Sign out failed. Check your connection and try again.");
     }
@@ -190,7 +190,7 @@ export function Staff() {
 
   return <section className="beta staff">
     <div className="title"><div><h1>Staff access</h1>
-      <p>Moderators can view Analytics. Admins can also browse Database and manage Beta keys.</p>
+      <p>Moderators can view Overview, Features, Playtesting and Analytics. Admins can also browse Database and manage Beta keys.</p>
     </div><button disabled={busy} onClick={() => update()}>Refresh</button></div>
     <form className="panel beta-controls" onSubmit={event => {
       event.preventDefault();

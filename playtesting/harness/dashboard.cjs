@@ -1,5 +1,6 @@
 // Optional end-to-end checks against the running field lab. Run from repo root.
 const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
 const { chromium } = require("playwright");
 const data = require("../../server/dashboard/public/playtesting/reports.json");
 
@@ -43,6 +44,17 @@ async function check(browser) {
     await visible(selector);
   };
   await page.goto(address);
+  await visible(".lore");
+  assert.deepEqual(await page.locator(".dashboard-tabs a").allTextContents(), ["Lore", "Armory"]);
+  await page.locator('.dashboard-tabs a[href="#armory"]').click();
+  await visible(".armory");
+  await page.goto(address + "#playtesting");
+  await visible(".beta-login");
+  const password = readFileSync("playtesting/state/local/dashboard-28743.key", "utf8").trim();
+  await page.getByLabel("Administrator password").fill(password);
+  await page.locator(".beta-login button.primary").click();
+  await visible(".pt-cover");
+  await page.locator('.dashboard-tabs a[href="#overview"]').click();
   await page.locator('.dashboard-tabs a[href="#playtesting"]').click();
   await visible(".pt-cover");
   await go("journey", ".pt-xp");

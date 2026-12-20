@@ -1,3 +1,4 @@
+import { adminFetch } from "./access";
 import React, { useEffect, useRef, useState } from "react";
 import { delta, filterIssues, formatElapsed, levelIntervals, resolveReport, sections } from "./playtest-model.mjs";
 
@@ -404,7 +405,7 @@ export function Playtesting({ route }) {
   }, [route]);
   useEffect(() => {
     const controller = new AbortController();
-    fetch(base + "reports.json", { signal: controller.signal, cache: "no-cache" })
+    adminFetch(base + "reports.json", { signal: controller.signal, cache: "no-cache" })
       .then(response => {
         if (!response.ok) throw Error(response.status);
         return response.json();
@@ -421,6 +422,7 @@ export function Playtesting({ route }) {
   const { report, section } = current;
   return (
     <article className="pt">
+      <link rel="stylesheet" href="/dashboard/assets/playtesting.css" />
       <div className="pt-row pt-heading">
         <h1>Playtesting</h1>
         {reports.length > 1 ? (

@@ -257,14 +257,19 @@ default profile. To host a separate realm for development, follow the
 ## Realm dashboard
 
 Open the [realm dashboard](https://paralellia.73-114-44-177.sslip.io/dashboard) in a browser.
-**Overview** joins room maps edge to edge at their gates. Grobers Lake is east of Forest Entrance.
+Only **Lore** and **Armory** are public. Visitors start in
+[Chronicles of Lelia](https://paralellia.73-114-44-177.sslip.io/dashboard#lore).
+Each reading has a shareable link, such as `/dashboard#lore/fenris`. The story
+draws on the cartridge introduction, world maps, quests and NPC dialogue.
+
+For signed-in staff, **Overview** joins room maps edge to edge at their gates. Grobers Lake is east of Forest Entrance.
 Select **Full screen** to expand the atlas, or select a hero in the roster to highlight their position.
 It shows realm-wide player counts, capacity,
 and the time since the last successful Git deployment restarted the server.
 Select the short commit hash to see what changed.
 
 Choose **Sign in** to use an approved Google staff account. Moderators can read
-Analytics. Admins can also use Database and Beta keys. The Owner can grant,
+Overview, Features, Playtesting and Analytics. Admins can also use Database and Beta keys. The Owner can grant,
 change and revoke roles in **Staff** at `/dashboard#staff`. Player profiles and
 beta keys never grant dashboard access.
 

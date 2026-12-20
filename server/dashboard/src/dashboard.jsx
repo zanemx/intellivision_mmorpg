@@ -2,8 +2,10 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
+import { tabs, tabHash, canView, parseRoute } from "./routes.mjs";
+import { Lore } from "./lore";
 import { Armory } from "./armory";
-import { useAccess, SignIn, Staff } from "./access";
+import { adminFetch, useAccess, SignIn, Staff } from "./access";
 import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
 import { Analytics } from "./analytics";
@@ -68,9 +70,13 @@ function Icon({ name }) {
     </svg>
   );
 }
-function useRealm() {
+function useRealm(enabled) {
   const [state, set] = useState({ data: null, failed: false });
   useEffect(() => {
+    if (!enabled) {
+      set({ data: null, failed: false });
+      return;
+    }
     let active = true,
       timer;
     const controller = new AbortController();
@@ -82,7 +88,7 @@ function useRealm() {
       }
       controller.signal.addEventListener("abort", cancel, { once: true });
       try {
-        const r = await fetch("/v1/dashboard", {
+        const r = await adminFetch("/v1/dashboard", {
           signal: request.signal,
           cache: "no-store",
         });
@@ -120,8 +126,8 @@ function useRealm() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, []);
-  return state;
+  }, [enabled]);
+  return enabled ? state : {};
 }
 function AccountBadge({ user, signOut }) {
   const content = (
@@ -240,33 +246,21 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory", "Playtesting", "Analytics", "Beta keys", "Staff", "Sign in"];
-const permissions = {
-  Database: ["admin", "owner"],
-  Analytics: ["moderator", "admin", "owner"],
-  "Beta keys": ["admin", "owner"],
-  Staff: ["owner"],
-};
-const tabHash = tab => "#" + tab.toLowerCase().replaceAll(" ", "-");
-
-function currentRoute() {
-  const hash = window.location.hash;
-  if (hash.startsWith("#playtesting/")) return { view: "Playtesting", name: hash.slice(13) };
-  if (hash.startsWith("#armory/")) return { view: "Armory", name: hash.slice(8).toUpperCase() };
-  return { view: tabs.find((tab) => hash === tabHash(tab)) ?? "Overview" };
-}
+const currentRoute = () => parseRoute(window.location.hash);
 
 function App() {
-  const [{ view, name }, setRoute] = useState(currentRoute);
+  const [{ view: route, name }, setRoute] = useState(currentRoute);
   useEffect(() => {
     const changed = () => setRoute(currentRoute());
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
-  const { data, failed, noticedCommit } = useRealm();
   const access = useAccess();
-  const allowed = tab => !permissions[tab] || permissions[tab].includes(access.user?.role);
-  const showLogin = !allowed(view) || (view === "Sign in" && !access.user);
+  const allowed = tab => canView(tab, access.user?.role);
+  const home = allowed("Overview") ? "Overview" : "Lore";
+  const view = !route || (route === "Sign in" && access.user) ? home : route;
+  const showLogin = !allowed(view);
+  const { data, failed, noticedCommit } = useRealm(allowed("Overview"));
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
@@ -284,26 +278,28 @@ function App() {
             PARALELLIA
           </div>
           <nav className="dashboard-tabs" aria-label="Dashboard views">
-            {tabs.filter(tab => allowed(tab) && tab !== "Sign in").map((tab) => (
+            {tabs.filter(allowed).map((tab) => (
               <a key={tab} href={tabHash(tab)} aria-current={view === tab ? "page" : undefined}>
                 {tab}
               </a>
             ))}
           </nav>
-          <span className={"status " + (failed ? "warn" : "")}>
+          {access.user && <span className={"status " + (failed ? "warn" : "")}>
             <i />
             {failed ? "Feed offline" : data ? "Realm online" : "Connecting"}
-          </span>
+          </span>}
         </div>
       </header>
       <div className="realm-corner">
-        <RealmNotifications data={data} />
+        {access.user && <RealmNotifications data={data} />}
         {(access.user || !showLogin) && <AccountBadge user={access.user} signOut={access.signOut} />}
       </div>
       <main>
         {access.error && <p role="alert" className="notice">{access.error}</p>}
         {showLogin ? (
           <SignIn access={access} />
+        ) : view === "Lore" ? (
+          <Lore route={name} />
         ) : view === "Staff" ? (
           <Staff />
         ) : view === "Beta keys" ? (

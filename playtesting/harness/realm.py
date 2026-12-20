@@ -1,5 +1,8 @@
 """Loopback-only ASGI observer. Never record request bodies or registration replies."""
 import asyncio
+from hashlib import sha256
+import secrets
+from tempfile import NamedTemporaryFile
 import json
 import os
 from pathlib import Path
@@ -60,4 +63,11 @@ async def observe(scope, receive, send):
 
 
 if __name__ == "__main__":
+    # Keep the lab independent of real staff credentials. Rotate on each start.
+    os.environ.pop("INTV_GOOGLE_CLIENT_ID", None)
+    password = secrets.token_urlsafe(32)
+    os.environ["INTV_BETA_ADMIN_SHA256"] = sha256(password.encode()).hexdigest()
+    with NamedTemporaryFile(dir=STATE, mode="w", delete=False) as file:
+        file.write(password)
+    Path(file.name).replace(STATE / f"dashboard-{PORT}.key")
     uvicorn.run(observe, host="127.0.0.1", port=PORT, access_log=False)
