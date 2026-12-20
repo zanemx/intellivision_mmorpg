@@ -730,10 +730,25 @@ END
 mob_sprites: PROCEDURE
     #ms = 3 : #ms_end = 5
     IF area_id = GROBERS_LAKE THEN #ms_end = 4
+    ' Wolves and bodies on roads come first (#rsv of them): a wolf sliding
+    ' over ground only gets a sprite left over, and otherwise jumps.
+    #rsv = 0
+    IF area_id <> GROBERS_LAKE THEN
+        IF #wolf_count THEN FOR #wi = 0 TO #wolf_count - 1 : IF #area_tiles(#wolves(#wi)) = 1 THEN #rsv = #rsv + 1
+        NEXT #wi
+        IF #body_count THEN FOR #wi = 0 TO #body_count - 1 : IF #area_tiles(#bodies(#wi)) = 1 THEN #rsv = #rsv + 1
+        NEXT #wi
+    END IF
     IF #wolf_count THEN
         FOR #wi = 0 TO #wolf_count - 1
             #ns = 0 : #wolf_cell = #wolves(#wi)
-            IF #slide_t(#wi) OR (#area_tiles(#wolf_cell) = 1 AND area_id <> GROBERS_LAKE) THEN
+            #road = (#area_tiles(#wolf_cell) = 1 AND area_id <> GROBERS_LAKE)
+            IF #road THEN
+                #rsv = #rsv - 1
+            ELSEIF #slide_t(#wi) THEN
+                IF #ms + #rsv > #ms_end THEN #slide_t(#wi) = 0  ' no sprite to spare: jump
+            END IF
+            IF #slide_t(#wi) OR #road THEN
                 #gcard = PEEK(#active_styles + #wolf_cell)
                 IF #gcard >= VARPTR #room_art(NEAR_DARK) AND #gcard < VARPTR #room_art(DIM_PLANE) THEN
                     #slide_t(#wi) = 0
@@ -5164,7 +5179,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.24"
+    ASM @@version: STRING "v0.2.25"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
