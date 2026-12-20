@@ -73,7 +73,7 @@ def npc_dialogues(npc, world):
     return {dialogue.quest_id: dialogue for dialogue in conversations}
 
 
-def conversation_choices(npc, world, level, dialogues, journal):
+def conversation_choices(npc, world, level, dialogues, journal, *, include_completed=True):
     # Equal priorities retain the NPC's authored dialogue order.
     choices = []
     for quest_id in dialogues:
@@ -98,7 +98,9 @@ def conversation_choices(npc, world, level, dialogues, journal):
         choices.append((priority, quest_id))
     choices.sort(key=lambda choice: choice[0], reverse=True)
     current = [quest_id for priority, quest_id in choices if priority[0]]
-    return current or [quest_id for _, quest_id in choices[:1]]
+    if current or not include_completed:
+        return current
+    return [quest_id for _, quest_id in choices[:1]]
 
 
 def menu_field(text: str) -> str:

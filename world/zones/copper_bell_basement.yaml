@@ -1,0 +1,4 @@
+id: copper_bell_basement
+name: Inn Basement
+rules:
+  combat_allowed: true

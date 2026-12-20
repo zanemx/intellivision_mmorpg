@@ -220,7 +220,8 @@ players online and active, play time and session length, day 1/7/30
 retention by the day players started, the new-player funnel, where players
 who stopped were (level, room, open quest), classes, time to each level,
 rooms, quests, the economy and every player. Data is recorded by database
-triggers (migration 037) for every cartridge and route. Days are counted in
+triggers (migration 037) and by combat for monster kills (migration 045).
+Kills count for the hero who lands the final hit. Days are counted in
 `INTV_ANALYTICS_TZ` (default `America/New_York`). Detailed events are kept
 for 180 days, then folded into daily totals; sessions and room time are kept.
 

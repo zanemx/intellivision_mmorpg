@@ -4,3 +4,6 @@ map_id: copper_bell_inn
 position: {x: 9, y: 5}
 sprite: assets/sprites/npcs/village_elder.png
 role: innkeeper
+dialogue_id: cellar_rats
+quest_ids:
+  - cellar_rats

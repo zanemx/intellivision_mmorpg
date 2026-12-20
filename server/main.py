@@ -474,8 +474,8 @@ def turn_in_lines(npc, dialogue, quest, world, hero_class=0):
     return lines + reward_lines(quest.rewards, world)
 
 
-def conversation_menu(npc, world, level, choices, journal, page):
-    options = []
+def conversation_menu(npc, world, level, choices, journal, page, *, prefix=()):
+    options = list(prefix)
     for quest_id in choices:
         mark = "!" if has_offer(npc, world.quests[quest_id], level, journal) else "?"
         options.append((f"{mark} {world.quests[quest_id].name}", choice_key(quest_id)))
@@ -523,7 +523,16 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if npc.role == "innkeeper":
             if hero[8] is not None:
                 return "BLOCKED"
-            return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept, qty)
+            dialogues = npc_dialogues(npc, world)
+            if selected is None and not accept:
+                journal = read_journal(connection, world, hero[0])
+                choices = conversation_choices(npc, world, hero[4], dialogues, journal, include_completed=False)
+                options = inn.services(connection, npc, hero[0], hero[7])
+                return conversation_menu(npc, world, hero[4], choices, journal, page, prefix=options)
+            if selected not in {choice_key(key) for key in dialogues}:
+                return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept, qty)
+            if qty:
+                return "BLOCKED"
         if (npc.wares or npc.buys_fish) and selected is not None and (
                 selected == npc_services.WARES or selected not in npc_services.KEYS):
             if hero[8] is not None:

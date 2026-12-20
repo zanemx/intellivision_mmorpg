@@ -671,6 +671,71 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 return packet[81 + 12*index:93 + 12*index].decode()
         self.fail(f"{label!r} missing from {packet!r}")
 
+    def test_branst_cellar_rats(self):
+        import analytics
+
+        with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/PEST", token)
+            db.execute("INSERT INTO player_positions SELECT player_id,72,48,12 FROM characters")
+            talk = "talk/12/9/5/0?"
+            menu = post(talk + "menu=1", token)
+            self.assertIn(b"Set as Home", menu)
+            self.assertIn(b"Sell goods", menu)
+            key = self.inn_choice(menu, b"! Cellar Rats")
+            quest = talk + "q=" + key
+
+            def marker():
+                cell = 5 * 20 + 9
+                packet = post("discovery/12/0?h=PEST", token)
+                return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
+
+            self.assertEqual(marker(), 1)
+            self.assertIn(b"Rats in my grain!", post(quest, token))
+            self.assertIn(b"Take the stairs", post("accept/12/9/5?q=" + key, token))
+            self.assertEqual(marker(), 2)
+            self.assertIn(b"Cellar Rats 0/5", post("journal/0", token))
+            db.execute("INSERT INTO character_quests(character_id,quest_id) SELECT character_id,'wolf_problem' FROM characters")
+            db.execute("UPDATE player_positions SET x=136,y=64")
+            self.assertEqual(post("cross/12/136/72/13?h=PEST", token), b"OK")
+            poll = post("play/13?fight=1&order=1&h=PEST", token)
+            self.assertEqual(len(poll[12:].split(b"!")[0]), 10)
+            # Hold the five rats still and stand immediately south of each one.
+            rats = db.execute("""UPDATE forest_wolves SET next_step=extract(epoch from now())+30
+                                 WHERE area_id=13 RETURNING x,y""").fetchall()
+            self.assertEqual(len(rats), 5)
+            for serial, (x, y) in enumerate(rats, 1):
+                db.execute("UPDATE player_positions SET x=%s,y=%s", (8*x, 8*(y+1)))
+                db.execute("UPDATE characters SET attack_ready=0")
+                swing = f"play/13/{8*x}/{8*(y+1)}?fight=1&order=1&h=PEST&d=1&s={serial}"
+                hit = post(swing, token)
+                self.assertEqual(hit[10:11], b"6")
+                self.assertEqual(len(hit[12:].split(b"!")[0]), 2 * (5 - serial))
+                post(swing, token)
+                self.assertIn(f"Cellar Rats {serial}/5".encode(), post("journal/0", token))
+
+            basement = next(a for a in dashboard()["areas"] if a["id"] == 13)
+            self.assertEqual(basement["connections"], [12])
+            kills = db.execute("""SELECT name,detail->>'monster' FROM analytics_events
+                                  JOIN characters USING (player_id,character_id)
+                                  WHERE kind='kill' AND area_id=13""").fetchall()
+            self.assertEqual(kills, [("PEST", "cellar_rat")] * 5)
+            rooms = analytics.report(db, 7, {})["rooms"]
+            self.assertEqual(next(row["kills"] for row in rooms if row["area_id"] == 13), 5)
+            self.assertIn(b"The Wolf Problem 0/6", post("journal/0", token))
+            db.execute("UPDATE player_positions SET x=112,y=8")
+            self.assertEqual(post("cross/13/112/0/12?h=PEST", token), b"OK")
+            db.execute("UPDATE player_positions SET x=72,y=48")
+            self.assertEqual(marker(), 3)
+            self.assertEqual(self.inn_choice(post(talk + "menu=1", token), b"? Cellar Rats"), key)
+            before = db.execute("SELECT copper,experience FROM characters").fetchone()
+            self.assertIn(b"50c / 20 XP", post(quest, token))
+            post(quest, token)
+            self.assertEqual(db.execute("SELECT copper,experience FROM characters").fetchone(),
+                             (before[0] + 50, before[1] + 20))
+            self.assertEqual(marker(), 0)
+            self.assertNotIn(b"Cellar Rats", post(talk + "menu=1", token))
+
     def test_copper_bell_door_home_and_travel(self):
         pick = self.inn_choice
         with server() as (post, dashboard), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -2849,6 +2914,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(delay, (600000, 600001))
             self.assertEqual(post(strike, fighter)[10:12], b"61")
             self.assertEqual(post(poll, observer)[11:17], b"1ODHI!")
+            self.assertEqual(db.execute("""SELECT name,detail->>'monster' FROM analytics_events
+                                           JOIN characters USING (player_id,character_id)
+                                           WHERE kind='kill'""").fetchall(), [("HUNT", "fenris")])
             self.assertEqual(post("inventory/0", observer), b"L0")
             stacks = dict(db.execute("SELECT item_id,quantity FROM character_inventory"))
             self.assertEqual(stacks["wolf_pelt"], 2)

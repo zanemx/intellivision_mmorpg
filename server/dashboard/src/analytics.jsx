@@ -155,7 +155,7 @@ function Report({ r }) {
       </Panel>
 
       <Panel kicker="World" title="Rooms" intro="Where heroes spend their time, and what happens there.">
-        <Table cols={["Room", "Time spent", "", "Visits", "Heroes", "Deaths", "Wolves killed", "Fish caught"]}
+        <Table cols={["Room", "Time spent", "", "Visits", "Heroes", "Deaths", "Monsters killed", "Fish caught"]}
           rows={(() => {
             const top = Math.max(1, ...r.rooms.map((x) => x.minutes));
             return r.rooms.map((x) => [area(x.area_id), duration(x.minutes), <Meter key="m" value={x.minutes / top} />,
@@ -199,7 +199,7 @@ function Report({ r }) {
 }
 
 const KIND_LABELS = {
-  room: "Changed room", level_up: "Levelled up", death: "Died", revive: "Came back to life", kill: "Killed a wolf",
+  room: "Changed room", level_up: "Levelled up", death: "Died", revive: "Came back to life", kill: "Killed a monster",
   fish: "Fish caught", fishing_level: "Fishing level gained", quest_accept: "Accepted a quest",
   quest_complete: "Finished a quest", quest_abandon: "Abandoned a quest", item: "Bag item gained or lost",
   coin: "Coin changed hands", silver: "Silver changed hands", gold: "Gold changed hands", talent: "Learned a talent rank",

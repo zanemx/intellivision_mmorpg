@@ -34,17 +34,15 @@ def sale_selection(selected, qty):
     return f"{selected}/{qty}" if qty else selected
 
 
+def services(db, npc, cid, home):
+    revision = service_orders.begin(db, cid, npc.id)
+    label = "Your Home" if home == npc.map_id else "Set as Home"
+    return [(label, choice_key(f"home/{revision}/{npc.map_id}")), ("Sell goods", SELL)]
+
+
 def innkeeper(db, world, npc, cid, copper, home, selected, page, accept, qty=None):
     """The caller has verified the living hero is beside this innkeeper."""
     room = world.maps[npc.map_id]
-    if not accept and selected is None:
-        if page:
-            return "BLOCKED"
-        revision = service_orders.begin(db, cid, npc.id)
-        label = "Your Home" if home == room.id else "Set as Home"
-        return choice_menu(npc.name, [(label, choice_key(f"home/{revision}/{room.id}")),
-                                      ("Sell goods", SELL)], 0)
-
     if not accept and not qty and selected == SELL:
         revision = service_orders.begin(db, cid, npc.id)
         options = sale_options(db, world, cid, revision)

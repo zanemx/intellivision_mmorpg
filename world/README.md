@@ -94,7 +94,13 @@ The door under the bell in Village Exterior leads into
 [The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
 Its south door returns to the steps outside. The southeast stairs lead down
 to the [Copper Bell Basement](maps/copper_bell_basement.yaml) (area 13).
-Both floors belong to the noncombat starting village. The cartridge and dashboard
+The inn stays in the noncombat starting village. The basement has its own
+[combat zone](zones/copper_bell_basement.yaml) and five one-hit
+[Cellar Rats](monsters/cellar_rat.yaml). Each drops one copper and respawns
+after 60 seconds once its home tile is free. The cartridge uses the same
+GRAM card for rats in area 13 and wolves elsewhere.
+
+The cartridge and dashboard
 draw the inn over 24 village tiles, including the walkable step at (14, 4).
 Keep the facade art aligned with the terrain when changing that footprint.
 
@@ -200,7 +206,8 @@ planks and tables in area 12 and the crates, casks and piers in area 13.
 
 Use `role: innkeeper` on a numbered map with a walkable spawn named `home`.
 See [Innkeeper Branst](npcs/innkeeper_branst.yaml). The realm supplies the
-Home and Sell goods choices. Each hero saves one inn map ID across chapters.
+Home and Sell goods choices, followed by available or active quests such
+as [Cellar Rats](quests/cellar_rats.yaml). Each hero saves one inn map ID across chapters.
 Changing inns preserves the hero's 20-minute Return Home cooldown.
 
 A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer

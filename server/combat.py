@@ -1,11 +1,11 @@
-"""Forest combat, serialized with movement by the realm's room_presence lock."""
+"""Room combat, serialized with movement by the realm's room_presence lock."""
 from collections import deque
 from dataclasses import dataclass
 import random
 
 from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
-from world import CARD, WOLF_IDS
+from world import CARD, COMBAT_MONSTER_IDS
 from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
@@ -138,7 +138,7 @@ class Forest:
         self.floor = {(x, y) for y, row in enumerate(area.layout.rows) for x, tile in enumerate(row)
                       if tile in WALKABLE and (x, y) not in area.npcs}
         homes = {(pos.x, pos.y): group.monster_id for group in self.room.monster_spawns
-                 if group.monster_id in WOLF_IDS for pos in group.positions}
+                 if group.monster_id in COMBAT_MONSTER_IDS for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
         saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move,
@@ -333,6 +333,10 @@ class Forest:
                 wolf.deaths += 1
                 if spec.skinnable:
                     wolf.body, wolf.body_until = pos, now + BODY_SECONDS
+                self.db.execute("""
+                    SELECT analytics_log(player_id, character_id, 'kill', %s,
+                                         jsonb_build_object('monster', %s::text))
+                    FROM characters WHERE character_id=%s""", (self.area_id, wolf.monster_id, cid))
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
                     # No XP in an earlier chapter (see chapters.py).

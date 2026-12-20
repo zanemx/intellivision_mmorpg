@@ -3695,11 +3695,13 @@ sound_frame: PROCEDURE
     IF #deaths_waiting AND (#howl_frames = 0) THEN
         IF #fx_hit = 0 AND #hit_frames < 3 THEN
             #deaths_waiting = #deaths_waiting - 1 : #howl_frames = 26
+            IF area_id = BASEMENT THEN #howl_frames = 7
         END IF
     END IF
     IF #howl_frames THEN
         #howl_frames = #howl_frames - 1
         #howl_period = 790 - #howl_frames * 20 + (#howl_frames AND 2) * 9
+        IF area_id = BASEMENT THEN #howl_period = 80 - #howl_frames * 7
         #howl_volume = #howl_frames / 3 + 3
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
@@ -4525,6 +4527,13 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 41,12,edge_bitmaps
     WAIT
+    ' Figure 2 uses one shared card for both the map and live combat.
+    IF area_id = BASEMENT THEN
+        DEFINE 25,1,rat_bitmap
+    ELSE
+        DEFINE 25,1,wolf_bitmap
+    END IF
+    WAIT
     DEFINE 53,6,eyes_bitmap
     WAIT
     IF #inside_inn OR area_id = VILLAGE THEN
@@ -5090,7 +5099,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.19"
+    ASM @@version: STRING "v0.2.20"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5752,13 +5761,16 @@ area_ground:
 tile_words:
     DATA $0000,$08B3,$1880,$088A,$0891,$1899,$08A3,$08AB,$08BB
 
-' Figure codes: terrain, elder (white), wolf (gray), warrior (yellow).
+' Figure codes: terrain, elder (white), wolf or rat (gray), warrior (yellow).
 figure_words:
     DATA 0,$08C7,$18C8,$0856
 
 figure_bitmaps:
     INCLUDE "village_elder.bas"
+wolf_bitmap:
     INCLUDE "forest_wolf.bas"
+rat_bitmap:
+    INCLUDE "cellar_rat.bas"
 
 grave_bitmaps:
     ' GRAM 59: headstone. 60: cross. 61: statue on a plinth. 62: the angel.
