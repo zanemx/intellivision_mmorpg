@@ -123,7 +123,7 @@ Text color tells players what it is. Follow this on every screen:
   and `story_exit` returns to `story_seen` in page 3, or to `find_server` after
   REPLAY INTRODUCTION. Page 3
   (`ASM ORG $7000:3`, about 800 words free) holds the title screen (its big
-  letters use GRAM 26-34, free until the world), finding a realm, connecting,
+  letters use GRAM 26-38 and 43-61, free until the menus and world redefine them), finding a realm, connecting,
   the character list and hero creation: every `GOTO` into it from unpaged code
   writes $7A53 first, and it leaves only through `slot_screen` ($F000), which
   writes $7A51 so the world and the slot screen's viewer run with page 1.
