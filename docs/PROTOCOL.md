@@ -77,7 +77,8 @@ reply layout are unchanged; the sheet's class word now reads `Warrior`
 (same seven letters). Older cartridges still label it PALADIN on the
 creation screen until players update the ROM.
 
-Names are 1–8 characters, `A`–`Z` and `0`–`9`, starting with a letter, and
+New names are 1–6 characters (heroes created earlier keep up to 8, and enter
+and delete still take them), `A`–`Z` and `0`–`9`, starting with a letter, and
 unique on the realm. Each player may have `MAX_CHARACTERS` characters
 (currently 3); the reply format allows up to 9. Records are listed in
 creation order, so a hero keeps its slot.

@@ -3002,10 +3002,11 @@ edit_name:
     ASM DECLE 0
     name_pos = 0
 edit_name_draw:
-    FOR fn_i = 0 TO 7
+    ' Names are at most six characters (they always fit the party display).
+    FOR fn_i = 0 TO 5
         key_char = #char_name(fn_i)
         IF key_char = 32 THEN key_char = 45
-        text_pos = 86 + fn_i
+        text_pos = 87 + fn_i
         IF fn_i = name_pos THEN text_color = 6 ELSE text_color = 7
         GOSUB print_char
     NEXT fn_i
@@ -3037,7 +3038,7 @@ edit_name_input:
         IF name_pos > 0 THEN name_pos = name_pos - 1
         GOTO edit_name_draw
     ELSEIF input_code = IN_RIGHT THEN
-        IF name_pos < 7 THEN name_pos = name_pos + 1
+        IF name_pos < 5 THEN name_pos = name_pos + 1
         GOTO edit_name_draw
     ELSEIF input_code = IN_BUTTON THEN
         GOTO edit_name_done
@@ -3049,7 +3050,7 @@ edit_name_input:
 edit_name_done:
     ' The name ends at the first blank and must start with a letter.
     name_len = 0
-    FOR fn_i = 0 TO 7
+    FOR fn_i = 0 TO 5
         IF #char_name(fn_i) = 32 THEN EXIT FOR
         name_len = name_len + 1
     NEXT fn_i
@@ -5090,7 +5091,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.19"
+    ASM @@version: STRING "v0.2.20"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
