@@ -431,7 +431,7 @@ retry_step:
     END IF
     IF #catch_pending THEN
         #catch_pending = 0 : GOSUB read_professions
-        #fish_message = ABSENT
+        #fish_message = 3
     END IF
     GOSUB poll_discovery
     IF reload_area THEN GOTO load_current_area
@@ -987,9 +987,10 @@ END
 show_card: PROCEDURE
     IF ecell >= 200 THEN
         IF ecell - 200 < #xp_cells THEN
-            ' Filled XP bar: the art in blue, the same lit or dark.
-            #gcard = #room_art(ecell)
-            IF #gcard AND $0800 THEN #gcard = (#gcard AND $EFF8) OR 1 ELSE #gcard = (#gcard AND $FFF8) OR 1
+            ' Filled XP bar: the art in blue by day, white at night (when walls
+            ' turn blue), the same lit or dark.
+            #gcard = #room_art(ecell) : #xi = 1 : IF #night THEN #xi = 7
+            IF #gcard AND $0800 THEN #gcard = (#gcard AND $EFF8) OR #xi ELSE #gcard = (#gcard AND $FFF8) OR #xi
             #room_art(ecell) = #gcard : #room_art(NEAR_DARK + ecell) = #gcard : #room_art(FAR_DARK + ecell) = #gcard
         END IF
     END IF
@@ -1042,8 +1043,9 @@ read_map_keys: PROCEDURE
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
-    ' A side button attacks the way the hero faces (or fishes, at the shore).
-    IF (#pad_now AND $E0) AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
+    ' The top side button attacks the way the hero faces (or fishes, at the
+    ' shore). The lower side buttons are kept free for later uses.
+    IF (#pad_now AND $E0) = $A0 AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
     RETURN
 END
 
@@ -1146,7 +1148,7 @@ try_start_move: PROCEDURE
         #map_menu = #held_menu : RETURN
     END IF
     IF #shot OR #button_held = 2 THEN RETURN
-    IF #pad_now AND $E0 THEN RETURN  ' a held side button aims instead of walking
+    IF (#pad_now AND $E0) = $A0 THEN RETURN  ' a held top button aims instead of walking
     IF #after_shot THEN
         ' After a shot aimed with the disc, wait (at most half a second) for it
         ' to be let go before walking.
@@ -1892,8 +1894,8 @@ apply_social: PROCEDURE
     IF rh < 15 THEN
         IF #invite_open = 0 AND rh <> #invite_seen THEN
             #invite_seen = rh : #invite_open = 1
-            #box_len = 11 : #box_off = 6 : GOSUB corner_box
             #bang_slot = rh : #bang_ink = 7 : #bang_frames = 120
+            #box_len = 11 : #box_off = 6 : GOSUB corner_box
         END IF
     ELSE
         #invite_seen = ABSENT
@@ -2939,10 +2941,18 @@ push_notice: PROCEDURE
     FOR #pk = 0 TO 9 : #msg_text(30 + #pk) = #notice_text(#pk * 2) + #notice_text(#pk * 2 + 1) * 256 : NEXT #pk
     #msg_ink(0) = #msg_ink(1) : #msg_ink(1) = #msg_ink(2) : #msg_ink(2) = #msg_ink(3) : #msg_ink(3) = #notice_color
     IF #msg_count < 4 THEN #msg_count = #msg_count + 1
+    #notice_frames = 180 : GOSUB show_notices
+    RETURN
+END
+
+' Paint the stack: newest on the bottom row, or one row up (three at most)
+' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
+show_notices: PROCEDURE
     GOSUB clear_bottom_notice
-    #notice_at = 240 - #msg_count * 20
+    #msg_base = 220 : IF #box_up THEN #msg_base = 200 : IF #msg_count > 3 THEN #msg_count = 3
+    #notice_at = #msg_base + 20 - #msg_count * 20 : #msg_last = #msg_base - 1
     FOR #qi = 0 TO #msg_count - 1
-        #pk = (3 - #qi) * 10 : text_pos = 220 - #qi * 20 : text_color = #msg_ink(3 - #qi)
+        #pk = (3 - #qi) * 10 : text_pos = #msg_base - #qi * 20 : text_color = #msg_ink(3 - #qi)
         FOR ei = 0 TO 19
             #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
             #notice_text(ei) = #mc
@@ -2956,7 +2966,6 @@ push_notice: PROCEDURE
             NEXT ei
         END IF
     NEXT #qi
-    #notice_frames = 180
     RETURN
 END
 
@@ -4155,6 +4164,7 @@ END
 ' ---- Data ------------------------------------------------------------------
 
 door_restore: PROCEDURE
+    #box_up = 0
     FOR #di = 0 TO #box_len : IF #di < 20 THEN POKE $02DC + #di,#door_save(#di)
     NEXT #di
     RETURN
@@ -4375,7 +4385,7 @@ END
 clear_bottom_notice: PROCEDURE
     IF #notice_at = 0 THEN RETURN
     #clear_from = #notice_at - 20 : #notice_at = 0
-    FOR ecell = #clear_from TO 219 : GOSUB draw_cell : NEXT ecell
+    FOR ecell = #clear_from TO #msg_last : GOSUB draw_cell : NEXT ecell
     RETURN
 END
 
@@ -4416,39 +4426,22 @@ fishing_frame: PROCEDURE
     END IF
     IF #fish_cell <> ABSENT THEN #fish_label = 2
     IF #fish_label = #fish_message THEN RETURN
-    #fish_message = #fish_label
-    IF #fish_label = 0 THEN GOSUB draw_hud
-    IF #fish_label = 1 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 2
-        ASM STRING "ENTER TO FISH    "
-        ASM DECLE 0
+    ' Fishing news goes to the message stack at the lower left like every
+    ' other message; ENTER TO FISH only when the hero first reaches the shore.
+    #fish_old = #fish_message : #fish_message = #fish_label
+    IF #fish_label = 0 THEN RETURN
+    IF #fish_label = 1 AND #fish_old <> 0 THEN RETURN
+    IF #fish_label = 5 THEN
+        ' The catch: the species after its rarity digit.
+        FOR #pk = 0 TO 19 : #notice_text(#pk) = 32 : NEXT #pk
+        FOR #pk = 0 TO 18 : #notice_text(#pk) = #menu_text(23 + #pk) : NEXT #pk
+        #notice_color = 6
+    ELSE
+        #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4
+        FOR #pk = 0 TO 19 : #notice_text(#pk) = fish_lines(#pf * 20 + #pk) : NEXT #pk
+        #notice_color = fish_inks(#pf)
     END IF
-    IF #fish_label = 2 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 7
-        ASM STRING "LINE CAST...     "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 3 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 6
-        ASM STRING "CAUGHT A FISH!   "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 4 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 7
-        ASM STRING "NO BITE          "
-        ASM DECLE 0
-    END IF
-    IF #fish_label = 5 THEN text_pos = HUD_ROW : #text_offset = 22 : text_color = 7 : GOSUB print_menu_line
-    IF #fish_label = 6 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 5
-        ASM STRING "FISHING LEVEL UP!"
-        ASM DECLE 0
-    END IF
+    GOSUB push_notice
     RETURN
 END
 
@@ -4470,6 +4463,15 @@ END
 
 party_field:
     DATA 0,1,2,3,4,6,7,8,9,0
+fish_lines:
+    DATA 69,78,84,69,82,32,84,79,32,70,73,83,72,32,32,32,32,32,32,32  ' ENTER TO FISH
+    DATA 76,73,78,69,32,67,65,83,84,46,46,46,32,32,32,32,32,32,32,32  ' LINE CAST...
+    DATA 67,65,85,71,72,84,32,65,32,70,73,83,72,33,32,32,32,32,32,32  ' CAUGHT A FISH!
+    DATA 78,79,32,66,73,84,69,32,32,32,32,32,32,32,32,32,32,32,32,32  ' NO BITE
+    DATA 70,73,83,72,73,78,71,32,76,69,86,69,76,32,85,80,33,32,32,32  ' FISHING LEVEL UP!
+fish_inks:
+    DATA 2,7,6,7,5
+
 vital_inks:
     DATA 1,2,7,7
 
@@ -4595,7 +4597,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.13"
+    ASM @@version: STRING "v0.2.14"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6278,6 +6280,7 @@ door_box: PROCEDURE
 END
 
 corner_box: PROCEDURE
+    #box_up = 1 : IF #notice_at THEN GOSUB show_notices  ' messages move up a row
     #dp = 0
     FOR #di = 0 TO 219 : #dp = #dp XOR (PEEK($0200 + #di) AND $2000) : NEXT #di
     #dw = #dp  ' black is parity 0, so the first card advances only from ground
