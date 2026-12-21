@@ -480,17 +480,20 @@ confirm_gate:
     GOSUB retry_delay
     GOTO confirm_gate
 gate_failed:
-    ' The room stays as it is; GATE CLOSED joins the message stack. The disc
+    ' The room stays as it is; GATE CLOSED (YOU ARE NOT PREPARED at the way
+    ' out of Finkeep) joins the message stack. The disc
     ' must be let go before the next bump asks again, or held for two seconds
     ' (a controller that never reads centred must not lock the hero).
     gate_request = 0 : #release_disc = 120
-    FOR #pk = 0 TO 19 : #notice_text(#pk) = 32 : NEXT #pk
-    FOR #pk = 0 TO 10 : #notice_text(#pk) = gate_closed_text(#pk) : NEXT #pk
+    ' The Training Grounds' south gate is the way out of Finkeep.
+    #lc = 20 : IF area_id = 1 AND gate_row = 10 THEN #lc = 0
+    FOR #pk = 0 TO 19 : #notice_text(#pk) = gate_closed_text(#lc + #pk) : NEXT #pk
     #notice_color = 7 : GOSUB push_notice
     GOTO play
 
 gate_closed_text:
-    DATA 71,65,84,69,32,67,76,79,83,69,68  ' GATE CLOSED
+    DATA 89,79,85,32,65,82,69,32,78,79,84,32,80,82,69,80,65,82,69,68  ' YOU ARE NOT PREPARED
+    DATA 71,65,84,69,32,67,76,79,83,69,68,32,32,32,32,32,32,32,32,32  ' GATE CLOSED
 
 fetch_map: PROCEDURE
     map_ok = 0
@@ -802,14 +805,6 @@ mob_sprites: PROCEDURE
     WHILE #ms <= #ms_end
         SPRITE #ms,0 : #ms = #ms + 1
     WEND
-    RETURN
-END
-
-' #keep = 1 when ecell is among the #kn cells listed at #kp.
-keep_cell: PROCEDURE
-    #keep = 0
-    IF #kn THEN FOR #k = 0 TO #kn - 1 : IF PEEK(#kp + #k) = ecell THEN #keep = 1
-    NEXT #k
     RETURN
 END
 
@@ -3297,6 +3292,15 @@ END
 
     ASM ORG $D000
 
+' #keep = 1 when ecell is among the #kn cells listed at #kp.
+keep_cell: PROCEDURE
+    #keep = 0
+    IF #kn THEN FOR #k = 0 TO #kn - 1 : IF PEEK(#kp + #k) = ecell THEN #keep = 1
+    NEXT #k
+    RETURN
+END
+
+
 light_check: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_light_check : POKE $7FFF,$7A51
     IF #relight_due THEN
@@ -5204,7 +5208,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.30"
+    ASM @@version: STRING "v0.2.31"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
