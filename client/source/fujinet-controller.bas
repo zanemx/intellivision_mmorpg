@@ -111,7 +111,7 @@ CONST LOAD_SAY = 28        ' /v1/say/{phrase}
 CONST LOAD_PARTY = 29      ' /v1/party/{choice}
 CONST LOAD_HOME = 30       ' /v1/home/{area}?menu=1&h=... or ?q=...&h=...
 CONST LOAD_SIGNS = 31      ' /v1/signs/{area}
-CONST TREE_CARD = $09EC    ' GRAM 61 in dark green (62 is its other frame), wild rooms
+CONST TREE_CARD = $09E8    ' GRAM 61 in black (62 is its other frame), wild rooms
 CONST SIGN_CARD = $18F3    ' GRAM 30 in brown (11): a signpost
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
@@ -4832,6 +4832,7 @@ fishing_frame: PROCEDURE
     ' other message; the shore hint only when the hero first reaches the shore.
     #fish_old = #fish_message : #fish_message = #fish_label
     IF #fish_label = 0 THEN RETURN
+    IF #fish_label = 2 THEN RETURN  ' the line is out: only the result is announced
     IF #fish_label = 1 AND #fish_old <> 0 THEN RETURN
     ' Reaching the shore: ask the realm whether the hero has trained first.
     IF #fish_label = 1 THEN shore_check = 1 : RETURN
@@ -5362,7 +5363,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.34"
+    ASM @@version: STRING "v0.2.35"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
