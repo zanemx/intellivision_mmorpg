@@ -646,6 +646,12 @@ inventory grant and action serial in the same transaction. On a confirmed catch
 the ROM reads the professions packet to show the species and any skill gain.
 Earlier realms still give the generic catch confirmation.
 
+The ROM sends `POST /v1/professions?t=1`. With `t=1` the reply has a 63rd
+byte, `1` once the hero has paid to learn fishing and `0` before. When the hero
+first stands facing fishing water, the ROM reads it to show **ENTER TO FISH**
+or **TRAIN TO FISH**. Realms that ignore `t` reply with 62 bytes, and the ROM
+then treats the hero as untrained.
+
 ### Training dummy attacks
 
 Each standing `X` tile takes three normal hits to break. Melee and ranged

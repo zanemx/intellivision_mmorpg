@@ -24,6 +24,7 @@ DAMAGE = 2           # each hit; an ice bolt does half and freezes its wolf
 ICE_DAMAGE = 1
 FREEZE_SECONDS = 2
 HOLY_HEAL = 10       # a holy priest's bolt
+HOLY_DAMAGE = (HOLY_HEAL + 3) // 4  # a heal hitting an enemy does 25% of it, rounded up
 HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
@@ -286,7 +287,8 @@ class Forest:
         """One swing (warrior, the next card) or bolt (casters, up to four).
 
         Stances (keypad 5): a holy priest's bolt heals the first other hero
-        in line (or the priest, if no one is); an ice mage does half damage
+        in line (or the priest, if no one is), and an enemy or dummy in the
+        way takes 25% of the heal as damage; an ice mage does half damage
         and freezes the wolf it hits for FREEZE_SECONDS.
         """
         dx, dy = DIRECTIONS[direction - 1]
@@ -295,10 +297,12 @@ class Forest:
         distance = 0
         for _ in range(1 if hero_class == 0 else 4):
             pos = pos[0] + dx, pos[1] + dy
+            if pos in self.dummy_tiles:
+                return distance + 6 if self.strike_dummy(pos, cid, now) else distance
+            if pos not in self.floor:
+                break
+            distance += 1
             if holy:
-                if pos not in self.floor:
-                    break
-                distance += 1
                 ally = next((other for other, hero in self.heroes.items() if other != cid and hero.pos == pos), None)
                 if ally is not None:
                     hero = self.heroes[ally]
@@ -306,16 +310,10 @@ class Forest:
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s AND corpse_area IS NULL",
                                     (hero.health, ally))
                     return distance + 5
-                continue
-            if pos in self.dummy_tiles:
-                return distance + 6 if self.strike_dummy(pos, cid, now) else distance
-            if pos not in self.floor:
-                break
-            distance += 1
             wolf = next((w for w in self.wolves if w.health and w.pos == pos), None)
             if wolf is None:
                 continue
-            wolf.health = max(0, wolf.health - (ICE_DAMAGE if ice else DAMAGE))
+            wolf.health = max(0, wolf.health - (HOLY_DAMAGE if holy else ICE_DAMAGE if ice else DAMAGE))
             if ice and wolf.health:
                 wolf.next_move = max(wolf.next_move, now + FREEZE_SECONDS)
                 wolf.next_bite = max(wolf.next_bite, now + FREEZE_SECONDS)

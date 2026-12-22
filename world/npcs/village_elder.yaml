@@ -1,7 +1,7 @@
 id: village_elder
 name: Village Elder
 map_id: village_exterior
-position: {x: 8, y: 5}
+position: {x: 8, y: 4}
 sprite: assets/sprites/npcs/village_elder.png
 dialogue_id: village_elder
 additional_dialogue_ids:

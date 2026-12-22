@@ -245,7 +245,7 @@ class RealmTest(unittest.TestCase):
             # Follow the village road north, the forest trail east, then walk back from the lake.
             for source, path, (gate_x, gate_y), target, arrival in (
                 (2, [(64, 72), (64, 40), (64, 8), (72, 8)], (72, 0), 3, b"072072"),
-                (3, [(72, 40), (72, 8)], (72, 0), 4, b"072072"),
+                (3, [(72, 40), (72, 32), (72, 8)], (72, 0), 4, b"072072"),
                 (4, [(72, 48), (104, 48), (136, 48), (144, 48)], (152, 48), 5, b"008048"),
                 (5, [(40, 48), (48, 48), (16, 48), (8, 48)], (0, 48), 4, b"144048"),
                 (4, [(112, 48), (80, 48), (72, 48), (72, 72)], (72, 80), 3, b"072008"),
@@ -253,23 +253,23 @@ class RealmTest(unittest.TestCase):
             ):
                 for x, y in path:
                     self.assertEqual(at(f"play/{source}/{x}/{y}"), f"{x:03}{y:03}".encode())
-                    if (source, target, x, y) == (3, 4, 72, 40):
-                        offer = post("talk/3/8/5/0", token)
+                    if (source, target, x, y) == (3, 4, 72, 32):
+                        offer = post("talk/3/8/4/0", token)
                         self.assertEqual(len(offer), 121)
                         self.assertEqual(offer[:21].rstrip(), b"OVillage Elder")
                         self.assertIn(b"I'll help.", offer)
-                        self.assertEqual(at("play/3/64/40"), b"072040")
-                        self.assertEqual(at("play/3/68/40"), b"072040")  # half-step overlaps Elder
-                        self.assertEqual(post("talk/3/8/5/0", token), offer)
-                        self.assertEqual(post("accept/3/8/5", tokens[1]), b"BLOCKED")
-                        self.assertEqual(at("play/3/72/48"), b"072048")
-                        self.assertEqual(post("accept/3/8/5", token), b"BLOCKED")  # diagonal
+                        self.assertEqual(at("play/3/64/32"), b"072032")
+                        self.assertEqual(at("play/3/68/32"), b"072032")  # half-step overlaps Elder
+                        self.assertEqual(post("talk/3/8/4/0", token), offer)
+                        self.assertEqual(post("accept/3/8/4", tokens[1]), b"BLOCKED")
                         self.assertEqual(at("play/3/72/40"), b"072040")
-                        active, retry = race([lambda: post("accept/3/8/5", token)] * 2)
+                        self.assertEqual(post("accept/3/8/4", token), b"BLOCKED")  # diagonal
+                        self.assertEqual(at("play/3/72/32"), b"072032")
+                        active, retry = race([lambda: post("accept/3/8/4", token)] * 2)
                         self.assertEqual(retry, active)
                         self.assertEqual(active[:1], b"A")
                         self.assertIn(b"Take the north path.", active)
-                        self.assertEqual(post("talk/3/8/5/0", token), active)
+                        self.assertEqual(post("talk/3/8/4/0", token), active)
                 preview = post(f"gate/{source}/{gate_x}/{gate_y}", token)
                 self.assertEqual((len(preview), preview[:2]), (112, f"{target:02}".encode()))
                 self.assertEqual(post(f"cross/{source}/{gate_x}/{gate_y}/{target}", token), b"OK")
@@ -320,9 +320,9 @@ class RealmTest(unittest.TestCase):
                 character, player = db.execute(
                     "SELECT character_id, player_id FROM characters WHERE name = 'JOURNL'"
                 ).fetchone()
-                db.execute("INSERT INTO player_positions (player_id, area_id, x, y) VALUES (%s,3,72,40)", (player,))
-            self.assertTrue(post("talk/3/8/5/0", owner).startswith(b"O"))
-            post("accept/3/8/5", owner)
+                db.execute("INSERT INTO player_positions (player_id, area_id, x, y) VALUES (%s,3,72,32)", (player,))
+            self.assertTrue(post("talk/3/8/4/0", owner).startswith(b"O"))
+            post("accept/3/8/4", owner)
             record = post("journal/0", owner)
             self.assertEqual(record[12:].rstrip(), b"The Wolf Problem 0/6")
             entry = record[2:12].decode()
@@ -335,8 +335,8 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(post("journal/0", owner), record)
             self.assertEqual(post(f"abandon/{entry}", owner), b"OK")
             self.assertEqual(post("journal/0", owner), b"L0")
-            self.assertTrue(post("talk/3/8/5/0", owner).startswith(b"O"))
-            post("accept/3/8/5", owner)
+            self.assertTrue(post("talk/3/8/4/0", owner).startswith(b"O"))
+            post("accept/3/8/4", owner)
             post(f"abandon/{entry}", owner)  # Replay from the previous acceptance.
             current = post("journal/0", owner)
             self.assertNotEqual(current[2:12], record[2:12])
@@ -1641,12 +1641,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("accept/1/10/5", token)
                 self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
                 active = post("talk/1/10/5/0", token)
+                # Each class reads its own how-to (the peer is a mage).
                 if token == hero:
-                    self.assertIn(b"Step up to a dummy,", active)
-                    self.assertIn(b"face it and press a", active)
-                    self.assertIn(b"side button to hit.", active)
+                    self.assertIn(b"Stand next to a", active)
+                    self.assertIn(b"hold the top fire", active)
                 else:
-                    self.assertIn(b"a side button. Come", active)
+                    self.assertIn(b"Be within range of", active)
+                    self.assertIn(b"hold the fire button", active)
             check_gate(hero, False)
 
             post("play/1/64/16", hero)  # Immediately east of the dummy.
@@ -1708,17 +1709,17 @@ class QuestAndRecoveryTest(unittest.TestCase):
 
         # The Elder's selected conversation should credit and pay exactly once.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
-            db.execute("""UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id =
+            db.execute("""UPDATE player_positions SET x=72,y=32,area_id=3 WHERE player_id =
                           (SELECT player_id FROM characters WHERE name='CADET')""")
-            self.assertIn(b"Meet the Elder", post("talk/3/8/5/0?menu=1", hero))
-            replies = race([lambda: post("talk/3/8/5/0?q=" + key, hero)] * 2)
+            self.assertIn(b"Meet the Elder", post("talk/3/8/4/0?menu=1", hero))
+            replies = race([lambda: post("talk/3/8/4/0?q=" + key, hero)] * 2)
             self.assertEqual(sum(b"25c / 10 XP" in reply for reply in replies), 1)
             self.assertEqual(post("journal/0", hero), b"L0")
             self.assertEqual(db.execute(balance).fetchone(), (75, 30))
             self.assertEqual(db.execute("""SELECT completed,objective_counts FROM character_quests
                                            WHERE quest_id='meet_the_elder'""").fetchone(),
                              (True, {"speak_to/village_elder": 1}))
-            self.assertIn(b"Wolves stalk", post("talk/3/8/5/0", hero))
+            self.assertIn(b"Wolves stalk", post("talk/3/8/4/0", hero))
 
     def test_previous_gate_trial_kill_is_ready_for_vales_reward(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -2042,19 +2043,19 @@ class QuestAndRecoveryTest(unittest.TestCase):
             for token, name in ((owner, "HUNTER"), (other, "FRIEND")):
                 post("characters/0/0/0/0/" + name, token)
                 db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
-                              SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+                              SELECT player_id,72,32,3 FROM characters WHERE name=%s""", (name,))
             cid, = db.execute("SELECT character_id FROM characters WHERE name='HUNTER'").fetchone()
 
             def marker(token, name, col):
                 packet = post("discovery/3/0000000000?h=" + name, token)
                 self.assertEqual((len(packet), packet[:3]), (107, b"Q03"))
-                cell = 5 * 20 + col
+                cell = 4 * 20 + col
                 return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
 
             self.assertEqual(marker(owner, "HUNTER", 10), 1)
-            self.assertEqual(post("accept/3/10/5", owner), b"BLOCKED")
-            post("talk/3/10/5/0", owner)
-            post("accept/3/10/5", owner)
+            self.assertEqual(post("accept/3/10/4", owner), b"BLOCKED")
+            post("talk/3/10/4/0", owner)
+            post("accept/3/10/4", owner)
             self.assertEqual(marker(owner, "HUNTER", 10), 2)
             self.assertEqual(marker(owner, "HUNTER", 8), 1)
             self.assertEqual(marker(other, "FRIEND", 10), 1)
@@ -2062,13 +2063,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                           WHERE character_id=%s""", (cid,))
             self.assertEqual(marker(owner, "HUNTER", 10), 3)
             self.assertEqual(db.execute("SELECT copper FROM characters WHERE character_id=%s", (cid,)).fetchone(), (0,))
-            post("talk/3/10/5/0", owner)
-            post("talk/3/10/5/1", owner)
+            post("talk/3/10/4/0", owner)
+            post("talk/3/10/4/1", owner)
             self.assertEqual(marker(owner, "HUNTER", 10), 0)
             db.execute("UPDATE characters SET experience=1300 WHERE character_id=%s", (cid,))
             self.assertEqual(marker(owner, "HUNTER", 10), 1)
-            post("talk/3/10/5/0", owner)
-            post("accept/3/10/5", owner)
+            post("talk/3/10/4/0", owner)
+            post("accept/3/10/4", owner)
             entry = post("journal/0", owner)[2:12].decode()
             post("abandon/" + entry, owner)
             self.assertEqual(marker(owner, "HUNTER", 10), 1)
@@ -2111,16 +2112,16 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("characters/0/0/0/0/" + name, player)
                 db.execute("""UPDATE characters SET experience=1300 WHERE name=%s""", (name,))
                 db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
-                              SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+                              SELECT player_id,72,32,3 FROM characters WHERE name=%s""", (name,))
                 for quest_id in ("wolf_problem", "village_request"):
                     db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
                                   SELECT character_id,%s,true FROM characters WHERE name=%s""", (quest_id, name))
             cid, = db.execute("SELECT character_id FROM characters WHERE name='MINER'").fetchone()
-            elder, bash = "talk/3/8/5/", "talk/3/10/5/"
+            elder, bash = "talk/3/8/4/", "talk/3/10/4/"
             discover = "discovery/3/0?h=MINER"
 
             def elder_marker(packet):
-                cell = 5 * 20 + 8
+                cell = 4 * 20 + 8
                 return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
 
             initial = post(discover, token)
@@ -2128,12 +2129,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             ack = f"discovery/3/{int(initial[3:13])}?h=MINER"
             self.assertEqual(int(post(ack, token)[3:13]), 0)
             post(bash + "0", token)
-            post("accept/3/10/5", token)
+            post("accept/3/10/4", token)
             entry = post("journal/0", token)[2:12].decode()
             self.assertEqual(post("abandon/" + entry, token), b"OK")
             self.assertEqual(elder_marker(post(discover, token)), 0)
             post(bash + "0", token)
-            post("accept/3/10/5", token)
+            post("accept/3/10/4", token)
 
             def finish_objectives(quest_id):
                 db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest":6}'
@@ -2156,7 +2157,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
 
             self.assertIn(b"The copper is ready.", post(elder + "0", token))
             self.assertIn(b"Wolf Forest for us?", post(elder + "1", token))
-            self.assertIn(b"Four wolves to find.", post("accept/3/8/5", token))
+            self.assertIn(b"Four wolves to find.", post("accept/3/8/4", token))
             entry = post("journal/0", token)[2:12].decode()
             self.assertIn(b"The Miners' Return", post(f"quest/{entry}/0", token))
             self.assertEqual(elder_marker(post(discover, token)), 2)
@@ -2176,11 +2177,11 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/BELL", token)
             cid, pid = db.execute("""UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels
                                     WHERE level=10) WHERE name='BELL' RETURNING character_id,player_id""").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
             for previous in ("copper_mines", "miners_return"):
                 db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,%s,true)",
                            (cid, previous))
-            elder, bash = "talk/3/8/5/", "talk/3/10/5/"
+            elder, bash = "talk/3/8/4/", "talk/3/10/4/"
 
             def menu(route, page):
                 packet = post(route + str(page) + "?menu=1", token)
@@ -2196,13 +2197,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(more, b"0")
             self.assertIn(b"! A Village Request", second)
             self.assertEqual(post(elder + "2?menu=1", token), b"BLOCKED")
-            self.assertEqual(post("accept/3/8/5?q=" + key, token), b"BLOCKED")  # Browsing never pins.
+            self.assertEqual(post("accept/3/8/4?q=" + key, token), b"BLOCKED")  # Browsing never pins.
             self.assertIn(b"Our copper went", post(elder + "0?q=" + key, token))
             post(elder + "0?q=" + second[b"! A Village Request"], token)
-            self.assertEqual(post("accept/3/8/5?q=" + key, token), b"BLOCKED")
+            self.assertEqual(post("accept/3/8/4?q=" + key, token), b"BLOCKED")
             post(elder + "0?q=" + key, token)
             self.assertIn(b"when the mold broke", post(elder + "1?q=" + key, token))
-            self.assertIn(b"Bash is just across", post("accept/3/8/5?q=" + key, token))
+            self.assertIn(b"Bash is just across", post("accept/3/8/4?q=" + key, token))
             entry = post("journal/0", token)[2:12].decode()
             self.assertIn(b"Speak to Bash", post(f"quest/{entry}/0", token) + post(f"quest/{entry}/1", token))
             at_bash, _ = menu(bash, 0)
@@ -2309,7 +2310,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
         key = choice_key("perch_for_the_village")
         select = "?q=" + key
         reed = "talk/5/5/5/"
-        elder = "talk/3/8/5/"
+        elder = "talk/3/8/4/"
         with psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             with server() as (post, _):
                 token = post("players")
@@ -2348,12 +2349,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 cell = 5 * 20 + 5
                 self.assertEqual(((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3, 1)  # Reed offers a repeat.
                 self.assertEqual(post(elder + "0" + select, token), b"BLOCKED")
-                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=32 WHERE player_id=%s", (pid,))
 
             with server() as (post, _):
                 def elder_marker():
                     packet = post("discovery/3/0?h=COURIR", token)
-                    cell = 5 * 20 + 8
+                    cell = 4 * 20 + 8
                     return ((packet[33 + cell // 3] - 33) >> (2 * (cell % 3))) & 3
 
                 self.assertEqual(elder_marker(), 3)
@@ -2403,7 +2404,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 token = post("players")
                 post("characters/0/0/0/0/SUPPER", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='SUPPER'").fetchone()
-                db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
                 db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'perch_for_the_village')", (cid,))
                 grant_item(db, world, cid, "yellow_perch", 3)
                 grant_item(db, world, cid, "mud_minnow", 1)
@@ -2411,13 +2412,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"4/5"))
                 audio = "discovery/3/0?h=SUPPER&audio=1"
                 self.assertEqual(post(audio, token)[107:], b"!")
-                self.assertIn(b"Bring 3 Yellow Perch", post("talk/3/8/5/0" + select, token))
-                self.assertEqual(post("talk/3/8/5/1" + select, token), b"BLOCKED")
+                self.assertIn(b"Bring 3 Yellow Perch", post("talk/3/8/4/0" + select, token))
+                self.assertEqual(post("talk/3/8/4/1" + select, token), b"BLOCKED")
                 grant_item(db, world, cid, "yellow_perch", 1)
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"5/5"))
                 self.assertEqual(post(audio, token)[107:], b'"')
-                self.assertIn(b"Hand over 3 perch", post("talk/3/8/5/0" + select, token))
-                self.assertIn(b"1s 50c / 50 XP", post("talk/3/8/5/1" + select, token))
+                self.assertIn(b"Hand over 3 perch", post("talk/3/8/4/0" + select, token))
+                self.assertIn(b"1s 50c / 50 XP", post("talk/3/8/4/1" + select, token))
                 self.assertEqual(post("inventory/0", token), b"L0")
 
     def test_abandoned_repeat_preserves_saved_prerequisite_and_rechecks_level(self):
@@ -2455,8 +2456,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post(talk, token)
                 post(accept, token)
                 entry = post("journal/0", token)[2:12].decode()
-                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
-                menu = "talk/3/10/5/0?menu=1"
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=32 WHERE player_id=%s", (pid,))
+                menu = "talk/3/10/4/0?menu=1"
                 self.assertIn(b"! A Perch Census", post(menu, token))
                 post("abandon/" + entry, token)
                 self.assertEqual(post("journal/0", token), b"L0")
@@ -2472,18 +2473,18 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/TALLY", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
             fishers(db)  # fishing quests need Reed's training
             db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
             db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',10)", (cid,))
             key = choice_key("minnow_census")
-            talk = "talk/3/10/5/0?q=" + key
+            talk = "talk/3/10/4/0?q=" + key
             post(talk, token)
-            self.assertIn(b"Check your bag", post("accept/3/10/5?q=" + key, token))
+            self.assertIn(b"Check your bag", post("accept/3/10/4?q=" + key, token))
             self.assertIn(b"A Perch Census 2/2", post("journal/0", token))
-            self.assertIn(b"? A Perch Census", post("talk/3/10/5/0?menu=1", token))
+            self.assertIn(b"? A Perch Census", post("talk/3/10/4/0?menu=1", token))
             self.assertIn(b"Two Yellow Perch!", post(talk, token))
-            reward = "talk/3/10/5/1?q=" + key
+            reward = "talk/3/10/4/1?q=" + key
             self.assertIn(b"1s 75c / 70 XP", post(reward, token))
             post(reward, token)
             self.assertEqual(db.execute("SELECT copper,experience FROM characters").fetchone(), (175, 70))
@@ -2494,7 +2495,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/ANGLER", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+            db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
             db.execute("INSERT INTO character_quests(character_id,quest_id) VALUES (%s,'minnow_census')", (cid,))
             db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',10)", (cid,))
             self.assertIn(b"A Perch Census 0/2", post("journal/0", token))
@@ -2502,8 +2503,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             migrate()
             self.assertIn(b"A Perch Census 2/2", post("journal/0", token))
             key = choice_key("minnow_census")
-            self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
-            self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/5/1?q=" + key, token))
+            self.assertIn(b"Two Yellow Perch!", post("talk/3/10/4/0?q=" + key, token))
+            self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/4/1?q=" + key, token))
             self.assertIn(b"Yellow Perch x10", post("inventory/0", token))
 
     def test_collection_credits_owned_fish_and_new_catches_once(self):
@@ -2517,24 +2518,24 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 token = post("players")
                 post("characters/0/0/0/0/CREEL", token)
                 cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='CREEL'").fetchone()
-                db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
                 fishers(db)  # fishing quests need Reed's training
                 db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,'village_request',true)", (cid,))
                 db.execute("INSERT INTO character_inventory(character_id,item_id,quantity) VALUES (%s,'yellow_perch',1)", (cid,))
-                offer = post("talk/3/10/5/0?menu=1", token)
+                offer = post("talk/3/10/4/0?menu=1", token)
                 self.assertIn(b"! A Perch Census", offer[41:61])
                 key = offer[93:105].decode()
-                post("talk/3/10/5/0?q=" + key, token)
-                post("accept/3/10/5?q=" + key, token)
+                post("talk/3/10/4/0?q=" + key, token)
+                post("accept/3/10/4?q=" + key, token)
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"1/2"))
                 db.execute("UPDATE player_positions SET area_id=5,x=48,y=48 WHERE player_id=%s", (pid,))
                 fishers(db)  # trained, with a rod
                 cast = "play/5/48/48?fight=1&audio=1&d=8&s=1"
                 self.assertEqual(post(cast, token), post(cast, token))
                 self.assertTrue(post("journal/0", token).rstrip().endswith(b"2/2"))
-                db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
-                self.assertIn(b"Two Yellow Perch!", post("talk/3/10/5/0?q=" + key, token))
-                self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/5/1?q=" + key, token))
+                db.execute("UPDATE player_positions SET area_id=3,x=72,y=32 WHERE player_id=%s", (pid,))
+                self.assertIn(b"Two Yellow Perch!", post("talk/3/10/4/0?q=" + key, token))
+                self.assertIn(b"1s 75c / 70 XP", post("talk/3/10/4/1?q=" + key, token))
                 self.assertIn(b"Yellow Perch x2", post("inventory/0", token))
 
     def test_chain_checks_all_saved_completions_and_level_when_opening_and_accepting(self):
@@ -2545,13 +2546,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             parents = ["copper_mines", "bash_wolf_hunt"]
             quest["requirements"] = {"min_level": 4, "completed_quest_ids": parents}
             path.write_text(yaml.safe_dump(quest))
-            elder = "talk/3/8/5/"
+            elder = "talk/3/8/4/"
             with server(custom) as (post, _):
                 token = post("players")
                 post("characters/0/0/0/0/CHAIN", token)
                 cid, pid = db.execute("""UPDATE characters SET experience=2700 WHERE name='CHAIN'
                                          RETURNING character_id,player_id""").fetchone()
-                db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,40,3)", (pid,))
+                db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,32,3)", (pid,))
                 db.execute("INSERT INTO character_quests(character_id,quest_id,completed) VALUES (%s,%s,true)",
                            (cid, parents[0]))
                 self.assertNotIn(b"The copper is ready.", post(elder + "0", token))
@@ -2570,7 +2571,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             path.write_text(yaml.safe_dump(quest))
             with server(custom) as (post, _):
                 self.assertEqual(post(elder + "1", token), b"BLOCKED")
-                self.assertEqual(post("accept/3/8/5", token), b"BLOCKED")
+                self.assertEqual(post("accept/3/8/4", token), b"BLOCKED")
                 self.assertEqual(post("journal/0", token), b"L0")
                 self.assertEqual(int(post(route, token)[3:13]), 0)
 
@@ -2581,16 +2582,16 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 for token, name in ((owner, "MINER"), (other, "NOVICE")):
                     post("characters/0/0/0/0/" + name, token)
                     db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
-                                  SELECT player_id,72,40,3 FROM characters WHERE name=%s""", (name,))
+                                  SELECT player_id,72,32,3 FROM characters WHERE name=%s""", (name,))
                 cid, = db.execute("SELECT character_id FROM characters WHERE name='MINER'").fetchone()
 
                 def level(value):
                     db.execute("""UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels
                                   WHERE level=%s) WHERE character_id=%s""", (value, cid))
 
-                bash = "talk/3/10/5/"
-                elder = "talk/3/8/5/"
-                accept = "accept/3/10/5"
+                bash = "talk/3/10/4/"
+                elder = "talk/3/8/4/"
+                accept = "accept/3/10/4"
                 self.assertEqual(post(accept, owner), b"BLOCKED")
                 level(2)
                 self.assertIn(b"Hunt eight of them", post(bash + "0", owner))
@@ -2642,8 +2643,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             token = post("players")
             post("characters/0/0/0/0/WOOD", token)
             cid, pid = db.execute("SELECT character_id,player_id FROM characters WHERE name='WOOD'").fetchone()
-            db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,40,3)", (pid,))
-            talk, accept = "talk/3/8/5/", "accept/3/8/5"
+            db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,32,3)", (pid,))
+            talk, accept = "talk/3/8/4/", "accept/3/8/4"
             self.assertIn(b"Wolves stalk", post(talk + "0", token))
             post(accept, token)
             db.execute("UPDATE character_quests SET defeats=6 WHERE character_id=%s", (cid,))
@@ -2682,8 +2683,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 token = post("players")
                 post("characters/0/0/0/0/LOCKED", token)
                 db.execute("""INSERT INTO player_positions(player_id,x,y,area_id)
-                              SELECT player_id,72,40,3 FROM characters WHERE name='LOCKED'""")
-                talk, accept = "talk/3/10/5/0", "accept/3/10/5"
+                              SELECT player_id,72,32,3 FROM characters WHERE name='LOCKED'""")
+                talk, accept = "talk/3/10/4/0", "accept/3/10/4"
                 greeting = post(talk, token)
                 self.assertEqual((len(greeting), greeting[:1], greeting[81:].strip()), (121, b"A", b""))
                 self.assertNotIn(b"copper", greeting)
@@ -2713,18 +2714,18 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/2/0/ELDRQA", token)
             cid, pid = db.execute("UPDATE characters SET experience=11000 WHERE name='ELDRQA' "
                                   "RETURNING character_id,player_id").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
-            talk = "talk/3/8/5/0"
-            post("accept/3/8/5", token)
+            db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
+            talk = "talk/3/8/4/0"
+            post("accept/3/8/4", token)
             entry = post("journal/0", token)[2:12].decode()
             self.assertIn(b"Take the north path", post(talk, token))
-            bash = "talk/3/10/5/0"
+            bash = "talk/3/10/4/0"
             cards = [code for pair in post("objects/3", token)[2:] for code in divmod(pair - 33, 9)]
-            self.assertEqual(cards[5*20 + 8:5*20 + 11], [5, 0, 7])  # Elder, open road, Bash.
+            self.assertEqual(cards[4*20 + 8:4*20 + 11], [5, 0, 7])  # Elder, open road, Bash.
             offer = post(bash, token)
             self.assertTrue(offer.startswith(b"OBash "))
             self.assertIn(b"Hunt eight of them", offer)
-            self.assertIn(b"I'll keep the sheep", post("accept/3/10/5", token))
+            self.assertIn(b"I'll keep the sheep", post("accept/3/10/4", token))
             serial = 0
             spawns = [(5, 3), (13, 5), (6, 8)]
             for kills in range(1, 9):
@@ -2746,18 +2747,18 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertIn(f"Bash's Wolf Hunt {kills}/8".encode(), post("journal/0", token))
                 self.assertEqual(b"Ready to turn in" in review, kills >= 6)
                 if kills == 6:
-                    db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
+                    db.execute("UPDATE player_positions SET x=72,y=32,area_id=3 WHERE player_id=%s", (pid,))
                     self.assertIn(b"I'll keep the sheep", post(bash, token))
             self.assertIn(b"Ready to turn in", review)
             self.assertEqual(post(talk, token), b"BLOCKED")
-            db.execute("UPDATE player_positions SET x=72,y=40,area_id=3 WHERE player_id=%s", (pid,))
-            self.assertEqual(post("talk/3/8/5/9", token), b"BLOCKED")
+            db.execute("UPDATE player_positions SET x=72,y=32,area_id=3 WHERE player_id=%s", (pid,))
+            self.assertEqual(post("talk/3/8/4/9", token), b"BLOCKED")
             replies = race([lambda: post(talk, token), lambda: post(talk, token)])
             self.assertEqual(sum(b"2s 50c / 100 XP" in r for r in replies), 1)
             self.assertEqual(sum(b"Safe travels" in r for r in replies), 1)
             self.assertIn(b"Bash's Wolf Hunt 8/8", post("journal/0", token))
             post(f"abandon/{entry}", token)
-            self.assertIn(b"Safe travels", post("accept/3/8/5", token))
+            self.assertIn(b"Safe travels", post("accept/3/8/4", token))
             # 2s 50c reward on top of the copper the eight wolves dropped.
             copper, experience = db.execute("SELECT copper,experience FROM characters WHERE character_id=%s",
                                             (cid,)).fetchone()
@@ -2768,7 +2769,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"I owe you for that.", post(bash, token))
             potions = "SELECT COALESCE(sum(quantity),0) FROM character_inventory WHERE character_id=%s AND item_id='health_potion'"
             before = db.execute(potions, (cid,)).fetchone()[0]
-            turn_in = "talk/3/10/5/1"
+            turn_in = "talk/3/10/4/1"
             replies = race([lambda: post(turn_in, token)] * 2)
             self.assertEqual(sum(b"1 x Health Potion" in reply for reply in replies), 1)
             self.assertEqual(sum(b"The flock's out!" in reply for reply in replies), 1)
@@ -2836,13 +2837,13 @@ class QuestAndRecoveryTest(unittest.TestCase):
             cid, pid = db.execute("""UPDATE characters SET experience=(
                 SELECT starting_xp FROM experience_levels WHERE level=4)
                 RETURNING character_id,player_id""").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,40,3)", (pid,))
-            bash = "talk/3/10/5/"
+            db.execute("INSERT INTO player_positions VALUES (%s,72,32,3)", (pid,))
+            bash = "talk/3/10/4/"
             expedition = "?q=" + choice_key("mountain_expedition")
             self.assertEqual(post(bash + "0" + expedition, token), b"BLOCKED")
             db.execute("UPDATE characters SET experience=(SELECT starting_xp FROM experience_levels WHERE level=5)")
             self.assertIn(b"Twelve wolves trail", post(bash + "0" + expedition, token))
-            self.assertIn(b"Drive off twelve", post("accept/3/10/5" + expedition, token))
+            self.assertIn(b"Drive off twelve", post("accept/3/10/4" + expedition, token))
             db.execute("""UPDATE character_quests SET objective_counts='{"defeat/forest_wolf/wolf_forest":12}'
                           WHERE character_id=%s AND quest_id='mountain_expedition'""", (cid,))
             select = "?q=" + choice_key("hunt_for_fenris")
@@ -2852,7 +2853,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertIn(b"! Hunt for Fenris", post(bash + "0?menu=1", token))
             self.assertIn(b"The horses made it.", post(bash + "0" + select, token))
             self.assertIn(b"two silver.", post(bash + "1" + select, token))
-            self.assertIn(b"Pine", post("accept/3/10/5" + select, token))
+            self.assertIn(b"Pine", post("accept/3/10/4" + select, token))
             self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
 
             # A regular wolf in the same den cannot satisfy the named hunt.
@@ -2867,7 +2868,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 strike = f"play/9/{x}/32?fight=1&order=1&elite=1&h=TRACKR&d=1&s={serial}"
                 self.assertEqual(post(strike, token)[10:11], b"6")
             self.assertIn(b"Hunt for Fenris 1/1", post("journal/0", token))
-            db.execute("UPDATE player_positions SET area_id=3,x=72,y=40 WHERE player_id=%s", (pid,))
+            db.execute("UPDATE player_positions SET area_id=3,x=72,y=32 WHERE player_id=%s", (pid,))
             before = db.execute("SELECT copper,experience FROM characters").fetchone()
             self.assertIn(b"pants are yours.", post(bash + "0" + select, token))
             reward = bash + "1" + select
