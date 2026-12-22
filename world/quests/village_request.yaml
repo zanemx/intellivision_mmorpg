@@ -1,12 +1,13 @@
 id: village_request
 name: A Village Request
-description: Drive off the two wolves stalking villagers at the forest entrance.
+description: Wolves keep after the woodcutters in Briarwood, west of the Forest Entrance. Kill two of them there.
 requirements:
   min_level: 1
 objectives:
   - type: defeat
     monster_id: forest_wolf
     zone_id: wolf_forest
+    map_id: briarwood
     count: 2
 turn_in_npc_id: village_elder
 rewards:

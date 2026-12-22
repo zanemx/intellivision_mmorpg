@@ -32,3 +32,8 @@ monster_spawns:
       - {x: 4, y: 3}
       - {x: 8, y: 7}
       - {x: 13, y: 5}
+# Two woodcutters work their way from tree to tree; the wolves go after them
+# (A Village Request asks heroes to kill two wolves here).
+woodcutters:
+  - stations: [{x: 7, y: 1}, {x: 4, y: 4}, {x: 2, y: 7}]
+  - stations: [{x: 14, y: 2}, {x: 12, y: 4}, {x: 15, y: 8}]

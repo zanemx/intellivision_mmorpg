@@ -885,9 +885,11 @@ fit in the 129-byte mailbox. The ROM draws them in gray.
 
 With `&n=1` as well, the body block is followed by `^`, a count digit (0–6)
 and, per harvest spot, its column and row (ASCII `A` plus the card index) and a
-kind: `C` a copper node ready to mine (`c` once used, for later), `H` honeyweed
-and `W` a skinnable monster's body, which lies where the monster died for five
-minutes. Only spots that fit in the mailbox are sent. `&d=9` on a movement
+kind: `C` a copper node ready to mine (`c` once used, for later), `H` honeyweed,
+`W` a skinnable monster's body, which lies where the monster died for five
+minutes, and `L` a woodcutter (`l` for the moment after a wolf bites one).
+Woodcutters come first. They walk tree to tree on the realm's clock, and
+wolves with no hero in reach go after them. They never die. Only spots that fit in the mailbox are sent. `&d=9` on a movement
 request acts on the hero's own card: on a spot, the loot notice says which
 training it needs (`LEARN MINING FIRST`, `LEARN HERBALISM`, `LEARN SKINNING`);
 no gathering profession can be learned yet. It consumes the serial and returns

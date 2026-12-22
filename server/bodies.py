@@ -31,7 +31,7 @@ def body_block(cells: list[tuple[int, int]], room: int) -> str:
 
 
 # Harvest spot kinds as the ROM draws them (lowercase: used up, for later).
-SPOT_CODES = {"copper_node": "C", "honeyweed": "H", "wolf_body": "W"}
+SPOT_CODES = {"copper_node": "C", "honeyweed": "H", "wolf_body": "W", "woodcutter": "L", "woodcutter_hurt": "l"}
 MAX_SPOTS = 6
 
 

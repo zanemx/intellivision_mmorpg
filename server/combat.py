@@ -90,6 +90,31 @@ def paths(start, floor, blocked):
     return routes
 
 
+def route(start, goal, floor):
+    """The cards of a shortest four-way walk from start to goal (both included)."""
+    came = {start: None}
+    queue = deque([start])
+    while queue and goal not in came:
+        cell = queue.popleft()
+        for dx, dy in DIRECTIONS:
+            dest = (cell[0] + dx, cell[1] + dy)
+            if dest in floor and dest not in came:
+                came[dest] = cell
+                queue.append(dest)
+    if goal not in came:
+        return [start]
+    walk = [goal]
+    while walk[-1] != start:
+        walk.append(came[walk[-1]])
+    return walk[::-1]
+
+
+WOODCUTTER_CHOP = 6.0  # seconds chopping at each station
+WOODCUTTER_STEP = 1.0  # seconds per card walking between them
+WOODCUTTER_REACH = 4   # a free wolf goes after a woodcutter this close
+WOODCUTTER_HURT = 0.6  # seconds a bite shows on the woodcutter
+
+
 def radius(hero_level, wolf_level):
     return max(0, min(5, 3 + wolf_level - hero_level))
 
@@ -167,7 +192,36 @@ class Forest:
     def occupied(self):
         return {w.pos for w in self.wolves if w.health > 0}
 
-    def acquire(self, wolf, routes):
+    def woodcutter_cells(self, now):
+        """Where each woodcutter is: chopping at a station, then walking to the
+        next one. Worked out from the clock, so every hero sees the same."""
+        cells = []
+        for index, woodcutter in enumerate(self.room.woodcutters):
+            stations = [(pos.x, pos.y) for pos in woodcutter.stations]
+            legs = [route(a, b, self.floor | {a, b}) for a, b in zip(stations, stations[1:] + stations[:1])]
+            cycle = sum(WOODCUTTER_CHOP + (len(leg) - 1) * WOODCUTTER_STEP for leg in legs)
+            t = (now + index * 7.3) % cycle
+            for leg in legs:
+                if t < WOODCUTTER_CHOP:
+                    cells.append(leg[0])
+                    break
+                t -= WOODCUTTER_CHOP
+                walk = (len(leg) - 1) * WOODCUTTER_STEP
+                if t < walk:
+                    cells.append(leg[int(t / WOODCUTTER_STEP)])
+                    break
+                t -= walk
+            else:
+                cells.append(stations[0])
+        return cells
+
+    def woodcutter_hurt(self, index, cell, now):
+        """A wolf beside this woodcutter bit within the last WOODCUTTER_HURT seconds."""
+        return any(w.health and w.target == -(index + 1)
+                   and abs(w.pos[0] - cell[0]) + abs(w.pos[1] - cell[1]) <= 1
+                   and now - (w.next_bite - 1) < WOODCUTTER_HURT for w in self.wolves)
+
+    def acquire(self, wolf, routes, now=0):
         if wolf.target in self.heroes:
             return
         candidates = []
@@ -176,6 +230,13 @@ class Forest:
             route = routes.get(hero.pos)
             if reach and route and route[0] <= reach:
                 candidates.append((route[0], cid))
+        if not candidates and self.room.woodcutters:
+            # With no hero in reach, a wolf goes after a nearby woodcutter (a
+            # negative target), who can be hurt but never dies.
+            for index, cell in enumerate(self.woodcutter_cells(now)):
+                around = [routes[c][0] for c in ((cell[0] + dx, cell[1] + dy) for dx, dy in DIRECTIONS) if c in routes]
+                if cell == wolf.pos or (around and min(around) + 1 <= WOODCUTTER_REACH):
+                    candidates.append((min(around, default=0) + 1, -(index + 1)))
         wolf.target = min(candidates)[1] if candidates else None
 
     def advance(self, now):
@@ -203,7 +264,7 @@ class Forest:
                     wolf.pos, wolf.health = wolf.home, spec.max_health
                 continue
             routes = paths(wolf.pos, self.floor, set())
-            self.acquire(wolf, routes)
+            self.acquire(wolf, routes, tick)
             hero = self.heroes.get(wolf.target)
             if hero and hero.pos in routes and routes[hero.pos][0] <= 1:
                 if tick >= wolf.next_bite:
@@ -211,9 +272,20 @@ class Forest:
                     self.bite(wolf, hero)
                 continue
             goal = hero.pos if hero else wolf.home
+            woodcutters = self.woodcutter_cells(tick) if self.room.woodcutters else []
+            if wolf.target is not None and wolf.target < 0:
+                cell = woodcutters[-wolf.target - 1]
+                if abs(cell[0] - wolf.pos[0]) + abs(cell[1] - wolf.pos[1]) <= 1:
+                    if tick >= wolf.next_bite:
+                        wolf.next_bite = tick + 1  # the woodcutter flinches (woodcutter_hurt)
+                    continue
+                # Head for a free card beside the woodcutter.
+                beside = [c for c in ((cell[0] + dx, cell[1] + dy) for dx, dy in DIRECTIONS)
+                          if c in self.floor and c not in occupied]
+                goal = min(beside, key=lambda c: routes.get(c, (99,))[0], default=wolf.home)
             if goal == wolf.pos or tick < wolf.next_move:
                 continue
-            blocked = occupied | self.bystanders | {h.pos for h in self.heroes.values() if h is not hero}
+            blocked = occupied | self.bystanders | set(woodcutters) | {h.pos for h in self.heroes.values() if h is not hero}
             route = paths(wolf.pos, self.floor, blocked).get(goal)
             if route:
                 wolf.came_from, wolf.pos = wolf.pos, route[1]
@@ -322,7 +394,7 @@ class Forest:
             else:
                 # Recovery starts at the kill, including when a different hero
                 # lands the final hit between two polls by the wolf's target.
-                if wolf.target is not None:
+                if wolf.target is not None and wolf.target > 0:
                     self.db.execute("""UPDATE room_presence SET health_after_ms=%s, health_fraction=0 WHERE player_id IN
                         (SELECT player_id FROM characters WHERE character_id=%s)""", (int(now * 1000), wolf.target))
                 wolf.target = None
@@ -343,11 +415,11 @@ class Forest:
                                     (reward, cid))
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
                 self.quests_to_complete.extend(
-                    credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id))
+                    credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id, self.room.id))
                 # A named kill also advances Forest Wolf hunts.
                 if wolf.monster_id == "fenris":
                     self.quests_to_complete.extend(
-                        credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
+                        credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id, self.room.id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
         if holy:
             self.healed = cid
@@ -384,14 +456,18 @@ class Forest:
 
     def harvest_spots(self, now):
         """[(x, y, kind)]: the room's gathering nodes and skinnable bodies."""
-        spots = [(node.at.x, node.at.y, node.kind) for node in self.room.harvest_nodes]
+        # Woodcutters come first so they always fit in the mailbox.
+        spots = [(*cell, "woodcutter_hurt" if self.woodcutter_hurt(index, cell, now) else "woodcutter")
+                 for index, cell in enumerate(self.woodcutter_cells(now))] if self.room.woodcutters else []
+        spots += [(node.at.x, node.at.y, node.kind) for node in self.room.harvest_nodes]
         spots += [(*w.body, "wolf_body") for w in self.wolves if w.body and w.body_until > now]
         return spots
 
     def harvest(self, cid, pos, now):
         """A side button on the hero's own card: for now each spot says which
         training it needs, through the loot notice."""
-        kind = next((kind for x, y, kind in self.harvest_spots(now) if (x, y) == pos), None)
+        kind = next((kind for x, y, kind in self.harvest_spots(now)
+                     if (x, y) == pos and kind in self.HARVEST_TRAINING), None)
         if kind:
             self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
                 loot_message=%s WHERE character_id=%s""", (self.HARVEST_TRAINING[kind], cid))
@@ -509,5 +585,6 @@ class Forest:
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
                 next_move=excluded.next_move,body_x=excluded.body_x,body_y=excluded.body_y,
                 body_until=excluded.body_until""",
-                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move,
+                (self.store, *w.home, *w.pos, w.health, w.target if w.target and w.target > 0 else None,
+                 w.next_step, w.next_bite, w.deaths, w.next_move,
                  *body, w.body_until))

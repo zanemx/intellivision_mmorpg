@@ -62,7 +62,7 @@ class ForestTest(unittest.TestCase):
             for hit in range(1, 7):
                 self.assertEqual(lake.attack((18, 2), 1, 0, 1, 2, hit + 2), 6)
                 self.assertEqual(wolf.health, 12 - 2 * hit)
-            credit.assert_called_once_with(self.db, self.world, 1, "grobers_wolf", "grobers_lake")
+            credit.assert_called_once_with(self.db, self.world, 1, "grobers_wolf", "grobers_lake", "grobers_lake")
         lake.advance(187.99)
         self.assertEqual(wolf.health, 0)
         lake.advance(188)
@@ -154,6 +154,30 @@ class ForestTest(unittest.TestCase):
                 if threshold < 1:
                     self.assertEqual(lake.cast_line(9, 3, (6, 5)), 0)
                 caught.assert_called_once_with(9, 2, 53, bait + pole)
+
+    def test_woodcutters_walk_tree_to_tree_and_draw_free_wolves(self):
+        forest = Forest(self.db, self.world, build_areas(self.world)[8], 8, 0)  # Briarwood
+        # Each chops for six seconds at a station, then walks a card a second.
+        self.assertEqual(forest.woodcutter_cells(0)[0], (7, 1))
+        self.assertEqual(forest.woodcutter_cells(5.9)[0], (7, 1))
+        self.assertNotEqual(forest.woodcutter_cells(7)[0], (7, 1))
+        self.assertTrue(all(cell in forest.floor for t in range(60) for cell in forest.woodcutter_cells(t)))
+        # With no hero in the room's reach, a wolf goes after a nearby woodcutter,
+        # stands beside it and bites (shown as a flinch), but it never dies.
+        wolf = next(w for w in forest.wolves if w.home == (4, 3))
+        forest.bystanders.add((0, 0))  # someone is in the room, so wolves stay out
+        forest.advance(14)  # the first woodcutter chops at (4, 4) from 12 to 18 seconds
+        self.assertEqual(wolf.target, -1)
+        cell = forest.woodcutter_cells(14)[0]
+        self.assertEqual(cell, (4, 4))
+        self.assertLessEqual(abs(wolf.pos[0] - cell[0]) + abs(wolf.pos[1] - cell[1]), 1)
+        bitten = wolf.next_bite - 1
+        self.assertIn((*cell, "woodcutter_hurt"), forest.harvest_spots(bitten + .1))
+        self.assertIn((*cell, "woodcutter"), forest.harvest_spots(bitten + .7))
+        # A hero in reach takes priority.
+        forest.heroes[7] = Hero((wolf.pos[0], wolf.pos[1] + 1), 1, 100, 70)
+        forest.advance(16)
+        self.assertEqual(wolf.target, 7)
 
     def test_meal_recovery_only_counts_active_time(self):
         self.assertEqual(recover_health(10, 500, 1000, 11000, 10, 20, 6000), (16, 500))

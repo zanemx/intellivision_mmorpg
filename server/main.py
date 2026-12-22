@@ -728,6 +728,8 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             else:
                 monster = world.monsters[objective.monster_id].name
                 zone = world.zones[objective.zone_id].name
+                if objective.map_id:
+                    zone = world.maps[objective.map_id].name
                 lines.extend(textwrap.wrap(f"Defeat {monster}", 20))
                 lines.extend(textwrap.wrap(f"{done}/{need} in {zone}", 20))
         ready = all(done == need for done, need in totals)

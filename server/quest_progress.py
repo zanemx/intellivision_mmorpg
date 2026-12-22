@@ -9,6 +9,8 @@ def objective_key(obj):
         return f"speak_to/{obj.npc_id}"
     if obj.type in ("collect", "catch", "deliver"):
         return f"{obj.type.value}/{obj.item_id}"
+    if getattr(obj, "map_id", None):
+        return f"defeat/{obj.monster_id}/map/{obj.map_id}"
     return f"defeat/{obj.monster_id}/{obj.zone_id}"
 
 
@@ -36,8 +38,11 @@ def objective_totals(quest, counts, carried):
     return totals
 
 
-def credit_defeat(db, world, cid, monster_id, zone_id):
-    return credit_objective(db, world, cid, f"defeat/{monster_id}/{zone_id}")
+def credit_defeat(db, world, cid, monster_id, zone_id, map_id=None):
+    finish = credit_objective(db, world, cid, f"defeat/{monster_id}/{zone_id}")
+    if map_id:
+        finish += credit_objective(db, world, cid, f"defeat/{monster_id}/map/{map_id}")
+    return finish
 
 
 def credit_objective(db, world, cid, key, quantity=1, *, only_quest=None):

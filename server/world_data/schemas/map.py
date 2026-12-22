@@ -56,6 +56,11 @@ class Sign(ContentModel):
     text: Annotated[str, Field(pattern=r"^[ -~]{1,20}$")]
 
 
+class Woodcutter(ContentModel):
+    """A villager who walks from tree to tree, chopping at each station."""
+    stations: Annotated[WorldSequence[TilePosition], Field(min_length=2)]
+
+
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
@@ -71,6 +76,8 @@ class MapDefinition(WorldDefinition):
     harvest_nodes: WorldSequence[HarvestNode] = ()
     # Signposts beside roads (the ROM keeps up to four per room).
     signs: Annotated[WorldSequence[Sign], Field(max_length=4)] = ()
+    # Woodcutters wolves go after; they never die (see combat.py).
+    woodcutters: Annotated[WorldSequence[Woodcutter], Field(max_length=2)] = ()
 
     def is_walkable(self, position: TilePosition) -> bool:
         return self.terrain[position.y][position.x] in WALKABLE
@@ -108,7 +115,8 @@ class MapDefinition(WorldDefinition):
         signs = [sign.at for sign in self.signs]
         if len(set(signs)) != len(signs) or set(signs) & (set(gates) | set(nodes)):
             raise ValueError("signs must be distinct and off gates and harvest nodes")
-        for pos in (*self.spawn_points.values(), *monsters, *nodes, *signs):
+        stations = [pos for woodcutter in self.woodcutters for pos in woodcutter.stations]
+        for pos in (*self.spawn_points.values(), *monsters, *nodes, *signs, *stations):
             if not self.is_walkable(pos):
                 raise ValueError(f"placement at ({pos.x}, {pos.y}) requires a walkable tile")
         for transition in self.transitions:
