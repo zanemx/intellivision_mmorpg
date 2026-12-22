@@ -45,7 +45,8 @@ from quest_dialogue import (
 )
 from quest_discovery import discovery_packet, queue_unlocks
 from quest_progress import credit_objective, objective_totals, saved_counts
-from world import Areas, CARD, START_AREA_ID, build_areas
+from world import Areas, CARD, Exit, START_AREA_ID, build_areas
+from world_data.schemas.map import COLUMNS, ROWS
 from world_data.dependencies import get_world
 from world_data.registry import WorldRegistry
 from world_data.initialization import initialize_world
@@ -781,10 +782,26 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
                      ping=m)
 
 
+def edge_exit(area, x: int, y: int, edge: str) -> Exit | None:
+    """Leaving by an open edge from the hero's own card (x, y): the same spot
+    along the neighbour's opposite edge."""
+    col, row = x // CARD, y // CARD
+    neighbour = area.edges.get(edge)
+    on_edge = {"N": row == 0, "S": row == ROWS - 1, "W": col == 0, "E": col == COLUMNS - 1}[edge]
+    if neighbour is None or not on_edge or x % CARD or y % CARD or not area.layout.walkable(x, y):
+        return None
+    col = {"W": COLUMNS - 1, "E": 0}.get(edge, col)
+    row = {"N": ROWS - 1, "S": 0}.get(edge, row)
+    return Exit(neighbour, (col * CARD, row * CARD), None)
+
+
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,
-             hero_name: str | None = None) -> str:
+             hero_name: str | None = None, edge: str | None = None) -> str:
     area = areas.get(source)
-    link = area.exit_at(x, y) if area else None
+    if edge:
+        link = edge_exit(area, x, y, edge) if area else None
+    else:
+        link = area.exit_at(x, y) if area else None
     if link is None or (destination is not None and destination != link.area):
         return "BLOCKED"
     with open_db() as connection:
@@ -834,16 +851,20 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
     return "OK"
 
 
+EdgeQuery = Annotated[str | None, Query(pattern=r"^[NSEW]$")]
+
+
 @router.post("/v1/gate/{source}/{x}/{y}", response_class=PlainTextResponse)
-def preview_gate(areas: LiveAreas, source: int, x: int, y: int, h: str | None = None,
+def preview_gate(areas: LiveAreas, source: int, x: int, y: int, h: str | None = None, e: EdgeQuery = None,
                  player: int = Depends(player_id)) -> str:
-    return use_gate(areas, player, source, x, y, hero_name=h)
+    """`e=N/S/E/W`: leave by that open edge from the hero's own card (x, y)."""
+    return use_gate(areas, player, source, x, y, hero_name=h, edge=e)
 
 
 @router.post("/v1/cross/{source}/{x}/{y}/{destination}", response_class=PlainTextResponse)
 def cross_gate(areas: LiveAreas, source: int, x: int, y: int, destination: int, h: str | None = None,
-               player: int = Depends(player_id)) -> str:
-    return use_gate(areas, player, source, x, y, destination, h)
+               e: EdgeQuery = None, player: int = Depends(player_id)) -> str:
+    return use_gate(areas, player, source, x, y, destination, h, e)
 
 
 # ---- Server list ("master list") -------------------------------------------
@@ -1386,7 +1407,7 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     "areas": [{"id": area_id, "name": area.name, "map": area.for_phase(phase).layout.rows,
                                "innkeeper": ({"x": keeper.position.x, "y": keeper.position.y, "name": keeper.name}
                                              if (keeper := area.innkeeper) else None),
-                               "connections": sorted({link.area for link in area.exits.values()}),
+                               "connections": sorted({link.area for link in area.exits.values()} | set(area.edges.values())),
                                "exits": [{"x": x, "y": y, "to": link.area}
                                          for (x, y), link in area.exits.items()]}
                               for area_id, area in sorted(areas.items())],

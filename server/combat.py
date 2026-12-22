@@ -12,7 +12,9 @@ DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 BODY_SECONDS = 300
 CASTERS = (1, 2)  # priests and mages spend energy on every spell
-ENERGY_REST_MS = 5000  # energy waits this long after the hero's last attack
+ENERGY_REST_MS = 5000  # counted as combat for energy after the hero's last attack
+COMBAT_ENERGY_PERCENT = 25  # energy comes back this fast in combat
+CASTER_MELEE = (1, 2)  # a caster out of energy strikes a touching enemy for 1-2
 SPELL_ENERGY = 10  # a skinnable wolf's body lies this long
 HERE = 9  # direction: act on the hero's own card (harvest a node or a body)
 DUMMY_HEALTH = 6
@@ -356,7 +358,7 @@ class Forest:
             self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
         return True
 
-    def attack(self, pos, cid, hero_class, hero_level, direction, now, stance=0):
+    def attack(self, pos, cid, hero_class, hero_level, direction, now, stance=0, damage=None):
         """One swing (warrior, the next card) or bolt (casters, up to four).
 
         Stances (keypad 5): a holy priest's bolt heals the first other hero
@@ -386,7 +388,9 @@ class Forest:
             wolf = next((w for w in self.wolves if w.health and w.pos == pos), None)
             if wolf is None:
                 continue
-            wolf.health = max(0, wolf.health - (HOLY_DAMAGE if holy else ICE_DAMAGE if ice else DAMAGE))
+            if damage is None:
+                damage = HOLY_DAMAGE if holy else ICE_DAMAGE if ice else DAMAGE
+            wolf.health = max(0, wolf.health - damage)
             if ice and wolf.health:
                 wolf.next_move = max(wolf.next_move, now + FREEZE_SECONDS)
                 wolf.next_bite = max(wolf.next_bite, now + FREEZE_SECONDS)
@@ -521,13 +525,16 @@ class Forest:
             hp, hp_frac = recover_health(health, hp_frac, hp_start, now_ms, will, meal_will, meal_until)
         else:
             hp_frac = 0
-        # Energy comes back only out of combat: not while a monster is after the
-        # hero, nor for ENERGY_REST_MS after the hero's own last attack.
-        if healing:
-            en_start = max(last_ms, after_ms, int(ready * 1000) + ENERGY_REST_MS)
-            en, en_frac = recover_meter(energy, en_frac, max(0, now_ms - en_start), 50)
-        else:
+        # Energy comes back at full rate out of combat and at a quarter of it in
+        # combat: while a monster is after the hero, and for ENERGY_REST_MS after
+        # the hero's own last attack. Spirits get none.
+        if spirit:
             en, en_frac = energy, 0
+        else:
+            calm_from = max(last_ms, after_ms, int(ready * 1000) + ENERGY_REST_MS) if healing else now_ms
+            calm_ms = max(0, now_ms - calm_from)
+            fight_ms = max(0, min(now_ms, calm_from) - last_ms)
+            en, en_frac = recover_meter(energy, en_frac, fight_ms * COMBAT_ENERGY_PERCENT // 100 + calm_ms, 50)
         if hp != health or en != energy:
             self.db.execute("UPDATE characters SET health=%s,energy=%s WHERE character_id=%s", (hp, en, cid))
         self.db.execute("UPDATE room_presence SET vitals_ms=%s,health_fraction=%s,energy_fraction=%s "
@@ -546,9 +553,12 @@ class Forest:
                 if now >= fish_ready and target in self.water_sizes:
                     result = self.cast_line(cid, now, target)
             elif direction and now >= ready and cls in CASTERS and en < SPELL_ENERGY:
-                # Too tired to cast: say so at the lower left.
-                self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
-                    loot_message='OUT OF ENERGY' WHERE character_id=%s""", (cid,))
+                # Too tired to cast: strike a touching enemy with the staff for
+                # 1-2, or say so at the lower left when nothing is in reach.
+                result = self.attack(pos, cid, 0, level, direction, now, damage=random.randint(*CASTER_MELEE))
+                if result < 6:
+                    self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
+                        loot_message='OUT OF ENERGY' WHERE character_id=%s""", (cid,))
                 ready = now + STEP
             elif direction and now >= ready:
                 self.healed = None

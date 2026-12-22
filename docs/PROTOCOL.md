@@ -329,6 +329,14 @@ the bridge state disagrees with the clock.
 | `/v1/cross/{source}/{x}/{y}/{destination}` | Rechecks the step and link, saves destination and arrival coordinates together, then replies `OK`. Retrying at the arrival position also returns `OK`. Invalid crossings return `BLOCKED`. |
 | `/v1/home/{source}?h={hero}` | Preview Return Home. Send the chosen destination selector in `q` to confirm. |
 
+**Open edges.** Both gate routes take `e=N`, `S`, `E` or `W` (before `h=`): the
+hero leaves by that open edge from its own card `(x, y)`, which must be a
+walkable card of that edge. The arrival is the same spot along the
+neighbour's opposite edge (row 0 and 10, column 0 and 19 swap). A closed edge
+returns `BLOCKED`, which the ROM ignores without a message. Maps declare
+`edges` (see the world authoring guide); Forest Entrance's west edge and
+Briarwood's east edge are open, rows 3-5.
+
 The door at card (14, 3) in Village Exterior (03) leads to The Copper Bell
 Inn (12). The south door at (9, 10) leads back outside. The stairs at (17, 9)
 lead to (14, 1) in Copper Bell Basement (13). Its north stairs at (14, 0)

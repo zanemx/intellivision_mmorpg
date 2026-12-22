@@ -106,6 +106,8 @@ class Area:
     living_objects_packet: str | None = None
 
     night: "Area | None" = None
+    # Open edges: N, S, E or W to the neighbouring area ID.
+    edges: Mapping[str, int] = MappingProxyType({})
 
     def for_phase(self, phase: str) -> "Area":
         return self.night if phase == "N" and self.night else self
@@ -181,6 +183,44 @@ def _drawbridge(area_id, area, terrain):
     return replace(area, night=closed)
 
 
+EDGE_SIDES = {"north": ("N", "south"), "south": ("S", "north"), "east": ("E", "west"), "west": ("W", "east")}
+
+
+def _edge_cells(terrain, side):
+    """Which cards along one edge are walkable, in order."""
+    if side in ("north", "south"):
+        row = terrain[0 if side == "north" else ROWS - 1]
+        return [tile in WALKABLE for tile in row]
+    col = 0 if side == "west" else COLUMNS - 1
+    return [row[col] in WALKABLE for row in terrain]
+
+
+def _join_edges(world, areas):
+    """Check each open edge against its neighbour (it must link back and line
+    up card for card) and record it on both day and night areas."""
+    for room in world.maps.values():
+        if room.area_id not in areas:
+            continue
+        links = {}
+        for side, (letter, opposite) in EDGE_SIDES.items():
+            neighbour_id = getattr(room.edges, side)
+            if neighbour_id is None:
+                continue
+            neighbour = world.maps[neighbour_id]
+            if neighbour.area_id not in areas or getattr(neighbour.edges, opposite) != room.id:
+                raise ValueError(f"{room.id}: the {side} edge needs {neighbour_id} to link its {opposite} edge back")
+            if _edge_cells(room.terrain, side) != _edge_cells(neighbour.terrain, opposite):
+                raise ValueError(f"{room.id}: the {side} edge must line up with {neighbour_id}'s {opposite} edge")
+            if not any(_edge_cells(room.terrain, side)):
+                raise ValueError(f"{room.id}: the {side} edge has no open card")
+            links[letter] = neighbour.area_id
+        if links:
+            area = areas[room.area_id]
+            edges = MappingProxyType(links)
+            night = replace(area.night, edges=edges) if area.night else None
+            areas[room.area_id] = replace(area, edges=edges, night=night)
+
+
 def build_areas(world: WorldRegistry) -> Areas:
     """Compile only maps assigned a permanent ROM area ID."""
     areas = {}
@@ -242,6 +282,7 @@ def build_areas(world: WorldRegistry) -> Areas:
                                    _pack_cards(room.area_id, living_objects) if spirit_only else None)
         if any("B" in row for row in room.terrain):
             areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain)
+    _join_edges(world, areas)
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
     if "training_grounds" in world.maps and areas[START_AREA_ID].map_id != "training_grounds":

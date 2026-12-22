@@ -8,9 +8,9 @@ terrain:
   - "TTTTTTTTTgTTTTTTTTTT"
   - "T........:.........T"
   - "T..TT....:..TT.....T"
-  - "T....:::::.........T"
-  - "g:::::...:....T....T"
-  - "T..T.....:.........T"
+  - ".....:::::.........T"
+  - "::::::...:....T....T"
+  - "...T.....:.........T"
   - "T........::::::::::g"
   - "T..TT....:....TT...T"
   - "T........S.........T"
@@ -25,9 +25,6 @@ spawn_points:
 transitions:
   - at: {x: 9, y: 0}
     to_map_id: pine_hollow
-    to_spawn_id: from_entrance
-  - at: {x: 0, y: 4}
-    to_map_id: briarwood
     to_spawn_id: from_entrance
   - at: {x: 9, y: 10}
     to_map_id: village_exterior
@@ -50,3 +47,6 @@ signs:
   - {at: {x: 2, y: 5}, text: "Briarwood"}
   - {at: {x: 18, y: 5}, text: "Grobers Lake"}
   - {at: {x: 8, y: 9}, text: "Village"}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  west: briarwood
