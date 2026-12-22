@@ -148,6 +148,7 @@ def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_unt
 class Forest:
     def __init__(self, db, world, area, area_id, now, chapter=1):
         self.healed = None  # who a holy bolt healed this turn (see attack)
+        self.leveled = None  # who a kill just raised a level (see attack)
         self.db = db
         self.chapter = chapter
         # Each chapter keeps its own wolves and dummies under its own room
@@ -415,9 +416,11 @@ class Forest:
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
                     # No XP in an earlier chapter (see chapters.py).
-                    self.db.execute("UPDATE characters SET experience=experience+%s"
-                                    " WHERE character_id=%s AND level <= chapter * 10",
-                                    (reward, cid))
+                    gained = next(iter(self.db.execute("UPDATE characters SET experience=experience+%s"
+                                                       " WHERE character_id=%s AND level <= chapter * 10"
+                                                       " RETURNING level", (reward, cid))), None)
+                    if gained and gained[0] > hero_level:
+                        self.leveled = cid  # the trigger refilled health and energy
                 grant_loot(self.db, self.world, cid, self.world.loot_tables[spec.loot_table_id])
                 self.quests_to_complete.extend(
                     credit_defeat(self.db, self.world, cid, wolf.monster_id, self.room.zone_id, self.room.id))
@@ -543,6 +546,7 @@ class Forest:
         # An ordered walk consumes the same serial as a combined walk and attack.
         # Polls (direction None) only advertise the next serial.
         if (command is not None or direction) and serial == expected:
+            self.leveled = None
             if spirit:
                 pass  # A spirit can neither fight nor fish; the serial still advances.
             elif direction == HERE:
@@ -570,6 +574,8 @@ class Forest:
                 if self.healed == cid:  # a holy bolt with no one else in line
                     hp = min(FULL_HEALTH, hp + random.randint(*HOLY_HEAL))
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s", (hp, cid))
+            if self.leveled == cid:  # a new level refilled both (migration 046)
+                hp, en, self.leveled = FULL_HEALTH, 100, None
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s,
                 last_ordered_move=%s WHERE character_id=%s""",
