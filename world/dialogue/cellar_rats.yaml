@@ -1,0 +1,24 @@
+id: cellar_rats
+name: Cellar Rats Dialogue
+quest_id: cellar_rats
+offer:
+  lines:
+    - "Rats in my grain!"
+    - "Will you kill five"
+    - "in the basement?"
+  choices:
+    accept: "I'll do it."
+    decline: "Not now."
+active:
+  lines:
+    - "Take the stairs in"
+    - "the southeast corner"
+    - "and slay five rats."
+turn_in:
+  lines:
+    - "Five fewer mouths to"
+    - "feed! Here's yours."
+completed:
+  lines:
+    - "My grain is safe."
+    - "Thanks, friend!"

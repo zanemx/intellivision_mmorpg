@@ -14,7 +14,7 @@ from yaml.composer import ComposerError
 
 from .schemas import (
     ArmorDefinition, CharacterClassDefinition, ConsumableDefinition, DialogueDefinition,
-    ItemDefinition, LootTableDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
+    ItemDefinition, LootTableDefinition, ToolDefinition, MapDefinition, MonsterDefinition, NpcDefinition,
     QuestDefinition, SkillDefinition, TalentTreeDefinition, WeaponDefinition, WorldDefinition,
     ZoneDefinition,
 )
@@ -28,6 +28,7 @@ _ITEM_SCHEMAS = MappingProxyType({
     "accessories": ItemDefinition,
     "materials": ItemDefinition,
     "quest_items": ItemDefinition,
+    "tools": ToolDefinition,
 })
 
 
@@ -139,6 +140,8 @@ class WorldLoader:
             if len(parts) < 3 or parts[1] not in _ITEM_SCHEMAS:
                 raise WorldLoadError(path, f"unsupported item location; expected one of {', '.join(_ITEM_SCHEMAS)}")
             items[path] = _read_definition(path, _ITEM_SCHEMAS[parts[1]])
+            if items[path].sell_price and (parts[1] == "quest_items" or items[path].id == "fine_pole"):
+                raise WorldLoadError(path, "quest items and auto-equipped gear cannot have a sell_price")
 
         return LoadedContent(
             zones=group("zones", ZoneDefinition),

@@ -1,7 +1,12 @@
 id: forest_wolf
 name: Forest Wolf Loot
+# Coin on every kill; now and then a potion or a piece of gear.
+copper_min: 2
+copper_max: 8
 entries:
-  - {item_id: silver, quantity: 1, chance_percent: 90}
   - {item_id: wolf_pelt, quantity: 1, chance_percent: 35}
   - {item_id: wolf_fang, quantity: 1, chance_percent: 10}
-  - {item_id: health_potion, quantity: 1, chance_percent: 25}
+  - {item_id: health_potion, quantity: 1, chance_percent: 12}
+  - {item_id: energy_potion, quantity: 1, chance_percent: 6}
+  - {item_id: leather_cap, quantity: 1, chance_percent: 2}
+  - {item_id: iron_sword, quantity: 1, chance_percent: 1}

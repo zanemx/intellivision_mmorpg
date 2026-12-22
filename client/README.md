@@ -109,7 +109,13 @@ work alongside the on-screen handset: the disc moves, the side buttons act
 and the whole keypad works. Plug the adapter in (controller mode, port A for
 player one) before starting the game. When jzIntv starts it prints a
 `joy: Joystick JS0 "..."` line for each controller it found. If buttons land
-on the wrong keypad keys, edit the button numbers in that file.
+on the wrong keypad keys, edit the button numbers in that file. An adapter that
+reports the disc as a hat switch (POV) also moves the disc.
+
+The desktop launcher also writes every USB controller input to
+`client/controller-log.txt`, starting with each controller's name and its
+number of axes, hats and buttons. If a control does nothing, play a moment,
+press it, and send that file.
 
 **Dual action (optional).** The game reads both controllers equally, so one
 controller is enough. Players with two can steer with the disc on one and use
@@ -157,11 +163,41 @@ and access to the north gate. Talk to Vale again for **Meet the Elder**.
 The south drawbridge opens by day and closes at night. Walk north through
 the gate to enter Finkeep Courtyard. Go around
 the fountain and through the north doors to Village Exterior.
+See the village [by day](../docs/screenshots/village-joins.png) and
+[at night](../docs/screenshots/village-joins-night.png). The health and energy
+bars sit one tile in from each corner so you can see where the walls meet.
 Choose **Meet the Elder** at the Village Elder for 5 gold and 10 XP.
+
+Take the east road in Village Exterior. Look for a copper roof and two
+banners. At night the windows and the bell stay lit. Walk north up the
+[steps under the bell](../docs/screenshots/copper-bell-door.png), then up the
+center aisle of [The Copper Bell Inn](../docs/screenshots/copper-bell-inn.png)
+to Innkeeper Branst. Use the disc and **ENTER** to choose a service.
+
+- **Set as Home** saves this inn for your hero across chapters. Confirm
+  **Yes** to replace a previous Home. On later visits, choose **Your Home**
+  for Branst's welcome.
+- Choose **Sell goods** at Branst or **Sell fish** at Fishmonger Tull, then
+  pick an item. The highlighted line starts at **SELL 1**. Use the arrow keys
+  or disc **Left/Right** to change the quantity. The payout updates below it.
+  **Left** from 1 selects **SELL ALL**, and **Right** from the maximum
+  returns to 1. Active quest deliveries stay in your bag.
+  **ENTER** or a side button completes the sale immediately. **CLEAR** cancels.
+  If only one item is available, the quantity stays at 1. On older realms
+  marked **ONE/ALL**, the same line toggles between those two amounts.
+
+Look for the flickering hearth on the north wall. Follow the floorboards
+to the southeast corner and walk **Down** onto the white stairs to enter
+the [Copper Bell Basement](../docs/screenshots/copper-bell-basement.png).
+Walk **Up** into the yellow stairs on the north wall to return to the inn.
+The south door still leads outside. The
+[dashboard atlas](../docs/screenshots/copper-bell-atlas.png) shows a gold
+line for the front door and another for the stairs.
+
 The village's north gate leads to Forest Entrance, where the east trail
 leads to Grobers Lake.
 A single oversized Grobers Wolf guards the east bank, across the lake from Reed.
-It has 12 HP and bites for 4 damage once per second. It moves one tile every
+It has 12 HP and bites for 20 damage once per second. It moves one tile every
 1.75 seconds. Aim at its feet to hit it.
 Use the west gate to return to Forest Entrance.
 Walking into any gate or door goes straight through; let go of the disc
@@ -175,12 +211,12 @@ Fisherman Reed stands just north of the west trail. Push the disc toward him
 and accept **Six Yellow Perch**. Perch already in your bag count, so with six
 you can turn it in at once. Press **1** to check your tally, then speak to Reed
 with six perch for 60 gold and 120 XP; he keeps the fish. Speak to him again to
-accept another round. Each round pays the same reward. Grobers Lake holds only
-Yellow Perch for now. When you finish your first round, Reed also offers
+accept another round. Each round pays the same reward. You can bring perch
+from any water. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
-To fish, stand at the water's edge and face the lake. At **ENTER TO FISH**,
+To fish, stand beside any water tile and face it. At **ENTER TO FISH**,
 press ENTER (or a side button). The red float, a sprite over the water card,
 bobs for 240 frames
 (about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
@@ -191,15 +227,20 @@ or a side button to close it. Each successful catch has a 20% chance to raise
 fishing by one level. The bag (keypad **9**) shows each item as a 16x16 icon
 in its rarity color.
 
-All water ripples in the same blue. Four unmarked tiles give an 85% bite
+All water ripples in the same blue. Four unmarked tiles at Grobers Lake give an 85% bite
 chance instead of the usual 75%. At the end of the west trail, face north
 for a bonus spot or east for ordinary water.
 Reed's **Tackle shop** sells
 five bait for 2 gold and a reusable Fine Pole for 25 gold. The pole works
 while in your bag and adds five percentage points. Bait adds another ten
 percentage points. Each cast uses one bait if available, even on a miss.
-Both upgrades also shift the odds toward rarer species when a lake has more
-than one.
+Both upgrades also shift the odds toward rarer species.
+
+Larger bodies of water favor rarer fish. Without tackle, the chance that
+a landed fish is rare or better is about 0.6% in the courtyard pool and
+4.1% on either side of the Training Grounds bridge. When the bridge rises
+at night, the two pools connect and the chance rises to 8.8%. Grobers Lake
+offers the best odds at 13%.
 
 | Rarity | Color | Grobers Lake fish | Chance per catch without upgrades |
 | --- | --- | --- | --- |
@@ -284,9 +325,16 @@ After you pick a hero who has reached level 11 or more, **CHOOSE A CHAPTER**
 lists the chapters you've reached, newest first. Disc Up/Down picks one,
 **ENTER** plays it, and **CLEAR** plays the newest.
 
-In the world, keypad **3** opens the menu; pick **CHARACTER SELECT** to leave. Each hero returns to
-the spot where you last played it, and a new hero starts in the training
-grounds.
+In the world, press **3** and choose **RETURN HOME** to travel to your inn.
+Press **ENTER** on the [inn's name](../docs/screenshots/copper-bell-home.png)
+to confirm or **CLEAR** to cancel. Travel is free while alive and out of
+combat. Each successful teleport starts a **20-minute cooldown** for that
+hero. Open **RETURN HOME** again to check the
+[remaining time](../docs/screenshots/copper-bell-cooldown.png). It keeps
+running while you are offline. You can still use the door and stairs.
+Spirits still need to recover their bodies.
+Choose **CHARACTER SELECT** to leave the world. Each hero returns to the
+spot where you last played it, and a new hero starts in the training grounds.
 
 Every route and reply is in
 [docs/PROTOCOL.md](../docs/PROTOCOL.md).
@@ -304,6 +352,15 @@ is no longer read, so an existing profile registers again on first launch.
 Use separate SD storage for each profile and server on an external adapter.
 
 ## Add or update sprite artwork
+
+For room terrain, `prepare_terrain` in the [cartridge source](source/fujinet-controller.bas)
+checks neighboring tiles before it draws the NPCs and bridges. Gates and doors
+connect both walls and paths. Only paths with one connection get a rounded end.
+Wall patterns use GRAM 1–9 and 16. On the map, GRAM 41–46 hold the last wall
+pattern, the side gate and four path ends. GRAM 47–49 hold three grass tufts.
+On green ground, `grass_spots` marks up to eleven open tiles per room. The
+tufts stay in place and disappear outside the light at night. Character Select
+reuses GRAM 41–49 for vines and lettering.
 
 To move a figure or reuse one of the cartridge's existing designs, edit its
 world placement or `sprite` path, restart the realm, and re-enter the map
@@ -340,6 +397,13 @@ To make a new class selectable, the character creation menu and server character
 catalog also need to support it.
 
 ## Rebuild the ROM
+
+The splash screen shows the ROM release version. To change it, edit
+`@@version` in [`show_splash`](source/fujinet-controller.bas) before
+rebuilding. The assembler centers the label automatically. Every pull
+request that changes the ROM raises the last number (v0.2.1, v0.2.2, ...),
+so players can tell releases apart; the middle number marks a milestone
+and the first a major release. Rebuilding without a change keeps it.
 
 To rebuild after a client code or artwork change, run from the repo root with
 IntyBASIC (1.5 or later), as1600 (from SDK1600 or jzIntv), and Python's Pillow
@@ -380,20 +444,19 @@ cc source/gromfix.c -o gromfix
 
 ## Fighting wolves
 
-From Village Exterior, take the north gate to Forest Entrance. Face a wolf
-with the disc or arrow keys and attack with keypad **2** (up), **4** (left),
-**6** (right) or **8** (down); your hero turns to face the attack. The side
-button only fishes, when you face water from shore. Warriors attack only with
-**8**; their 2, 4 and 6 do nothing until special moves arrive. A warrior's **8**
-engages: it picks the dummy or wolf beside the hero (the way it last faced
-first, then clockwise) and swings every 40 frames while the hero stands still.
-Touching the disc cancels it; when the target falls, the next one clockwise takes
-over, and with none left it stops. Priests and Mages shoot up to
+From Village Exterior, take the north gate to Forest Entrance. Attack with
+a **side button**: the hero attacks the way it faces (push the disc toward a
+wolf to turn and step up to it). Press once for each attack and allow half a
+second between hits. Keypad **5** switches stance: a priest's Holy bolt heals
+the first hero in line (10 health, or the priest if no one is there) and
+harms nothing; a mage's Ice bolt does half damage and freezes the wolf it hits
+for 2 seconds. Warriors swing at the adjacent tile. A swing through empty space
+makes a short whoosh. Priests and mages shoot up to
 four tiles in a straight line. Trees stop the shot. The bolt leaves the caster and travels across open ground,
 including in town. You can walk through wolves. Wolves stop beside a hero to bite.
 
 Health appears on the left beneath your name and energy on the far right of
-the same row. Every 10 Will restores 1 health point per second out of combat.
+the same row. Every 10 Will restores 3 health points per 10 seconds out of combat.
 When you return, the realm also adds health for time spent offline, starting
 when your ten-second room presence expires. Energy restores 5 points per
 second while online, including during combat. Both cap at 100. Basic attacks are free.
@@ -405,7 +468,12 @@ leaves the room. A defeated hero leaves its body where it fell and rises as a
 white spirit in the graveyard west of the village, with **SPIRIT** in the status
 row. Wolves ignore spirits, which cannot fight or fish and walk through other
 creatures. Walk back to the room where you fell and step onto your body (a white
-figure lying on its side) to revive with half health. While you are a spirit the world
+figure lying on its side) to revive with half health. If you would rather not
+run back (to buy potions for your party, or to go elsewhere), walk up to the
+golden **Angel of Rest** above the spot where you rose and choose **Return to
+life**, then confirm: you revive there with half health and your body is gone.
+Spirits can talk only to her, and only spirits can see her: once you are
+alive the room reloads without her, and the living walk through her spot. While you are a spirit the world
 is gray: gray ground, everything else black or white. It returns to color when
 you revive. Each defeated wolf
 returns to its original spawn three minutes after its own defeat, once that tile is free.

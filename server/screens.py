@@ -24,13 +24,15 @@ import time
 
 import chapters
 import gear
+from coins import coins
 import inventory
 import social
+import tools
 import talents
 
 WHITE, YELLOW, RED, GREEN = 7, 6, 2, 5
-FOOTER = f"~{RED}L/R:PAGE ENTER:BACK"
-TITLES = ("SUMMARY", "ATTRIBUTES", "COMBAT", "TALENTS", "MOVES", "GEAR", "INVENTORY")
+FOOTER = ""  # no control hints: the top button selects, CLEAR goes back
+TITLES = ("SUMMARY", "ATTRIBUTES", "COMBAT", "TALENTS", "MOVES", "GEAR", "INVENTORY", "TOOLS")
 ATTRIBUTE_ROWS = (("HEALTH", "health"), ("STRENGTH", "strength"), ("AGILITY", "agility"),
                   ("INTELLIGENCE", "intelligence"), ("WILL", "will"), ("STAMINA", "stamina"),
                   ("LUCK", "luck"))
@@ -176,10 +178,9 @@ def inventory_rows(world, stacks, selected: int = -1) -> list[str]:
 
 
 def bag(db, character_id: int):
-    """The bag's slots in order: every stack but silver (shown as money)."""
+    """The bag's slots in order (money is shown in the title, not as a stack)."""
     return db.execute("SELECT item_id, quantity FROM character_inventory"
-                      " WHERE character_id = %s AND item_id <> 'silver'"
-                      " ORDER BY item_id", (character_id,)).fetchall()
+                      " WHERE character_id = %s ORDER BY item_id", (character_id,)).fetchall()
 
 
 BAG_SLOTS = 8          # one page of icons; bag upgrades will start heroes at 4
@@ -188,10 +189,19 @@ SCREEN_USE, SCREEN_DESTROY_ASK, SCREEN_DESTROY = 11, 12, 13
 BLANK_ICON = ["." * 16] * 16
 
 
-def silver_of(db, character_id: int) -> int:
-    row = db.execute("SELECT quantity FROM character_inventory WHERE character_id = %s"
-                     " AND item_id = 'silver'", (character_id,)).fetchone()
+def copper_of(db, character_id: int) -> int:
+    row = db.execute("SELECT copper FROM characters WHERE character_id = %s", (character_id,)).fetchone()
     return row[0] if row else 0
+
+
+def restores(item) -> str:
+    """'HEALS 25', 'ENERGY 25' or both, for a consumable."""
+    parts = []
+    if getattr(item, "heal_amount", 0):
+        parts.append(f"HEALS {item.heal_amount}")
+    if getattr(item, "energy_amount", 0):
+        parts.append(f"ENERGY {item.energy_amount}")
+    return " ".join(parts)
 
 
 def item_summary(world, item) -> str:
@@ -200,11 +210,13 @@ def item_summary(world, item) -> str:
         return f"WEAPON  ATTACK {item.attack}"
     if hasattr(item, "defense"):
         return f"{item.slot.upper()} ARMOR"
-    if getattr(item, "heal_amount", 0):
+    if restores(item):
         will = f" +{item.will_bonus}WIL" if getattr(item, "will_bonus", 0) else ""
-        return f"HEALS {item.heal_amount}{will}"
+        return f"{restores(item)}{will}"[:20]
     if item.id == "fishing_bait":
         return "USED AS YOU CAST"
+    if item.id == "fishing_rod":
+        return "NEEDED TO FISH"
     if item.id == "fine_pole":
         return "A BETTER FISHING POLE"
     return "MATERIAL"
@@ -254,13 +266,12 @@ def bag_screen(db, world, player: int, selected: int) -> str | None:
         put(cells, 10, 0, item_summary(world, item) if item else "", GREEN)
     else:
         put(cells, 9, 0, "EMPTY", WHITE)
-    silver = silver_of(db, character_id)
-    right = f"PAGE {first // BAG_SLOTS + 1}/2" if pages > 1 else (f"{silver} SILVER" if silver else "")
+    right = f"PAGE {first // BAG_SLOTS + 1}/2" if pages > 1 else coins(copper_of(db, character_id)).upper()
     title = f"~{YELLOW}BAG~{WHITE}{right:>17}"
     page_ids = "|".join(item_id for item_id, _ in stacks[first:first + BAG_SLOTS])
     version = chr(48 + (sum(map(ord, page_ids)) + first) % 17)  # "0"-"@": bag art
     header = f"Wd{chr(48 + pages * BAG_SLOTS)}4{version}"
-    return pack(header, [title] + grid_rows(cells) + [f"~{RED}ENTER:OPEN CLR:BACK"])
+    return pack(header, [title] + grid_rows(cells) + [""])
 
 
 def options_page(title: str, lines: list[tuple[str, int]], options: list[tuple[str, str]],
@@ -281,7 +292,7 @@ def bag_item(db, world, character_id: int, stacks, slot: int, selected: int) -> 
     item_id, quantity = stacks[slot]
     item = world.items.get(item_id)
     if item is None:
-        return detail_page("BAG", [(clean(item_id), WHITE)], "CLEAR:BACK")
+        return detail_page("BAG", [(clean(item_id), WHITE)], "")
     wearable = gear.gear_item(world, item_id)
     if wearable is not None:
         lines = describe(world, wearable)[:5]
@@ -289,10 +300,10 @@ def bag_item(db, world, character_id: int, stacks, slot: int, selected: int) -> 
     else:
         lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
         lines += [((item.rarity or "common").upper(), WHITE), (item_summary(world, item), GREEN)]
-        options = [("USE", chr(48 + SCREEN_USE))] if getattr(item, "heal_amount", 0) else []
+        options = [("USE", chr(48 + SCREEN_USE))] if restores(item) else []
     lines.append((f"YOU HAVE {quantity}", WHITE))
     options.append(("DESTROY", chr(48 + SCREEN_DESTROY_ASK)))
-    return options_page("BAG", lines, options, selected, "ENTER:OK CLR:BACK")
+    return options_page("BAG", lines, options, selected, "")
 
 
 def bag_action(db, world, player: int, character_id: int, stacks, screen: int, slot: int) -> str:
@@ -304,15 +315,15 @@ def bag_action(db, world, player: int, character_id: int, stacks, screen: int, s
         count = f"ALL {quantity} " if quantity > 1 else ""
         return options_page("DESTROY", [(f"DESTROY {count}", WHITE), (name[:19] + "?", WHITE), ("", WHITE),
                                         ("IT CANNOT BE UNDONE.", WHITE)],
-                            [("DESTROY", chr(48 + SCREEN_DESTROY))], 0, "ENTER:YES CLR:NO")
+                            [("DESTROY", chr(48 + SCREEN_DESTROY))], 0, "")
     if screen == SCREEN_DESTROY:
         db.execute("DELETE FROM character_inventory WHERE character_id = %s AND item_id = %s",
                    (character_id, item_id))
-        return detail_page("BAG", [("DESTROYED", WHITE), (name, WHITE)], "CLEAR:BACK")
+        return detail_page("BAG", [("DESTROYED", WHITE), (name, WHITE)], "")
     handle = db.execute("SELECT handle FROM character_inventory WHERE character_id = %s AND item_id = %s",
                         (character_id, item_id)).fetchone()[0]
     message = inventory.act_on_stack(db, world, player, handle, True)
-    return detail_page("BAG", [(name, WHITE), ("", WHITE), (message.upper()[:20], GREEN)], "CLEAR:BACK")
+    return detail_page("BAG", [(name, WHITE), ("", WHITE), (message.upper()[:20], GREEN)], "")
 
 
 def active_hero(db, player: int):
@@ -340,7 +351,7 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
         selected = min(selected, 7)
         rows = [title_row(page, count)] + grid_rows(gear_cells(world, equipped, selected))
         reply = pack(f"W{count}82{gear.art_version(world, equipped)}",
-                     rows + [f"~{RED}DISC:SLOT ENTER:VIEW"])
+                     rows + [""])
         return reply
     if page == 1:
         boosted = {stat for stat in extra if stat in dict(ATTRIBUTE_ROWS).values()}
@@ -364,16 +375,18 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
             body = [stat_row("POINTS TO SPEND", str(max(sheet["level"] - 1 - sum(spent), 0)), GREEN), ""]
             body += [stat_row(name, str(n)) for name, n in zip(tree.paths, spent)]
             body += ["", f"~{WHITE}EACH LEVEL-UP GIVES", f"~{WHITE}ONE TALENT POINT."]
-            items, target, footer = 1, "8", f"~{RED}L/R:PAGE ENTER:TREE"
+            items, target, footer = 1, "8", ""
     elif page == 4:
         body = moves_rows(world, sheet["hero_class"], fishing_level)
     elif page == 0:
         body = summary_rows(sheet, hero_class)
+    elif page == 7:
+        body = tools_rows(db, world, character_id)
     else:
         stacks = bag(db, character_id)
         items = min(len(stacks), 9)
         if items:
-            target, footer = "4", f"~{RED}DISC:PICK ENTER:VIEW"
+            target, footer = "4", ""
         body = inventory_rows(world, stacks, min(selected, items - 1))
     body = body[:9]
     while True:
@@ -382,6 +395,14 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
         if len(reply) <= 255 or not body:
             return reply
         body = body[:-1]  # The cartridge reads at most 255 bytes.
+
+
+def tools_rows(db, world, character_id: int) -> list[str]:
+    """The TOOLS page: dedicated slots that never use the bag."""
+    light = world.items[tools.tool_in(db, character_id, "light")]
+    spaces = "SPACE" if light.light_radius == 1 else "SPACES"
+    return [f"~{GREEN}LIGHT", f"~{WHITE} {clean(light.name)[:19]}", f"~{WHITE} LIGHTS {light.light_radius} {spaces}",
+            "", f"~{WHITE}BETTER LIGHTS COME", f"~{WHITE}FROM VENDORS, QUESTS", f"~{WHITE}AND DROPS."]
 
 
 def pack(header: str, rows: list[str]) -> str:
@@ -434,19 +455,19 @@ def item_screen(db, world, player: int, screen: int, page: int, selected: int = 
         name = gear.remove_item(db, character_id, page)
         item = world.items.get(name)
         return detail_page(gear.SLOT_NAMES[page], [("REMOVED", WHITE), (clean(item.name if item else name), WHITE),
-                                                   ("", WHITE), ("IT IS IN YOUR BAG.", WHITE)], "CLEAR:BACK")
+                                                   ("", WHITE), ("IT IS IN YOUR BAG.", WHITE)], "")
     if screen in (2, 3):
         slot = min(page, 7)
         item = gear.gear_item(world, equipped[slot][0]) if slot in equipped else None
         if item is None:
             return detail_page(gear.SLOT_NAMES[slot], [("NOTHING EQUIPPED", WHITE), ("", WHITE),
                                                        ("EQUIP GEAR FROM", WHITE), ("YOUR BAG (PAGE 7).", WHITE)],
-                               "CLEAR:BACK")
+                               "")
         return detail_page(gear.SLOT_NAMES[slot], describe(world, item, equipped[slot][1]),
-                           "ENTER:OFF CLR:BACK", "3")
+                           "", "3")
     stacks = bag(db, character_id)
     if page >= len(stacks):
-        return detail_page("BAG", [("THAT SPACE IS EMPTY", WHITE)], "CLEAR:BACK")
+        return detail_page("BAG", [("THAT SPACE IS EMPTY", WHITE)], "")
     if screen in (SCREEN_USE, SCREEN_DESTROY_ASK, SCREEN_DESTROY):
         return bag_action(db, world, player, character_id, stacks, screen, page)
     if screen == 4:
@@ -457,16 +478,16 @@ def item_screen(db, world, player: int, screen: int, page: int, selected: int = 
     if screen == 5 and wearable is not None:
         slot = gear.equip_item(db, wearable, character_id, item_id, equipped)
         return detail_page(gear.SLOT_NAMES[slot], [("EQUIPPED", WHITE), (clean(wearable.name), WHITE)],
-                           "CLEAR:BACK")
+                           "")
     if item is None:
-        return detail_page("BAG", [(clean(item_id), WHITE)], "CLEAR:BACK")
+        return detail_page("BAG", [(clean(item_id), WHITE)], "")
     if wearable is not None:
         return detail_page(wearable.slot.upper(), describe(world, wearable)
-                           + [("", WHITE), (f"YOU HAVE {quantity}", WHITE)], "ENTER:EQUIP CLR:BACK", "5")
+                           + [("", WHITE), (f"YOU HAVE {quantity}", WHITE)], "", "5")
     lines = [(line, min(gear.RARITY_COLOR[item.rarity], WHITE)) for line in textwrap.wrap(clean(item.name), 20)[:2]]
     lines += [((item.rarity or "common").upper(), WHITE), ("", WHITE), (f"YOU HAVE {quantity}", WHITE)]
-    if hasattr(item, "heal_amount"):
-        lines.append((f"HEALS {item.heal_amount}", GREEN))
+    if restores(item):
+        lines.append((restores(item), GREEN))
     return detail_page("BAG", lines, "USE IT FROM KEY 9")
 
 
@@ -485,7 +506,7 @@ def talent_screen(db, world, player: int, page: int, selected: int) -> str | Non
     name = ("Warrior", "Priest", "Mage")[hero_class]
     tree = talents.tree_of(world, name)
     if tree is None:
-        return detail_page("TALENTS", [("NO TALENT TREE YET", WHITE)], "CLEAR:BACK")
+        return detail_page("TALENTS", [("NO TALENT TREE YET", WHITE)], "")
     ranks = talents.learned(db, character_id)
     points = level - 1 - sum(ranks.values())  # one point per level-up
     by_box = talents.boxes(tree)
@@ -528,7 +549,7 @@ def talent_screen(db, world, player: int, page: int, selected: int) -> str | Non
     count = chr(48 + talents.PATHS * talents.TIERS)
     header = f"W{chr(64 + talents.PATHS)}{count}-{talents.ART_VERSION.get(name.lower(), '-')}"
     while True:
-        reply = pack(header, [title] + grid_rows(cells) + [f"~{RED}ENTER:LEARN CLR:BACK"])
+        reply = pack(header, [title] + grid_rows(cells) + [""])
         text = [key for key in cells if key[1] >= 9]
         if len(reply) <= 255 or not text:
             return reply
@@ -558,7 +579,7 @@ def chapter_screen(db, player: int, page: int, selected: int) -> str | None:
                              f"LV {chapters.effective_level(level, chapter)}", color).replace(f"~{WHITE}", f"~{color}", 1))
     rows += ["", f"~{WHITE}{clean(name)}"]
     rows = rows[:11]
-    return pack(f"W1{len(shown)}*-", rows + [""] * (11 - len(rows)) + [f"~{RED}DISC:PICK ENTER:GO"])
+    return pack(f"W1{len(shown)}*-", rows + [""] * (11 - len(rows)) + [""])
 
 
 PARTY_INK = (1, 2, 7)  # blue, red, white by party position
@@ -575,39 +596,70 @@ def room_heroes(db, player: int) -> list[tuple[int, str]]:
                          ORDER BY c.name LIMIT 8""", (player, time.time() - 10, player, player)).fetchall()
 
 
+def online_pings(db) -> dict[int, str]:
+    """character id -> the online hero's last round trip in ms (party screen)."""
+    rows = db.execute("""SELECT c.character_id, r.ping_frames FROM room_presence r
+                         JOIN characters c ON c.player_id = r.player_id AND c.active
+                         WHERE r.last_seen > %s""", (time.time() - 10,)).fetchall()
+    return {cid: social.ping_text(frames) for cid, frames in rows}
+
+
 def party_screen(db, player: int, screen: int, page: int, selected: int) -> str | None:
+    """Screen 6, two tabs (Left/Right): page 0 YOUR PARTY (members with ping,
+    REMOVE NAME for the leader, LEAVE PARTY), page 1 INVITE (the other heroes
+    in the room who aren't in your party, with ping). Screen 7 invites the
+    picked hero; screen 14 removes the picked member or leaves."""
     row = active_hero(db, player)
     if row is None:
         return None
     character_id = row[0]
-    heroes = room_heroes(db, player)
     members = social.party_of(db, character_id)
+    member_ids = {cid for _, cid in members}
+    heroes = [(cid, name) for cid, name in room_heroes(db, player) if cid not in member_ids]
+    others = [cid for _, cid in members if cid != character_id]
+    leader = bool(members) and members[0][1] == character_id
     if screen == 7:
         if page < len(heroes):
             status = social.invite(db, character_id, heroes[page][0])
             lines = [(status, WHITE), ("", WHITE), (heroes[page][1], WHITE)]
+        else:
+            lines = [("NOBODY TO INVITE", WHITE)]
+        return detail_page("INVITE", lines, "")
+    names = dict(db.execute("SELECT character_id, name FROM characters WHERE character_id = ANY(%s)",
+                            ([c for _, c in members],)).fetchall()) if members else {}
+    removable = others if leader else []
+    if screen == 14:
+        if page < len(removable):
+            social.leave(db, removable[page])
+            lines = [("REMOVED", WHITE), ("", WHITE), (names[removable[page]], WHITE)]
         elif members:
             social.leave(db, character_id)
             lines = [("YOU LEFT THE PARTY", WHITE)]
         else:
-            lines = [("NOBODY TO INVITE", WHITE)]
-        return detail_page("PARTY", lines, "CLEAR:BACK")
-    rows = [f"~{YELLOW}PARTY", ""]
-    names = dict(db.execute("SELECT character_id, name FROM characters WHERE character_id = ANY(%s)",
-                            ([c for _, c in members],)).fetchall()) if members else {}
-    for position, member in members:
-        rows.append(f"~{PARTY_INK[position]}{clean(names[member])[:20]}")
-    if not members:
-        rows.append(f"~{WHITE}NOT IN A PARTY")
-    rows.append("")
-    choices = [f"INVITE {clean(name)}"[:19] for _, name in heroes]
-    if members:
-        choices.append("LEAVE PARTY")
-    if not choices:
-        rows.append(f"~{WHITE}NOBODY ELSE IS HERE")
+            lines = [("NOT IN A PARTY", WHITE)]
+        return detail_page("YOUR PARTY", lines, "")
+    page %= 2
+    pings = online_pings(db)
+    rows = [f"~{YELLOW}{'YOUR PARTY' if page == 0 else 'INVITE':<16}PING", ""]
+    if page == 0:
+        for position, member in members:
+            rows.append(f"~{PARTY_INK[position]}{clean(names[member])[:15]:<15} {pings.get(member, '--'):>4}")
+        if not members:
+            rows.append(f"~{WHITE}NOT IN A PARTY")
+        rows.append("")
+        choices = [f"REMOVE {clean(names[cid])}"[:19] for cid in removable]
+        if members:
+            choices.append("LEAVE PARTY")
+        target = chr(48 + 14)
+    else:
+        choices = [f"{clean(name)[:14]:<14} {pings.get(cid, '--'):>4}"[:19] for cid, name in heroes]
+        if not choices:
+            rows.append(f"~{WHITE}NOBODY ELSE IS HERE")
+        target = "7"
     selected = min(selected, max(len(choices) - 1, 0))
     for i, choice in enumerate(choices):
         rows.append(f"~{YELLOW}>{choice}" if i == selected else f"~{WHITE} {choice}")
-    rows = rows[:11]
-    target = "7" if choices else "-"
-    return pack(f"W1{min(len(choices), 9)}{target}-", rows + [""] * (11 - len(rows)) + [f"~{RED}DISC:PICK ENTER:OK"])
+    rows = rows[:10] + [""] * (10 - len(rows[:10]))
+    me = pings.get(character_id, "--")
+    rows.append(f"~{GREEN}YOU {me}MS SRV {social.server_ms()}MS"[:22])
+    return pack(f"W2{min(len(choices), 9)}{target if choices else '-'}-", rows + [""])

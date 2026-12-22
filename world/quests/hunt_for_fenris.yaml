@@ -11,10 +11,8 @@ objectives:
     count: 1
 turn_in_npc_id: bash
 rewards:
-  gold: 0
+  copper: 200
   experience: 500
   items:
-    - item_id: silver
-      quantity: 2
     - item_id: gray_pants
       quantity: 1

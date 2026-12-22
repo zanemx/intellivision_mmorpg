@@ -47,6 +47,10 @@ anything that crosses the network.
 - Run realm integration tests against a new, disposable PostgreSQL database.
   Point `INTV_DATABASE_URL` at it, run `server/migrate.py`, then set
   `PARALELLIA_TEST_DATABASE=1` before running the tests from `server/`.
+- Every pull request that changes the ROM raises the patch number of `@@version`
+  in `show_splash` (v0.2.1 → v0.2.2). Raise the minor or major number only
+  when Caleb or Roger asks. Tell Caleb the new version so he can check the
+  splash screen.
 - After editing `client/source/*.bas` or a cartridge sprite PNG, rebuild with `tools/build_rom.py`
   (never by calling IntyBASIC directly) and commit the new
   `client/intv-fujinet-controller.bin` and `.cfg` together.
@@ -105,10 +109,34 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now: about 10 words at $5000, 870 at $A000 (after the DATA_RETURN data), 15
-  at $C040, 320 at $D000 and 80 at $F000. New code goes in page 1 of the $7000
-  window (`ASM ORG $7000:1`, about 1,900 words free; quick chat, parties and
-  the server-composed screen viewer live there). The startup switches that page in by writing $7A51 to $7FFF
+  now (v0.2.17): about 230 words at $5000, 300 at $A000 (after the DATA_RETURN data), 13
+  at $C040, 80 at $D000, 95 at $F000 and 66 in page 1. JLP RAM has about 12 words
+  left: check the last `var_`/`array_` address in the listing stays below $9C00. New world code can go at
+  $5000 or in page 1; new pre-game screens in page 3; anything else in its own
+  page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
+  the server-composed screen viewer) is switched in at startup by writing $7A51 to
+  $7FFF and stays in during play. Page 2 (`ASM ORG $7000:2`, about 3,400 words
+  free) holds the intro story: `story_entry` writes $7A52 before `GOTO story`, and
+  the story leaves through `story_exit`, unpaged code that writes $7A53. The
+  story plays once per FujiNet device after connecting (AppKey 4, `STORY_KEY`):
+  `characters` jumps to `story_entry` (unpaged, writes $7A52) the first time,
+  and `story_exit` returns to `story_seen` in page 3, or to `find_server` after
+  REPLAY INTRODUCTION. Page 3
+  (`ASM ORG $7000:3`, about 800 words free) holds the title screen (its big
+  letters use GRAM 26-38 and 43-61, free until the menus and world redefine them), finding a realm, connecting,
+  the character list and hero creation: every `GOTO` into it from unpaged code
+  writes $7A53 first, and it leaves only through `slot_screen` ($F000), which
+  writes $7A51 so the world and the slot screen's viewer run with page 1.
+  Page 4 (`ASM ORG $7000:4`, about 3,000 words free) holds torch light, the
+  combat poll's query and fishing text. It is switched in only by small calls
+  in unpaged code (`light_block`, `light_check`, `mix_light`, `append_fight`,
+  `fish_text`) that write $7A54, call the page-4 procedure and write $7A51
+  back. Page-4 code must not draw (draw_cell reaches `spirit_gray` in page 1)
+  and asks for a relight through `#relight_due`. Put new code that needs no
+  page-1 procedure there behind the same kind of call.
+  Code in a page may call unpaged procedures but never another page, and never
+  switches its own page (the next instruction would come from the new page).
+  The startup write of $7A51 happens
   before anything probes $7000, so the EXEC never sees an empty $7000; keep
   that write ahead of `MODE`. It works in jzIntv. Real FujiNet cartridge
   hardware isn't available yet; keep developing as if bank switching and the
@@ -128,13 +156,17 @@ Text color tells players what it is. Follow this on every screen:
   press can return a partial code that looks like the disc or a side button.
 - Map screens alternate black and the room's `area_ground` color. The $2000
   bit advances the color stack at each light boundary, including across rows.
-  The status row and the H/E gauges stay on black. Update map artwork through
+  The status row and your health and energy bars (cells 1-4 and 15-18) stay
+  on black. The bars, yours and the party's, share GRAM 26-29
+  (2-pixel steps); 30-33 are free in the world. Update map artwork through
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
+  The bottom row is also the XP bar: `show_card` draws the first `#xp_cells`
+  (from the sheet's `XP n / m`) of cells 200–219 in blue on every lighting plane.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
-- 8 hardware sprites (0 your hero, 1–2 party members, 6 the chat "!", 7 bolt or body; other heroes are cards), 64 GRAM cards (all in use: 26–38 are redefined while
+- 8 hardware sprites (0 your hero, always a sprite so it can face left or right (Y bit $0400), 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
   in the world, so menu art lives at 39 and up; in the world 53–58 are the
-  eyes, 59–62 the drawbridge and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+  eyes, 59–62 per-room art (inn, Graveyard, drawbridge; in the forest and lake rooms, areas 4–9, the rock mound and honeyweed) and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.

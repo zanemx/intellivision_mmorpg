@@ -5,4 +5,4 @@ objectives:
     map_id: training_grounds
     count: 1
 turn_in_npc_id: drillmaster
-rewards: {gold: 10, experience: 20}
+rewards: {copper: 50, experience: 20}

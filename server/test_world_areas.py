@@ -7,6 +7,49 @@ from world_data.initialization import initialize_world
 
 
 class RomAreasTest(unittest.TestCase):
+    def test_copper_bell_inn(self):
+        world = initialize_world()
+        areas = build_areas(world)
+        room = world.maps["copper_bell_inn"]
+        inn = areas[12]
+        self.assertEqual(inn.map_id, room.id)
+        self.assertFalse(world.zones[room.zone_id].rules.combat_allowed)
+        self.assertEqual(inn.innkeeper.id, "innkeeper_branst")
+        self.assertEqual(inn.npcs[9, 5], inn.innkeeper)
+        # The cartridge draws a five-card ridge and stoop, with wider eaves.
+        village = areas[3]
+        self.assertEqual([row[11:18] for row in village.layout.rows[1:5]],
+                         [".#####.", "#######", "###d###", ".##:##."])
+        self.assertTrue(village.layout.walkable(14 * CARD, 4 * CARD))
+        self.assertTrue(all(village.layout.walkable(x * CARD, 5 * CARD) for x in range(11, 19)))
+        village_floor = {(x // CARD, y // CARD) for x, y in village.spawns}
+        self.assertEqual(set(paths((14, 4), village_floor, set())), village_floor)
+        for source, gate, destination, arrival in (
+            (3, (14, 3), 12, (9, 9)),
+            (12, (9, 10), 3, (14, 4)),
+            (12, (17, 9), 13, (14, 1)),
+            (13, (14, 0), 12, (17, 8)),
+        ):
+            link = areas[source].exit_at(*(v * CARD for v in gate))
+            self.assertEqual((link.area, link.arrival), (destination, tuple(v * CARD for v in arrival)))
+        floor = {(x // CARD, y // CARD) for x, y in inn.spawns}
+        self.assertNotIn((9, 5), floor)
+        home = room.spawn_points["home"]
+        self.assertIn((home.x, home.y), floor)
+        self.assertIn((9, 6), floor)  # Speak to Branst from the center aisle.
+        self.assertIn((17, 8), floor)
+        self.assertEqual(set(paths((9, 9), floor, set())), floor)
+        cellar = areas[13]
+        self.assertEqual(cellar.map_id, "copper_bell_basement")
+        basement = world.maps[cellar.map_id]
+        self.assertTrue(world.zones[basement.zone_id].rules.combat_allowed)
+        rats, = basement.monster_spawns
+        self.assertEqual(rats.monster_id, "cellar_rat")
+        self.assertEqual(len({(p.x, p.y) for p in rats.positions}), 5)
+        self.assertIsNone(cellar.innkeeper)
+        floor = {(x // CARD, y // CARD) for x, y in cellar.spawns}
+        self.assertEqual(set(paths((14, 1), floor, set())), floor)
+
     def test_npc_blocks_intermediate_steps_and_spawns(self):
         # The only route between these open cards goes through the NPC.
         alley = GameMap(("#" * 20, "#S.." + "#" * 16, "#" * 20) + ("#" * 20,) * 8, frozenset({(2, 1)}))
@@ -70,9 +113,21 @@ class RomAreasTest(unittest.TestCase):
                          [("grobers_wolf", 18, 5)])
         self.assertTrue(areas[5].layout.walkable(48, 48))  # Shore at the end of the trail.
         self.assertFalse(areas[5].layout.walkable(56, 48))  # First water tile.
-        for map_id in ("grobers_lake", "finkeep_courtyard"):
-            room = world.maps[map_id]
-            for y, row in enumerate(room.terrain):
-                for x, tile in enumerate(row):
-                    self.assertEqual(room.is_fishable(x, y),
-                                     map_id == "grobers_lake" and tile == "~")
+
+    def test_water_sizes_follow_the_live_terrain_and_bridge(self):
+        areas = build_areas(initialize_world())
+        for area in areas.values():
+            for phase in ("D", "N"):
+                room = area.for_phase(phase)
+                objects = [code for pair in room.objects_packet[2:] for code in divmod(ord(pair) - 33, 9)]
+                water = {(x, y) for y, row in enumerate(room.layout.rows) for x, tile in enumerate(row)
+                         if tile == "~"}
+                self.assertEqual(set(room.layout.water_sizes), water)
+                self.assertTrue(all(objects[y * 20 + x] == 8 for x, y in water))
+        self.assertEqual(set(areas[1].layout.water_sizes.values()), {15})
+        self.assertEqual(set(areas[1].night.layout.water_sizes.values()), {32})
+        self.assertNotIn((9, 8), areas[1].layout.water_sizes)
+        self.assertEqual(areas[1].night.layout.water_sizes[9, 8], 32)
+        self.assertNotIn((9, 9), areas[1].night.layout.water_sizes)
+        self.assertEqual(GameMap(("~~..", "..~.", "~.~~")).water_sizes,
+                         {(0, 0): 2, (1, 0): 2, (2, 1): 3, (2, 2): 3, (3, 2): 3, (0, 2): 1})

@@ -3,7 +3,7 @@
 from .base import WorldDefinition
 from .character_class import CharacterClassDefinition
 from .dialogue import DialogueDefinition
-from .item import ArmorDefinition, ConsumableDefinition, ItemDefinition, WeaponDefinition
+from .item import ArmorDefinition, ConsumableDefinition, ItemDefinition, ToolDefinition, WeaponDefinition
 from .loot_table import LootTableDefinition
 from .map import MapDefinition
 from .monster import MonsterDefinition
@@ -17,6 +17,7 @@ __all__ = [
     "ArmorDefinition",
     "CharacterClassDefinition",
     "ConsumableDefinition",
+    "ToolDefinition",
     "DialogueDefinition",
     "ItemDefinition",
     "LootTableDefinition",

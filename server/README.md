@@ -55,7 +55,7 @@ An explicit path takes precedence over `WORLD_PATH`.
    [authoring guide](../world/README.md#add-a-definition) and run its
    [offline validation command](../world/README.md#validating-world-relationships).
 2. Restart the local FastAPI process with the intended `WORLD_PATH`. Check
-   `GET /readyz`, then open `/dashboard` to see numbered maps and gate
+   `GET /readyz`, then sign in at `/dashboard#overview` to see numbered maps and gate
    connections. The atlas reads the same areas as the game.
 3. Point the ROM at that server and re-enter the area. For a new room, walk
    the outbound and return gates. For new artwork, use the [rebuilt cartridge](../client/README.md#add-or-update-sprite-artwork).
@@ -151,17 +151,24 @@ Open Claude Code in the repo and paste:
 The FastAPI process and the FujiNet adapter are separate. Starting one does
 not start the other.
 
-## Public realm dashboard
+## Realm dashboard
 
 FastAPI serves the React dashboard and its Press Start 2P font at `/dashboard`.
-**Overview** polls `GET /v1/dashboard` every five seconds. The roster counts active heroes across every area using the same ten-second
+Visitors can read **Lore** at `#lore` or `#lore/<chapter>` and browse **Armory**.
+The readings are in `dashboard/src/lore.mjs`. Rebuild the bundle after editing.
+All other tabs require a staff account. The server checks access to the snapshot
+and each private resource, including the backlog, reports and screenshots.
+Only explicitly listed shared assets are public. Files committed to a public
+repository are still public there. Keep sensitive material out of the repository.
+
+For staff, **Overview** polls `GET /v1/dashboard` every five seconds. The roster counts active heroes across every area using the same ten-second
 activity window as the ROM. The atlas shows each area and its gate connections together. Select a
 hero in the roster to highlight their position as they move across rooms. **Last Git restart** shows
 elapsed time and links to the deployed commit. Hover over the time for the
 exact UTC timestamp. A deployment publishes its restart record after readiness
 succeeds. An ordinary service restart preserves the previous deployment time.
 
-**Database** fetches a collection only when opened. The read-only endpoint is
+**Database** requires Admin or Owner and fetches a collection only when opened. The read-only endpoint is
 `GET /v1/dashboard/database/{collection}?page=1`. Pages start at 1 and contain
 up to ten rows. The supported collection names are `characters`, `profiles`,
 `positions`, `colors`, `presence`, and `migrations`. Character rows expand to
@@ -175,6 +182,55 @@ commit the updated bundle alongside the source:
 npm ci
 npm run build
 ```
+
+## Dashboard staff access
+
+Create a Google OAuth web client with the exact HTTPS dashboard origin as an
+authorized JavaScript origin. Set `INTV_GOOGLE_CLIENT_ID` to its public client ID
+and `INTV_DASHBOARD_OWNER_EMAIL` to the initial Gmail or Workspace email in
+the realm service and migration environment. No client secret is used. Run
+`python migrate.py` before starting the API. The migration seeds one owner
+only when none exists. Changing the setting later does not transfer ownership.
+The reverse proxy must preserve Host and forward the HTTPS scheme.
+
+Sign in at `/dashboard#sign-in`. Under **Staff**, the Owner can add an email or
+change its role with **Save access**, revoke access and review recent activity.
+For Google apps in Testing, also add the account under Google Auth Platform →
+Audience → Test users if required. The first verified login links the Google
+account ID to that address. Role changes terminate the affected sessions.
+Moderators can read Overview, Features, Playtesting and Analytics. Admins and the Owner can also read Database
+and manage Beta keys. Sessions expire after 15 minutes without an active private API
+request or eight hours total. Automatic snapshot polls and asset loads do not extend a session. Sign out before leaving a shared device.
+
+On installations without Google only, `INTV_BETA_ADMIN_SHA256` (the lowercase
+SHA-256 hex digest of a random administrator password) enables legacy Admin
+access. Google configuration disables both password login and bearer access.
+With neither setting, all private routes are disabled.
+
+## Beta keys
+
+Open `/dashboard#beta-keys` over HTTPS. Key values appear only after creation or
+regeneration. Check the tester list before retrying an interrupted request.
+Use `beta_keys.py --help` for the server CLI.
+
+## Analytics
+
+Open `/dashboard#analytics` as a signed-in staff member. It shows
+players online and active, play time and session length, day 1/7/30
+retention by the day players started, the new-player funnel, where players
+who stopped were (level, room, open quest), classes, time to each level,
+rooms, quests, the economy and every player. Data is recorded by database
+triggers (migration 037) and by combat for monster kills (migration 045).
+Kills count for the hero who lands the final hit. Days are counted in
+`INTV_ANALYTICS_TZ` (default `America/New_York`). Detailed events are kept
+for 180 days, then folded into daily totals; sessions and room time are kept.
+
+To host the [web player](../client/web/README.md) on the realm, build it
+with `python3 tools/build_web.py --realm https://your-realm.example`.
+Publish only the contents of `build/lelia-play/` to a dedicated directory
+readable by the API. Set `INTV_WEB_PLAYER_DIR` to its absolute path and
+restart. The player is served at `/v1/web/`. Update the static files separately
+when the cartridge or web client changes.
 
 ## Allendrial operations
 
@@ -217,7 +273,7 @@ cat ~/.local/share/paralellia/deployed
 ```
 
 
-While any dashboard tab is open, in-page notifications announce new registrations,
+While staff are signed in, in-page notifications announce new registrations,
 characters entering the room, and server restarts. The first snapshot sets the
-baseline. Subsequent five-second polls compare a rolling window of 128 public
+baseline. Subsequent five-second polls compare a rolling window of 128 recent
 game events and the running service instance. Registrations are anonymous.

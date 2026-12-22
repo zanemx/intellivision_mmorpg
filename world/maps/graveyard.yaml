@@ -4,7 +4,9 @@ zone_id: starting_village
 area_id: 6
 
 # West of the village. Defeated heroes rise here as spirits and walk back to
-# their bodies. The headstones are walls.
+# their bodies, or ask the Angel of Rest to return them to life here. The
+# headstones are walls; the cartridge draws them as gravestones, crosses and
+# four statues.
 terrain:
   - "####################"
   - "#T................T#"

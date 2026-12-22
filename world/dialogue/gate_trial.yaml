@@ -11,14 +11,41 @@ offer:
     decline: "Maybe later."
 active:
   lines:
-    - "Use 2/4/6/8 to hit"
-    - "a dummy. Return when"
-    - "it falls."
+    - "Stand next to a"
+    - "dummy, press and"
+    - "hold the top fire"
+    - "button, push the"
+    - "direction to attack."
+    - "North, South, East,"
+    - "West."
   class_lines:
     warrior:
-      - "Stand by a dummy and"
-      - "press 8 to attack."
-      - "Return when it falls"
+      - "Stand next to a"
+      - "dummy, press and"
+      - "hold the top fire"
+      - "button, push the"
+      - "direction to attack."
+      - "North, South, East,"
+      - "West."
+    priest:
+      - "Be within range of"
+      - "your attack spell,"
+      - "hold the fire button"
+      - "while pressing the"
+      - "direction you want"
+      - "to cast your shadow"
+      - "or holy spell."
+      - "North, South, East,"
+      - "West."
+    mage:
+      - "Be within range of"
+      - "your attack spell,"
+      - "hold the fire button"
+      - "while pressing the"
+      - "direction you want"
+      - "to cast your ice or"
+      - "fire spell. North,"
+      - "South, East, West."
 turn_in:
   lines:
     - "Well struck! Take"

@@ -76,6 +76,51 @@ def leave(db, character_id: int) -> None:
         db.execute("DELETE FROM parties WHERE party_id = %s", (row[0],))
 
 
+# The realm's average time to answer a room poll, in milliseconds (moving
+# average over recent polls, this process only).
+_server_ms = [0.0]
+
+
+def server_time(ms: float) -> None:
+    _server_ms[0] = ms if not _server_ms[0] else _server_ms[0] * 0.95 + ms * 0.05
+
+
+def server_ms() -> int:
+    return round(_server_ms[0])
+
+
+def ping_text(frames) -> str:
+    """A cartridge round trip in milliseconds (60 frames a second), or --."""
+    return "--" if frames is None else str(round(frames * 1000 / 60))
+
+
+def tenths(value: int) -> str:
+    """0 only at zero; 1 up to 10 points; 9 from 81 to full."""
+    return str(min(9, -(-max(0, value) // 10)))
+
+
+def party_block(db, character_id: int, full: bool = False, wide: bool = False) -> tuple[str, list[int]]:
+    """`%`, a count and, per other party member wherever it is: its position,
+    the first two letters of its name and its health and energy in tenths
+    (`full`: `$` instead of `%` and three right-aligned characters each;
+    `wide` as well: `#` and the first six letters of the name); with the
+    members' character ids in that order."""
+    rows = db.execute("""SELECT m.position, c.name,
+                                CASE WHEN c.corpse_area IS NULL THEN c.health ELSE 0 END, c.energy,
+                                c.character_id
+                         FROM party_members m
+                         JOIN party_members me ON me.party_id = m.party_id
+                         JOIN characters c ON c.character_id = m.character_id
+                         WHERE me.character_id = %s AND m.character_id <> %s
+                         ORDER BY m.position LIMIT 2""", (character_id, character_id)).fetchall()
+    def value(points):
+        return f"{max(0, min(points, 999)):>3}" if full else tenths(points)
+    letters = 6 if wide else 2
+    return ("#" if wide else "$" if full else "%") + str(len(rows)) + "".join(
+        str(position) + (name.upper() + " " * letters)[:letters] + value(health) + value(energy)
+        for position, name, health, energy, _ in rows), [row[4] for row in rows]
+
+
 def social_block(db, character_id: int, roster) -> str:
     """The 8-byte block for a room reply. `roster` is [(slot, x, y, player id)]."""
     players = [pid for *_, pid in roster]

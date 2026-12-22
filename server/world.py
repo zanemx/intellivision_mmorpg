@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
+from functools import cached_property
 from types import MappingProxyType
 
 from world_data.registry import WorldRegistry
@@ -15,13 +16,28 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
-WOLF_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris"})
+COMBAT_MONSTER_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris", "cellar_rat"})
 
 
 @dataclass(frozen=True)
 class GameMap:
     rows: tuple[str, ...]
     npc_tiles: frozenset[tuple[int, int]] = frozenset()
+
+    @cached_property
+    def water_sizes(self) -> Mapping[tuple[int, int], int]:
+        """Number of connected water tiles at each cast target, per bridge phase."""
+        remaining = {(x, y) for y, row in enumerate(self.rows) for x, tile in enumerate(row) if tile == "~"}
+        sizes = {}
+        while remaining:
+            body = [remaining.pop()]
+            for x, y in body:
+                for neighbor in ((x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)):
+                    if neighbor in remaining:
+                        remaining.remove(neighbor)
+                        body.append(neighbor)
+            sizes.update(dict.fromkeys(body, len(body)))
+        return MappingProxyType(sizes)
 
     def walkable(self, x: int, y: int) -> bool:
         """True when every tile under the hero's 5x7 box can be walked on."""
@@ -84,11 +100,19 @@ class Area:
     npcs: Mapping[tuple[int, int], NpcDefinition]
     dummy_tiles: frozenset[tuple[int, int]]
     fishing_bonuses: Mapping[tuple[int, int], int]
+    # The same packets without spirit healers, for the living: only spirits
+    # see the Angel of Rest, and the living walk through her tile.
+    living_figure_packet: str | None = None
+    living_objects_packet: str | None = None
 
     night: "Area | None" = None
 
     def for_phase(self, phase: str) -> "Area":
         return self.night if phase == "N" and self.night else self
+
+    @property
+    def innkeeper(self) -> NpcDefinition | None:
+        return next((npc for npc in self.npcs.values() if npc.role == "innkeeper"), None)
 
     def exit_at(self, x: int, y: int) -> Exit | None:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
@@ -109,6 +133,7 @@ START_AREA_ID = 1  # Shared by saved positions and the original training room ro
 _FIGURES = MappingProxyType({
     "assets/sprites/npcs/village_elder.png": 1,
     "assets/sprites/monsters/forest_wolf.png": 2,
+    "assets/sprites/monsters/cellar_rat.png": 2,
     "assets/sprites/classes/warrior.png": 3,
 })
 
@@ -140,25 +165,20 @@ def _terrain_packet(area_id, rows):
     return _pack_cards(area_id, [PALETTE.index(tile) for tile in "".join(rows).replace("S", ":")])
 
 
-def _drawbridge(area_id, area, terrain, objects):
+def _drawbridge(area_id, area, terrain):
     # The south end of each span hinges up between the stone piers.
     night = [list(row) for row in terrain]
-    raised = objects.copy()
     for y, row in enumerate(terrain):
         for x, tile in enumerate(row):
             if tile != "B":
                 continue
-            cell = y * COLUMNS + x
-            objects[cell] = 8
             if y + 1 < ROWS and terrain[y + 1][x] == "B":
                 night[y][x] = "~"
             else:
                 night[y][x] = "#"
-                raised[cell] = 8
     layout = GameMap(tuple("".join(row) for row in night), area.layout.npc_tiles)
-    closed = replace(area, layout=layout, packet=_terrain_packet(area_id, layout.rows),
-                     objects_packet=_pack_cards(area_id, raised))
-    return replace(area, objects_packet=_pack_cards(area_id, objects), night=closed)
+    closed = replace(area, layout=layout, packet=_terrain_packet(area_id, layout.rows))
+    return replace(area, night=closed)
 
 
 def build_areas(world: WorldRegistry) -> Areas:
@@ -171,13 +191,16 @@ def build_areas(world: WorldRegistry) -> Areas:
         fenris_count += sum(len(group.positions) for group in room.monster_spawns if group.monster_id == "fenris")
         if fenris_count > 1:
             raise ValueError(f"{room.id}: only one Fenris spawn is supported per realm")
-        # The ROM has 28 slots for living wolf coordinates.
-        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in WOLF_IDS) > 28:
-            raise ValueError(f"{room.id}: the combat roster supports at most 28 forest wolves")
+        # The ROM has 28 slots for living monster coordinates.
+        if sum(len(group.positions) for group in room.monster_spawns if group.monster_id in COMBAT_MONSTER_IDS) > 28:
+            raise ValueError(f"{room.id}: the combat roster supports at most 28 monsters")
         figures = _monster_tiles(world, room)
-        objects = [8 if room.is_fishable(cell % COLUMNS, cell // COLUMNS) else figure
-                   for cell, figure in enumerate(figures)]
+        # Code 8 marks fishing on water, planks on a path and a raised gate
+        # on a wall. The same packet covers both phases of the drawbridge.
+        objects = [8 if tile in "~B" else figure for tile, figure in zip("".join(room.terrain), figures)]
         npcs = {}
+        living_figures, living_objects = list(figures), list(objects)
+        spirit_only = set()
         for npc in world.npcs.values():
             if npc.map_id != room.id:
                 continue
@@ -192,7 +215,13 @@ def build_areas(world: WorldRegistry) -> Areas:
             if art:
                 figures[cell] = art
             objects[cell] = 4 + art
-        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs))
+            if npc.role == "spirit_healer":
+                spirit_only.add(tile)
+            else:
+                if art:
+                    living_figures[cell] = art
+                living_objects[cell] = 4 + art
+        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs) - spirit_only)
         bonuses = {(spot.at.x, spot.at.y): spot.bonus_percent for spot in room.fishing_spots}
         for x, y in bonuses:
             if not any(layout.walkable(col * CARD, row * CARD)
@@ -208,9 +237,11 @@ def build_areas(world: WorldRegistry) -> Areas:
         areas[room.area_id] = Area(room.id, room.name, layout, tuple(layout.spawn_points()),
                                    MappingProxyType(exits), _terrain_packet(room.area_id, layout.rows),
                                    _pack_cards(room.area_id, figures), _pack_cards(room.area_id, objects),
-                                   MappingProxyType(npcs), dummies, MappingProxyType(bonuses))
+                                   MappingProxyType(npcs), dummies, MappingProxyType(bonuses),
+                                   _pack_cards(room.area_id, living_figures) if spirit_only else None,
+                                   _pack_cards(room.area_id, living_objects) if spirit_only else None)
         if any("B" in row for row in room.terrain):
-            areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain, objects)
+            areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain)
     if START_AREA_ID not in areas:
         raise ValueError(f"World maps must define starting area_id {START_AREA_ID} for the ROM")
     if "training_grounds" in world.maps and areas[START_AREA_ID].map_id != "training_grounds":

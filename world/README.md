@@ -79,16 +79,32 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 ### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-opens for each hero who turns in The Gate Trial to Drillmaster Vale.
+opens for each hero who turns in The Gate Trial to Drillmaster Vale. The
+drawbridge ends at a south gate with no transition, so bumping it shows
+GATE CLOSED.
 It leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
 through the north doors to reach **Village Exterior** (area 3). Follow
 the village road north to **Forest Entrance** (area 4) in Wolf Forest.
 Each south gate takes the hero back to the preceding room. The forest's east
 gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
-heroes rise as spirits. Its east gate leads to the **Village Market**
+heroes rise as spirits and the Angel of Rest can return them to life. The
+cartridge draws its inner walls as headstones, crosses and four statues. Its east gate leads to the **Village Market**
 (area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
 (area 11), with the warrior, priest and mage trainers.
+The door under the bell in Village Exterior leads into
+[The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
+Its south door returns to the steps outside. The southeast stairs lead down
+to the [Copper Bell Basement](maps/copper_bell_basement.yaml) (area 13).
+The inn stays in the noncombat starting village. The basement has its own
+[combat zone](zones/copper_bell_basement.yaml) and five one-hit
+[Cellar Rats](monsters/cellar_rat.yaml). Each drops one copper and respawns
+after 60 seconds once its home tile is free. The cartridge uses the same
+GRAM card for rats in area 13 and wolves elsewhere.
+
+The cartridge and dashboard
+draw the inn over 24 village tiles, including the walkable step at (14, 4).
+Keep the facade art aligned with the terrain when changing that footprint.
 
 The north and west gates at Forest Entrance lead to **Pine Hollow** (area 7)
 and **Briarwood** (area 8). West from Pine Hollow or north from Briarwood
@@ -105,12 +121,17 @@ use two columns starting at an odd x coordinate so the rails face outward.
 In daylight the deck is walkable. At night the south end rises and the
 remaining tiles become water. Keep spawn points and NPCs off the deck.
 
-Set `fishing_loot_table_id` on a map to make its water tiles (`~`) fishable.
+All water tiles (`~`) are fishable, including water exposed by a raised bridge.
+Maps default to the [Grobers Lake table](loot_tables/grobers_lake.yaml).
+Set `fishing_loot_table_id` to stock a map with a different mix of fish.
 Create a named table under `loot_tables/` with one entry per species, each
 with quantity 1. The chances must total 100%. A successful cast draws exactly
 one entry. Set the fish item's `rarity` to `poor`, `common`, `uncommon`, `rare`, `epic` or
-`legendary` for its inventory color. See the [Grobers Lake table](loot_tables/grobers_lake.yaml).
-Maps using the older `fishable_water: true` flag alone award Lake Fish on a catch.
+`legendary` for its inventory color. The older `fishable_water` flag is ignored.
+The server counts water tiles connected by shared edges, separately for
+day and night. Grobers Lake's 53 tiles give the listed weights. For each
+rarity step above poor, multiply the weight by the cube root of
+`(connected water tiles / 53)`. Even a single water tile can yield a legendary fish.
 Set `fishing_chance_percent` on the map for the base chance of a bite (0–100,
 default 75). The loot table describes species odds after a bite. Bait and
 the Fine Pole improve both the bite chance and the relative weight of rarer fish.
@@ -130,6 +151,17 @@ This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
 percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
+A map can list `harvest_nodes`, each `{at: {x, y}, kind: copper_node}` or
+`kind: honeyweed`, on distinct walkable tiles off the gates. A monster with
+`skinnable: true` leaves its body where it died for five minutes. Heroes stand
+on a node or body and press a side button; until gathering professions exist,
+the realm tells them which training they need.
+
+Heroes must learn fishing from an NPC with `fishing_trainer: true` (**Learn
+fishing**, 10 copper). A quest with `requirements: {trained: [fishing]}` is
+offered only to heroes who have trained. Heroes carry a `fishing_rod` or the `fine_pole` to cast. An NPC with
+`buys_fish: true` (**Sell fish**) pays each fish's `sell_price`; the
+`fishmonger` role can also sell `wares`, such as the used rod.
 Set `fishing_shop: true` on an NPC to sell packs of five Fishing Bait and
 single Fine Poles. The item definitions set the price per purchase. To add
 a cooking menu, list the resulting consumable IDs under `recipe_ids` on the
@@ -164,7 +196,21 @@ When changing a published route, update the expected connections in
 [the realm tests](../server/test_realm.py) and the affected
 [gate and arrival checks](../server/test_world_areas.py).
 
+For a detached interior, place the entrance transition on a door inside
+the parent map and give the room an exit back to the parent. The dashboard
+keeps the outdoor gates aligned and draws a single line between the doors.
+The Copper Bell Inn has separate arrivals for the front door (`from_village`),
+Return Home (`home`) and stairs (`from_basement`). The basement uses the same
+detached layout, with the inn as its parent. The cartridge draws the hearth,
+planks and tables in area 12 and the crates, casks and piers in area 13.
+
 ### Place an NPC or monster
+
+Use `role: innkeeper` on a numbered map with a walkable spawn named `home`.
+See [Innkeeper Branst](npcs/innkeeper_branst.yaml). The realm supplies the
+Home and Sell goods choices, followed by available or active quests such
+as [Cellar Rats](quests/cellar_rats.yaml). Each hero saves one inn map ID across chapters.
+Changing inns preserves the hero's 20-minute Return Home cooldown.
 
 A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer
 needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
@@ -172,7 +218,10 @@ needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
 its services. Vendors show their `greeting` lines (up to three of 20
 characters) until Lelia has coin. Trainers will teach new moves, and reset
 talents for heroes of their class (free for now). See the
-[Warrior Trainer](npcs/warrior_trainer.yaml). The cartridge draws NPC figures
+[Warrior Trainer](npcs/warrior_trainer.yaml). A `spirit_healer` (the
+[Angel of Rest](npcs/graveyard_angel.yaml)) offers **Return to life**, which
+revives a spirit where it stands at half health; the cartridge lets spirits
+speak to NPCs only in the Graveyard. The cartridge draws NPC figures
 for the elder and warrior sprites only, so other sprites need new figure
 codes first.
 
@@ -223,12 +272,12 @@ a quest saves it for that character and switches the NPC to the active text.
 When one class needs different words, give the section `class_lines` keyed by
 `warrior`, `priest` or `mage`. Heroes of that class see those lines instead of
 `lines`; everyone else sees `lines`. [The Drillmaster's Trial](dialogue/gate_trial.yaml)
-tells warriors to press **8** while priests and mages still aim with 2/4/6/8.
+reminds warriors to stand beside a dummy and shows the four attack directions.
 
 [The Wolf Problem](quests/wolf_problem.yaml) is a worked example. Its
 `defeat` objective names the monster, a combat-enabled zone, and the
 required count. The quest names its turn-in NPC and sets the reward to
-50 gold and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
+250 copper (2s 50c) and 100 experience. The [Elder's dialogue](dialogue/village_elder.yaml)
 supplies the `offer`, `active`, `turn_in`, and `completed` text for those stages.
 Bash stands across the village road and offers [Bash's Wolf Hunt](quests/bash_wolf_hunt.yaml).
 His quest also shows how to award items using `rewards.items`. Each entry names
@@ -238,8 +287,8 @@ toward both goals. The Elder needs six kills and Bash needs eight.
 
 After turning in The Mountain Expedition, a hero at level 5 or above can take
 [Hunt for Fenris](quests/hunt_for_fenris.yaml) from Bash. Only Fenris counts.
-Bash pays 500 XP, two silver coins and one pair of [Gray Pants](items/armor/gray_pants.yaml)
-on turn-in. Silver stacks in the bag separately from gold.
+Bash pays 500 XP, 2 silver and one pair of [Gray Pants](items/armor/gray_pants.yaml)
+on turn-in.
 
 | Objective | Example YAML | When the journal advances |
 | --- | --- | --- |
@@ -252,7 +301,7 @@ on turn-in. Silver stacks in the bag separately from gold.
 
 [The Gate Trial](quests/gate_trial.yaml) uses a `break_dummy` objective and
 the standard NPC turn-in. At 1/1, Vale shows a gold question mark. Turning in
-the quest pays 10 gold and 20 XP and satisfies both north gate tiles'
+the quest pays 50 copper and 20 XP and satisfies both north gate tiles'
 `required_quest_id`. Emulator views show the
 [barred gate after the kill](../docs/screenshots/training-gate-closed.png),
 [Vale’s reward](../docs/screenshots/training-gate-reward.png), and the
@@ -322,7 +371,7 @@ objectives:
     count: 6
 turn_in_npc_id: bash
 rewards:
-  gold: 50
+  copper: 250
   experience: 100
 ```
 
@@ -377,8 +426,16 @@ name `world_data` keeps these models independent of the live realm's
 Use the model for the file's category. For example, `WeaponDefinition`,
 `ArmorDefinition`, and `ConsumableDefinition` correspond to the three
 populated item directories. The directory determines the item type.
-An optional `price` is a nonnegative whole amount in gold. Omit it when
-an item has no listed price. Loot chances may include fractional percentages
+All money in world files is copper (100 copper = 1 silver, 100 silver = 1
+gold). An optional `price` is what a vendor or the fishing shop charges. Set
+`sell_price` to the copper an innkeeper pays per unit. Omit it to keep an item
+out of the sale menu. The Fine Pole and quest items cannot have a
+`sell_price`. A consumable restores `heal_amount` health, `energy_amount`
+energy or both (at least one is required). A loot table's `copper_min` and
+`copper_max` set the coin every kill drops; its `entries` are optional extra
+items. A vendor NPC (`role: weapon_vendor`, `armor_vendor` or `potion_vendor`)
+lists the item IDs it sells under `wares`; each needs a positive `price`. The realm also reserves units due for active deliveries.
+Loot chances may include fractional percentages
 from 0 through 100, inclusive.
 
 Each model accepts its declared fields and checks their types. Names and
@@ -506,7 +563,7 @@ PY
 
 Map ownership comes from `map.zone_id`. Coordinate bounds and local spawn
 placement are already enforced when the loader validates individual files.
-The current schemas express quest rewards as gold, experience and optional items.
+The current schemas express quest rewards as copper, experience and optional items.
 
 On failure, `WorldValidationError.issues` is a tuple of issues, each with
 `category`, `definition_id`, `source`, `field`, and `message`. Printing the

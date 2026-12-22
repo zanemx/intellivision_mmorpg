@@ -1,3 +1,4 @@
+import { adminFetch } from "./access";
 import React, { memo, useEffect, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -30,7 +31,7 @@ export const Features = memo(function Features() {
     const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/dashboard/assets/backlog.md", {
+        const response = await adminFetch("/dashboard/assets/backlog.md", {
           signal: controller.signal, cache: "no-cache",
         });
         if (!response.ok) throw Error();

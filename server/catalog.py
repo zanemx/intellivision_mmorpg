@@ -1,4 +1,4 @@
-"""Explicit public projections for browsing the realm. Never expose login material."""
+"""Explicit administrator projections for browsing the realm. Never expose login material."""
 from typing import Literal
 
 Collection = Literal["characters", "profiles", "positions", "colors", "presence", "migrations"]

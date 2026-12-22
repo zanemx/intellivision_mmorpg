@@ -67,7 +67,7 @@ Objective = Annotated[
 
 
 class QuestRewards(ContentModel):
-    gold: NonNegativeInt
+    copper: NonNegativeInt  # 100 copper = 1 silver, 100 silver = 1 gold
     experience: NonNegativeInt
     items: WorldSequence[RewardItem] = ()
 
@@ -75,6 +75,8 @@ class QuestRewards(ContentModel):
 class QuestRequirements(ContentModel):
     min_level: PositiveInt = 1
     completed_quest_ids: IdList = ()
+    # Trainings the hero must have (fishing: Fisherman Reed's lesson).
+    trained: WorldSequence[Literal["fishing"]] = ()
 
 
 class QuestDefinition(WorldDefinition):

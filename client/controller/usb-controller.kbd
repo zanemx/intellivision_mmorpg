@@ -11,10 +11,17 @@
 ; to be buttons 0-2. The desktop handset lights up what the game detects and
 ; the terminal names each USB button, to check or correct this file.
 ;
+; Adapters that report the disc as a hat switch (POV) instead of a stick get
+; it on the disc too; jzIntv would otherwise send a hat to keypad keys.
+;
 ; Gamepads without a keypad can also send ENTER with button 3 (PS4 Triangle).
 ; Both desktop launchers load this with --kbdhackfile.
 
 MAP 0
+
+; Bind the two vertical attack keys by digit. jzIntv swaps these by default.
+KP_2 PD0L_KP2
+KP_8 PD0L_KP8
 
 ; Left controller (interface port A, USB joystick 0)
 JS0_BTN_00 PD0L_A_T
@@ -33,6 +40,14 @@ JS0_BTN_16 PD0L_KP9   ; keypad 9
 JS0_BTN_17 PD0L_KPC   ; keypad CLEAR
 JS0_BTN_18 PD0L_KP0   ; keypad 0
 JS0_BTN_19 PD0L_KPE   ; keypad ENTER
+JS0_HAT0_N  PD0L_J_N
+JS0_HAT0_NE PD0L_J_NE
+JS0_HAT0_E  PD0L_J_E
+JS0_HAT0_SE PD0L_J_SE
+JS0_HAT0_S  PD0L_J_S
+JS0_HAT0_SW PD0L_J_SW
+JS0_HAT0_W  PD0L_J_W
+JS0_HAT0_NW PD0L_J_NW
 
 ; Right controller (interface port B, USB joystick 1)
 JS1_BTN_00 PD0R_A_T
@@ -51,3 +66,11 @@ JS1_BTN_16 PD0R_KP9   ; keypad 9
 JS1_BTN_17 PD0R_KPC   ; keypad CLEAR
 JS1_BTN_18 PD0R_KP0   ; keypad 0
 JS1_BTN_19 PD0R_KPE   ; keypad ENTER
+JS1_HAT0_N  PD0R_J_N
+JS1_HAT0_NE PD0R_J_NE
+JS1_HAT0_E  PD0R_J_E
+JS1_HAT0_SE PD0R_J_SE
+JS1_HAT0_S  PD0R_J_S
+JS1_HAT0_SW PD0R_J_SW
+JS1_HAT0_W  PD0R_J_W
+JS1_HAT0_NW PD0R_J_NW

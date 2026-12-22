@@ -9,5 +9,5 @@ objectives:
     npc_id: bash
 turn_in_npc_id: village_elder
 rewards:
-  gold: 20
+  copper: 100
   experience: 60

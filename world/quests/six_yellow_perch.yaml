@@ -2,11 +2,13 @@ id: six_yellow_perch
 name: Six Yellow Perch
 repeatable: true
 description: Bring Fisherman Reed six Yellow Perch from Grobers Lake. Perch already in your bag count.
+requirements:
+  trained: [fishing]
 objectives:
   - type: deliver
     item_id: yellow_perch
     count: 6
 turn_in_npc_id: lake_fisherman
 rewards:
-  gold: 60
+  copper: 300
   experience: 120

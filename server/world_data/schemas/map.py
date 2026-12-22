@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from types import MappingProxyType
-from typing import Annotated
+from typing import Literal, Annotated
 
 from pydantic import AfterValidator, Field, PlainSerializer, model_validator
 
@@ -45,6 +45,11 @@ SpawnPoints = Annotated[
 ]
 
 
+class HarvestNode(ContentModel):
+    at: TilePosition
+    kind: Literal["copper_node", "honeyweed"]
+
+
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
@@ -52,17 +57,26 @@ class MapDefinition(WorldDefinition):
     fishing_loot_table_id: WorldId | None = None
     fishing_chance_percent: Annotated[int, Field(ge=0, le=100)] = 75
     fishing_spots: WorldSequence[FishingSpot] = ()
-    fishable_water: bool = False
+    fishable_water: bool = True  # Accepted for older maps. All water is now fishable.
     spawn_points: SpawnPoints
     transitions: WorldSequence[Transition] = ()
     monster_spawns: WorldSequence[MonsterSpawn] = ()
+    # Gathering spots (mining, herbalism) heroes stand on and press a side button.
+    harvest_nodes: WorldSequence[HarvestNode] = ()
 
     def is_walkable(self, position: TilePosition) -> bool:
         return self.terrain[position.y][position.x] in WALKABLE
 
     def is_fishable(self, x: int, y: int) -> bool:
-        enabled = self.fishing_loot_table_id is not None or self.fishable_water
-        return enabled and 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
+        return 0 <= x < COLUMNS and 0 <= y < ROWS and self.terrain[y][x] == "~"
+
+    @property
+    def fishing_table_id(self) -> str | None:
+        if self.fishing_loot_table_id:
+            return self.fishing_loot_table_id
+        if any("~" in row or "B" in row for row in self.terrain):
+            return "grobers_lake"
+        return None
 
     @model_validator(mode="after")
     def validate_placements(self):
@@ -80,7 +94,10 @@ class MapDefinition(WorldDefinition):
                 raise ValueError(f"fishing spot at ({pos.x}, {pos.y}) requires fishable water")
         if self.area_id is not None and not any("S" in row for row in self.terrain):
             raise ValueError("a ROM area requires at least one S player spawn tile")
-        for pos in (*self.spawn_points.values(), *monsters):
+        nodes = [node.at for node in self.harvest_nodes]
+        if len(set(nodes)) != len(nodes) or set(nodes) & set(gates):
+            raise ValueError("harvest nodes must be distinct and off gates")
+        for pos in (*self.spawn_points.values(), *monsters, *nodes):
             if not self.is_walkable(pos):
                 raise ValueError(f"placement at ({pos.x}, {pos.y}) requires a walkable tile")
         for transition in self.transitions:

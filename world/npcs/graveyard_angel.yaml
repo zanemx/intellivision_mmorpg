@@ -1,0 +1,8 @@
+id: graveyard_angel
+name: Angel of Rest
+map_id: graveyard
+# Above the spot where spirits rise. The cartridge draws her with her own
+# card in the Graveyard; older cartridges show the elder's figure.
+position: {x: 11, y: 3}
+sprite: assets/sprites/npcs/village_elder.png
+role: spirit_healer

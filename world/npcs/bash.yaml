@@ -1,7 +1,7 @@
 id: bash
 name: Bash
 map_id: village_exterior
-position: {x: 10, y: 5}
+position: {x: 10, y: 4}
 sprite: assets/sprites/classes/warrior.png
 dialogue_id: bash
 additional_dialogue_ids:

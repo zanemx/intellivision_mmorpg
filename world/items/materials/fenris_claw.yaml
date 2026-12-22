@@ -1,5 +1,6 @@
 id: fenris_claw
 name: Fenris Claw
+sell_price: 100
 rarity: epic
 icon:
   - "................"

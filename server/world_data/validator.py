@@ -88,10 +88,10 @@ class WorldValidator:
 
     def _map(self, area: MapDefinition) -> Findings:
         yield from _reference("zone_id", area.zone_id, self.world.zones, "Zone")
-        if area.fishing_loot_table_id:
-            table = self.world.loot_tables.get(area.fishing_loot_table_id)
+        if table_id := area.fishing_table_id:
+            table = self.world.loot_tables.get(table_id)
             if table is None:
-                yield "fishing_loot_table_id", f"Loot table {area.fishing_loot_table_id!r} does not exist."
+                yield "fishing_loot_table_id", f"Loot table {table_id!r} does not exist."
             elif any(entry.quantity != 1 for entry in table.entries) or not isclose(
                 sum(entry.chance_percent for entry in table.entries), 100
             ):
@@ -120,12 +120,20 @@ class WorldValidator:
             yield "map_id", f"Map {npc.map_id!r} does not exist."
         elif not area.is_walkable(npc.position):
             yield "position", f"Tile ({npc.position.x}, {npc.position.y}) on map {area.id!r} is blocked."
+        if area and npc.role == "innkeeper" and (area.area_id is None or "home" not in area.spawn_points):
+            yield "map_id", "An innkeeper requires a numbered map with a home spawn point."
 
         if npc.fishing_shop:
             for item_id in ("fishing_bait", "fine_pole"):
                 item = self.world.items.get(item_id)
                 if not item or not item.price:
                     yield "fishing_shop", f"Fishing shop requires a positive price on {item_id!r}."
+        for i, item_id in enumerate(npc.wares):
+            item = self.world.items.get(item_id)
+            if not item or not item.price:
+                yield f"wares[{i}]", f"Wares require an item with a positive price: {item_id!r}."
+        if npc.wares and npc.role not in ("weapon_vendor", "armor_vendor", "potion_vendor", "fishmonger"):
+            yield "wares", "Only vendors sell wares."
         for i, recipe_id in enumerate(npc.recipe_ids):
             dish = self.world.items.get(recipe_id)
             if not isinstance(dish, ConsumableDefinition) or not dish.ingredient_id:
@@ -135,7 +143,8 @@ class WorldValidator:
 
         if npc.dialogue_id is None and npc.additional_dialogue_ids:
             yield "dialogue_id", "Name the first dialogue in dialogue_id."
-        if npc.dialogue_id is None and npc.role is None and not npc.fishing_shop and not npc.recipe_ids:
+        if (npc.dialogue_id is None and npc.role is None and not npc.fishing_shop and not npc.recipe_ids
+                and not npc.fishing_trainer and not npc.buys_fish):
             yield "dialogue_id", "An NPC needs a dialogue or a service role."
         if (npc.role == "trainer") != (npc.trainer_class is not None):
             yield "trainer_class", "A trainer names the one class it trains; other NPCs have none."
@@ -237,5 +246,9 @@ class WorldValidator:
             yield from _reference(f"skill_ids[{i}]", skill_id, self.world.skills, "Skill")
 
     def _loot_table(self, table: LootTableDefinition) -> Findings:
+        if table.copper_max < table.copper_min:
+            yield "copper_max", "copper_max must be at least copper_min."
+        if not table.entries and not table.copper_max:
+            yield "entries", "A loot table drops coin, items or both."
         for i, entry in enumerate(table.entries):
             yield from _reference(f"entries[{i}].item_id", entry.item_id, self.world.items, "Item")

@@ -1,30 +1,48 @@
-"""Forest combat, serialized with movement by the realm's room_presence lock."""
+"""Room combat, serialized with movement by the realm's room_presence lock."""
 from collections import deque
 from dataclasses import dataclass
 import random
 
 from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
-from world import CARD, WOLF_IDS
+from world import CARD, COMBAT_MONSTER_IDS
 from world_data.schemas.map import WALKABLE
 
 DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
+BODY_SECONDS = 300
+CASTERS = (1, 2)  # priests and mages spend energy on every spell
+SPELL_ENERGY = 10  # a skinnable wolf's body lies this long
+HERE = 9  # direction: act on the hero's own card (harvest a node or a body)
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
 FISHING_LEVEL_CHANCE = 0.20
 FISHING_COOLDOWN = 3.0
 FISH_CAUGHT = 5  # The unused result between attack distances and confirmed hits.
 FULL_HEALTH = 100
+DAMAGE = 2           # each hit; an ice bolt does half and freezes its wolf
+ICE_DAMAGE = 1
+FREEZE_SECONDS = 2
+HOLY_HEAL = 10       # a holy priest's bolt
+HOLY_DAMAGE = (HOLY_HEAL + 3) // 4  # a heal hitting an enemy does 25% of it, rounded up
+HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
+REFERENCE_WATER_TILES = 53  # The authored species weights describe Grobers Lake.
 
 
-def fishing_weights(world, entries, upgrades):
+def fishing_weights(world, entries, upgrades, water_tiles):
     # Keep the catch odds independent of the cartridge's color codes.
     multipliers = {"common": 1.1, "uncommon": 1.1, "rare": 1.5, "epic": 1.75, "legendary": 2}
-    return [entry.chance_percent * multipliers.get(world.items[entry.item_id].rarity, 1) ** upgrades
-            for entry in entries]
+    # Rare is three ranks above poor. Its relative weight scales directly
+    # with the size of the water body. Higher ranks scale more steeply.
+    per_rank = (water_tiles / REFERENCE_WATER_TILES) ** (1 / 3)
+    weights = []
+    for entry in entries:
+        item = world.items[entry.item_id]
+        size_factor = per_rank ** max(0, item.rarity_rank - 1)
+        weights.append(entry.chance_percent * size_factor * multipliers.get(item.rarity, 1) ** upgrades)
+    return weights
 
 
 @dataclass
@@ -38,6 +56,8 @@ class Wolf:
     deaths: int = 0
     next_move: float = 0
     monster_id: str = "forest_wolf"
+    body: tuple[int, int] | None = None  # where a skinnable wolf's body lies
+    body_until: float = 0
     came_from: tuple[int, int] | None = None  # this request's last step, not saved
 
 
@@ -85,15 +105,21 @@ def recover_meter(value, fraction, elapsed_ms, points_per_ten_seconds):
 
 
 def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_until):
+    # Scale the clock endpoints, not each poll's duration. Adjacent intervals
+    # then add up exactly and saved fractions still mean 1/10,000 of an HP.
+    def health_clock(ms):
+        return ms * HEALTH_RECOVERY_PERCENT // 100
+
     # A delayed poll or logout can straddle the start or end of a meal.
-    bonus_ms = max(0, min(now_ms, meal_until) - max(start_ms, meal_until - MEAL_DURATION_MS))
-    if bonus_ms:
+    bonus_ms = health_clock(min(now_ms, meal_until)) - health_clock(max(start_ms, meal_until - MEAL_DURATION_MS))
+    if bonus_ms > 0 and meal_will:
         health, fraction = recover_meter(health, fraction, bonus_ms, meal_will)
-    return recover_meter(health, fraction, now_ms - start_ms, will)
+    return recover_meter(health, fraction, health_clock(now_ms) - health_clock(start_ms), will)
 
 
 class Forest:
     def __init__(self, db, world, area, area_id, now, chapter=1):
+        self.healed = None  # who a holy bolt healed this turn (see attack)
         self.db = db
         self.chapter = chapter
         # Each chapter keeps its own wolves and dummies under its own room
@@ -105,6 +131,7 @@ class Forest:
         self.wolves = []
         self.dummy_tiles = area.dummy_tiles
         self.fishing_bonuses = area.fishing_bonuses
+        self.water_sizes = area.layout.water_sizes
         self.quests_to_complete = []
         self.heroes = {}
         self.bystanders = set()
@@ -112,16 +139,19 @@ class Forest:
         self.floor = {(x, y) for y, row in enumerate(area.layout.rows) for x, tile in enumerate(row)
                       if tile in WALKABLE and (x, y) not in area.npcs}
         homes = {(pos.x, pos.y): group.monster_id for group in self.room.monster_spawns
-                 if group.monster_id in WOLF_IDS for pos in group.positions}
+                 if group.monster_id in COMBAT_MONSTER_IDS for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
-        saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move)
-                 for hx, hy, x, y, hp, target, step, bite, deaths, move in db.execute("""
-                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move
+        saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move,
+                            (bx, by) if bx is not None else None, until or 0)
+                 for hx, hy, x, y, hp, target, step, bite, deaths, move, bx, by, until in db.execute("""
+                     SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
+                            body_x,body_y,body_until
                      FROM forest_wolves WHERE area_id=%s""", (self.store,))}
         for home, monster_id in homes.items():
             state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
-            self.wolves.append(Wolf(home, *state, monster_id=monster_id))
+            body, until = state[7:9] if len(state) > 7 else (None, 0)
+            self.wolves.append(Wolf(home, *state[:7], monster_id=monster_id, body=body, body_until=until))
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,LEAST(c.level, c.chapter * 10),c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
@@ -253,8 +283,17 @@ class Forest:
             self.quests_to_complete.extend(credit_objective(self.db, self.world, cid, f"break_dummy/{self.room.id}"))
         return True
 
-    def attack(self, pos, cid, hero_class, hero_level, direction, now):
+    def attack(self, pos, cid, hero_class, hero_level, direction, now, stance=0):
+        """One swing (warrior, the next card) or bolt (casters, up to four).
+
+        Stances (keypad 5): a holy priest's bolt heals the first other hero
+        in line (or the priest, if no one is), and an enemy or dummy in the
+        way takes 25% of the heal as damage; an ice mage does half damage
+        and freezes the wolf it hits for FREEZE_SECONDS.
+        """
         dx, dy = DIRECTIONS[direction - 1]
+        holy = hero_class == 1 and stance == 1
+        ice = hero_class == 2 and stance == 1
         distance = 0
         for _ in range(1 if hero_class == 0 else 4):
             pos = pos[0] + dx, pos[1] + dy
@@ -263,10 +302,21 @@ class Forest:
             if pos not in self.floor:
                 break
             distance += 1
+            if holy:
+                ally = next((other for other, hero in self.heroes.items() if other != cid and hero.pos == pos), None)
+                if ally is not None:
+                    hero = self.heroes[ally]
+                    hero.health = min(FULL_HEALTH, hero.health + HOLY_HEAL)
+                    self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s AND corpse_area IS NULL",
+                                    (hero.health, ally))
+                    return distance + 5
             wolf = next((w for w in self.wolves if w.health and w.pos == pos), None)
             if wolf is None:
                 continue
-            wolf.health = max(0, wolf.health - 2)
+            wolf.health = max(0, wolf.health - (HOLY_DAMAGE if holy else ICE_DAMAGE if ice else DAMAGE))
+            if ice and wolf.health:
+                wolf.next_move = max(wolf.next_move, now + FREEZE_SECONDS)
+                wolf.next_bite = max(wolf.next_bite, now + FREEZE_SECONDS)
             if wolf.health:
                 wolf.target = wolf.target or cid
             else:
@@ -279,6 +329,12 @@ class Forest:
                 spec = self.world.monsters[wolf.monster_id]
                 wolf.next_step = now + spec.respawn_seconds
                 wolf.deaths += 1
+                if spec.skinnable:
+                    wolf.body, wolf.body_until = pos, now + BODY_SECONDS
+                self.db.execute("""
+                    SELECT analytics_log(player_id, character_id, 'kill', %s,
+                                         jsonb_build_object('monster', %s::text))
+                    FROM characters WHERE character_id=%s""", (self.area_id, wolf.monster_id, cid))
                 reward = kill_experience(hero_level, spec.level)
                 if reward:
                     # No XP in an earlier chapter (see chapters.py).
@@ -293,14 +349,23 @@ class Forest:
                     self.quests_to_complete.extend(
                         credit_defeat(self.db, self.world, cid, "forest_wolf", self.room.zone_id))
             return distance + 5  # 6..9 means a confirmed hit at distance 1..4.
+        if holy:
+            self.healed = cid
         return distance
 
     def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
             SELECT item_id,quantity FROM character_inventory WHERE character_id=%s
-            AND item_id IN ('fishing_bait','fine_pole') FOR UPDATE""", (cid,)))
+            AND item_id IN ('fishing_bait','fine_pole','fishing_rod') FOR UPDATE""", (cid,)))
         bait = tackle.get("fishing_bait", 0)
         pole = "fine_pole" in tackle
+        problem = self.fishing_problem(cid, tackle)
+        if problem:
+            # Say why at the lower left, through the loot notice.
+            self.db.execute("""UPDATE characters SET fish_ready=%s,
+                loot_notice_id=nextval('quest_notices_notice_id_seq'), loot_message=%s WHERE character_id=%s""",
+                            (now + FISHING_COOLDOWN, problem, cid))
+            return 0
         chance = self.room.fishing_chance_percent + self.fishing_bonuses.get(target, 0)
         if bait:
             remove_from_stack(self.db, cid, "fishing_bait", bait, 1)
@@ -310,15 +375,47 @@ class Forest:
         if random.random() * 100 >= min(chance, 100):
             self.db.execute("UPDATE characters SET fish_ready=%s WHERE character_id=%s", (now + FISHING_COOLDOWN, cid))
             return 0
-        self.catch_fish(cid, now, int(bool(bait)) + int(pole))
+        self.catch_fish(cid, now, self.water_sizes[target], int(bool(bait)) + int(pole))
         return FISH_CAUGHT
 
-    def catch_fish(self, cid, now, upgrades=0):
-        item_id = "lake_fish"  # Older maps can mark fishable water without a table.
-        if self.room.fishing_loot_table_id:
-            entries = self.world.loot_tables[self.room.fishing_loot_table_id].entries
-            catch, = random.choices(entries, weights=fishing_weights(self.world, entries, upgrades))
-            item_id = catch.item_id
+    # What each harvest spot needs. No gathering profession can be learned yet.
+    HARVEST_TRAINING = {"copper_node": "LEARN MINING FIRST", "honeyweed": "LEARN HERBALISM",
+                        "wolf_body": "LEARN SKINNING"}
+
+    def harvest_spots(self, now):
+        """[(x, y, kind)]: the room's gathering nodes and skinnable bodies."""
+        spots = [(node.at.x, node.at.y, node.kind) for node in self.room.harvest_nodes]
+        spots += [(*w.body, "wolf_body") for w in self.wolves if w.body and w.body_until > now]
+        return spots
+
+    def harvest(self, cid, pos, now):
+        """A side button on the hero's own card: for now each spot says which
+        training it needs, through the loot notice."""
+        kind = next((kind for x, y, kind in self.harvest_spots(now) if (x, y) == pos), None)
+        if kind:
+            self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
+                loot_message=%s WHERE character_id=%s""", (self.HARVEST_TRAINING[kind], cid))
+
+    def in_combat(self, cid):
+        """A monster is after this hero (it gives up, or the hero leaves the room)."""
+        return any(w.health and w.target == cid for w in self.wolves)
+
+    def fishing_problem(self, cid, tackle):
+        """Why this hero can't fish now: untrained (Reed teaches it), no rod, or in combat."""
+        if self.in_combat(cid):
+            return "IN COMBAT"
+        trained, = self.db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s",
+                                   (cid,)).fetchone()
+        if not trained:
+            return "TRAIN TO FISH"
+        if "fine_pole" not in tackle and "fishing_rod" not in tackle:
+            return "NEED A FISHING ROD"
+        return None
+
+    def catch_fish(self, cid, now, water_tiles, upgrades=0):
+        entries = self.world.loot_tables[self.room.fishing_table_id].entries
+        catch, = random.choices(entries, weights=fishing_weights(self.world, entries, upgrades, water_tiles))
+        item_id = catch.item_id
         gained = random.random() < FISHING_LEVEL_CHANCE
         self.db.execute("""
             UPDATE characters SET fish_caught = fish_caught + 1, fish_ready = %s,
@@ -327,7 +424,8 @@ class Forest:
         grant_item(self.db, self.world, cid, item_id, 1)
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
-    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False):
+    def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False,
+               stance=0):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,LEAST(level, chapter * 10),
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
@@ -346,7 +444,11 @@ class Forest:
             hp, hp_frac = recover_health(health, hp_frac, hp_start, now_ms, will, meal_will, meal_until)
         else:
             hp_frac = 0
-        en, en_frac = recover_meter(energy, en_frac, now_ms - last_ms, 50)
+        # Energy comes back only out of combat, like health.
+        if healing:
+            en, en_frac = recover_meter(energy, en_frac, now_ms - last_ms, 50)
+        else:
+            en, en_frac = energy, 0
         if hp != health or en != energy:
             self.db.execute("UPDATE characters SET health=%s,energy=%s WHERE character_id=%s", (hp, en, cid))
         self.db.execute("UPDATE room_presence SET vitals_ms=%s,health_fraction=%s,energy_fraction=%s "
@@ -357,14 +459,28 @@ class Forest:
         if (command is not None or direction) and serial == expected:
             if spirit:
                 pass  # A spirit can neither fight nor fish; the serial still advances.
+            elif direction == HERE:
+                self.harvest(cid, pos, now)
             elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
                 target = pos[0] + dx, pos[1] + dy
-                if now >= fish_ready and self.room.is_fishable(*target):
+                if now >= fish_ready and target in self.water_sizes:
                     result = self.cast_line(cid, now, target)
-            elif direction and now >= ready:
-                result = self.attack(pos, cid, cls, level, direction, now)
+            elif direction and now >= ready and cls in CASTERS and en < SPELL_ENERGY:
+                # Too tired to cast: say so at the lower left.
+                self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
+                    loot_message='OUT OF ENERGY' WHERE character_id=%s""", (cid,))
                 ready = now + STEP
+            elif direction and now >= ready:
+                self.healed = None
+                if cls in CASTERS:
+                    en -= SPELL_ENERGY
+                    self.db.execute("UPDATE characters SET energy=%s WHERE character_id=%s", (en, cid))
+                result = self.attack(pos, cid, cls, level, direction, now, stance)
+                ready = now + STEP
+                if self.healed == cid:  # a holy bolt with no one else in line
+                    hp = min(FULL_HEALTH, hp + HOLY_HEAL)
+                    self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s", (hp, cid))
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s,
                 last_ordered_move=%s WHERE character_id=%s""",
@@ -383,11 +499,15 @@ class Forest:
 
     def save(self):
         for w in self.wolves:
+            body = w.body or (None, None)
             self.db.execute("""INSERT INTO forest_wolves
-                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
+                 body_x,body_y,body_until)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
-                next_move=excluded.next_move""",
-                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move))
+                next_move=excluded.next_move,body_x=excluded.body_x,body_y=excluded.body_y,
+                body_until=excluded.body_until""",
+                (self.store, *w.home, *w.pos, w.health, w.target, w.next_step, w.next_bite, w.deaths, w.next_move,
+                 *body, w.body_until))

@@ -14,18 +14,28 @@ from threading import Lock
 
 from typing import Annotated, Literal
 
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Path as PathParam, Query, Request
 from fastapi.responses import Response, FileResponse, PlainTextResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 
 from combat import FULL_HEALTH, Forest, recover_health
 from catalog import Collection, PAGE_SIZE, QUERIES
+import analytics
+import dashboard_access as access
 import beta
 import gear
 import screens
 import chapters
+from coins import coins
+import shop
+from bodies import MAILBOX, body_block, body_cells, spot_block
+import inn
+import service_orders
 import social
+import tools
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue
 import npc_services
@@ -51,6 +61,9 @@ REALMS_PATH = Path(os.environ.get("INTV_REALMS_PATH", Path(__file__).with_name("
 # One character per player for now; the tables and replies already allow more.
 MAX_CHARACTERS = 3
 CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,7}")
+# New heroes get at most six characters, so a name always fits the party
+# display; older heroes keep their longer names (enter and delete still take them).
+NEW_CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,5}")
 REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
 # Placeholder starting sheet from the Quicksilver character screen. The formulas
 # linking these (and how race, class and gear change them) are still to be designed.
@@ -136,7 +149,19 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
               combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
-              elite: bool = False) -> str:
+              elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False,
+              combat_flag: bool = False, party: int = 0, light: bool = False,
+              ping: int | None = None) -> str:
+    started = time.perf_counter()
+    try:
+        return _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
+                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping)
+    finally:
+        social.server_time((time.perf_counter() - started) * 1000)
+
+
+def _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
+               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -239,9 +264,10 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
         if position != previous:
             write_position(connection, player, *position, area_id)
         connection.execute("""
-            INSERT INTO room_presence (player_id, last_seen, combat) VALUES (%s, %s, %s)
-            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat
-        """, (player, now, forest is not None))
+            INSERT INTO room_presence (player_id, last_seen, combat, ping_frames) VALUES (%s, %s, %s, %s)
+            ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat,
+                ping_frames = COALESCE(excluded.ping_frames, room_presence.ping_frames)
+        """, (player, now, forest is not None, ping))
         if corpse_area == area_id and position == (corpse_x, corpse_y):
             # The spirit touched its body: revive at half health.
             corpse_area = None
@@ -263,17 +289,39 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
             forest.make_room(cid, (position[0] // CARD, position[1] // CARD),
                              (previous[0] // CARD, previous[1] // CARD) if previous else None)
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now, audio, ordered, command, elite)
+                                   direction, serial, now, audio, ordered, command, elite, stance)
             if forest.quests_to_complete:
                 journal = read_journal(connection, combat_world, cid, for_update=True)
                 for quest_id in forest.quests_to_complete:
                     complete_quest(connection, areas, combat_world, cid, combat_world.quests[quest_id], journal)
-            return prefix + social.social_block(connection, cid, roster) + "".join(
-                chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
-                for slot, x, y, pid in roster)
+            heroes = "".join(chr(65 + slot) + chr(33 + x // 4) + chr(33 + y // 4) + str(classes[pid])
+                             for slot, x, y, pid in roster)
+            block = social.social_block(connection, cid, roster)
+            if bodies:
+                room = body_space(prefix, block, heroes)
+                block += body_block(body_cells(connection, area_id, chapter, now), room)
+                if spots:
+                    block += spot_block(forest.harvest_spots(now), body_space(prefix, block, heroes))
+                    if combat_flag and body_space(prefix, block, heroes) >= 2:
+                        block += "~" + str(int(forest.in_combat(cid)))
+                        if party:
+                            vitals, members = social.party_block(connection, cid, full=party >= 2,
+                                                                 wide=party == 3)
+                            if body_space(prefix, block, heroes) >= len(vitals):
+                                block += vitals
+                                if light:
+                                    lights = tools.light_block(connection, combat_world, cid, members)
+                                    if body_space(prefix, block, heroes) >= len(lights):
+                                        block += lights
+            return prefix + block + heroes
     return "".join(
         f"{chr(65 + slot)}{x:03d}{y:03d}{classes[pid]}" for slot, x, y, pid in roster
     )
+
+
+def body_space(*parts: str) -> int:
+    """Mailbox bytes left for the body block after the rest of a combat reply."""
+    return MAILBOX - sum(len(part) for part in parts)
 
 
 def is_one_step(start: tuple[int, int], end: tuple[int, int]) -> bool:
@@ -348,25 +396,46 @@ def current_map(areas: LiveAreas, player: int = Depends(player_id)) -> str:
 @router.post("/v1/play/{area_id}", response_class=PlainTextResponse)
 def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                 fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None, elite: bool = False,
-                player: int = Depends(player_id)) -> str:
+                b: bool = False, n: bool = False, k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0,
+                l: bool = False, m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
+                w: bool = False, player: int = Depends(player_id)) -> str:
+    """`b=1` adds the bodies on the ground to a combat reply; with it, `n=1` adds
+    harvest spots, then `k=1` the hero's combat flag, `p=1` party vitals and
+    `l=1` the light radii. `m` is the cartridge's last round trip in frames."""
     return sync_room(areas, player, area_id=area_id, combat_world=world if fight else None,
-                     audio=audio, ordered=fight and order, hero_name=h, elite=elite)
+                     audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b,
+                     spots=fight and b and n, combat_flag=fight and b and n and k,
+                     party=(3 if f and w else 2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
+                     ping=m)
 
 
-@router.post("/v1/figures/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
-def area_figures(areas: LiveAreas, area_id: int) -> str:
+def hero_is_spirit(player: int) -> bool:
+    with open_db() as connection:
+        row = connection.execute("SELECT corpse_area IS NOT NULL FROM characters WHERE player_id = %s AND active",
+                                 (player,)).fetchone()
+    return bool(row and row[0])
+
+
+@router.post("/v1/figures/{area_id}", response_class=PlainTextResponse)
+def area_figures(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
     area = areas.get(area_id)
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
+    # Spirit healers show only to spirits.
+    if area.living_figure_packet and not hero_is_spirit(player):
+        return area.living_figure_packet
     return area.figure_packet
 
 
-@router.post("/v1/objects/{area_id}", response_class=PlainTextResponse, dependencies=[Depends(player_id)])
-def area_objects(areas: LiveAreas, area_id: int) -> str:
+@router.post("/v1/objects/{area_id}", response_class=PlainTextResponse)
+def area_objects(areas: LiveAreas, area_id: int, player: int = Depends(player_id)) -> str:
     area = areas.get(area_id)
     if area is None:
         raise HTTPException(status_code=404, detail="Unknown area")
-    return area.for_phase(daylight(time.time())[0]).objects_packet
+    phase = area.for_phase(daylight(time.time())[0])
+    if phase.living_objects_packet and not hero_is_spirit(player):
+        return phase.living_objects_packet
+    return phase.objects_packet
 
 
 @router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
@@ -380,7 +449,7 @@ def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
 
 
 def reward_lines(rewards, world):
-    amounts = [f"{rewards.gold} gold"] if rewards.gold else []
+    amounts = [coins(rewards.copper)] if rewards.copper else []
     if rewards.experience:
         amounts.append(f"{rewards.experience} XP")
     lines = textwrap.wrap(" / ".join(amounts), 20)
@@ -408,8 +477,8 @@ def turn_in_lines(npc, dialogue, quest, world, hero_class=0):
     return lines + reward_lines(quest.rewards, world)
 
 
-def conversation_menu(npc, world, level, choices, journal, page):
-    options = []
+def conversation_menu(npc, world, level, choices, journal, page, *, prefix=()):
+    options = list(prefix)
     for quest_id in choices:
         mark = "!" if has_offer(npc, world.quests[quest_id], level, journal) else "?"
         options.append((f"{mark} {world.quests[quest_id].name}", choice_key(quest_id)))
@@ -423,10 +492,10 @@ def complete_quest(connection, areas, world, cid, definition, journal):
     rewards = definition.rewards
     connection.execute("UPDATE character_quests SET completed=true WHERE character_id=%s AND quest_id=%s",
                        (cid, definition.id))
-    level, = connection.execute("""UPDATE characters SET gold=gold+%s,
+    level, = connection.execute("""UPDATE characters SET copper=copper+%s,
                                    experience=experience+CASE WHEN level <= chapter * 10 THEN %s ELSE 0 END
                                    WHERE character_id=%s RETURNING level""",
-                                (rewards.gold, rewards.experience, cid)).fetchone()
+                                (rewards.copper, rewards.experience, cid)).fetchone()
     for item in rewards.items:
         grant_item(connection, world, cid, item.item_id, item.quantity)
     journal[definition.id] = journal[definition.id]._replace(completed=True)
@@ -435,7 +504,7 @@ def complete_quest(connection, areas, world, cid, definition, journal):
 
 
 def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
-                 col: int, row: int, page: int, accept: bool, browse=False, selected=None) -> str:
+                 col: int, row: int, page: int, accept: bool, browse=False, selected=None, qty=None) -> str:
     area = areas.get(area_id)
     npc = area.npcs.get((col, row)) if area else None
     if npc is None or page < 0:
@@ -445,19 +514,41 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         # as combat. A retried conversation observes the committed turn-in.
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
         hero = connection.execute("""
-            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.gold, c.class
+            SELECT c.character_id, p.x, p.y, p.area_id, c.level, c.copper, c.class,
+                   c.home_map_id, c.corpse_area
             FROM characters c JOIN player_positions p USING (player_id)
             WHERE c.player_id = %s AND c.active FOR UPDATE OF c, p
         """, (player,)).fetchone()
         if not hero or hero[3] != area_id or not is_card_step((hero[1], hero[2]), (col * CARD, row * CARD)):
             return "BLOCKED"
+        if qty and (not selected or page or not (npc.role == "innkeeper" or npc.buys_fish)):
+            return "BLOCKED"
+        if npc.role == "innkeeper":
+            if hero[8] is not None:
+                return "BLOCKED"
+            dialogues = npc_dialogues(npc, world)
+            if selected is None and not accept:
+                journal = read_journal(connection, world, hero[0])
+                choices = conversation_choices(npc, world, hero[4], dialogues, journal, include_completed=False)
+                options = inn.services(connection, npc, hero[0], hero[7])
+                return conversation_menu(npc, world, hero[4], choices, journal, page, prefix=options)
+            if selected not in {choice_key(key) for key in dialogues}:
+                return inn.innkeeper(connection, world, npc, hero[0], hero[5], hero[7], selected, page, accept, qty)
+            if qty:
+                return "BLOCKED"
+        if (npc.wares or npc.buys_fish) and selected is not None and (
+                selected == npc_services.WARES or selected not in npc_services.KEYS):
+            if hero[8] is not None:
+                return "BLOCKED"  # spirits don't shop
+            return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept, qty)
         if selected in npc_services.KEYS and npc.role:
-            return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept)
+            return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
+                                        spirit=hero[8] is not None)
         if not npc.dialogue_ids:  # a vendor or trainer: just the services menu
             if selected or accept:
                 return "BLOCKED"
             return conversation_menu(npc, world, hero[4], [], {}, page)
-        if selected and (npc.fishing_shop or npc.recipe_ids):
+        if selected and (npc.fishing_shop or npc.recipe_ids or npc.fishing_trainer):
             if selected not in {choice_key(key) for key in npc_dialogues(npc, world)}:
                 return lakeside_dialogue(connection, world, npc, hero[0], hero[5], selected, page, accept)
         journal = read_journal(connection, world, hero[0], for_update=True)
@@ -509,16 +600,25 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
 QuestSelection = Annotated[str | None, Query(pattern=r"^[0-9A-F]{12}$")]
 
 
+@router.post("/v1/home/{source}", response_class=PlainTextResponse)
+def return_home(areas: LiveAreas, world: LiveWorld, source: int, h: str,
+                player: int = Depends(player_id), q: QuestSelection = None) -> str:
+    with open_db() as db:
+        return inn.return_home(db, world, areas, player, h, source, q)
+
+
 @router.post("/v1/talk/{area_id}/{col}/{row}/{page}", response_class=PlainTextResponse)
 def talk(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int, page: int,
-         player: int = Depends(player_id), menu: bool = False, q: QuestSelection = None) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, page, False, menu, q)
+         player: int = Depends(player_id), menu: bool = False, q: QuestSelection = None,
+         qty: int | None = Query(None, ge=0, le=2**63 - 1)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, page, False, menu, q, qty)
 
 
 @router.post("/v1/accept/{area_id}/{col}/{row}", response_class=PlainTextResponse)
 def accept_quest(areas: LiveAreas, world: LiveWorld, area_id: int, col: int, row: int,
-                 player: int = Depends(player_id), q: QuestSelection = None) -> str:
-    return npc_dialogue(areas, world, player, area_id, col, row, 0, True, selected=q)
+                 player: int = Depends(player_id), q: QuestSelection = None,
+                 qty: int | None = Query(None, ge=1, le=2**63 - 1)) -> str:
+    return npc_dialogue(areas, world, player, area_id, col, row, 0, True, selected=q, qty=qty)
 
 
 # The ROM can fit four 30-byte entries or six display rows in a FujiNet reply.
@@ -527,18 +627,20 @@ MenuEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
 
 
 @router.post("/v1/professions", response_class=PlainTextResponse)
-def professions(world: LiveWorld, player: int = Depends(player_id)) -> str:
+def professions(world: LiveWorld, t: bool = False, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT fishing_level, last_fish_id, last_fishing_gain
+            SELECT fishing_level, last_fish_id, last_fishing_gain, fishing_trained
             FROM characters WHERE player_id = %s AND active""", (player,)).fetchone()
     if row is None:
         return "NOCHR"
-    level, item_id, gained = row
+    level, item_id, gained, trained = row
     item = world.items.get(item_id)
     catch = item_label(world, item_id, rarity=True) if item_id else "0" + " " * 19
     tier = item.rarity if item and item.rarity else ""
-    return f"P{int(gained)}" + menu_field(f"Fishing Lv{level}") + catch + menu_field(tier)
+    reply = f"P{int(gained)}" + menu_field(f"Fishing Lv{level}") + catch + menu_field(tier)
+    # t=1 (the shore check) adds whether the hero has trained to fish.
+    return reply + str(int(bool(trained))) if t else reply
 
 
 @router.post("/v1/inventory/{page}", response_class=PlainTextResponse)
@@ -582,7 +684,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT q.quest_id,q.defeats,q.objective_counts,q.character_id FROM character_quests q JOIN characters c USING (character_id)
+            SELECT q.quest_id,q.defeats,q.objective_counts,q.character_id,c.class FROM character_quests q JOIN characters c USING (character_id)
             WHERE c.player_id = %s AND c.active AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
         if row is None:
@@ -622,8 +724,14 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
         if not quest.complete_on_defeat and not quest.completes_by_talking:
             lines.append("Ready to turn in" if ready else "Return to")
             lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
-        if not quest.complete_on_defeat or any((quest.rewards.gold, quest.rewards.experience, quest.rewards.items)):
+        if not quest.complete_on_defeat or any((quest.rewards.copper, quest.rewards.experience, quest.rewards.items)):
             lines.extend(reward_lines(quest.rewards, world))
+        if any(objective.type == "break_dummy" for objective in quest.objectives):
+            # The how-to for the hero's class, as the quest giver tells it, last.
+            for dialogue in world.dialogue.values():
+                if dialogue.quest_id == quest.id:
+                    lines.extend(section_lines(dialogue.active, row[4]))
+                    break
     start = page * 5
     if start >= len(lines):
         return "GONE"
@@ -644,13 +752,21 @@ def abandon_quest(entry: MenuEntry, player: int = Depends(player_id)) -> str:
 
 @router.post("/v1/play/{area_id}/{x}/{y}", response_class=PlainTextResponse)
 def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
-              fight: bool = False, d: Annotated[int, Query(ge=0, le=8)] = 0,
+              fight: bool = False, d: Annotated[int, Query(ge=0, le=9)] = 0,
               s: Annotated[int | None, Query(ge=0, le=999)] = None, audio: bool = False,
-              order: bool = False, h: str | None = None, elite: bool = False, player: int = Depends(player_id)) -> str:
+              order: bool = False, h: str | None = None, elite: bool = False,
+              t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
+              k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0, l: bool = False,
+              m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
+              w: bool = False, player: int = Depends(player_id)) -> str:
+    """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
-                     ordered=fight and order, hero_name=h, elite=elite)
+                     ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
+                     spots=fight and b and n, combat_flag=fight and b and n and k,
+                     party=(3 if f and w else 2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
+                     ping=m)
 
 
 def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination: int | None = None,
@@ -675,8 +791,10 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
                            AND f.quest_id=%s))
         """, (player, link.required_quest_id, link.required_quest_id)).fetchone():
             return "BLOCKED"
-        # A confirmation can be retried after the first acknowledgement was lost.
-        arrived = saved and destination == saved[2] and saved[:2] == link.arrival
+        # A retry must preserve the actual landing tile. At an inn door,
+        # another guest may already have been standing at the named arrival.
+        inn_door = area.innkeeper is not None or areas[link.area].innkeeper is not None
+        arrived = saved and destination == saved[2] and (saved[:2] == link.arrival or inn_door)
         if not arrived and (not saved or source != saved[2] or not (
                 is_one_step(saved[:2], (x, y)) or is_card_step(saved[:2], (x, y)))):
             return "BLOCKED"
@@ -687,12 +805,20 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
         if destination is None:
             return areas[link.area].for_phase(daylight(now)[0]).packet
         if not arrived:
+            arrival = link.arrival
+            if inn_door:
+                arrival = inn.free_arrival(connection, player, areas[link.area], link.area, arrival)
+                if arrival is None:
+                    return "BLOCKED"
+            # A previous offer must not become valid again on returning to the same door.
+            connection.execute("""DELETE FROM lakeside_orders WHERE character_id IN
+                                  (SELECT character_id FROM characters WHERE player_id=%s AND active)""", (player,))
             released = connection.execute("UPDATE forest_wolves SET target=NULL WHERE target IN "
                                           "(SELECT character_id FROM characters WHERE player_id=%s AND active)", (player,))
             if released.rowcount:
                 connection.execute("UPDATE room_presence SET health_after_ms=%s,health_fraction=0 WHERE player_id=%s",
                                    (int(now * 1000), player))
-            write_position(connection, player, *link.arrival, link.area)
+            write_position(connection, player, *arrival, link.area)
     return "OK"
 
 
@@ -756,16 +882,69 @@ def corpse(player: int = Depends(player_id)) -> str:
     return "NONE" if row is None else f"{row[0]:02d}{row[1]:03d}{row[2]:03d}"
 
 
-@router.post("/v1/pin/{pin}", response_class=PlainTextResponse)
-def redeem_pin(pin: Annotated[str, PathParam(pattern=r"^[0-9]{8}$")]) -> PlainTextResponse:
-    """A beta tester's PIN signs the web player in: the reply is the token."""
+@router.post("/v1/pin/{key}", response_class=PlainTextResponse, include_in_schema=False)
+def redeem_key(key: Annotated[str, PathParam(pattern=r"^[0-9]{8}$")]) -> PlainTextResponse:
+    """Retain sign-in for previously published web players."""
     if beta.throttled():
         raise HTTPException(status_code=429, detail="Too many tries")
     with open_db() as connection:
-        token = beta.redeem(connection, pin)
+        token = beta.redeem(connection, key)
     if token is None:
-        raise HTTPException(status_code=404, detail="Unknown PIN")
+        raise HTTPException(status_code=404, detail="Unknown beta key")
     return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
+
+
+@router.post("/v1/beta-key", response_class=PlainTextResponse)
+async def sign_in(request: Request) -> PlainTextResponse:
+    """Keep the beta key out of URLs and access logs."""
+    body = await request.body()
+    if not re.fullmatch(rb"[0-9]{8}", body):
+        raise HTTPException(status_code=422, detail="Expected eight digits")
+    return await run_in_threadpool(redeem_key, body.decode("ascii"))
+
+
+class CreateKeys(BaseModel, extra="forbid"):
+    labels: list[Annotated[str, Field(max_length=40)]] = Field(min_length=1, max_length=100)
+
+
+class ChangeKey(BaseModel, extra="forbid"):
+    label: str
+    revision: int = Field(ge=1)
+    action: Literal["regenerate", "revoke"]
+
+
+@router.get("/v1/admin/beta-keys", dependencies=[Depends(access.require_admin)])
+def list_keys():
+    with open_db() as db:
+        return {"testers": beta.testers(db)}
+
+
+@router.post("/v1/admin/beta-keys")
+def manage_keys(command: CreateKeys | ChangeKey, staff: access.Staff = Depends(access.require_admin)):
+    try:
+        with open_db() as db:
+            if isinstance(command, CreateKeys):
+                keys = beta.issue(db, command.labels)
+                access.audit(db, staff.email, "beta.create", ", ".join(command.labels))
+            else:
+                keys = beta.change(db, command.label, regenerate=command.action == "regenerate",
+                                   revision=command.revision)
+                access.audit(db, staff.email, "beta." + command.action, command.label)
+            return {"keys": keys, "testers": beta.testers(db)}
+    except ValueError as exc:
+        raise HTTPException(409, str(exc)) from None
+
+
+@router.get("/v1/admin/analytics", dependencies=[Depends(access.require_analytics)])
+def analytics_report(areas: LiveAreas, world: LiveWorld,
+                     days: Annotated[int, Query(ge=1, le=365)] = 30):
+    """The dashboard's Analytics tab: players, sessions, retention and play."""
+    names = {"classes": list(CLASSES), "races": list(RACES), "specializations": list(SPECIALIZATIONS),
+             "areas": {str(area_id): area.name for area_id, area in areas.items()},
+             "quests": {quest_id: quest.name for quest_id, quest in world.quests.items()}}
+    with open_db() as db:
+        analytics.prune(db)
+        return analytics.report(db, days, names)
 
 
 @router.post("/v1/realms", response_class=PlainTextResponse)
@@ -829,7 +1008,7 @@ def create_character(
     world: LiveWorld,
     player: int = Depends(player_id),
 ) -> str:
-    if not CHARACTER_NAME.fullmatch(name):
+    if not NEW_CHARACTER_NAME.fullmatch(name):
         return "BADNM"
     stats = dict(STARTING_STATS)
     stats[SPECIALIZATION_STAT[specialization]] += SPECIALIZATION_BONUS
@@ -897,7 +1076,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
     ).fetchone()
     if current:
         connection.execute("DELETE FROM npc_conversations WHERE character_id = %s", current)
-        connection.execute("DELETE FROM lakeside_orders WHERE character_id = %s", current)
+        service_orders.clear(connection, current[0])
         connection.execute("UPDATE forest_wolves SET target = NULL WHERE target = %s", current)
         connection.execute("""
             UPDATE characters SET active = false, saved_x = %s, saved_y = %s, saved_area = %s,
@@ -918,7 +1097,7 @@ def activate(connection: psycopg.Connection, player: int, chosen: int | None) ->
 
 
 @router.post("/v1/characters/{name}/enter", response_class=PlainTextResponse)
-def enter_character(name: str, player: int = Depends(player_id)) -> str:
+def enter_character(request: Request, name: str, player: int = Depends(player_id)) -> str:
     if not CHARACTER_NAME.fullmatch(name):
         return "BADNM"
     with open_db() as connection:
@@ -928,6 +1107,8 @@ def enter_character(name: str, player: int = Depends(player_id)) -> str:
             return "GONE"
         activate(connection, player, chosen)
         chapters.choose(connection, chosen)  # the latest; the chapter screen can pick another
+        # Browsers send Origin with the web player's cross-site requests; FujiNet doesn't.
+        analytics.record_client(connection, player, "web" if request.headers.get("origin") else "desktop")
     return "OK"
 
 
@@ -1028,7 +1209,7 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=13)],
+def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=14)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=15)],
                player: int = Depends(player_id)):
     """A page of a server-composed cartridge screen (see screens.py)."""
@@ -1039,6 +1220,8 @@ def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=13)],
             reply = screens.chapter_screen(connection, player, page, selection)
         elif screen == 10:
             reply = screens.bag_screen(connection, world, player, selection)
+        elif screen == 14:
+            reply = screens.party_screen(connection, player, screen, page, selection)
         elif screen >= 11:
             reply = screens.item_screen(connection, world, player, screen, page, selection)
         elif screen == 8:
@@ -1112,6 +1295,21 @@ def character_sheet(row):
 DASHBOARD_FILES = Path(__file__).with_name("dashboard") / "public"
 
 
+class DashboardAssets(StaticFiles):
+    # Only the shared shell and public artwork are anonymous. Authorize new
+    # files by default, including reports and embedded screenshot requests.
+    PUBLIC = frozenset({"index.html", "dashboard.js", "dashboard.css", "press-start.ttf",
+                        "font-license.txt", "dagre-graphlib-license.txt", "armory-terrace.webp"})
+
+    async def get_response(self, path, scope):
+        if path in self.PUBLIC:
+            return await super().get_response(path, scope)
+        await run_in_threadpool(access.require_snapshot, Request(scope), Response())
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "private, no-store"
+        return response
+
+
 @router.get("/dashboard", include_in_schema=False)
 def dashboard():
     return FileResponse(DASHBOARD_FILES / "index.html", headers={"Cache-Control": "no-cache"})
@@ -1137,9 +1335,9 @@ def last_git_restart():
 _server_instance = os.environ.get("INVOCATION_ID") or secrets.token_hex(16)
 
 
-@router.get("/v1/dashboard")
+@router.get("/v1/dashboard", dependencies=[Depends(access.require_snapshot)])
 def dashboard_state(request: Request, areas: LiveAreas):
-    """Share one short-lived public snapshot across spectators on this worker."""
+    """Share a short-lived snapshot among authorized staff on this worker."""
     state = request.app.state
     with state.dashboard_lock:
         if time.monotonic() >= state.dashboard_expires:
@@ -1174,6 +1372,8 @@ def dashboard_state(request: Request, areas: LiveAreas):
                     "realm": os.environ.get("INTV_REALM_NAME", "FINKEEP"),
                     "map": areas[START_AREA_ID].for_phase(phase).layout.rows,
                     "areas": [{"id": area_id, "name": area.name, "map": area.for_phase(phase).layout.rows,
+                               "innkeeper": ({"x": keeper.position.x, "y": keeper.position.y, "name": keeper.name}
+                                             if (keeper := area.innkeeper) else None),
                                "connections": sorted({link.area for link in area.exits.values()}),
                                "exits": [{"x": x, "y": y, "to": link.area}
                                          for (x, y), link in area.exits.items()]}
@@ -1190,7 +1390,7 @@ def dashboard_state(request: Request, areas: LiveAreas):
         return state.dashboard_snapshot
 
 
-@router.get("/v1/dashboard/database/{collection}")
+@router.get("/v1/dashboard/database/{collection}", dependencies=[Depends(access.require_admin)])
 def database_page(collection: Collection, page: Annotated[int, Query(ge=1, le=2147483647)] = 1):
     if collection == "characters":
         table = "characters"
@@ -1242,11 +1442,15 @@ def create_app(world_path: str | Path | None = None) -> FastAPI:
     application.state.dashboard_snapshot = None
     application.state.dashboard_expires = 0.0
     application.include_router(router)
+    application.include_router(access.router)
     # The web player (client/web) runs on the project site and calls the realm.
     origins = os.environ.get("INTV_WEB_ORIGINS", WEB_ORIGINS).split()
     application.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["GET", "POST"],
                                allow_headers=["Content-Type"])
-    application.mount("/dashboard/assets", StaticFiles(directory=DASHBOARD_FILES), name="dashboard-assets")
+    application.mount("/dashboard/assets", DashboardAssets(directory=DASHBOARD_FILES), name="dashboard-assets")
+    # Optional, separately built static web player. Only publish its public files.
+    if directory := os.environ.get("INTV_WEB_PLAYER_DIR"):
+        application.mount("/v1/web", StaticFiles(directory=directory, html=True), name="web-player")
     return application
 
 

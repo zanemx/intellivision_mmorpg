@@ -9,6 +9,9 @@ from inventory import delivery_stacks, item_stacks
 from quest_progress import objective_key, objective_totals, saved_counts
 
 
+TRAINED = "@trained/"  # journal keys for trainings, outside the quest ID alphabet
+
+
 class JournalState(NamedTuple):
     quest_id: str
     entry_id: int
@@ -37,6 +40,10 @@ def read_journal(db, world, cid, *, for_update=False):
         else:
             # A hero can abandon a repeat and still qualify for its follow-ups.
             journal[quest_id] = JournalState(quest_id, first_entry, 0, True, {}, {}, completed_before=True)
+    # Trainings count as finished pseudo-quests for requirements.trained.
+    trained, = db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s", (cid,)).fetchone()
+    if trained:
+        journal[TRAINED + "fishing"] = JournalState(TRAINED + "fishing", 0, 0, True, {}, {})
     return journal
 
 
@@ -52,7 +59,8 @@ def can_offer(npc, quest, level, journal):
     requirements = quest.requirements
     return (quest.id in npc.quest_ids and level >= requirements.min_level
             and all(key in journal and (journal[key].completed or journal[key].completed_before)
-                    for key in requirements.completed_quest_ids))
+                    for key in requirements.completed_quest_ids)
+            and all(TRAINED + skill in journal for skill in requirements.trained))
 
 
 def has_offer(npc, quest, level, journal):
@@ -65,7 +73,7 @@ def npc_dialogues(npc, world):
     return {dialogue.quest_id: dialogue for dialogue in conversations}
 
 
-def conversation_choices(npc, world, level, dialogues, journal):
+def conversation_choices(npc, world, level, dialogues, journal, *, include_completed=True):
     # Equal priorities retain the NPC's authored dialogue order.
     choices = []
     for quest_id in dialogues:
@@ -90,7 +98,9 @@ def conversation_choices(npc, world, level, dialogues, journal):
         choices.append((priority, quest_id))
     choices.sort(key=lambda choice: choice[0], reverse=True)
     current = [quest_id for priority, quest_id in choices if priority[0]]
-    return current or [quest_id for _, quest_id in choices[:1]]
+    if current or not include_completed:
+        return current
+    return [quest_id for _, quest_id in choices[:1]]
 
 
 def menu_field(text: str) -> str:

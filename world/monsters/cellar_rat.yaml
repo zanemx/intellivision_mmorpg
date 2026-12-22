@@ -1,0 +1,9 @@
+id: cellar_rat
+name: Cellar Rat
+sprite: assets/sprites/monsters/cellar_rat.png
+level: 1
+max_health: 1
+attack: 1
+move_seconds: 1.0
+respawn_seconds: 60
+loot_table_id: cellar_rat

@@ -2,9 +2,15 @@ import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { colors } from "./map";
 import { RealmAtlas } from "./atlas";
+import { tabs, tabHash, canView, parseRoute } from "./routes.mjs";
+import { Lore } from "./lore";
 import { Armory } from "./armory";
+import { adminFetch, useAccess, SignIn, Staff } from "./access";
+import { BetaKeys } from "./beta-keys";
 import { Database } from "./database";
+import { Analytics } from "./analytics";
 import { Features } from "./features";
+import { Playtesting } from "./playtesting";
 
 const glyphs = {
   tower: [
@@ -64,9 +70,13 @@ function Icon({ name }) {
     </svg>
   );
 }
-function useRealm() {
+function useRealm(enabled) {
   const [state, set] = useState({ data: null, failed: false });
   useEffect(() => {
+    if (!enabled) {
+      set({ data: null, failed: false });
+      return;
+    }
     let active = true,
       timer;
     const controller = new AbortController();
@@ -78,7 +88,7 @@ function useRealm() {
       }
       controller.signal.addEventListener("abort", cancel, { once: true });
       try {
-        const r = await fetch("/v1/dashboard", {
+        const r = await adminFetch("/v1/dashboard", {
           signal: request.signal,
           cache: "no-store",
         });
@@ -116,9 +126,39 @@ function useRealm() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, []);
-  return state;
+  }, [enabled]);
+  return enabled ? state : {};
 }
+function AccountBadge({ user, signOut }) {
+  const content = (
+    <>
+      <svg viewBox="0 0 16 16" width="32" height="32" shapeRendering="crispEdges" aria-hidden="true">
+        {user ? (
+          <>
+            <path fill="#ad753d" d="M7 1h2v1h3v1h3v7h-1v2h-2v2h-2v1H6v-1H4v-2H2v-2H1V3h3V2h3z" />
+            <path fill="#ffda8b" d="M7 1h2v1h3v1h3v1h-2v6h-1v2h-2v1H8v1H6v-1H4v-2H3V9H2V4H1V3h3V2h3z" />
+            <path fill="#22635c" d="M7 3h2v1h3v1h1v4h-1v2h-2v1H9v1H7v-1H6v-1H4V9H3V5h1V4h3z" />
+            <path fill="#113c3b" d="M8 3h1v1h3v1h1v4h-1v2h-2v1H9v1H8z" />
+            <path fill="#adf5d3" d="M7 5h2v2h2v1H9v2H7V8H5V7h2z" />
+          </>
+        ) : (
+          <>
+            <path fill="#aa6c30" fillRule="evenodd" d="M9 1h5v2h2v5h-2v2H9v1H7v2H5v2H1v-4h2V9h2V7h2V3h2zm1 3v3h3V4z" />
+            <path fill="#f2b755" fillRule="evenodd" d="M9 1h5v2h1v4h-2v2H9L7 11H5v2H3v1H1v-3h2V9h2V7h2V3h2zm1 2v4h3V3z" />
+            <path fill="#fff1af" d="M9 1h5v1H9zM7 3h1v4H7zM5 7h2v1H5zM3 9h2v1H3zM1 11h2v1H1z" />
+          </>
+        )}
+      </svg>
+      <span><small>{user?.role ?? "Staff"}</small>{user ? "Sign out" : "Sign in"}</span>
+    </>
+  );
+  return user ? (
+    <button className="account-badge" title={user.email} onClick={signOut}>{content}</button>
+  ) : (
+    <a className="account-badge" href="#sign-in">{content}</a>
+  );
+}
+
 function RealmNotifications({ data }) {
   const previous = React.useRef(null);
   const [notice, setNotice] = useState(null);
@@ -156,26 +196,24 @@ function RealmNotifications({ data }) {
     return () => clearTimeout(timer);
   }, [notice]);
   return (
-    <div className="realm-notifications">
-      <div role="status" aria-live="polite" aria-atomic="true">
-        {notice && (
-          <div className="realm-notice">
-            <div>
-              <span className="label gold">Realm activity</span>
-              {notice.map((message) => (
-                <p key={message}>{message}</p>
-              ))}
-            </div>
-            <button
-              type="button"
-              aria-label="Dismiss realm notification"
-              onClick={() => setNotice(null)}
-            >
-              ×
-            </button>
+    <div role="status" aria-live="polite" aria-atomic="true">
+      {notice && (
+        <div className="realm-notice">
+          <div>
+            <span className="label gold">Realm activity</span>
+            {notice.map((message) => (
+              <p key={message}>{message}</p>
+            ))}
           </div>
-        )}
-      </div>
+          <button
+            type="button"
+            aria-label="Dismiss realm notification"
+            onClick={() => setNotice(null)}
+          >
+            ×
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -208,22 +246,21 @@ function restartAge(date) {
   return days === 1 ? "1 day ago" : `${days} days ago`;
 }
 
-const tabs = ["Overview", "Database", "Features", "Armory"];
-
-function currentRoute() {
-  const hash = window.location.hash;
-  if (hash.startsWith("#armory/")) return { view: "Armory", name: hash.slice(8).toUpperCase() };
-  return { view: tabs.find((tab) => hash === "#" + tab.toLowerCase()) ?? "Overview" };
-}
+const currentRoute = () => parseRoute(window.location.hash);
 
 function App() {
-  const [{ view, name }, setRoute] = useState(currentRoute);
+  const [{ view: route, name }, setRoute] = useState(currentRoute);
   useEffect(() => {
     const changed = () => setRoute(currentRoute());
     window.addEventListener("hashchange", changed);
     return () => window.removeEventListener("hashchange", changed);
   }, []);
-  const { data, failed, noticedCommit } = useRealm();
+  const access = useAccess();
+  const allowed = tab => canView(tab, access.user?.role);
+  const home = allowed("Overview") ? "Overview" : "Lore";
+  const view = !route || (route === "Sign in" && access.user) ? home : route;
+  const showLogin = !allowed(view);
+  const { data, failed, noticedCommit } = useRealm(allowed("Overview"));
   const restart = data?.last_git_restart;
   const restartDate = restart && new Date(restart.restarted_at * 1000);
   const [selected, setSelected] = useState(null);
@@ -241,21 +278,37 @@ function App() {
             PARALELLIA
           </div>
           <nav className="dashboard-tabs" aria-label="Dashboard views">
-            {tabs.map((tab) => (
-              <a key={tab} href={"#" + tab.toLowerCase()} aria-current={view === tab ? "page" : undefined}>
+            {tabs.filter(allowed).map((tab) => (
+              <a key={tab} href={tabHash(tab)} aria-current={view === tab ? "page" : undefined}>
                 {tab}
               </a>
             ))}
           </nav>
-          <span className={"status " + (failed ? "warn" : "")}>
+          {access.user && <span className={"status " + (failed ? "warn" : "")}>
             <i />
             {failed ? "Feed offline" : data ? "Realm online" : "Connecting"}
-          </span>
+          </span>}
         </div>
       </header>
-      <RealmNotifications data={data} />
+      <div className="realm-corner">
+        {access.user && <RealmNotifications data={data} />}
+        {(access.user || !showLogin) && <AccountBadge user={access.user} signOut={access.signOut} />}
+      </div>
       <main>
-        {view === "Armory" ? (
+        {access.error && <p role="alert" className="notice">{access.error}</p>}
+        {showLogin ? (
+          <SignIn access={access} />
+        ) : view === "Lore" ? (
+          <Lore route={name} />
+        ) : view === "Staff" ? (
+          <Staff />
+        ) : view === "Beta keys" ? (
+          <BetaKeys />
+        ) : view === "Analytics" ? (
+          <Analytics />
+        ) : view === "Playtesting" ? (
+          <Playtesting route={name} />
+        ) : view === "Armory" ? (
           <Armory name={name} realm={data} presenceAvailable={!!data && !failed} />
         ) : view === "Features" ? (
           <Features />

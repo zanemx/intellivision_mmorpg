@@ -1,5 +1,6 @@
 id: lake_trout
 name: Lake Trout
+sell_price: 6
 rarity: common
 heal_amount: 6
 icon:

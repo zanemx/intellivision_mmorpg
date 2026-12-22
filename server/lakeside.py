@@ -1,9 +1,14 @@
 """Reed's tackle counter and cooking fire use the cartridge's NPC menus."""
 from inventory import grant_item, remove_from_stack
-from quest_dialogue import choice_key, choice_menu, menu_field
+from quest_dialogue import choice_key, choice_menu
+import service_orders
+from service_orders import dialogue
+from coins import coins
 
 SHOP = choice_key("service/tackle")
 COOK = choice_key("service/cook")
+TRAIN = choice_key("service/train_fishing")
+FISHING_FEE = 10  # copper
 STOCK = {"fishing_bait": 5, "fine_pole": 1}
 
 
@@ -13,14 +18,9 @@ def services(npc):
         options.append(("Tackle shop", SHOP))
     if npc.recipe_ids:
         options.append(("Cook fish", COOK))
+    if npc.fishing_trainer:
+        options.append((f"Learn fishing {coins(FISHING_FEE, short=True)}", TRAIN))
     return options
-
-
-def dialogue(title, lines, confirm=None):
-    kind = "O" if confirm else "A"
-    body = "".join(menu_field(line) for line in lines).ljust(60)
-    choices = menu_field(confirm) + menu_field("Leave") if confirm else " " * 40
-    return kind + menu_field(title) + body + choices
 
 
 def offer_key(revision, item, stacks):
@@ -32,9 +32,9 @@ def offer_key(revision, item, stacks):
     return choice_key(f"order/{revision}/{item.id}/{terms}")
 
 
-def service_menu(db, world, npc, cid, gold, stacks, service, page):
+def service_menu(db, world, npc, cid, copper, stacks, service, page):
     if service == SHOP and npc.fishing_shop:
-        title = f"Tackle   {gold} gold"
+        title = f"Tackle  {coins(copper)}"[:20]
         items = list(STOCK)
     elif service == COOK and npc.recipe_ids:
         title = "Cook fish"
@@ -43,15 +43,13 @@ def service_menu(db, world, npc, cid, gold, stacks, service, page):
         return "BLOCKED"
     if page * 3 >= len(items):
         return "BLOCKED"
-    revision, = db.execute("""
-        INSERT INTO lakeside_orders(character_id,npc_id) VALUES (%s,%s)
-        ON CONFLICT (character_id) DO UPDATE SET revision=DEFAULT,npc_id=excluded.npc_id,
-            selection=NULL,receipt=NULL RETURNING revision""", (cid, npc.id)).fetchone()
+    revision = service_orders.begin(db, cid, npc.id)
     options = []
     for key in items:
         item = world.items[key]
         if service == SHOP:
-            label = f"Bait x{STOCK[key]}   {item.price} gold" if key == "fishing_bait" else f"Fine Pole   {item.price} gold"
+            price = coins(item.price, short=True)
+            label = f"Bait x{STOCK[key]}   {price}" if key == "fishing_bait" else f"Fine Pole   {price}"
             if key == "fine_pole" and key in stacks:
                 label = "Fine Pole   Equipped"
         else:
@@ -61,21 +59,21 @@ def service_menu(db, world, npc, cid, gold, stacks, service, page):
     return choice_menu(title, options, page)
 
 
-def tackle(db, world, cid, gold, item, stacks, accept):
+def tackle(db, world, cid, copper, item, stacks, accept):
     bait = item.id == "fishing_bait"
     quantity = STOCK[item.id]
     title = f"{item.name} x{quantity}" if bait else item.name
     if not bait and item.id in stacks:
         return dialogue(title, ["Already equipped.", "Better bite odds", "and rarer fish."])
     effect = "One used per cast." if bait else "Auto-equipped."
-    if gold < item.price:
-        return dialogue(title, [effect, "Better bites & fish", "Need more gold."])
+    if copper < item.price:
+        return dialogue(title, [effect, "Better bites & fish", "Need more coin."])
     if not accept:
-        return dialogue(title, [effect, "More bites and", "better fish."], f"Buy for {item.price} gold")
-    db.execute("UPDATE characters SET gold=gold-%s WHERE character_id=%s", (item.price, cid))
+        return dialogue(title, [effect, "More bites and", "better fish."], f"Buy {coins(item.price, short=True)}")
+    db.execute("UPDATE characters SET copper=copper-%s WHERE character_id=%s", (item.price, cid))
     grant_item(db, world, cid, item.id, quantity)
     status = f"Bait left: {stacks.get(item.id, (0, 0))[1] + quantity}" if bait else "Pole equipped."
-    return dialogue(title, [status, f"{gold - item.price} gold left.", "Good fishing!"])
+    return dialogue(title, [status, f"{coins(copper - item.price)} left.", "Good fishing!"])
 
 
 def cook(db, world, cid, dish, stacks, accept):
@@ -91,15 +89,16 @@ def cook(db, world, cid, dish, stacks, accept):
     return dialogue(dish.name, ["Cooked! Eat from bag", *stats])
 
 
-def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
+def lakeside_dialogue(db, world, npc, cid, copper, selected, page, accept):
     """The caller has locked the room and hero and verified NPC adjacency."""
+    if selected == TRAIN and npc.fishing_trainer:
+        return train(db, npc, cid, copper, accept)
     stacks = {key: (handle, quantity) for key, handle, quantity in db.execute("""
         SELECT item_id,handle,quantity FROM character_inventory
         WHERE character_id=%s ORDER BY item_id FOR UPDATE""", (cid,))}
     if selected in (SHOP, COOK) and not accept:
-        return service_menu(db, world, npc, cid, gold, stacks, selected, page)
-    order = db.execute("""SELECT revision,selection,receipt FROM lakeside_orders
-                          WHERE character_id=%s AND npc_id=%s""", (cid, npc.id)).fetchone()
+        return service_menu(db, world, npc, cid, copper, stacks, selected, page)
+    order = service_orders.current(db, cid, npc.id)
     if not order or page:
         return "BLOCKED"
     revision, selection, receipt = order
@@ -113,11 +112,27 @@ def lakeside_dialogue(db, world, npc, cid, gold, selected, page, accept):
         if offer_key(revision, item, stacks) != selected:
             continue
         if key in products:
-            reply = tackle(db, world, cid, gold, item, stacks, accept)
+            reply = tackle(db, world, cid, copper, item, stacks, accept)
         else:
             reply = cook(db, world, cid, item, stacks, accept)
         # A receipt makes the last confirmation safe to replay after a lost reply.
-        db.execute("UPDATE lakeside_orders SET selection=%s,receipt=%s WHERE character_id=%s",
-                   (selected, reply if reply.startswith("A") else None, cid))
+        service_orders.remember(db, cid, selected, reply if reply.startswith("A") else None)
         return reply
     return "BLOCKED"
+
+
+def train(db, npc, cid, copper, accept):
+    """Fishing must be learned before a hero can cast (combat.cast_line) or take
+    a fishing quest (requirements.trained). It costs FISHING_FEE copper."""
+    trained, = db.execute("SELECT fishing_trained FROM characters WHERE character_id=%s", (cid,)).fetchone()
+    if trained:
+        return dialogue(npc.name, ["You know how to", "fish already. Cast", "from the shore!"])
+    fee = coins(FISHING_FEE)
+    if copper < FISHING_FEE:
+        return dialogue(npc.name, ["I teach fishing for", f"{fee}. Come back", "when you have it."])
+    if not accept:
+        return dialogue(npc.name, ["I teach fishing", f"for {fee}. Then buy", "a rod from Tull."],
+                        f"Pay {coins(FISHING_FEE, short=True)}")
+    db.execute("UPDATE characters SET fishing_trained=true, copper=copper-%s WHERE character_id=%s",
+               (FISHING_FEE, cid))
+    return dialogue(npc.name, ["With a rod, face the", "water and press", "ENTER. Ask me for work!"])

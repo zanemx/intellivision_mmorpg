@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // Compiled into the SDL2 desktop emulator. Coordinates use a 220 x 426 face.
 #include "handset.h"
+#include "stic/stic_timings.h"
 #ifdef __linux__
 #include "SDL_syswm.h"
 #endif
@@ -8,6 +9,7 @@
 extern void handset_attach_cocoa(SDL_Window *, SDL_Window *);
 #endif
 #include <math.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -31,6 +33,33 @@ static const unsigned contacts[] = {
     0x81, 0x41, 0x21, 0x82, 0x42, 0x22, 0x84, 0x44, 0x24,
     0x88, 0x48, 0x28, 0xa0, 0x60, 0xa0, 0xc0
 };
+
+static unsigned pending_click;
+
+static int is_attack(unsigned bits)
+{
+    return bits == contacts[1] || bits == contacts[3] ||
+           bits == contacts[5] || bits == contacts[7];
+}
+
+// CONT.KEY requires three matching samples. Count emulated cycles from
+// the first read so a slow window redraw cannot consume a brief click.
+static unsigned stretch_attack(int side, unsigned bits, Uint64 cycles)
+{
+    static unsigned key[2];
+    static Uint64 started[2];
+    if (side == 1 && pending_click) {
+        if (!bits) bits = pending_click;
+        pending_click = 0;
+    }
+    if (bits != key[side]) {
+        if (!bits && key[side] && cycles - started[side] < 6 * NTSC_FRAMCLKS)
+            return key[side];
+        key[side] = is_attack(bits) ? bits : 0;
+        started[side] = cycles;
+    }
+    return bits;
+}
 
 static SDL_Rect key_rect(int i)
 {
@@ -124,6 +153,8 @@ static void select_contact(int next, int direction)
     pressed = next;
     sector = direction;
     handset_buttons = next >= 0 && next < DISC ? contacts[next] : 0;
+    // A mouse down and up can arrive between two reads of the left pad.
+    if (is_attack(handset_buttons)) pending_click = handset_buttons;
     handset_direction = 0;
     if (direction >= 0) {
         // jzIntv merges the eight compass bits and their adjacent pairs.
@@ -264,30 +295,88 @@ error:
     handset_close();
 }
 
-void handset_seen(int side, unsigned bits)
+unsigned handset_input(int side, unsigned bits, Uint64 cycles)
 {
-    if (side < 0 || side > 1 || seen[side] == bits) return;
+    bits = stretch_attack(side, bits, cycles);
+    if (seen[side] == bits) return bits;
     seen[side] = bits;
     const unsigned now = seen[0] | seen[1];
-    if (now == shown) return;
-    shown = now;
-    draw_handset();
+    if (now != shown) {
+        shown = now;
+        draw_handset();
+    }
+    return bits;
 }
 
-// Name raw USB controller inputs in the terminal, to check a key map.
+// Name raw USB controller inputs in the terminal and in the input log file
+// (PARALELLIA_INPUT_LOG), to check a key map.
+static void input_log(const char *format, ...)
+{
+    static FILE *file;
+    static int opened;
+    char line[160];
+    va_list args;
+    va_start(args, format);
+    SDL_vsnprintf(line, sizeof(line), format, args);
+    va_end(args);
+    fputs(line, stderr);
+    if (!opened) {
+        opened = 1;
+        const char *path = getenv("PARALELLIA_INPUT_LOG");
+        if (path && *path) file = fopen(path, "w");
+    }
+    if (file) {
+        fputs(line, file);
+        fflush(file);
+    }
+}
+
 static void log_joystick(const SDL_Event *ev)
 {
-    static signed char axis_side[8][8];
-    if (ev->type == SDL_JOYBUTTONDOWN)
-        fprintf(stderr, "USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
+    static int started;
+    if (!started) {
+        started = 1;
+        input_log("Paralellia controller log: each USB controller input is listed below.\n");
+    }
+    if (ev->type == SDL_JOYDEVICEADDED) {
+        SDL_Joystick *stick = SDL_JoystickFromInstanceID(ev->jdevice.which);
+        if (!stick) stick = SDL_JoystickOpen(ev->jdevice.which);
+        if (stick)
+            input_log("USB controller %d: \"%s\", %d axes, %d hats, %d buttons\n",
+                      (int)SDL_JoystickInstanceID(stick), SDL_JoystickName(stick),
+                      SDL_JoystickNumAxes(stick), SDL_JoystickNumHats(stick),
+                      SDL_JoystickNumButtons(stick));
+        if (stick) {
+            // The resting state the emulator calibrates the disc from.
+            char line[120];
+            int used = SDL_snprintf(line, sizeof(line), "  at rest: axes");
+            for (int a = 0; a < SDL_JoystickNumAxes(stick) && a < 8 && used < 100; a++)
+                used += SDL_snprintf(line + used, sizeof(line) - used, " %d", SDL_JoystickGetAxis(stick, a));
+            for (int h = 0; h < SDL_JoystickNumHats(stick) && h < 2 && used < 110; h++)
+                used += SDL_snprintf(line + used, sizeof(line) - used, " hat %d", SDL_JoystickGetHat(stick, h));
+            input_log("%s\n", line);
+            used = SDL_snprintf(line, sizeof(line), "  buttons held at start:");
+            for (int b = 0; b < SDL_JoystickNumButtons(stick) && b < 32 && used < 110; b++)
+                if (SDL_JoystickGetButton(stick, b))
+                    used += SDL_snprintf(line + used, sizeof(line) - used, " %d", b);
+            input_log("%s\n", line);
+        }
+    } else if (ev->type == SDL_JOYBUTTONDOWN)
+        input_log("USB controller %d: button %d\n", (int)ev->jbutton.which, ev->jbutton.button);
+    else if (ev->type == SDL_JOYBUTTONUP)
+        input_log("USB controller %d: button %d up\n", (int)ev->jbutton.which, ev->jbutton.button);
+    else if (ev->type == SDL_JOYHATMOTION && !ev->jhat.value)
+        input_log("USB controller %d: hat %d centered\n", (int)ev->jhat.which, ev->jhat.hat);
     else if (ev->type == SDL_JOYHATMOTION && ev->jhat.value)
-        fprintf(stderr, "USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
+        input_log("USB controller %d: hat %d value %d\n", (int)ev->jhat.which, ev->jhat.hat, ev->jhat.value);
     else if (ev->type == SDL_JOYAXISMOTION && ev->jaxis.which >= 0 && ev->jaxis.which < 8 && ev->jaxis.axis < 8) {
-        const int side = ev->jaxis.value > 16000 ? 1 : ev->jaxis.value < -16000 ? -1 : 0;
-        signed char *last = &axis_side[ev->jaxis.which][ev->jaxis.axis];
-        if (side && side != *last)
-            fprintf(stderr, "USB controller %d: axis %d %s\n", (int)ev->jaxis.which, ev->jaxis.axis, side > 0 ? "+" : "-");
-        *last = (signed char)side;
+        // Every move of 4000 or more, so small or offset swings show too.
+        static int logged[8][8];
+        int *last = &logged[ev->jaxis.which][ev->jaxis.axis];
+        if (abs(ev->jaxis.value - *last) >= 4000) {
+            input_log("USB controller %d: axis %d = %d\n", (int)ev->jaxis.which, ev->jaxis.axis, ev->jaxis.value);
+            *last = ev->jaxis.value;
+        }
     }
 }
 
