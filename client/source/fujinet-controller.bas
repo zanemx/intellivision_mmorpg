@@ -4926,7 +4926,7 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
     ' are 16 pixels wide, centred in three cards each (health 6-8, energy
     ' 9-11, XP 12-14) so they sit evenly spaced: GRAM 32-33 start a bar at
-    ' pixel 4. The level reads Lvl-X at 15-19. The party's bars are two cards.
+    ' pixel 4. The level reads Lvl1 to Lvl99, flush right. The party's bars are two cards.
     FOR #g = 0 TO 3
         #lc = fill_bits(#g * 2 + 2)
         #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
@@ -4947,13 +4947,10 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
             PRINT AT HUD_ROW + 6 + #g * 3 + #lx,#ecard
         NEXT #lx
     NEXT #g
-    IF char_level < 10 THEN
-        PRINT AT HUD_ROW + 15 COLOR 7,"Lvl-"
-        PRINT AT HUD_ROW + 19 COLOR 7,<>char_level
-    ELSE
-        PRINT AT HUD_ROW + 15 COLOR 7,"Lvl"
-        PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
-    END IF
+    ' Lvl and the level, flush right: " Lvl7" or "Lvl42".
+    #lc = 15 : IF char_level < 10 THEN #lc = 16 : PRINT AT HUD_ROW + 15," "
+    PRINT AT HUD_ROW + #lc COLOR 7,"Lvl"
+    PRINT AT HUD_ROW + #lc + 3 COLOR 7,<>char_level
     RETURN
 END
 
@@ -5392,7 +5389,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.38"
+    ASM @@version: STRING "v0.2.39"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
