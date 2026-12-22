@@ -160,7 +160,7 @@ Text color tells players what it is. Follow this on every screen:
   bit advances the color stack at each light boundary, including across rows.
   The status row (screen row 0) is black and holds your name (0-5), your
   health, energy and XP bars (16 pixels centred in cards 6-8, 9-11, 12-14)
-  and the level as `Lvl-X` (15-19),
+  and the level as `Lvl1`-`Lvl99`, flush right (15-19),
   printed by `p4_draw_gauges`. The party's names and bars take map rows 0-3
   at the left. The bars, yours and the party's, share GRAM 26-29
   (2-pixel steps); 30 is the signpost, 31 the woodcutter and 32-33 start your bars at pixel 4 (defined with them on entering a room). Update map artwork through
