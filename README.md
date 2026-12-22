@@ -126,10 +126,10 @@ otherwise you stop where you are.
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or top side button + disc toward the water) | Fish when facing water from shore, out of combat |
 
-The bottom row of the map doubles as your **XP bar**: from the left, the art of
-as many of its 20 cards as your progress through the level fills is drawn in
-blue (and stays visible at night). System messages at the lower left cover it
-for a moment, then it returns.
+The top row shows your name, then three bars (health in orange, energy in
+cyan, progress through the level in blue) and your level. Party members'
+names and bars sit under your name at the left. When Fenris appears, the
+messages announce FENRIS RISES AND ROARS AT YOUR ARRIVAL.
 
 You are **in combat** while a monster is after you; it ends when the monster
 gives up or you leave the room. You can't fish in combat (the lower left says
@@ -143,8 +143,7 @@ Every message (stance, realm notices such as quest discoveries, fishing and
 chat) appears at the lower left. Up to four stack there, the newest on the bottom row
 pushing older ones up; they all clear three seconds after the last one arrives.
 While a prompt such as JOIN PARTY? holds the bottom row, the messages sit one
-row higher (three at most). The XP bar on the bottom row is blue by day and
-white at night, when walls turn blue.
+row higher (three at most).
 
 To try parties without another player, run `python3 tools/party_bots.py
 --invite YOURHERO` and stand in the village: two bot heroes (ABOT and ZBOT)
