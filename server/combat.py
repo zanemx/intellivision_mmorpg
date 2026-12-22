@@ -12,6 +12,7 @@ DIRECTIONS = ((0, -1), (0, 1), (-1, 0), (1, 0))
 STEP = 0.5
 BODY_SECONDS = 300
 CASTERS = (1, 2)  # priests and mages spend energy on every spell
+ENERGY_REST_MS = 5000  # energy waits this long after the hero's last attack
 SPELL_ENERGY = 10  # a skinnable wolf's body lies this long
 HERE = 9  # direction: act on the hero's own card (harvest a node or a body)
 DUMMY_HEALTH = 6
@@ -520,9 +521,11 @@ class Forest:
             hp, hp_frac = recover_health(health, hp_frac, hp_start, now_ms, will, meal_will, meal_until)
         else:
             hp_frac = 0
-        # Energy comes back only out of combat, like health.
+        # Energy comes back only out of combat: not while a monster is after the
+        # hero, nor for ENERGY_REST_MS after the hero's own last attack.
         if healing:
-            en, en_frac = recover_meter(energy, en_frac, now_ms - last_ms, 50)
+            en_start = max(last_ms, after_ms, int(ready * 1000) + ENERGY_REST_MS)
+            en, en_frac = recover_meter(energy, en_frac, max(0, now_ms - en_start), 50)
         else:
             en, en_frac = energy, 0
         if hp != health or en != energy:
