@@ -515,6 +515,19 @@ gate_failed:
     #notice_color = 7 : GOSUB push_notice
     GOTO play
 
+fenris_rises: PROCEDURE
+    FOR #lc = 0 TO 40 STEP 20
+        FOR #pk = 0 TO 19 : #notice_text(#pk) = fenris_text(#lc + #pk) : NEXT #pk
+        #notice_color = 7 : GOSUB push_notice
+    NEXT #lc
+    RETURN
+END
+
+fenris_text:
+    DATA 70,69,78,82,73,83,32,82,73,83,69,83,32,65,78,68,32,32,32,32  ' FENRIS RISES AND
+    DATA 82,79,65,82,83,32,65,84,32,89,79,85,82,32,32,32,32,32,32,32  ' ROARS AT YOUR
+    DATA 65,82,82,73,86,65,76,32,32,32,32,32,32,32,32,32,32,32,32,32  ' ARRIVAL
+
 gate_closed_text:
     DATA 89,79,85,32,65,82,69,32,78,79,84,32,80,82,69,80,65,82,69,68  ' YOU ARE NOT PREPARED
     DATA 71,65,84,69,32,67,76,79,83,69,68,32,32,32,32,32,32,32,32,32  ' GATE CLOSED
@@ -708,7 +721,7 @@ END
 read_xp_bar: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_xp_parse : POKE $7FFF,$7A51
     IF #xm = 0 THEN RETURN  ' no change
-    IF in_world THEN FOR ecell = 200 TO 219 : GOSUB draw_cell : NEXT ecell
+    IF in_world THEN GOSUB draw_gauges
     RETURN
 END
 
@@ -802,6 +815,7 @@ mob_sprites: PROCEDURE
 END
 
 
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -845,8 +859,8 @@ draw_map: PROCEDURE
         #style = FAR_DARK
         IF #night = 0 THEN
             #style = 0
-            ' Ground at both corners, black behind gauges in columns 1-4 and 15-18.
-            IF ecell = 0 OR ecell = 1 OR ecell = 5 OR ecell = 15 OR ecell = 19 THEN #style = EDGE_PLANE
+            ' The status row above is black; the room's first card advances onto the ground.
+            IF ecell = 0 THEN #style = EDGE_PLANE
         END IF
         IF #inn_exterior THEN GOSUB facade_style
         #cell_style(ecell) = VARPTR #room_art(#style + ecell)
@@ -856,7 +870,7 @@ draw_map: PROCEDURE
     RETURN
 END
 
-' Status bar: name and level on the left; the right side is kept for a target.
+' Status bar: name, then health, energy and XP bars and the level.
 draw_hud: PROCEDURE
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
@@ -877,8 +891,7 @@ draw_hud: PROCEDURE
             text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
         END IF
     END IF
-    PRINT AT HUD_ROW + 9 COLOR 7,"LV"
-    PRINT AT HUD_ROW + 11 COLOR 7,<>char_level
+    GOSUB draw_gauges
     RETURN
 END
 
@@ -915,9 +928,7 @@ walking_hero_card: PROCEDURE
 END
 
 draw_cell: PROCEDURE
-    ' Gauges own their foreground even when the edge of the light crosses them.
-    IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
-    IF #party_n THEN IF ecell < 84 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
+    IF #party_n THEN IF ecell < 64 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
     GOSUB terrain_art
     IF #wolf_count THEN GOSUB wolf_art
@@ -966,15 +977,6 @@ overlay_art: PROCEDURE
 END
 
 show_card: PROCEDURE
-    IF ecell >= 200 THEN
-        IF ecell - 200 < #xp_cells THEN
-            ' Filled XP bar: the art in blue by day, white at night (when walls
-            ' turn blue), the same lit or dark.
-            #gcard = #room_art(ecell) : #xi = 1 : IF #night THEN #xi = 7
-            IF #gcard AND $0800 THEN #gcard = (#gcard AND $EFF8) OR #xi ELSE #gcard = (#gcard AND $FFF8) OR #xi
-            #room_art(ecell) = #gcard : #room_art(NEAR_DARK + ecell) = #gcard : #room_art(FAR_DARK + ecell) = #gcard
-        END IF
-    END IF
     IF #spirit THEN
         #gcard = #room_art(ecell) : GOSUB spirit_gray : #room_art(ecell) = #gcard
         #gcard = #room_art(NEAR_DARK + ecell) : GOSUB spirit_gray : #room_art(NEAR_DARK + ecell) = #gcard
@@ -1298,8 +1300,6 @@ update_remotes: PROCEDURE
         END IF
     NEXT rh
     IF #peers_walking THEN GOSUB choose_peer_sprites
-    IF #loading THEN RETURN
-    GOSUB room_status
     RETURN
 END
 
@@ -1688,9 +1688,6 @@ wall_card: PROCEDURE
     #west = joins_wall(#area_tiles(ecell - 1))
     #east = joins_wall(#area_tiles(ecell + 1))
     IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
-    ' Close the runs beside the inset gauges as well as freestanding blocks.
-    IF ecell = 5 THEN #west = 0
-    IF ecell = 14 THEN #ecard = $1800 + 41 * 8 : RETURN
     #ecard = $1800 + 2 * 8
     IF #west = 0 THEN #ecard = $1800 + 1 * 8
     IF #east = 0 THEN #ecard = $1800 + 3 * 8
@@ -1754,21 +1751,6 @@ edge_bitmaps:
     DATA $18FF,$663C,$7E66,$18FF
     DATA $00FF,$0000,$0000,$0000
     DATA $0800,$2C0A,$767E,$7E3C
-
-' Show the elite while alive, then restore the normal player count.
-room_status: PROCEDURE
-    IF #fenris <> ABSENT AND #spirit = 0 THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW + 14, 6
-        ASM STRING "FENRIS"
-        ASM DECLE 0
-    ELSE
-        PRINT AT HUD_ROW + 14,"   "
-        PRINT AT HUD_ROW + 17 COLOR 5,<2>roster_size
-        PRINT AT HUD_ROW + 19 COLOR 5,"P"
-    END IF
-    RETURN
-END
 
 ' The lake has one wolf. Anchor its double-size sprite at the feet, keeping
 ' one combat cell. Behind foreground ink so heroes and hit flashes stay visible.
@@ -3292,6 +3274,24 @@ END
 
     ASM ORG $D000
 
+draw_party: PROCEDURE
+    ' Per member two rows at the left: the name, then its health and energy bars.
+    IF #party_n = 0 THEN RETURN
+    GOSUB draw_gauges
+    FOR #pk = 0 TO #party_n * 10 - 1
+        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
+        IF #lx < 6 THEN
+            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
+        ELSE
+            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
+            #lx = (#lx - 6) AND 1 : GOSUB bar_card
+        END IF
+        GOSUB overlay_art : GOSUB show_card
+    NEXT #pk
+    RETURN
+END
+
+
 place_me_sprite: PROCEDURE
     eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
     ' The figures face left; turn to the last way walked or aimed sideways.
@@ -3356,20 +3356,7 @@ END
 
 
 draw_gauges: PROCEDURE
-    ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
-    ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
-    ' fill four cards each (map cells 1-4 and 15-18), the party's two.
-    FOR #g = 0 TO 3
-        #lc = fill_bits(#g * 2 + 2)
-        #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
-        #gauge(#g * 4 + 2) = #lc * 257 : #gauge(#g * 4 + 3) = #lc
-    NEXT #g
-    DEFINE 26,4,#gauge
-    FOR #g = 0 TO 1
-        FOR #lx = 0 TO 3
-            GOSUB bar_card : ecell = 1 + #lx + #g * 14 : GOSUB overlay_art : GOSUB show_card
-        NEXT #lx
-    NEXT #g
+    POKE $7FFF,$7A54 : GOSUB p4_draw_gauges : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -3386,23 +3373,6 @@ bar_card: PROCEDURE
     #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
     #ecard = (25 + #fill) * 8 + $1802
     IF #g AND 1 THEN #ecard = #ecard - 1
-    RETURN
-END
-
-draw_party: PROCEDURE
-    ' Per member two rows at the left: the name, then its health and energy bars.
-    IF #party_n = 0 THEN RETURN
-    GOSUB draw_gauges
-    FOR #pk = 0 TO #party_n * 10 - 1
-        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
-        IF #lx < 6 THEN
-            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
-        ELSE
-            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
-            #lx = (#lx - 6) AND 1 : GOSUB bar_card
-        END IF
-        GOSUB overlay_art : GOSUB show_card
-    NEXT #pk
     RETURN
 END
 
@@ -3706,6 +3676,8 @@ combat_roster:
             ecell = #wolves(#i) : GOSUB keep_cell : IF #keep = 0 THEN GOSUB draw_cell
         NEXT #i
     END IF
+    ' Fenris announces himself in the messages when he appears.
+    IF #fenris = ABSENT AND #incoming_fenris <> ABSENT AND #spirit = 0 THEN GOSUB fenris_rises
     #wolf_count = #incoming_count : #fenris = #incoming_fenris
     IF #wolf_count THEN
         FOR #i = 0 TO #wolf_count - 1
@@ -4897,14 +4869,13 @@ apply_party: PROCEDURE
     RETURN
 END
 
-' Map cells of the party vitals, per member the six name letters (row 1 or
-' 3) and under them its health and energy bars, two cards each.
+' Map cells of the party vitals, per member the six name letters (row 0 or
+' 2) and under them its health and energy bars, two cards each.
 party_at:
-    DATA 20,21,22,23,24,25,40,41,42,43
-    DATA 60,61,62,63,64,65,80,81,82,83
-' Which party member (1 or 2) owns each map cell 0-83; 9 for none.
+    DATA 0,1,2,3,4,5,20,21,22,23
+    DATA 40,41,42,43,44,45,60,61,62,63
+' Which party member (1 or 2) owns each map cell 0-63; 9 for none.
 party_cells:
-    DATA 9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
     DATA 1,1,1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9
     DATA 1,1,1,1,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9
     DATA 2,2,2,2,2,2,9,9,9,9,9,9,9,9,9,9,9,9,9,9
@@ -4950,6 +4921,41 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to the status row
+    ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
+    ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
+    ' fill three cards each in the status row (health 9-11, energy 12-14, XP
+    ' 15-17, level at 18-19), the party's two.
+    FOR #g = 0 TO 3
+        #lc = fill_bits(#g * 2 + 2)
+        #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
+        #gauge(#g * 4 + 2) = #lc * 257 : #gauge(#g * 4 + 3) = #lc
+    NEXT #g
+    DEFINE 26,4,#gauge
+    FOR #g = 0 TO 2
+        FOR #lx = 0 TO 2
+            IF #g = 2 THEN
+                #ecard = 7
+                IF #xp_cells > #lx * 4 THEN
+                    #fill = #xp_cells - #lx * 4 : IF #fill > 4 THEN #fill = 4
+                    #ecard = (25 + #fill) * 8 + $0801
+                END IF
+            ELSE
+                GOSUB p4_bar_px
+                #ecard = 7
+                IF #fill > #lx * 4 THEN
+                    #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
+                    #ecard = (25 + #fill) * 8 + $1802 - #g
+                END IF
+            END IF
+            PRINT AT HUD_ROW + 9 + #g * 3 + #lx,#ecard
+        NEXT #lx
+    NEXT #g
+    PRINT AT HUD_ROW + 18,"  "
+    IF char_level < 10 THEN PRINT AT HUD_ROW + 19 COLOR 7,<>char_level ELSE PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
+    RETURN
+END
+
 
 p4_read_professions: PROCEDURE
     ' t=1 adds a last character: 1 once the hero has trained to fish.
@@ -4962,7 +4968,7 @@ END
 ' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
 ' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
 p4_bar_px: PROCEDURE
-    #val = #hp : #index = 4
+    #val = #hp : #index = 3
     IF #g = 1 THEN #val = #energy
     IF #g >= 2 THEN
         #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
@@ -5037,8 +5043,8 @@ p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no ch
         #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
     WEND
     IF #xm = 0 THEN RETURN
-    #xn = #xn / ((#xm + 19) / 20)
-    IF #xn > 20 THEN #xn = 20
+    IF #xm < 2000 THEN #xn = #xn * 12 / #xm ELSE #xn = #xn / ((#xm + 11) / 12)
+    IF #xn > 12 THEN #xn = 12
     IF #xn = #xp_cells THEN #xm = 0 : RETURN
     #xp_cells = #xn
     RETURN
@@ -5381,7 +5387,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.36"
+    ASM @@version: STRING "v0.2.37"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6638,31 +6644,6 @@ stage_light_row: PROCEDURE
     END IF
     IF #ls_n THEN IF #light_row THEN GOSUB mix_light  ' party torches
     IF #inn_exterior THEN GOSUB facade_field
-    IF #light_row = 0 THEN
-        ' The gauges are inset one card from each corner. Clear only their
-        ' lit bits before deriving the color stack edges across this row.
-        ASM MVI var_&FIELD_PTR,R4
-        ASM MVII #array_&TOP_FIELD,R5
-        ASM MVI@ R4,R0
-        ASM MVO@ R0,R5
-        ASM REPEAT 4
-        ASM MVI@ R4,R0
-        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
-        ASM MVO@ R0,R5
-        ASM ENDR
-        ASM REPEAT 10
-        ASM MVI@ R4,R0
-        ASM MVO@ R0,R5
-        ASM ENDR
-        ASM REPEAT 4
-        ASM MVI@ R4,R0
-        ASM ANDI #$FFFF-const_EDGE_PLANE,R0
-        ASM MVO@ R0,R5
-        ASM ENDR
-        ASM MVI@ R4,R0
-        ASM MVO@ R0,R5
-        #field_ptr = VARPTR #top_field(0)
-    END IF
     ' R4 reads the field, R2 reads active pointers, R5 fills the next page.
     ' XOR the lit bit with its predecessor (R3) to select the stack advance.
     ASM MVI var_&FIELD_PTR,R4
