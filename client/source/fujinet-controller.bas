@@ -4636,7 +4636,7 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 63,1,corpse_bitmap
     WAIT
-    DEFINE 30,2,sign_bitmap  ' and the woodcutter after it
+    DEFINE 30,4,sign_bitmap  ' then the woodcutter and the bar starts (32-33)
     WAIT
     IF #inside_inn THEN
         ' Both floors stay visible during the stair transition.
@@ -4924,8 +4924,9 @@ END
 p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to the status row
     ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
     ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
-    ' fill three cards each in the status row (health 9-11, energy 12-14, XP
-    ' 15-17, level at 18-19), the party's two.
+    ' are 16 pixels wide, centred in three cards each (health 6-8, energy
+    ' 9-11, XP 12-14) so they sit evenly spaced: GRAM 32-33 start a bar at
+    ' pixel 4. The level reads Lvl-X at 15-19. The party's bars are two cards.
     FOR #g = 0 TO 3
         #lc = fill_bits(#g * 2 + 2)
         #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
@@ -4933,26 +4934,26 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     NEXT #g
     DEFINE 26,4,#gauge
     FOR #g = 0 TO 2
+        IF #g = 2 THEN #fill = #xp_cells : #glyph = $0801 ELSE GOSUB p4_bar_px : #glyph = $1802 - #g
         FOR #lx = 0 TO 2
-            IF #g = 2 THEN
-                #ecard = 7
-                IF #xp_cells > #lx * 4 THEN
-                    #fill = #xp_cells - #lx * 4 : IF #fill > 4 THEN #fill = 4
-                    #ecard = (25 + #fill) * 8 + $0801
-                END IF
-            ELSE
-                GOSUB p4_bar_px
-                #ecard = 7
-                IF #fill > #lx * 4 THEN
-                    #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
-                    #ecard = (25 + #fill) * 8 + $1802 - #g
-                END IF
+            #ecard = 7
+            IF #lx = 0 THEN
+                #lc = #fill : IF #lc > 2 THEN #lc = 2
+                IF #lc THEN #ecard = (31 + #lc) * 8 + #glyph
+            ELSEIF #fill > #lx * 4 - 2 THEN
+                #lc = #fill - (#lx * 4 - 2) : IF #lc > 4 THEN #lc = 4
+                #ecard = (25 + #lc) * 8 + #glyph
             END IF
-            PRINT AT HUD_ROW + 9 + #g * 3 + #lx,#ecard
+            PRINT AT HUD_ROW + 6 + #g * 3 + #lx,#ecard
         NEXT #lx
     NEXT #g
-    PRINT AT HUD_ROW + 18,"  "
-    IF char_level < 10 THEN PRINT AT HUD_ROW + 19 COLOR 7,<>char_level ELSE PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
+    IF char_level < 10 THEN
+        PRINT AT HUD_ROW + 15 COLOR 7,"Lvl-"
+        PRINT AT HUD_ROW + 19 COLOR 7,<>char_level
+    ELSE
+        PRINT AT HUD_ROW + 15 COLOR 7,"Lvl"
+        PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
+    END IF
     RETURN
 END
 
@@ -4968,7 +4969,7 @@ END
 ' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
 ' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
 p4_bar_px: PROCEDURE
-    #val = #hp : #index = 3
+    #val = #hp : #index = 2
     IF #g = 1 THEN #val = #energy
     IF #g >= 2 THEN
         #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
@@ -5043,8 +5044,8 @@ p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no ch
         #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
     WEND
     IF #xm = 0 THEN RETURN
-    IF #xm < 2000 THEN #xn = #xn * 12 / #xm ELSE #xn = #xn / ((#xm + 11) / 12)
-    IF #xn > 12 THEN #xn = 12
+    IF #xm < 4000 THEN #xn = #xn * 8 / #xm ELSE #xn = #xn / ((#xm + 7) / 8)
+    IF #xn > 8 THEN #xn = 8
     IF #xn = #xp_cells THEN #xm = 0 : RETURN
     #xp_cells = #xn
     RETURN
@@ -5269,6 +5270,10 @@ woodcutter_bitmap:
     BITMAP "..XX...."
     BITMAP ".X..X..."
     BITMAP ".X..X..."
+' GRAM 32-33: the first card of your bars, filled from pixel 4 (2 or 4 pixels).
+bar_starts:
+    DATA $0C00,$0C0C,$0C0C,$000C
+    DATA $0F00,$0F0F,$0F0F,$000F
 
 
 
@@ -5387,7 +5392,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.37"
+    ASM @@version: STRING "v0.2.38"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
