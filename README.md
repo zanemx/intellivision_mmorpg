@@ -127,9 +127,14 @@ otherwise you stop where you are.
 | **ENTER** (or top side button + disc toward the water) | Fish when facing water from shore, out of combat |
 
 The top row shows your name, then three bars (health in orange, energy in
-cyan, progress through the level in blue) and your level. Party members'
-names and bars sit under your name at the left. When Fenris appears, the
-messages announce FENRIS RISES AND ROARS AT YOUR ARRIVAL.
+cyan, progress through the level in blue) and your level number. Party
+members' names and bars sit under your name at the left. When Fenris
+appears, the messages announce FENRIS RISES AND ROARS AT YOUR ARRIVAL.
+
+A new level refills your health and energy. Out of a fight a full screen
+celebrates it (any button continues); with a monster within three cards the
+room stays, the border flashes gold, your name flashes, and the messages say
+LEVEL UP!, HEALTH AND ENERGY RESTORED and NEW TALENT POINT over five seconds.
 
 You are **in combat** while a monster is after you; it ends when the monster
 gives up or you leave the room. You can't fish in combat (the lower left says

@@ -349,6 +349,7 @@ restore_avatar:
 
 play:
     GOSUB room_frame
+    IF level_pending THEN GOTO level_up
     IF shore_check THEN GOTO check_shore
     IF sign_check THEN GOTO check_sign
     IF #npc_request THEN GOTO try_npc
@@ -515,18 +516,21 @@ gate_failed:
     #notice_color = 7 : GOSUB push_notice
     GOTO play
 
-fenris_rises: PROCEDURE
-    FOR #lc = 0 TO 40 STEP 20
-        FOR #pk = 0 TO 19 : #notice_text(#pk) = fenris_text(#lc + #pk) : NEXT #pk
-        #notice_color = 7 : GOSUB push_notice
-    NEXT #lc
-    RETURN
-END
-
-fenris_text:
-    DATA 70,69,78,82,73,83,32,82,73,83,69,83,32,65,78,68,32,32,32,32  ' FENRIS RISES AND
-    DATA 82,79,65,82,83,32,65,84,32,89,79,85,82,32,32,32,32,32,32,32  ' ROARS AT YOUR
-    DATA 65,82,82,73,86,65,76,32,32,32,32,32,32,32,32,32,32,32,32,32  ' ARRIVAL
+' A new level. In a fight (a wolf within three cards) the room stays and
+' level_frame flashes the border and your name while the messages tell what
+' changed; otherwise a full screen says it all. Either way the quest chime.
+level_up:
+    level_pending = 0 : #chime_frames = 24 : #lc = 0
+    IF #wolf_count THEN
+        FOR #wi = 0 TO #wolf_count - 1
+            #lx = #wolves(#wi) : #ly = #lx / 20 : #lx = #lx % 20
+            IF #lx + 3 >= me_col AND #lx <= me_col + 3 AND #ly + 3 >= me_row AND #ly <= me_row + 3 THEN #lc = 1
+        NEXT #wi
+    END IF
+    IF #lc THEN #level_up_frames = 300 : GOTO play
+    FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
+    GOSUB level_screen
+    GOTO return_to_map
 
 gate_closed_text:
     DATA 89,79,85,32,65,82,69,32,78,79,84,32,80,82,69,80,65,82,69,68  ' YOU ARE NOT PREPARED
@@ -816,6 +820,22 @@ END
 
 
 
+level_line: PROCEDURE
+    #lc = level_no
+    POKE $7FFF,$7A54 : GOSUB p4_level_line : POKE $7FFF,$7A51
+    RETURN
+END
+
+grave_card: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_grave_card : POKE $7FFF,$7A51
+    RETURN
+END
+
+screen_art: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
+    RETURN
+END
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
@@ -870,26 +890,17 @@ draw_map: PROCEDURE
     RETURN
 END
 
-' Status bar: name, then health, energy and XP bars and the level.
+' Status bar: name, then health, energy and XP bars.
 draw_hud: PROCEDURE
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
     NEXT cell
-    IF #level_up_frames THEN
-        ASM CALL say_text
-        ASM DECLE $200 + const_HUD_ROW, 6
-        ASM STRING "LEVEL UP"
-        ASM DECLE 0
+    IF #spirit THEN
+        ' The spirit's goal until it touches its body.
+        PRINT AT HUD_ROW COLOR 7,"SPIRIT"
     ELSE
-        IF #spirit THEN
-            ' The spirit's goal until it touches its body.
-            ASM CALL say_text
-            ASM DECLE $200 + const_HUD_ROW, 7
-            ASM STRING "SPIRIT"
-            ASM DECLE 0
-        ELSE
-            text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
-        END IF
+        ' Six letters: the bars cover the rest of an older, longer name.
+        text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
     END IF
     GOSUB draw_gauges
     RETURN
@@ -1049,10 +1060,7 @@ room_frame: PROCEDURE
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
     IF #notice_frames THEN GOSUB notice_frame
     IF wild_room THEN GOSUB tree_frame
-    IF #level_up_frames THEN
-        #level_up_frames = #level_up_frames - 1
-        IF #level_up_frames = 0 THEN GOSUB draw_hud
-    END IF
+    IF #level_up_frames THEN GOSUB level_frame
     GOSUB read_map_keys
     IF #combat AND local_ready THEN
         IF #has_fishing THEN GOSUB fishing_frame
@@ -1467,6 +1475,37 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+fenris_rises: PROCEDURE
+    FOR #lc = 0 TO 40 STEP 20
+        FOR #pk = 0 TO 19 : #notice_text(#pk) = fenris_text(#lc + #pk) : NEXT #pk
+        #notice_color = 7 : GOSUB push_notice
+    NEXT #lc
+    RETURN
+END
+
+fenris_text:
+    DATA 70,69,78,82,73,83,32,82,73,83,69,83,32,65,78,68,32,32,32,32  ' FENRIS RISES AND
+    DATA 82,79,65,82,83,32,65,84,32,89,79,85,82,32,32,32,32,32,32,32  ' ROARS AT YOUR
+    DATA 65,82,82,73,86,65,76,32,32,32,32,32,32,32,32,32,32,32,32,32  ' ARRIVAL
+
+
+' A level gained in a fight: five seconds of gold border and your name
+' flashing yellow and white, while three pairs of lines say what changed.
+level_frame: PROCEDURE
+    #level_up_frames = #level_up_frames - 1
+    IF #level_up_frames = 299 OR #level_up_frames = 199 OR #level_up_frames = 99 THEN
+        level_no = (299 - #level_up_frames) / 50 : #notice_color = 6 : IF level_no THEN #notice_color = 7
+        GOSUB level_line : GOSUB push_notice  ' (drawing the stack uses #lc)
+        level_no = level_no + 1 : #notice_color = 7 : GOSUB level_line : GOSUB push_notice
+    END IF
+    BORDER 0 : IF #level_up_frames > 60 THEN IF #level_up_frames AND 8 THEN BORDER 6
+    IF (#level_up_frames AND 7) = 0 THEN
+        FOR #lx = 0 TO 5 : POKE $200 + HUD_ROW + #lx,PEEK($200 + HUD_ROW + #lx) XOR 1 : NEXT #lx
+    END IF
+    IF #level_up_frames = 0 THEN GOSUB draw_hud
+    RETURN
+END
+
 
 ' Fishable water on the card the hero faces sets #shore_cell.
 water_ahead: PROCEDURE
@@ -1481,10 +1520,6 @@ END
 
 
 
-screen_art: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
-    RETURN
-END
 
 
 ' Shows the 20-character line at stance_text(#qi) as a system message, with a tink.
@@ -1656,14 +1691,6 @@ END
 ' The Graveyard's inner walls are its headstones: white stones and brown
 ' wooden crosses in a checker, with verdigris statues at the four corners.
 ' (The ground is gray, so nothing here may be gray.)
-grave_card: PROCEDURE
-    #col = ecell % 20 : #grave_row = ecell / 20
-    IF #col = 0 OR #col = 19 OR #grave_row = 0 OR #grave_row = 10 THEN RETURN
-    IF (#col = 3 OR #col = 15) AND (#grave_row = 2 OR #grave_row = 8) THEN #ecard = $1800 + 61 * 8 + 1 : RETURN
-    IF ((#col / 3) + (#grave_row / 2)) AND 1 THEN #ecard = $1800 + 60 * 8 + 3 : RETURN  ' Brown
-    #ecard = $0800 + 59 * 8 + 7
-    RETURN
-END
 
 ' GRAM 59-62. Trestle ends, planked top and Branst in a white apron.
 inn_bitmaps:
@@ -3274,6 +3301,21 @@ END
 
     ASM ORG $D000
 
+' The full level-up screen (drawn in page 4) until the button or 15 seconds.
+level_screen: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_level_screen : POKE $7FFF,$7A51
+    #lx = 0
+    WHILE #lx < 900
+        GOSUB read_input : GOSUB sound_frame
+        BORDER 0 : IF #lx < 90 THEN IF #lx AND 8 THEN BORDER 6
+        #lx = #lx + 1
+        IF #lx > 30 THEN IF input_code = IN_BUTTON THEN #lx = 900
+    WEND
+    BORDER 0
+    RETURN
+END
+
+
 draw_party: PROCEDURE
     ' Per member two rows at the left: the name, then its health and energy bars.
     IF #party_n = 0 THEN RETURN
@@ -3792,7 +3834,7 @@ read_sheet: PROCEDURE
     IF #menu_text(2) < 48 OR #menu_text(2) > 57 OR #menu_text(3) < 48 OR #menu_text(3) > 57 THEN GOTO invalid_sheet
     #sheet_level = (#menu_text(2) - 48) * 10 + #menu_text(3) - 48
     IF #sheet_level = 0 THEN GOTO invalid_sheet
-    IF #sheet_level > char_level THEN #level_up_frames = 120
+    IF #sheet_level > char_level THEN level_pending = 1
     IF #menu_len = 128 THEN #realm_has_xp = 1 : GOSUB read_xp_bar
     char_level = #sheet_level : #refresh_level = 0
     RETURN
@@ -4921,12 +4963,76 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+p4_grave_card: PROCEDURE
+    #col = ecell % 20 : #grave_row = ecell / 20
+    IF #col = 0 OR #col = 19 OR #grave_row = 0 OR #grave_row = 10 THEN RETURN
+    IF (#col = 3 OR #col = 15) AND (#grave_row = 2 OR #grave_row = 8) THEN #ecard = $1800 + 61 * 8 + 1 : RETURN
+    IF ((#col / 3) + (#grave_row / 2)) AND 1 THEN #ecard = $1800 + 60 * 8 + 3 : RETURN  ' Brown
+    #ecard = $0800 + 59 * 8 + 7
+    RETURN
+END
+
+p4_level_line: PROCEDURE  ' line #lc of level_lines into #notice_text
+    FOR #pk = 0 TO 19 : #notice_text(#pk) = level_lines(#lc * 20 + #pk) : NEXT #pk
+    IF #lc = 1 THEN
+        IF char_level < 10 THEN
+            #notice_text(18) = 48 + char_level
+        ELSE
+            #notice_text(18) = 48 + char_level / 10 : #notice_text(19) = 48 + char_level % 10
+        END IF
+    END IF
+    RETURN
+END
+
+level_lines:
+    DATA 76,69,86,69,76,32,85,80,33,32,32,32,32,32,32,32,32,32,32,32  ' LEVEL UP!
+    DATA 89,79,85,32,65,82,69,32,78,79,87,32,76,69,86,69,76,32,32,32  ' YOU ARE NOW LEVEL
+    DATA 72,69,65,76,84,72,32,65,78,68,32,69,78,69,82,71,89,32,32,32  ' HEALTH AND ENERGY
+    DATA 82,69,83,84,79,82,69,68,32,32,32,32,32,32,32,32,32,32,32,32  ' RESTORED
+    DATA 78,69,87,32,84,65,76,69,78,84,32,80,79,73,78,84,32,32,32,32  ' NEW TALENT POINT
+    DATA 80,82,69,83,83,32,55,32,84,79,32,83,80,69,78,68,32,32,32,32  ' PRESS 7 TO SPEND
+
+p4_level_screen: PROCEDURE  ' text only: level_screen waits and plays the chime
+    CLS
+    ASM CALL say_text
+    ASM DECLE $200 + 22, 6
+    ASM STRING "CONGRATULATIONS!"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 62, 7
+    ASM STRING "YOU HAVE REACHED"
+    ASM DECLE 0
+    PRINT AT 86 COLOR 6,"LEVEL"
+    PRINT AT 92 COLOR 6,<>char_level
+    ASM CALL say_text
+    ASM DECLE $200 + 121, 7
+    ASM STRING "HEALTH AND ENERGY"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 146, 7
+    ASM STRING "RESTORED"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 182, 7
+    ASM STRING "NEW TALENT POINT"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 202, 7
+    ASM STRING "PRESS 7 TO SPEND"
+    ASM DECLE 0
+    ASM CALL say_text
+    ASM DECLE $200 + 222, 2
+    ASM STRING "BUTTON: CONTINUE"
+    ASM DECLE 0
+    RETURN
+END
+
 p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to the status row
     ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
     ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
-    ' are 16 pixels wide, centred in three cards each (health 6-8, energy
-    ' 9-11, XP 12-14) so they sit evenly spaced: GRAM 32-33 start a bar at
-    ' pixel 4. The level reads Lvl1 to Lvl99, flush right. The party's bars are two cards.
+    ' are 28 pixels after the name, 4 pixels apart, each from pixel 4 of its
+    ' first card (GRAM 32-33) through three more: health 6-9, energy 10-13,
+    ' XP 14-17; the level number at 18-19. The party's bars are two cards.
     FOR #g = 0 TO 3
         #lc = fill_bits(#g * 2 + 2)
         #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
@@ -4935,22 +5041,20 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     DEFINE 26,4,#gauge
     FOR #g = 0 TO 2
         IF #g = 2 THEN #fill = #xp_cells : #glyph = $0801 ELSE GOSUB p4_bar_px : #glyph = $1802 - #g
-        FOR #lx = 0 TO 2
-            #ecard = 7
+        FOR #lx = 0 TO 3
+            #ecard = 7 : #lc = 0
             IF #lx = 0 THEN
                 #lc = #fill : IF #lc > 2 THEN #lc = 2
-                IF #lc THEN #ecard = (31 + #lc) * 8 + #glyph
+                IF #lc THEN #ecard = (31 + #lc) * 8 + #glyph : #lc = 0
             ELSEIF #fill > #lx * 4 - 2 THEN
                 #lc = #fill - (#lx * 4 - 2) : IF #lc > 4 THEN #lc = 4
-                #ecard = (25 + #lc) * 8 + #glyph
             END IF
-            PRINT AT HUD_ROW + 6 + #g * 3 + #lx,#ecard
+            IF #lc THEN #ecard = (25 + #lc) * 8 + #glyph
+            PRINT AT HUD_ROW + 6 + #g * 4 + #lx,#ecard
         NEXT #lx
     NEXT #g
-    ' Lvl and the level, flush right: " Lvl7" or "Lvl42".
-    #lc = 15 : IF char_level < 10 THEN #lc = 16 : PRINT AT HUD_ROW + 15," "
-    PRINT AT HUD_ROW + #lc COLOR 7,"Lvl"
-    PRINT AT HUD_ROW + #lc + 3 COLOR 7,<>char_level
+    PRINT AT HUD_ROW + 18," "
+    IF char_level < 10 THEN PRINT AT HUD_ROW + 19 COLOR 7,<>char_level ELSE PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
     RETURN
 END
 
@@ -4966,7 +5070,7 @@ END
 ' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
 ' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
 p4_bar_px: PROCEDURE
-    #val = #hp : #index = 2
+    #val = #hp : #index = 4
     IF #g = 1 THEN #val = #energy
     IF #g >= 2 THEN
         #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
@@ -4978,6 +5082,7 @@ p4_bar_px: PROCEDURE
         END IF
     END IF
     #fill = (#val * #index * 4 + 99) / 100 : IF #fill > #index * 4 THEN #fill = #index * 4
+    IF #g < 2 THEN #fill = (#val * 14 + 99) / 100 : IF #fill > 14 THEN #fill = 14  ' yours: 14 steps
     RETURN
 END
 
@@ -5041,8 +5146,8 @@ p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no ch
         #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
     WEND
     IF #xm = 0 THEN RETURN
-    IF #xm < 4000 THEN #xn = #xn * 8 / #xm ELSE #xn = #xn / ((#xm + 7) / 8)
-    IF #xn > 8 THEN #xn = 8
+    IF #xm < 2000 THEN #xn = #xn * 14 / #xm ELSE #xn = #xn / ((#xm + 13) / 14)
+    IF #xn > 14 THEN #xn = 14
     IF #xn = #xp_cells THEN #xm = 0 : RETURN
     #xp_cells = #xn
     RETURN
@@ -5389,7 +5494,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.39"
+    ASM @@version: STRING "v0.2.40"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

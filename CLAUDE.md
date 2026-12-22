@@ -159,15 +159,15 @@ Text color tells players what it is. Follow this on every screen:
 - Map screens alternate black and the room's `area_ground` color. The $2000
   bit advances the color stack at each light boundary, including across rows.
   The status row (screen row 0) is black and holds your name (0-5), your
-  health, energy and XP bars (16 pixels centred in cards 6-8, 9-11, 12-14)
-  and the level as `Lvl1`-`Lvl99`, flush right (15-19),
+  health, energy and XP bars (28 pixels each, from pixel 4 of cards 6, 10
+  and 14) and your level number (18-19),
   printed by `p4_draw_gauges`. The party's names and bars take map rows 0-3
   at the left. The bars, yours and the party's, share GRAM 26-29
   (2-pixel steps); 30 is the signpost, 31 the woodcutter and 32-33 start your bars at pixel 4 (defined with them on entering a room). Update map artwork through
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
-  `#xp_cells` (0-8, from the sheet's `XP n / m`) fills the blue XP bar.
+  `#xp_cells` (0-14, from the sheet's `XP n / m`) fills the blue XP bar.
 - Every `PRINT AT` must stay within its row and below position 240;
   writing past the screen corrupts RAM.
 - 8 hardware sprites (0 your hero, always a sprite so it can face left or right (Y bit $0400), 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while

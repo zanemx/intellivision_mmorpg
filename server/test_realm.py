@@ -1030,6 +1030,24 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("map", token)[:2], b"05")
             self.assertEqual(post("play/5", token)[1:7], b"048048")
 
+    def test_a_new_level_refills_health_and_energy_but_not_a_spirit(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/LUCKY", token)
+            post("characters/0/0/0/0/GHOST", token)
+            db.execute("UPDATE characters SET health = 40, energy = 20")
+            db.execute("UPDATE characters SET corpse_area = 1, corpse_x = 8, corpse_y = 8 WHERE name = 'GHOST'")
+            db.execute("UPDATE characters SET experience = (SELECT starting_xp FROM experience_levels"
+                       " WHERE level = 2)")
+            vitals = dict((name, (level, health, energy)) for name, level, health, energy in db.execute(
+                "SELECT name, level, health, energy FROM characters"))
+            self.assertEqual(vitals["LUCKY"], (2, 100, 100))
+            self.assertEqual(vitals["GHOST"], (2, 40, 20))
+            # XP that leaves the level alone leaves the meters alone.
+            db.execute("UPDATE characters SET health = 40 WHERE name = 'LUCKY'")
+            db.execute("UPDATE characters SET experience = experience + 1 WHERE name = 'LUCKY'")
+            self.assertEqual(db.execute("SELECT health FROM characters WHERE name = 'LUCKY'").fetchone(), (40,))
+
     def test_chapters_split_heroes_gear_and_talents(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             veteran, newcomer = post("players"), post("players")
