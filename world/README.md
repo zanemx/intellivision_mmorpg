@@ -151,6 +151,14 @@ This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
 percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
+A map can list up to two `woodcutters`, each `{stations: [{x, y}, ...]}` (two
+or more walkable tiles, usually beside trees). A woodcutter chops for six
+seconds at each station, then walks to the next at a card a second, round and
+round. A wolf with no hero in reach goes after a woodcutter within four cards
+and bites; the woodcutter flinches (red) but never dies. A `defeat` objective
+can add `map_id` to count kills in one room only (A Village Request: two
+wolves in Briarwood, where the woodcutters work).
+
 A map can list up to four `signs`, each `{at: {x, y}, text: "Village"}`
 (20 printable characters at most), on walkable tiles off gates and harvest
 nodes. Put one beside a road that leads out of the room, naming the room it

@@ -20,6 +20,8 @@ class QuestObjective(ContentModel):
     monster_id: WorldId
     zone_id: WorldId
     count: PositiveInt
+    # Only kills in this room count (it must be in the zone).
+    map_id: WorldId | None = None
 
 
 class BreakDummyObjective(ContentModel):

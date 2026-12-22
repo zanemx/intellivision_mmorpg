@@ -641,6 +641,9 @@ spot_art: PROCEDURE
                 IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
             END IF
             IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR 2  ' a body is red
+            ' A woodcutter (GRAM 31): yellow, red for a moment when a wolf bites.
+            IF #sk = 76 THEN #ecard = $0800 + 31 * 8 + 6
+            IF #sk = 108 THEN #ecard = $0800 + 31 * 8 + 2
         END IF
     NEXT ei
     RETURN
@@ -4632,7 +4635,7 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 63,1,corpse_bitmap
     WAIT
-    DEFINE 30,1,sign_bitmap
+    DEFINE 30,2,sign_bitmap  ' and the woodcutter after it
     WAIT
     IF #inside_inn THEN
         ' Both floors stay visible during the stair transition.
@@ -5232,6 +5235,15 @@ sign_bitmap:
     BITMAP "...XX..."
     BITMAP "...XX..."
     BITMAP "...XX..."
+woodcutter_bitmap:
+    BITMAP "..XX...."
+    BITMAP "..XX..XX"
+    BITMAP ".XXXXXX."
+    BITMAP "X.XX..X."
+    BITMAP "..XX...."
+    BITMAP "..XX...."
+    BITMAP ".X..X..."
+    BITMAP ".X..X..."
 
 
 
@@ -5350,7 +5362,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.33"
+    ASM @@version: STRING "v0.2.34"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

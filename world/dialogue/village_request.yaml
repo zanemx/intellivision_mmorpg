@@ -4,16 +4,21 @@ quest_id: village_request
 offer:
   lines:
     - "Two wolves wait near"
-    - "our woodcutters."
-    - "Will you drive them"
-    - "from Wolf Forest?"
+    - "our woodcutters in"
+    - "Briarwood, west of"
+    - "the forest gate."
+    - "Kill two wolves"
+    - "there for me?"
   choices:
     accept: "I'll help."
     decline: "Not now."
 active:
   lines:
-    - "Drive off both."
-    - "Look past the gate."
+    - "The woodcutters are"
+    - "in Briarwood, west"
+    - "of the Forest"
+    - "Entrance. Kill two"
+    - "wolves near them."
 turn_in:
   lines:
     - "Our woodcutters can"
