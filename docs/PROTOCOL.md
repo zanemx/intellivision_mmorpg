@@ -348,6 +348,15 @@ Rooms on servers that lack the figure route remain playable. The ROM also uses
 terrain for unrecognized figure codes or a missing, malformed, or wrong-area
 figure packet. Older cartridges continue fetching the original terrain packets.
 
+### Signposts
+
+`POST /v1/signs/{area}` (token) lists the room's signposts: `N`, the count
+(0-4), then for each a 3-digit cell (`row * 20 + column`) and its text,
+upper-cased and space-padded to 20 characters. The ROM reads it with each
+room, draws a signpost on those cells, and reads it again when the hero steps
+onto one to show its text (the name of the room the road leads to) in the
+message stack. An unknown area gets 404; older ROMs never ask.
+
 ### Return Home
 
 Keypad **3** opens the game menu. **RETURN HOME** posts the usual credential
@@ -648,7 +657,7 @@ Earlier realms still give the generic catch confirmation.
 
 The ROM sends `POST /v1/professions?t=1`. With `t=1` the reply has a 63rd
 byte, `1` once the hero has paid to learn fishing and `0` before. When the hero
-first stands facing fishing water, the ROM reads it to show **ENTER TO FISH**
+first stands facing fishing water, the ROM reads it to show **FIRE + DISC TO FISH**
 or **TRAIN TO FISH**. Realms that ignore `t` reply with 62 bytes, and the ROM
 then treats the hero as untrained.
 

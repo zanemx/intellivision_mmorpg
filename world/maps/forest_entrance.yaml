@@ -44,3 +44,9 @@ monster_spawns:
 harvest_nodes:
   - {at: {x: 16, y: 2}, kind: copper_node}
   - {at: {x: 3, y: 9}, kind: honeyweed}
+# Signposts beside the roads out: walking over one names the next room.
+signs:
+  - {at: {x: 8, y: 1}, text: "Pine Hollow"}
+  - {at: {x: 2, y: 5}, text: "Briarwood"}
+  - {at: {x: 18, y: 5}, text: "Grobers Lake"}
+  - {at: {x: 8, y: 9}, text: "Village"}

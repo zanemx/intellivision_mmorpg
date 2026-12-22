@@ -43,3 +43,9 @@ transitions:
   - at: {x: 19, y: 5}
     to_map_id: village_market
     to_spawn_id: from_village
+# Signposts beside the roads out: walking over one names the next room.
+signs:
+  - {at: {x: 8, y: 1}, text: "Forest Entrance"}
+  - {at: {x: 2, y: 6}, text: "Graveyard"}
+  - {at: {x: 18, y: 4}, text: "Village Market"}
+  - {at: {x: 8, y: 9}, text: "Finkeep Courtyard"}

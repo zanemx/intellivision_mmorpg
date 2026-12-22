@@ -23,8 +23,8 @@ FULL_HEALTH = 100
 DAMAGE = 2           # each hit; an ice bolt does half and freezes its wolf
 ICE_DAMAGE = 1
 FREEZE_SECONDS = 2
-HOLY_HEAL = 10       # a holy priest's bolt
-HOLY_DAMAGE = (HOLY_HEAL + 3) // 4  # a heal hitting an enemy does 25% of it, rounded up
+HOLY_HEAL = (3, 4)   # a holy priest's bolt heals 3 or 4
+HOLY_DAMAGE = (HOLY_HEAL[1] + 3) // 4  # a heal hitting an enemy does 25% of it, rounded up (1)
 HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 seconds.
 BAIT_BONUS = 10
 POLE_BONUS = 5
@@ -306,7 +306,7 @@ class Forest:
                 ally = next((other for other, hero in self.heroes.items() if other != cid and hero.pos == pos), None)
                 if ally is not None:
                     hero = self.heroes[ally]
-                    hero.health = min(FULL_HEALTH, hero.health + HOLY_HEAL)
+                    hero.health = min(FULL_HEALTH, hero.health + random.randint(*HOLY_HEAL))
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s AND corpse_area IS NULL",
                                     (hero.health, ally))
                     return distance + 5
@@ -479,7 +479,7 @@ class Forest:
                 result = self.attack(pos, cid, cls, level, direction, now, stance)
                 ready = now + STEP
                 if self.healed == cid:  # a holy bolt with no one else in line
-                    hp = min(FULL_HEALTH, hp + HOLY_HEAL)
+                    hp = min(FULL_HEALTH, hp + random.randint(*HOLY_HEAL))
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s", (hp, cid))
             expected = (expected + 1) % 1000
             self.db.execute("""UPDATE characters SET attack_serial=%s,attack_ready=%s,attack_result=%s,

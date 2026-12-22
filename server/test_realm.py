@@ -1299,6 +1299,15 @@ class QuestAndRecoveryTest(unittest.TestCase):
             reply = post(poll + "&n=1&k=1", token).decode()
             self.assertIn("~1", reply[reply.index("^"):])
 
+    def test_signposts_name_the_next_room(self):
+        with server() as (post, _):
+            token = post("players")
+            signs = post("signs/3", token)
+            self.assertEqual(signs[:2], b"N4")
+            self.assertEqual(len(signs), 2 + 4 * 23)
+            self.assertIn(b"188FINKEEP COURTYARD   ", signs)  # (8, 9), beside the road south
+            self.assertEqual(post("signs/1", token), b"N0")
+
     def test_stance_travels_with_the_attack(self):
         # Keypad 5 sends t=1: a holy priest's bolt with no one in line heals her.
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1308,7 +1317,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("INSERT INTO player_positions VALUES (%s,72,8,3)", (pid,))
             serial = int(post("play/3?fight=1", token)[7:10])
             reply = post(f"play/3/72/8?fight=1&d=2&s={serial}&t=1", token)
-            self.assertEqual(int(reply[1:4]), 60)
+            self.assertIn(int(reply[1:4]), (53, 54))  # a heal is 3 or 4
             # Shadow (t=0) heals no one.
             reply = post(f"play/3/72/8?fight=1&d=2&s={(serial + 1) % 1000}&t=0", token)
             self.assertLessEqual(int(reply[1:4]), 61)
