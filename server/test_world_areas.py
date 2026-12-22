@@ -62,7 +62,6 @@ class RomAreasTest(unittest.TestCase):
         areas = build_areas(world)
         for source, gate, destination, arrival in (
             (4, (9, 0), 7, (9, 9)), (7, (9, 10), 4, (9, 1)),
-            (4, (0, 4), 8, (18, 4)), (8, (19, 4), 4, (1, 4)),
             (7, (0, 4), 9, (18, 4)), (9, (19, 4), 7, (1, 4)),
             (8, (12, 0), 9, (12, 9)), (9, (12, 10), 8, (12, 1)),
         ):
@@ -78,6 +77,20 @@ class RomAreasTest(unittest.TestCase):
                 homes = {(p.x, p.y) for group in room.monster_spawns for p in group.positions}
                 self.assertEqual(len(homes), 3)
                 self.assertNotIn(arrival, homes)
+
+    def test_open_edge_between_forest_entrance_and_briarwood(self):
+        from main import edge_exit
+        areas = build_areas(initialize_world())
+        self.assertEqual((dict(areas[4].edges), dict(areas[8].edges)), ({"W": 8}, {"E": 4}))
+        # Any open card of the edge leads to the same spot along the other side.
+        for row in (3, 4, 5):
+            link = edge_exit(areas[4], 0, row * CARD, "W")
+            self.assertEqual((link.area, link.arrival), (8, (19 * CARD, row * CARD)))
+            link = edge_exit(areas[8], 19 * CARD, row * CARD, "E")
+            self.assertEqual((link.area, link.arrival), (4, (0, row * CARD)))
+        self.assertIsNone(edge_exit(areas[4], 0, 2 * CARD, "W"))  # a tree
+        self.assertIsNone(edge_exit(areas[4], CARD, 4 * CARD, "W"))  # not on the edge
+        self.assertIsNone(edge_exit(areas[4], 9 * CARD, 10 * CARD, "S"))  # no open south edge
 
     def test_live_maps_and_gates(self):
         world = initialize_world(Path(__file__).resolve().parent.parent / "world")

@@ -61,6 +61,15 @@ class Woodcutter(ContentModel):
     stations: Annotated[WorldSequence[TilePosition], Field(min_length=2)]
 
 
+class EdgeLinks(ContentModel):
+    """Rooms joined by an open edge: walking off any walkable card of that edge
+    arrives at the same spot along the neighbour's opposite edge."""
+    north: WorldId | None = None
+    south: WorldId | None = None
+    east: WorldId | None = None
+    west: WorldId | None = None
+
+
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
@@ -78,6 +87,7 @@ class MapDefinition(WorldDefinition):
     signs: Annotated[WorldSequence[Sign], Field(max_length=4)] = ()
     # Woodcutters wolves go after; they never die (see combat.py).
     woodcutters: Annotated[WorldSequence[Woodcutter], Field(max_length=2)] = ()
+    edges: EdgeLinks = EdgeLinks()
 
     def is_walkable(self, position: TilePosition) -> bool:
         return self.terrain[position.y][position.x] in WALKABLE

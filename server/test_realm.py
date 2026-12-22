@@ -540,7 +540,8 @@ class RealmTest(unittest.TestCase):
                 elapsed = int(seen * 1000) - start
                 self.assertGreaterEqual(elapsed, 5000)
                 expected_hp = health if in_combat else min(100, health + elapsed * 45 // 100000)
-                expected_energy = energy if in_combat else min(100, energy + elapsed // 200)  # out of combat only
+                # Energy: full rate out of combat, a quarter of it in combat.
+                expected_energy = min(100, energy + (elapsed * 25 // 100 if in_combat else elapsed) // 200)
                 self.assertEqual(packet[1:7], f"{expected_hp:03}{expected_energy:03}".encode())
 
             self.assertEqual(play("4?fight=1")[1:7], b"040010")

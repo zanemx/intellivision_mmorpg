@@ -151,6 +151,13 @@ This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
 percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
+A map can list open `edges`, `{north, south, east, west}` naming the
+neighbouring map. Heroes walk off any walkable card of that edge and arrive at
+the same spot along the neighbour's opposite edge, so a field can be open along
+most of a side. The neighbour must name this map back on its opposite edge,
+and the two edges must line up card for card: where one has a tree or wall on
+the edge, so must the other.
+
 A map can list up to two `woodcutters`, each `{stations: [{x, y}, ...]}` (two
 or more walkable tiles, usually beside trees). A woodcutter chops for six
 seconds at each station, then walks to the next at a card a second, round and

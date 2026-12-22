@@ -495,6 +495,7 @@ confirm_gate:
             NEXT fn_i
         END IF
         GOSUB api_close
+        IF gate_ack THEN edge_dir = 0
         IF gate_ack = 1 THEN GOTO show_area
         IF gate_ack = 2 THEN GOTO load_current_area
     END IF
@@ -507,6 +508,7 @@ gate_failed:
     ' must be let go before the next bump asks again, or held for two seconds
     ' (a controller that never reads centred must not lock the hero).
     gate_request = 0 : #release_disc = 120
+    IF edge_dir THEN edge_dir = 0 : GOTO play  ' a closed edge just stops the hero
     ' The Training Grounds' south gate is the way out of Finkeep.
     #lc = 20 : IF area_id = 1 AND gate_row = 10 THEN #lc = 0
     FOR #pk = 0 TO 19 : #notice_text(#pk) = gate_closed_text(#lc + #pk) : NEXT #pk
@@ -1141,14 +1143,15 @@ try_start_move: PROCEDURE
         IF #pad_now AND #after_shot > 1 THEN #after_shot = #after_shot - 1 : RETURN
         #after_shot = 0
     END IF
-    try_col = me_col : try_row = me_row
+    try_col = me_col : try_row = me_row : edge_dir = 0
     IF #pad_now AND 8 THEN
         #facing = IN_LEFT : GOSUB place_me_sprite  ' turn even when blocked
-        IF me_col > 0 THEN try_col = me_col - 1
+        IF me_col > 0 THEN try_col = me_col - 1 ELSE edge_dir = IN_LEFT
     ELSEIF #pad_now AND 2 THEN
         #facing = IN_RIGHT : GOSUB place_me_sprite
-        IF me_col < 19 THEN try_col = me_col + 1
+        IF me_col < 19 THEN try_col = me_col + 1 ELSE edge_dir = IN_RIGHT
     END IF
+    IF edge_dir THEN GOTO edge_request
     IF try_col <> me_col THEN
         etile = #area_tiles(me_row * 20 + try_col)
         IF etile = NPC_TILE THEN GOTO bump_npc
@@ -1161,11 +1164,12 @@ try_start_move: PROCEDURE
     END IF
     IF #pad_now AND 4 THEN
         #facing = IN_UP
-        IF me_row > 0 THEN try_row = me_row - 1
+        IF me_row > 0 THEN try_row = me_row - 1 ELSE edge_dir = IN_UP
     ELSEIF #pad_now AND 1 THEN
         #facing = IN_DOWN
-        IF me_row < 10 THEN try_row = me_row + 1
+        IF me_row < 10 THEN try_row = me_row + 1 ELSE edge_dir = IN_DOWN
     END IF
+    IF edge_dir THEN GOTO edge_request
     IF try_row = me_row THEN RETURN
     etile = #area_tiles(try_row * 20 + me_col)
     IF etile = 6 OR etile = 7 THEN
@@ -1174,6 +1178,11 @@ try_start_move: PROCEDURE
     END IF
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
+edge_request:
+    ' Walking off an open edge leads into the next room at the same spot along
+    ' it (the realm knows which edges are open); a closed edge does nothing.
+    gate_col = me_col : gate_row = me_row : gate_request = 1
+    RETURN
 begin_move:
     ' No two creatures stand on one card. A wolf blocks the way. A hero can be
     ' passed only by walking straight on to the free card beyond it.
@@ -1252,15 +1261,6 @@ corpse_bitmap:
     BITMAP ".XXXXXXX"
     BITMAP "..X..X.."
     BITMAP "........"
-
-place_me_sprite: PROCEDURE
-    eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
-    ' The figures face left; turn to the last way walked or aimed sideways.
-    IF #facing = IN_LEFT THEN #face_flip = 0
-    IF #facing = IN_RIGHT THEN #face_flip = FLIP
-    SPRITE 0,$0208 + me_x,$0108 + me_y + 8 + #face_flip,#ecard
-    RETURN
-END
 
 ' ---- Other heroes ---------------------------------------------------------------
 
@@ -1467,6 +1467,18 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' Fishable water on the card the hero faces sets #shore_cell.
+water_ahead: PROCEDURE
+    #shore_cell = ABSENT
+    IF moving THEN RETURN
+    #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
+    IF #facing = IN_LEFT AND me_col = 0 THEN RETURN
+    IF #facing = IN_RIGHT AND me_col = 19 THEN RETURN
+    IF #near_cell < 220 THEN IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
+    RETURN
+END
+
 
 
 screen_art: PROCEDURE
@@ -3280,6 +3292,16 @@ END
 
     ASM ORG $D000
 
+place_me_sprite: PROCEDURE
+    eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
+    ' The figures face left; turn to the last way walked or aimed sideways.
+    IF #facing = IN_LEFT THEN #face_flip = 0
+    IF #facing = IN_RIGHT THEN #face_flip = FLIP
+    SPRITE 0,$0208 + me_x,$0108 + me_y + 8 + #face_flip,#ecard
+    RETURN
+END
+
+
 ' Network calls stay in unpaged code: while waiting, fuji_call runs
 ' room_frame, which reaches page-1 procedures.
 load_signs: PROCEDURE
@@ -4475,6 +4497,12 @@ api_post: PROCEDURE
     IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM THEN GOSUB append_fight
     IF request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
         POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
+        IF edge_dir THEN
+            ' e=N/S/W/E: leaving by an open edge from the hero's own card.
+            POKE FN_TX + fn_payload,101 : POKE FN_TX + fn_payload + 1,61
+            POKE FN_TX + fn_payload + 2,edge_letters(edge_dir - 1) : POKE FN_TX + fn_payload + 3,38
+            fn_payload = fn_payload + 4
+        END IF
         GOSUB append_hero_query
     END IF
     fn_dev = $71 : fn_cmd = $4F : fn_nparams = 2
@@ -4596,6 +4624,7 @@ start_door: PROCEDURE
     IF gate_row = 10 OR (area_id = COPPER_BELL AND gate_row = 9) THEN #push_dir = IN_DOWN
     IF gate_col = 0 THEN #push_dir = IN_LEFT
     IF gate_col = 19 THEN #push_dir = IN_RIGHT
+    IF edge_dir THEN #push_dir = edge_dir
     #door_pending = 1 : #push_wait = 0
     RETURN
 END
@@ -4883,17 +4912,6 @@ party_cells:
 
 vital_inks:
     DATA 1,2,7,7
-
-' Fishable water on the card the hero faces sets #shore_cell.
-water_ahead: PROCEDURE
-    #shore_cell = ABSENT
-    IF moving THEN RETURN
-    #near_cell = me_row * 20 + me_col + fx_deltas(#facing - 1)
-    IF #facing = IN_LEFT AND me_col = 0 THEN RETURN
-    IF #facing = IN_RIGHT AND me_col = 19 THEN RETURN
-    IF #near_cell < 220 THEN IF #area_tiles(#near_cell) = FISHING_TILE THEN #shore_cell = #near_cell
-    RETURN
-END
 
 place_bolt: PROCEDURE
     ' Alternate two spark shapes in the stance's colors while moving pixel by
@@ -5363,7 +5381,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.35"
+    ASM @@version: STRING "v0.2.36"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5828,6 +5846,9 @@ enter_suffix:
 delete_suffix:
     DATA 47,100,101,108,101,116,101   ' /delete
 
+
+edge_letters:
+    DATA 78,83,87,69  ' N S W E, by IN_UP, IN_DOWN, IN_LEFT, IN_RIGHT
 
 append_hero_query: PROCEDURE
     POKE FN_TX + fn_payload,104 : POKE FN_TX + fn_payload + 1,61  ' h=

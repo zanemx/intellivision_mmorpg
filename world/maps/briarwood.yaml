@@ -7,9 +7,9 @@ terrain:
   - "TTTTTTTTTTTTgTTTTTTT"
   - "T....TT.....:..T...T"
   - "T..T.....::::..TT..T"
-  - "TT......T:...T.....T"
-  - "T....T..T:...T..:::g"
-  - "T...TTT..:......:..T"
+  - "TT......T:...T......"
+  - "T....T..T:...T..::::"
+  - "T...TTT..:......:..."
   - "T........::S:::::..T"
   - "T..TT.TT......T...TT"
   - "TT.....T..TT..T....T"
@@ -20,9 +20,6 @@ spawn_points:
   from_entrance: {x: 18, y: 4}
   from_den: {x: 12, y: 1}
 transitions:
-  - at: {x: 19, y: 4}
-    to_map_id: forest_entrance
-    to_spawn_id: from_briars
   - at: {x: 12, y: 0}
     to_map_id: fenris_den
     to_spawn_id: from_briars
@@ -37,3 +34,6 @@ monster_spawns:
 woodcutters:
   - stations: [{x: 7, y: 1}, {x: 4, y: 4}, {x: 2, y: 7}]
   - stations: [{x: 14, y: 2}, {x: 12, y: 4}, {x: 15, y: 8}]
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  east: forest_entrance
