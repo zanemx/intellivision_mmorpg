@@ -344,6 +344,7 @@ restore_avatar:
 
 play:
     GOSUB room_frame
+    IF shore_check THEN GOTO check_shore
     IF #npc_request THEN GOTO try_npc
     IF #map_menu THEN GOTO open_map_menu
     IF gate_request THEN GOTO try_gate
@@ -369,6 +370,7 @@ check_clock:
     END IF
     IF #corpse_due THEN #corpse_due = 0 : GOSUB fetch_corpse : GOSUB draw_hud
     IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
+    IF sky_say THEN GOSUB sky_notice
     GOTO play
 
 sync_step:
@@ -398,6 +400,12 @@ retry_step:
     IF reload_area THEN GOTO load_current_area
     GOTO check_clock
 
+check_shore:
+    ' ENTER TO FISH for a trained hero, TRAIN TO FISH for anyone else.
+    shore_check = 0 : fish_trained = 0 : GOSUB read_professions : #menu_len = 0
+    #fish_label = 7 : IF fish_trained THEN #fish_label = 1
+    GOSUB fish_text : GOSUB push_notice
+    GOTO play
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
     ' The living can't hear a spirit; the Angel of Rest in the Graveyard can.
@@ -427,6 +435,10 @@ open_map_menu:
     END IF
 return_to_map:
     menu_key = 0
+    IF reload_area THEN GOTO load_current_area
+    ' Learn the NPCs' quest states (a quest just taken shows ? at once) before
+    ' painting the room; quiet, as the menu is still on screen.
+    IF position_ok THEN disc_quiet = 1 : GOSUB fetch_discovery : disc_quiet = 0
     IF reload_area THEN GOTO load_current_area
     #release_disc = RELEASE_FRAMES
 paint_room:
@@ -546,24 +558,6 @@ start_effect: PROCEDURE
 END
 
 
-
-wolf_art: PROCEDURE
-    FOR #wi = 0 TO #wolf_count - 1
-        IF #wolves(#wi) = ecell THEN
-            ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
-            ' So does a wolf that is sliding to its card or standing on a road
-            ' while mob_sprites has a sprite for it (#wolf_spr): the card shows
-            ' the ground, as under a hero.
-            IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
-                #room_art(ecell) = figure_words(2)
-                IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
-            END IF
-            IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
-            RETURN
-        END IF
-    NEXT #wi
-    RETURN
-END
 
 
 ' The side button aims, the disc fires: while a side button is held, pushing
@@ -1474,6 +1468,32 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+screen_art: PROCEDURE
+    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
+    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
+    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
+    #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
+    #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
+    IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
+    FOR #art_pick = 0 TO 1
+        #scr_page = #art_base + #art_pick
+        request_kind = LOAD_SCREEN : GOSUB api_post
+        IF fn_ok AND reply_len = 128 THEN
+            FOR #pk = 0 TO 63
+                #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
+            NEXT #pk
+            GOSUB api_close
+            DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
+            WAIT
+        ELSE
+            GOSUB api_close
+        END IF
+    NEXT #art_pick
+    #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    RETURN
+END
+
+
 ' Shows the 20-character line at stance_text(#qi) as a system message, with a tink.
 table_notice: PROCEDURE
     FOR #pk = 0 TO 19
@@ -1929,6 +1949,13 @@ screen_fetch:
             IF (PEEK(FN_RX + 2) AND 255) <= 49 THEN GOSUB api_close : GOTO screen_done
         END IF
     END IF
+    ' Icon art the screen needs is loaded before it is drawn, so its icons
+    ' never show stale cards; then the screen is fetched again.
+    IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
+        #scr_art = PEEK(FN_RX + 4) AND 255
+        IF #scr_art <> 45 AND #scr_art < 65 THEN #scr_art = #scr_art + (#scr_sel / 8) * 256
+        IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN GOSUB api_close : GOSUB screen_art : GOTO screen_fetch
+    END IF
     CLS
     #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45 : #scr_cols = 0 : #scr_down = 0
     IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
@@ -1974,30 +2001,6 @@ screen_fetch:
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
     IF #scr_target < 0 OR #scr_target > 14 THEN #scr_target = 0
-    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
-    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
-    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
-    IF #scr_art <> 45 AND #scr_art < 65 THEN #scr_art = #scr_art + (#scr_sel / 8) * 256
-    IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN
-        #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
-        #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
-        IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
-        FOR #art_pick = 0 TO 1
-            #scr_page = #art_base + #art_pick
-            request_kind = LOAD_SCREEN : GOSUB api_post
-            IF fn_ok AND reply_len = 128 THEN
-                FOR #pk = 0 TO 63
-                    #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
-                NEXT #pk
-                GOSUB api_close
-                DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
-                WAIT
-            ELSE
-                GOSUB api_close
-            END IF
-        NEXT #art_pick
-        #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
-    END IF
 screen_wait:
     GOSUB modal_input
     IF #scr_pick THEN GOTO pick_wait
@@ -3903,6 +3906,8 @@ END
 
 read_professions: PROCEDURE
     request_kind = LOAD_PROFESSIONS : GOSUB fetch_menu_text
+    ' t=1 adds a last character: 1 once the hero has trained to fish.
+    IF #menu_len = 63 THEN fish_trained = #menu_text(62) = 49 : #menu_len = 62
     IF #menu_len <> 62 OR #menu_text(0) <> 80 THEN #menu_len = 0
     RETURN
 END
@@ -4163,7 +4168,7 @@ modal_input: PROCEDURE
         ' The debounced key lags release by a few frames; wait for it too.
         IF CONT1 = 0 AND CONT2 = 0 AND CONT.KEY = KEY_NONE THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS THEN
+    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS OR menu_key = MENU_JOURNAL THEN
         GOSUB read_map_keys
         IF (#held_menu OR #shoot_dir OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
@@ -4820,6 +4825,8 @@ fishing_frame: PROCEDURE
     #fish_old = #fish_message : #fish_message = #fish_label
     IF #fish_label = 0 THEN RETURN
     IF #fish_label = 1 AND #fish_old <> 0 THEN RETURN
+    ' Reaching the shore: ask the realm whether the hero has trained first.
+    IF #fish_label = 1 THEN shore_check = 1 : RETURN
     IF #fish_label = 5 THEN
         ' The catch: the species after its rarity digit.
         FOR #pk = 0 TO 19 : #notice_text(#pk) = 32 : NEXT #pk
@@ -5068,7 +5075,7 @@ END
 
 ' The fishing message for #fish_label into #notice_text and #notice_color.
 p4_fish_text: PROCEDURE
-    #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4
+    #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4 ELSE IF #pf >= 6 THEN #pf = #pf - 1
     FOR #pk = 0 TO 19 : #notice_text(#pk) = fish_lines(#pf * 20 + #pk) : NEXT #pk
     #notice_color = fish_inks(#pf)
     RETURN
@@ -5080,8 +5087,12 @@ fish_lines:
     DATA 67,65,85,71,72,84,32,65,32,70,73,83,72,33,32,32,32,32,32,32  ' CAUGHT A FISH!
     DATA 78,79,32,66,73,84,69,32,32,32,32,32,32,32,32,32,32,32,32,32  ' NO BITE
     DATA 70,73,83,72,73,78,71,32,76,69,86,69,76,32,85,80,33,32,32,32  ' FISHING LEVEL UP!
+    DATA 84,82,65,73,78,32,84,79,32,70,73,83,72,32,32,32,32,32,32,32  ' TRAIN TO FISH
+    DATA 78,73,71,72,84,32,70,65,76,76,83,32,85,80,79,78,32,32,32,32  ' NIGHT FALLS UPON
+    DATA 84,72,69,32,76,65,78,68,32,32,32,32,32,32,32,32,32,32,32,32  ' THE LAND
+    DATA 84,72,69,32,83,85,78,32,72,65,83,32,82,69,84,85,82,78,69,68  ' THE SUN HAS RETURNED
 fish_inks:
-    DATA 2,7,6,7,5
+    DATA 2,7,6,7,5,7,7,7,7
 
 ' Squared lit distance by radius (0 means the starter torch): 1 card lights
 ' the 3x3 around you, 2 a 5x5 without its corners, 3 the old torch.
@@ -5208,7 +5219,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.31"
+    ASM @@version: STRING "v0.2.32"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5813,7 +5824,7 @@ path_text:  ' each path follows /v1/ (api_post writes the prefix)
     DATA 105,110,118,101,110,116,111,114,121   ' inventory
     DATA 105,116,101,109,47,117,115,101   ' item/use
     DATA 105,116,101,109,47,100,105,115,99,97,114,100   ' item/discard
-    DATA 112,114,111,102,101,115,115,105,111,110,115   ' professions
+    DATA 112,114,111,102,101,115,115,105,111,110,115,63,116,61,49   ' professions?t=1
     DATA 99,108,111,99,107   ' clock
     DATA 100,105,115,99,111,118,101,114,121   ' discovery
     DATA 99,111,114,112,115,101   ' corpse
@@ -5822,9 +5833,9 @@ path_text:  ' each path follows /v1/ (api_post writes the prefix)
     DATA 112,97,114,116,121       ' party
     DATA 104,111,109,101           ' home
 path_start:
-    DATA 0,0,0,11,11,17,17,27,30,34,39,46,53,57,63,70,75,82,87,96,104,116,17,17,127,132,141,147,153,156,161
+    DATA 0,0,0,11,11,17,17,27,30,34,39,46,53,57,63,70,75,82,87,96,104,116,17,17,131,136,145,151,157,160,165
 path_len:
-    DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,11,10,10,5,9,6,6,3,5,4
+    DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,15,10,10,5,9,6,6,3,5,4
 page_divisor:
     DATA 10000,1000,100,10,1
 
@@ -6162,6 +6173,65 @@ END
 
     ASM ORG $C040
 
+wolf_art: PROCEDURE
+    FOR #wi = 0 TO #wolf_count - 1
+        IF #wolves(#wi) = ecell THEN
+            ' The lake's lone wolf uses a sprite in light, normal eyes in shadow.
+            ' So does a wolf that is sliding to its card or standing on a road
+            ' while mob_sprites has a sprite for it (#wolf_spr): the card shows
+            ' the ground, as under a hero.
+            IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
+                #room_art(ecell) = figure_words(2)
+                IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
+            END IF
+            IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
+            RETURN
+        END IF
+    NEXT #wi
+    RETURN
+END
+
+
+' NIGHT FALLS UPON / THE LAND, or THE SUN HAS RETURNED, in the message stack
+' (their text is with the fishing lines in page 4).
+sky_notice: PROCEDURE
+    #lc = sky_say : sky_say = 0
+    IF #lc = 2 THEN
+        #fish_label = 8 : GOSUB fish_text : GOSUB push_notice
+        #fish_label = 9
+    ELSE
+        #fish_label = 10
+    END IF
+    GOSUB fish_text : GOSUB push_notice
+    RETURN
+END
+
+
+fetch_clock: PROCEDURE
+    request_kind = LOAD_CLOCK
+    GOSUB api_post
+    #clock_night = #night
+    IF fn_ok THEN
+        IF reply_len = 5 THEN #clock_night = (PEEK(FN_RX) AND 255) = 78
+        GOSUB api_close
+    END IF
+    IF #clock_night THEN #clock_night = 1
+    ' The realm's own nightfall and dawn are announced (not the first look).
+    IF sky_night <> #clock_night + 1 THEN
+        IF sky_night <> 0 AND #spirit = 0 THEN sky_say = 1 + #clock_night
+        sky_night = #clock_night + 1  ' 0 until the first look
+    END IF
+    IF #inside_inn OR area_id = TRAINERS_HALL THEN #clock_night = 0  ' Indoor lighting.
+    IF area_id = BASEMENT THEN #clock_night = 1  ' The cellar is always dark.
+    IF #spirit THEN #clock_night = 0
+    IF #clock_night <> #night THEN
+        #night = #clock_night
+        IF in_world AND local_ready THEN GOSUB relight
+    END IF
+    RETURN
+END
+
+
 append_fight: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_append_fight : POKE $7FFF,$7A51
     RETURN
@@ -6173,25 +6243,6 @@ gate_card: PROCEDURE
     IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
     #col = ecell % 20
     IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
-    RETURN
-END
-
-fetch_clock: PROCEDURE
-    request_kind = LOAD_CLOCK
-    GOSUB api_post
-    #clock_night = #night
-    IF fn_ok THEN
-        IF reply_len = 5 THEN #clock_night = (PEEK(FN_RX) AND 255) = 78
-        GOSUB api_close
-    END IF
-    IF #clock_night THEN #clock_night = 1
-    IF #inside_inn OR area_id = TRAINERS_HALL THEN #clock_night = 0  ' Indoor lighting.
-    IF area_id = BASEMENT THEN #clock_night = 1  ' The cellar is always dark.
-    IF #spirit THEN #clock_night = 0
-    IF #clock_night <> #night THEN
-        #night = #clock_night
-        IF in_world AND local_ready THEN GOSUB relight
-    END IF
     RETURN
 END
 
@@ -6220,35 +6271,7 @@ ghost_flicker: PROCEDURE
 END
 
 
-' Auto-target: a side button strikes the enemy you face. With none in reach
-' that way (one card for a warrior, four for casters) the hero turns to the
-' first enemy in reach in another direction. A Holy priest aims by hand.
-aim_target: PROCEDURE
-    IF hero_cls = 1 AND #stance = 1 THEN RETURN
-    #aim = #facing : GOSUB aim_line
-    IF #aim_hit THEN RETURN
-    FOR #aim = IN_UP TO IN_RIGHT
-        GOSUB aim_line
-        IF #aim_hit THEN #facing = #aim : RETURN
-    NEXT #aim
-    RETURN
-END
 
-aim_line: PROCEDURE
-    #ac = me_col : #ap = me_row : #aim_hit = 0
-    FOR #ak = 1 TO 1 + (hero_cls > 0) * 3
-        IF #aim = IN_UP THEN #ap = #ap - 1
-        IF #aim = IN_DOWN THEN #ap = #ap + 1
-        IF #aim = IN_LEFT THEN #ac = #ac - 1
-        IF #aim = IN_RIGHT THEN #ac = #ac + 1
-        IF #ac > 19 OR #ap > 10 THEN RETURN
-        #tcell = #ap * 20 + #ac
-        IF #area_tiles(#tcell) >= 2 THEN RETURN
-        GOSUB cell_taken
-        IF #taken = 2 THEN #aim_hit = 1 : RETURN
-    NEXT #ak
-    RETURN
-END
 
 
 gray_font:
@@ -6657,17 +6680,17 @@ fetch_discovery: PROCEDURE
                 #qcard = quest_glyphs(#qstate)
                 ecell = #qcell - 20
                 IF #quest_cards(ecell) <> #qcard THEN
-                    #quest_cards(ecell) = #qcard : GOSUB draw_cell
+                    #quest_cards(ecell) = #qcard : IF disc_quiet = 0 THEN GOSUB draw_cell
                 END IF
             ELSE
                 ecell = #qcell : GOSUB scenery_state
                 IF #base_cards(ecell) <> #qcard THEN
-                    #base_cards(ecell) = #qcard : GOSUB draw_cell
+                    #base_cards(ecell) = #qcard : IF disc_quiet = 0 THEN GOSUB draw_cell
                 END IF
             END IF
         NEXT #qi
     END IF
-    IF #new_notice AND (PEEK(FN_RX+13) AND 255) <> 32 THEN
+    IF #new_notice AND (PEEK(FN_RX+13) AND 255) <> 32 AND disc_quiet = 0 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
         #notice_color = 7 : GOSUB push_notice

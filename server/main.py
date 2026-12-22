@@ -627,18 +627,20 @@ MenuEntry = Annotated[int, PathParam(ge=1, le=2147483647)]
 
 
 @router.post("/v1/professions", response_class=PlainTextResponse)
-def professions(world: LiveWorld, player: int = Depends(player_id)) -> str:
+def professions(world: LiveWorld, t: bool = False, player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT fishing_level, last_fish_id, last_fishing_gain
+            SELECT fishing_level, last_fish_id, last_fishing_gain, fishing_trained
             FROM characters WHERE player_id = %s AND active""", (player,)).fetchone()
     if row is None:
         return "NOCHR"
-    level, item_id, gained = row
+    level, item_id, gained, trained = row
     item = world.items.get(item_id)
     catch = item_label(world, item_id, rarity=True) if item_id else "0" + " " * 19
     tier = item.rarity if item and item.rarity else ""
-    return f"P{int(gained)}" + menu_field(f"Fishing Lv{level}") + catch + menu_field(tier)
+    reply = f"P{int(gained)}" + menu_field(f"Fishing Lv{level}") + catch + menu_field(tier)
+    # t=1 (the shore check) adds whether the hero has trained to fish.
+    return reply + str(int(bool(trained))) if t else reply
 
 
 @router.post("/v1/inventory/{page}", response_class=PlainTextResponse)
@@ -682,7 +684,7 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
                  player: int = Depends(player_id)) -> str:
     with open_db() as connection:
         row = connection.execute("""
-            SELECT q.quest_id,q.defeats,q.objective_counts,q.character_id FROM character_quests q JOIN characters c USING (character_id)
+            SELECT q.quest_id,q.defeats,q.objective_counts,q.character_id,c.class FROM character_quests q JOIN characters c USING (character_id)
             WHERE c.player_id = %s AND c.active AND q.entry_id = %s AND NOT q.completed
         """, (player, entry)).fetchone()
         if row is None:
@@ -724,6 +726,12 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
         if not quest.complete_on_defeat or any((quest.rewards.copper, quest.rewards.experience, quest.rewards.items)):
             lines.extend(reward_lines(quest.rewards, world))
+        if any(objective.type == "break_dummy" for objective in quest.objectives):
+            # The how-to for the hero's class, as the quest giver tells it, last.
+            for dialogue in world.dialogue.values():
+                if dialogue.quest_id == quest.id:
+                    lines.extend(section_lines(dialogue.active, row[4]))
+                    break
     start = page * 5
     if start >= len(lines):
         return "GONE"
