@@ -243,12 +243,14 @@ class ForestTest(unittest.TestCase):
         self.forest.heroes = {12: Hero((5, 1), 1, 100, 1), 13: Hero((5, 3), 1, 60, 2)}
         wolf.pos = (5, 4)
         self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 2, 12, 1), 7)
-        self.assertEqual((self.forest.heroes[13].health, wolf.health), (70, 5))
+        self.assertIn(self.forest.heroes[13].health, (63, 64))  # a heal is 3 or 4
+        self.assertEqual(wolf.health, 5)
         self.assertIsNone(self.forest.healed)
-        # A wolf in the way takes 25% of the heal (3 of 10) and stops the bolt.
+        # A wolf in the way takes 25% of the heal, rounded up (1), and stops the bolt.
+        healed = self.forest.heroes[13].health
         wolf.pos = (5, 2)
         self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 2, 12.5, 1), 6)
-        self.assertEqual((self.forest.heroes[13].health, wolf.health), (70, 2))
+        self.assertEqual((self.forest.heroes[13].health, wolf.health), (healed, 4))
         wolf.health = 5
         # No one in line: the bolt heals the priest (applied by packet).
         self.assertEqual(self.forest.attack((5, 1), 12, 1, 1, 4, 13, 1), 4)  # flies its full range

@@ -30,3 +30,7 @@ transitions:
   - at: {x: 10, y: 10}
     to_map_id: training_grounds
     to_spawn_id: from_courtyard
+# Signposts beside the roads out: walking over one names the next room.
+signs:
+  - {at: {x: 8, y: 1}, text: "Village"}
+  - {at: {x: 8, y: 9}, text: "Training Grounds"}

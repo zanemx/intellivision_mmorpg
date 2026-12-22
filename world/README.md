@@ -151,6 +151,11 @@ This Grobers Lake spot raises the base chance to 85%. Bonuses add 1–100
 percentage points, with the total capped at 100% after bait and pole bonuses.
 Spots leave species weights and skill gains unchanged.
 
+A map can list up to four `signs`, each `{at: {x, y}, text: "Village"}`
+(20 printable characters at most), on walkable tiles off gates and harvest
+nodes. Put one beside a road that leads out of the room, naming the room it
+leads to: walking over it shows the name in the message stack.
+
 A map can list `harvest_nodes`, each `{at: {x, y}, kind: copper_node}` or
 `kind: honeyweed`, on distinct walkable tiles off the gates. A monster with
 `skinnable: true` leaves its body where it died for five minutes. Heroes stand

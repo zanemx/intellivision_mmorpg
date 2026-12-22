@@ -132,7 +132,9 @@ Text color tells players what it is. Follow this on every screen:
   in unpaged code (`light_block`, `light_check`, `mix_light`, `append_fight`,
   `fish_text`) that write $7A54, call the page-4 procedure and write $7A51
   back. Page-4 code must not draw (draw_cell reaches `spirit_gray` in page 1)
-  and asks for a relight through `#relight_due`. Put new code that needs no
+  and asks for a relight through `#relight_due`. It must not make network
+  calls either: while `fuji_call` waits it runs `room_frame`, which reaches
+  page-1 code. Do the `api_post` in unpaged code and parse the reply in page 4. Put new code that needs no
   page-1 procedure there behind the same kind of call.
   Code in a page may call unpaged procedures but never another page, and never
   switches its own page (the next instruction would come from the new page).
@@ -158,7 +160,7 @@ Text color tells players what it is. Follow this on every screen:
   bit advances the color stack at each light boundary, including across rows.
   The status row and your health and energy bars (cells 1-4 and 15-18) stay
   on black. The bars, yours and the party's, share GRAM 26-29
-  (2-pixel steps); 30-33 are free in the world. Update map artwork through
+  (2-pixel steps); 30 is the signpost and 31-33 are free in the world. Update map artwork through
   `draw_cell` so a lighting change can use the current tile, actor or quest marker.
   `publish_light` applies the changed boundaries together after vertical blank.
   Terrain or heroes in the ground's own color are drawn in black.
@@ -168,5 +170,5 @@ Text color tells players what it is. Follow this on every screen:
   writing past the screen corrupts RAM.
 - 8 hardware sprites (0 your hero, always a sprite so it can face left or right (Y bit $0400), 1–2 party members on roads, 3–5 wolves sliding between cards or standing on roads (3–4 at the lake), 5 the lake wolf, 6 the chat "!", 7 bolt or body; other heroes and wolves are cards), 64 GRAM cards (all in use: 26–38 are redefined while
   in the world, so menu art lives at 39 and up; in the world 53–58 are the
-  eyes, 59–62 per-room art (inn, Graveyard, drawbridge; in the forest and lake rooms, areas 4–9, the rock mound and honeyweed) and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
+  eyes, 59–62 per-room art (inn, Graveyard, drawbridge; in the forest and lake rooms, areas 4–9, the rock mound and honeyweed at 59-60 and the swaying tree's two frames at 61-62) and 63 a spirit's body; see the `DEFINE` calls), 16 colors. Built-in (GROM) text can only use colors 0–7;
   gray text uses the GRAM letters printed by `print_gray`.

@@ -50,6 +50,12 @@ class HarvestNode(ContentModel):
     kind: Literal["copper_node", "honeyweed"]
 
 
+class Sign(ContentModel):
+    """A road marker: walking over it names the room the road leads to."""
+    at: TilePosition
+    text: Annotated[str, Field(pattern=r"^[ -~]{1,20}$")]
+
+
 class MapDefinition(WorldDefinition):
     zone_id: WorldId
     area_id: Annotated[int, Field(ge=1, le=99)] | None = None
@@ -63,6 +69,8 @@ class MapDefinition(WorldDefinition):
     monster_spawns: WorldSequence[MonsterSpawn] = ()
     # Gathering spots (mining, herbalism) heroes stand on and press a side button.
     harvest_nodes: WorldSequence[HarvestNode] = ()
+    # Signposts beside roads (the ROM keeps up to four per room).
+    signs: Annotated[WorldSequence[Sign], Field(max_length=4)] = ()
 
     def is_walkable(self, position: TilePosition) -> bool:
         return self.terrain[position.y][position.x] in WALKABLE
@@ -97,7 +105,10 @@ class MapDefinition(WorldDefinition):
         nodes = [node.at for node in self.harvest_nodes]
         if len(set(nodes)) != len(nodes) or set(nodes) & set(gates):
             raise ValueError("harvest nodes must be distinct and off gates")
-        for pos in (*self.spawn_points.values(), *monsters, *nodes):
+        signs = [sign.at for sign in self.signs]
+        if len(set(signs)) != len(signs) or set(signs) & (set(gates) | set(nodes)):
+            raise ValueError("signs must be distinct and off gates and harvest nodes")
+        for pos in (*self.spawn_points.values(), *monsters, *nodes, *signs):
             if not self.is_walkable(pos):
                 raise ValueError(f"placement at ({pos.x}, {pos.y}) requires a walkable tile")
         for transition in self.transitions:

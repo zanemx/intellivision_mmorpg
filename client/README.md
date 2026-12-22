@@ -216,8 +216,10 @@ from any water. When you finish your first round, Reed also offers
 **Perch for the Village**. Bring three Yellow Perch to the Village Elder.
 Fish already in your bag count. Advance the Elder's turn-in dialogue to give
 him three perch for 30 gold and 50 XP.
-To fish, stand beside any water tile and face it. At **ENTER TO FISH**,
-press ENTER (or a side button). The red float, a sprite over the water card,
+To fish, first pay Reed to learn it (until then the shore shows **TRAIN TO
+FISH**). Stand beside any water tile, hold the top side button and push the
+disc toward the water, as you would attack; the shore shows **FIRE + DISC TO
+FISH**. You can't fish while in combat. The red float, a sprite over the water card,
 bobs for 240 frames
 (about four seconds at 60 Hz). The HUD then shows **NO BITE** or the fish
 you landed in its rarity color.

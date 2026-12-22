@@ -28,3 +28,7 @@ transitions:
   - at: {x: 19, y: 5}
     to_map_id: trainers_hall
     to_spawn_id: from_market
+# Signposts beside the roads out: walking over one names the next room.
+signs:
+  - {at: {x: 2, y: 6}, text: "Village"}
+  - {at: {x: 18, y: 4}, text: "Trainers Hall"}

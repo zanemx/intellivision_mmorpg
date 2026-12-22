@@ -438,6 +438,16 @@ def area_objects(areas: LiveAreas, area_id: int, player: int = Depends(player_id
     return phase.objects_packet
 
 
+@router.post("/v1/signs/{area_id}", response_class=PlainTextResponse)
+def area_signs(areas: LiveAreas, world: LiveWorld, area_id: int, player: int = Depends(player_id)) -> str:
+    """`N`, the sign count, then per sign its cell (3 digits, row * 20 + column) and 20-character text."""
+    area = areas.get(area_id)
+    if area is None:
+        raise HTTPException(status_code=404, detail="Unknown area")
+    signs = world.maps[area.map_id].signs
+    return f"N{len(signs)}" + "".join(f"{sign.at.y * 20 + sign.at.x:03}{sign.text.upper():20}" for sign in signs)
+
+
 @router.post("/v1/discovery/{area_id}/{ack}", response_class=PlainTextResponse)
 def quest_discovery(areas: LiveAreas, world: LiveWorld, area_id: int,
                     ack: Annotated[int, PathParam(ge=0, le=2147483647)], h: str,

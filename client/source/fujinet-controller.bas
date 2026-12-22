@@ -45,6 +45,7 @@
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
     DIM #wolves(28), #incoming_wolves(28), #gauge(16)
+    DIM sign_cells(4)  ' 8-bit: up to four signposts' cells (0 for none)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4), #body_spr(4)
     DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
@@ -109,6 +110,9 @@ CONST LOAD_SCREEN = 27     ' /v1/screen/{screen}/{page}/{selection}
 CONST LOAD_SAY = 28        ' /v1/say/{phrase}
 CONST LOAD_PARTY = 29      ' /v1/party/{choice}
 CONST LOAD_HOME = 30       ' /v1/home/{area}?menu=1&h=... or ?q=...&h=...
+CONST LOAD_SIGNS = 31      ' /v1/signs/{area}
+CONST TREE_CARD = $09EC    ' GRAM 61 in dark green (62 is its other frame), wild rooms
+CONST SIGN_CARD = $18F3    ' GRAM 30 in brown (11): a signpost
 ' Keypad: read through IntyBASIC's debounced CONT.KEY (0-9, 10 CLEAR, 11 ENTER,
 ' 12 none). Keypad contacts share bits with the disc and side buttons, and a
 ' single raw read during a press can return a partial code, so the disc and
@@ -313,6 +317,7 @@ fetch_area_objects:
             IF etile > 0 AND etile <= 3 THEN GOSUB set_figure
         NEXT ecell
     END IF
+    sign_mode = 0 : GOSUB load_signs
     GOSUB reset_world
     #entering_area = 1 : #queued_steps = 0 : #ordered = 0
     GOTO paint_room
@@ -345,6 +350,7 @@ restore_avatar:
 play:
     GOSUB room_frame
     IF shore_check THEN GOTO check_shore
+    IF sign_check THEN GOTO check_sign
     IF #npc_request THEN GOTO try_npc
     IF #map_menu THEN GOTO open_map_menu
     IF gate_request THEN GOTO try_gate
@@ -400,8 +406,12 @@ retry_step:
     IF reload_area THEN GOTO load_current_area
     GOTO check_clock
 
+check_sign:
+    sign_check = 0 : sign_mode = 1 : #notice_text(0) = 0 : GOSUB load_signs : sign_mode = 0
+    IF #notice_text(0) THEN #notice_color = 6 : GOSUB push_notice
+    GOTO play
 check_shore:
-    ' ENTER TO FISH for a trained hero, TRAIN TO FISH for anyone else.
+    ' FIRE + DISC TO FISH for a trained hero, TRAIN TO FISH for anyone else.
     shore_check = 0 : fish_trained = 0 : GOSUB read_professions : #menu_len = 0
     #fish_label = 7 : IF fish_trained THEN #fish_label = 1
     GOSUB fish_text : GOSUB push_notice
@@ -569,14 +579,9 @@ END
 attack_input: PROCEDURE
     IF #fire_wait THEN #fire_wait = #fire_wait - 1
     IF #held_menu OR #spirit THEN #button_held = 1 : RETURN  ' A spirit can neither fight nor fish.
-    IF #shoot_dir = 0 AND #pad_key <> KEY_ENTER THEN #button_held = 0 : RETURN
-    IF #shoot_dir = 0 THEN
-        ' ENTER fishes at the shore, once per press.
-        IF #button_held THEN RETURN
-        #button_held = 1
-        IF #shore_cell <> ABSENT THEN GOSUB cast_now
-        RETURN
-    END IF
+    ' Fishing works like combat: hold the top button and push toward the water
+    ' (out of combat only). ENTER no longer casts.
+    IF #shoot_dir = 0 THEN #button_held = 0 : RETURN
     IF #button_held = 1 THEN RETURN  ' held since a menu or the room's entry
     IF #button_held = 0 THEN
         #button_held = 2
@@ -598,13 +603,8 @@ attack_input: PROCEDURE
     RETURN
 END
 
-' Up, down, left or right from the disc (#pad_now), or 0.
 disc_way: PROCEDURE
-    #aim = 0
-    IF #pad_now AND 4 THEN #aim = IN_UP
-    IF #pad_now AND 1 THEN #aim = IN_DOWN
-    IF #pad_now AND 8 THEN #aim = IN_LEFT
-    IF #pad_now AND 2 THEN #aim = IN_RIGHT
+    POKE $7FFF,$7A54 : GOSUB p4_disc_way : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -646,14 +646,8 @@ spot_art: PROCEDURE
     RETURN
 END
 
-' 1 when the hero stands on a harvest spot.
 on_spot: PROCEDURE
-    #on_spot = 0
-    IF #spot_count THEN
-        FOR #sk = 0 TO #spot_count - 1
-            IF #spots(#sk) = me_row * 20 + me_col THEN #on_spot = 1
-        NEXT #sk
-    END IF
+    POKE $7FFF,$7A54 : GOSUB p4_on_spot : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -915,8 +909,6 @@ walking_hero_card: PROCEDURE
     RETURN
 END
 
-' Redraws map card ecell: a standing hero if one is there, else the map tile.
-' Your own hero wins when several share a card.
 draw_cell: PROCEDURE
     ' Gauges own their foreground even when the edge of the light crosses them.
     IF #combat AND ((ecell >= 1 AND ecell < 5) OR (ecell >= 15 AND ecell < 19)) THEN RETURN
@@ -1049,6 +1041,7 @@ room_frame: PROCEDURE
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
     IF #notice_frames THEN GOSUB notice_frame
+    IF wild_room THEN GOSUB tree_frame
     IF #level_up_frames THEN
         #level_up_frames = #level_up_frames - 1
         IF #level_up_frames = 0 THEN GOSUB draw_hud
@@ -1088,6 +1081,10 @@ step_local: PROCEDURE
     IF me_x = me_col * 8 AND me_y = me_row * 8 THEN
         ' Arrived. Keep sliding if the disc is still held; otherwise stand here.
         moving = 0
+        ' Stepping onto a signpost names the room its road leads to.
+        tree_i = me_row * 20 + me_col
+        FOR tree_k = 0 TO 3 : IF sign_cells(tree_k) = tree_i THEN sign_check = 1 : sign_hit = tree_i
+        NEXT tree_k
         GOSUB try_start_move
         IF moving = 0 THEN
             ecell = me_row * 20 + me_col : GOSUB draw_cell
@@ -1468,28 +1465,9 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+
 screen_art: PROCEDURE
-    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
-    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
-    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
-    #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
-    #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
-    IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
-    FOR #art_pick = 0 TO 1
-        #scr_page = #art_base + #art_pick
-        request_kind = LOAD_SCREEN : GOSUB api_post
-        IF fn_ok AND reply_len = 128 THEN
-            FOR #pk = 0 TO 63
-                #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
-            NEXT #pk
-            GOSUB api_close
-            DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
-            WAIT
-        ELSE
-            GOSUB api_close
-        END IF
-    NEXT #art_pick
-    #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1547,6 +1525,7 @@ prepare_terrain: PROCEDURE
     #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     IF #inside_inn THEN #room_ground = 0
+    wild_room = 0 : IF area_id >= 4 AND area_id <= 9 THEN IF area_id <> 6 THEN wild_room = 1
     IF area_id = COPPER_BELL THEN #room_ground = 10  ' orange boards
     IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
     #has_water = 0
@@ -1568,6 +1547,9 @@ prepare_terrain: PROCEDURE
             #has_water = 1
         ELSEIF #ltile = 7 THEN
             GOSUB gate_card
+        ELSEIF #ltile = 3 THEN
+            ' Wild rooms: three trees in four sway (tree_frame); the rest stay.
+            IF wild_room THEN IF (ecell * 5 + ecell / 20) AND 3 THEN #ecard = TREE_CARD
         END IF
         #base_cards(ecell) = #ecard
         #quest_cards(ecell) = 0
@@ -3295,6 +3277,40 @@ END
 
     ASM ORG $D000
 
+' Network calls stay in unpaged code: while waiting, fuji_call runs
+' room_frame, which reaches page-1 procedures.
+load_signs: PROCEDURE
+    IF sign_mode = 0 THEN FOR #pk = 0 TO 3 : sign_cells(#pk) = 0 : NEXT #pk
+    request_kind = LOAD_SIGNS : GOSUB api_post
+    IF fn_ok = 0 THEN RETURN
+    POKE $7FFF,$7A54 : GOSUB p4_load_signs : POKE $7FFF,$7A51
+    GOSUB api_close
+    RETURN
+END
+
+
+' Redraws map card ecell: a standing hero if one is there, else the map tile.
+' Your own hero wins when several share a card.
+' Each frame checks six cards of a wild room; a swaying tree shows the frame
+' its own clock gives (changing every 32, 64 or 128 frames, offset by its
+' cell), so the trees never move in step.
+tree_frame: PROCEDURE
+    tree_t = tree_t + 1
+    FOR tree_k = 1 TO 6
+        tree_i = tree_i + 1 : IF tree_i >= 220 THEN tree_i = 0
+        #gcard = #base_cards(tree_i)
+        IF #gcard = TREE_CARD OR #gcard = TREE_CARD + 8 THEN
+            #gcard = TREE_CARD : IF (tree_t + tree_i * 29) AND tree_rates(tree_i AND 3) THEN #gcard = TREE_CARD + 8
+            IF #gcard <> #base_cards(tree_i) THEN #base_cards(tree_i) = #gcard : ecell = tree_i : GOSUB draw_cell
+        END IF
+    NEXT tree_k
+    RETURN
+END
+tree_rates:
+    DATA 32,64,32,128
+
+
+
 ' #keep = 1 when ecell is among the #kn cells listed at #kp.
 keep_cell: PROCEDURE
     #keep = 0
@@ -3332,21 +3348,8 @@ draw_gauges: PROCEDURE
     RETURN
 END
 
-' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
-' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
 bar_px: PROCEDURE
-    #val = #hp : #index = 4
-    IF #g = 1 THEN #val = #energy
-    IF #g >= 2 THEN
-        #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
-        IF #glyph < #party_n THEN
-            #pf = #glyph * 13 + 7 + (#g AND 1) * 3
-            FOR #lc = 0 TO 2
-                IF #pv(#pf + #lc) >= 48 AND #pv(#pf + #lc) <= 57 THEN #val = #val * 10 + #pv(#pf + #lc) - 48
-            NEXT #lc
-        END IF
-    END IF
-    #fill = (#val * #index * 4 + 99) / 100 : IF #fill > #index * 4 THEN #fill = #index * 4
+    POKE $7FFF,$7A54 : GOSUB p4_bar_px : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -3906,9 +3909,7 @@ END
 
 read_professions: PROCEDURE
     request_kind = LOAD_PROFESSIONS : GOSUB fetch_menu_text
-    ' t=1 adds a last character: 1 once the hero has trained to fish.
-    IF #menu_len = 63 THEN fish_trained = #menu_text(62) = 49 : #menu_len = 62
-    IF #menu_len <> 62 OR #menu_text(0) <> 80 THEN #menu_len = 0
+    POKE $7FFF,$7A54 : GOSUB p4_read_professions : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -4401,7 +4402,7 @@ api_post: PROCEDURE
     NEXT fn_i
     fn_payload = fn_payload + path_len(request_kind)
     IF request_kind = LOAD_DISCOVERY THEN GOSUB append_discovery
-    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR (request_kind >= LOAD_FIGURES AND request_kind <= ACCEPT_QUEST) THEN
+    IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR (request_kind >= LOAD_FIGURES AND request_kind <= ACCEPT_QUEST) OR request_kind = LOAD_SIGNS THEN
         url_coord = area_id : GOSUB append_coord
     END IF
     IF request_kind = MOVE_IN_ROOM OR request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE OR request_kind = TALK_NPC OR request_kind = ACCEPT_QUEST THEN
@@ -4623,11 +4624,15 @@ map_patterns: PROCEDURE
         DEFINE 59,4,grave_bitmaps
     ELSEIF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
         DEFINE 59,2,harvest_bitmaps  ' the forest and the lake have no drawbridge
+        WAIT
+        DEFINE 61,2,tree_bitmaps  ' a swaying tree's two frames
     ELSE
         DEFINE 59,4,bridge_bitmaps
     END IF
     WAIT
     DEFINE 63,1,corpse_bitmap
+    WAIT
+    DEFINE 30,1,sign_bitmap
     WAIT
     IF #inside_inn THEN
         ' Both floors stay visible during the stair transition.
@@ -4821,7 +4826,7 @@ fishing_frame: PROCEDURE
     IF #fish_cell <> ABSENT THEN #fish_label = 2
     IF #fish_label = #fish_message THEN RETURN
     ' Fishing news goes to the message stack at the lower left like every
-    ' other message; ENTER TO FISH only when the hero first reaches the shore.
+    ' other message; the shore hint only when the hero first reaches the shore.
     #fish_old = #fish_message : #fish_message = #fish_label
     IF #fish_label = 0 THEN RETURN
     IF #fish_label = 1 AND #fish_old <> 0 THEN RETURN
@@ -4923,6 +4928,82 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+
+p4_read_professions: PROCEDURE
+    ' t=1 adds a last character: 1 once the hero has trained to fish.
+    IF #menu_len = 63 THEN fish_trained = #menu_text(62) = 49 : #menu_len = 62
+    IF #menu_len <> 62 OR #menu_text(0) <> 80 THEN #menu_len = 0
+    RETURN
+END
+
+
+' Bar #g (0 your health, 1 your energy, 2 + 2 * member + 0/1 the party's):
+' #fill lit 2-pixel steps out of #index cards (4 yours, 2 the party's).
+p4_bar_px: PROCEDURE
+    #val = #hp : #index = 4
+    IF #g = 1 THEN #val = #energy
+    IF #g >= 2 THEN
+        #val = 0 : #index = 2 : #glyph = (#g - 2) / 2
+        IF #glyph < #party_n THEN
+            #pf = #glyph * 13 + 7 + (#g AND 1) * 3
+            FOR #lc = 0 TO 2
+                IF #pv(#pf + #lc) >= 48 AND #pv(#pf + #lc) <= 57 THEN #val = #val * 10 + #pv(#pf + #lc) - 48
+            NEXT #lc
+        END IF
+    END IF
+    #fill = (#val * #index * 4 + 99) / 100 : IF #fill > #index * 4 THEN #fill = #index * 4
+    RETURN
+END
+
+
+' 1 when the hero stands on a harvest spot.
+p4_on_spot: PROCEDURE
+    #on_spot = 0
+    IF #spot_count THEN
+        FOR #sk = 0 TO #spot_count - 1
+            IF #spots(#sk) = me_row * 20 + me_col THEN #on_spot = 1
+        NEXT #sk
+    END IF
+    RETURN
+END
+
+
+' Up, down, left or right from the disc (#pad_now), or 0.
+p4_disc_way: PROCEDURE
+    #aim = 0
+    IF #pad_now AND 4 THEN #aim = IN_UP
+    IF #pad_now AND 1 THEN #aim = IN_DOWN
+    IF #pad_now AND 8 THEN #aim = IN_LEFT
+    IF #pad_now AND 2 THEN #aim = IN_RIGHT
+    RETURN
+END
+
+
+p4_screen_art: PROCEDURE
+    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
+    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
+    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
+    #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
+    #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
+    IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
+    FOR #art_pick = 0 TO 1
+        #scr_page = #art_base + #art_pick
+        request_kind = LOAD_SCREEN : GOSUB api_post
+        IF fn_ok AND reply_len = 128 THEN
+            FOR #pk = 0 TO 63
+                #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
+            NEXT #pk
+            GOSUB api_close
+            DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
+            WAIT
+        ELSE
+            GOSUB api_close
+        END IF
+    NEXT #art_pick
+    #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    RETURN
+END
+
 p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no change
     #xn = 0 : #xm = 0 : #qi = 108
     WHILE #qi < 127 AND (#menu_text(#qi) < 48 OR #menu_text(#qi) > 57) : #qi = #qi + 1 : WEND
@@ -5074,6 +5155,28 @@ p4_append_fight: PROCEDURE
 END
 
 ' The fishing message for #fish_label into #notice_text and #notice_color.
+' The room's signposts: `N`, a count, then per sign a 3-digit cell and 20
+' characters. Mode 0 places them (sign_cells, SIGN_CARD); mode 1 copies the
+' text of the sign at sign_hit into #notice_text. Older realms have none.
+p4_load_signs: PROCEDURE
+    IF reply_len >= 2 AND (PEEK(FN_RX) AND 255) = 78 THEN
+        #lc = (PEEK(FN_RX + 1) AND 255) - 48
+        IF #lc > 4 OR reply_len < 2 + #lc * 23 THEN #lc = 0
+        WHILE #lc
+            #lc = #lc - 1 : #pf = FN_RX + 2 + #lc * 23
+            #lq = ((PEEK(#pf) AND 255) - 48) * 100 + ((PEEK(#pf + 1) AND 255) - 48) * 10 + (PEEK(#pf + 2) AND 255) - 48
+            IF #lq < 220 THEN
+                IF sign_mode = 0 THEN
+                    sign_cells(#lc) = #lq : #base_cards(#lq) = SIGN_CARD
+                ELSEIF #lq = sign_hit THEN
+                    FOR #pk = 0 TO 19 : #notice_text(#pk) = PEEK(#pf + 3 + #pk) AND 255 : NEXT #pk
+                END IF
+            END IF
+        WEND
+    END IF
+    RETURN
+END
+
 p4_fish_text: PROCEDURE
     #pf = #fish_label - 1 : IF #pf = 5 THEN #pf = 4 ELSE IF #pf >= 6 THEN #pf = #pf - 1
     FOR #pk = 0 TO 19 : #notice_text(#pk) = fish_lines(#pf * 20 + #pk) : NEXT #pk
@@ -5082,7 +5185,7 @@ p4_fish_text: PROCEDURE
 END
 
 fish_lines:
-    DATA 69,78,84,69,82,32,84,79,32,70,73,83,72,32,32,32,32,32,32,32  ' ENTER TO FISH
+    DATA 70,73,82,69,32,43,32,68,73,83,67,32,84,79,32,70,73,83,72,32  ' FIRE + DISC TO FISH
     DATA 76,73,78,69,32,67,65,83,84,46,46,46,32,32,32,32,32,32,32,32  ' LINE CAST...
     DATA 67,65,85,71,72,84,32,65,32,70,73,83,72,33,32,32,32,32,32,32  ' CAUGHT A FISH!
     DATA 78,79,32,66,73,84,69,32,32,32,32,32,32,32,32,32,32,32,32,32  ' NO BITE
@@ -5103,6 +5206,34 @@ light_widths:
     DATA 0,0,0,0,0, 2,2,0,0,0, 3,3,2,0,0, 4,4,3,2,0
 
     ASM ORG $F000
+tree_bitmaps:
+    BITMAP "..X...X."
+    BITMAP "X.X..X.."
+    BITMAP ".X...X.."
+    BITMAP ".XX.X..X"
+    BITMAP "..X.X.X."
+    BITMAP "..XXXXX."
+    BITMAP "...XX..."
+    BITMAP "...XX..."
+    BITMAP "...X...."
+    BITMAP ".XX..XX."
+    BITMAP ".X...X.."
+    BITMAP ".XX.X..."
+    BITMAP "..X.X.XX"
+    BITMAP "..XXXXX."
+    BITMAP "...XX..."
+    BITMAP "...XX..."
+sign_bitmap:
+    BITMAP "...XX..."
+    BITMAP "XXXXXXXX"
+    BITMAP "X..XX..X"
+    BITMAP "XXXXXXXX"
+    BITMAP "...XX..."
+    BITMAP "...XX..."
+    BITMAP "...XX..."
+    BITMAP "...XX..."
+
+
 
 fish_text: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_fish_text : POKE $7FFF,$7A51
@@ -5219,7 +5350,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.32"
+    ASM @@version: STRING "v0.2.33"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5832,10 +5963,11 @@ path_text:  ' each path follows /v1/ (api_post writes the prefix)
     DATA 115,97,121               ' say
     DATA 112,97,114,116,121       ' party
     DATA 104,111,109,101           ' home
+    DATA 115,105,103,110,115       ' signs
 path_start:
-    DATA 0,0,0,11,11,17,17,27,30,34,39,46,53,57,63,70,75,82,87,96,104,116,17,17,131,136,145,151,157,160,165
+    DATA 0,0,0,11,11,17,17,27,30,34,39,46,53,57,63,70,75,82,87,96,104,116,17,17,131,136,145,151,157,160,165,169
 path_len:
-    DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,15,10,10,5,9,6,6,3,5,4
+    DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,15,10,10,5,9,6,6,3,5,4,5
 page_divisor:
     DATA 10000,1000,100,10,1
 
