@@ -13,7 +13,8 @@ WARES = choice_key("service/wares")
 MOVES = choice_key("service/moves")
 RESET = choice_key("service/reset_talents")
 REVIVE = choice_key("service/revive")
-KEYS = {WARES, MOVES, RESET, REVIVE}  # SELL_FISH is the vendor's (shop.py)
+LOST = choice_key("service/lost")
+KEYS = {WARES, MOVES, RESET, REVIVE, LOST}  # SELL_FISH is the vendor's (shop.py)
 REVIVE_HEALTH = FULL_HEALTH // 2  # as when a spirit reaches its body
 CLASS_IDS = ("warrior", "priest", "mage")
 VENDORS = ("weapon_vendor", "armor_vendor", "potion_vendor", "fishmonger")
@@ -29,7 +30,7 @@ def services(npc):
     elif npc.role == "trainer":
         options += [("Learn new moves", MOVES), ("Reset talents", RESET)]
     elif npc.role == "spirit_healer":
-        options.append(("Return to life", REVIVE))
+        options += [("I am lost, help me", LOST), ("Return to life", REVIVE)]
     return options
 
 
@@ -39,6 +40,10 @@ def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: 
     greeting = list(npc.greeting or ())
     if selected == REVIVE and npc.role == "spirit_healer":
         return revive(db, npc, character_id, accept, spirit)
+    if selected == LOST and npc.role == "spirit_healer":
+        if not spirit:
+            return dialogue(npc.name, ["You still live,", "child. Go in", "peace."])
+        return dialogue(npc.name, ["You have died.", "Return to your body", "to live again."])
     if selected == WARES and npc.role in VENDORS:
         return dialogue(npc.name, (greeting or ["Nothing for sale yet."])[:3])
     if npc.role != "trainer" or selected not in (MOVES, RESET):
@@ -63,6 +68,7 @@ def revive(db, npc, character_id: int, accept: bool, spirit: bool) -> str:
         return dialogue(npc.name, ["You still live,", "child. Go in", "peace."])
     if not accept:
         return dialogue(npc.name, ["Shall I return you", "to life here, far", "from your body?"], "Return to life")
-    db.execute("""UPDATE characters SET health = %s, corpse_area = NULL, corpse_x = NULL, corpse_y = NULL
-                  WHERE character_id = %s AND corpse_area IS NOT NULL""", (REVIVE_HEALTH, character_id))
+    db.execute("""UPDATE characters SET health = %s, corpse_area = NULL, corpse_x = NULL, corpse_y = NULL,
+                  corpse_touch_ms = NULL WHERE character_id = %s AND corpse_area IS NOT NULL""",
+               (REVIVE_HEALTH, character_id))
     return dialogue(npc.name, ["Rise, and walk in", "the light again."])

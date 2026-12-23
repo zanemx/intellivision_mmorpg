@@ -234,7 +234,7 @@ load_current_area:
     ' A living hero reloaded out of the world may have just died.
     IF local_ready AND #spirit = 0 THEN
         GOSUB fetch_corpse
-        IF #corpse_found THEN GOSUB death_moths
+        IF #corpse_found THEN GOSUB death_moths : death_note = 1
     END IF
     CLS
     GOSUB loading_room
@@ -350,6 +350,8 @@ restore_avatar:
 play:
     GOSUB room_frame
     IF level_pending THEN GOTO level_up
+    IF death_note THEN GOSUB died_notice
+    IF rise_frames OR #spirit THEN GOSUB rise_frame
     IF shore_check THEN GOTO check_shore
     IF sign_check THEN GOTO check_sign
     IF #npc_request THEN GOTO try_npc
@@ -373,7 +375,7 @@ check_clock:
         ' only spirits see (the Angel of Rest) go away.
         #spirit_paint = 0
         IF #spirit = 0 THEN GOTO load_current_area
-        GOTO return_to_map
+        death_note = 1 : GOTO return_to_map
     END IF
     IF #corpse_due THEN #corpse_due = 0 : GOSUB fetch_corpse : GOSUB draw_hud
     IF #bridge_phase AND #bridge_phase <> 1 + #night THEN GOTO load_current_area
@@ -425,6 +427,11 @@ try_npc:
     GOSUB reset_world
     GOSUB npc_screen
     #refresh_level = #realm_has_xp
+    IF #spirit THEN
+        ' Raised by the Angel of Rest: straight to the room in color.
+        GOSUB fetch_corpse
+        IF #corpse_ok AND #corpse_found = 0 THEN #spirit = 0 : GOTO load_current_area
+    END IF
     GOTO return_to_map
 open_map_menu:
     IF #queued_steps OR #shot THEN GOTO sync_step
@@ -835,14 +842,26 @@ screen_art: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
     RETURN
 END
-' Blank the screen from text_pos up to #qi and continue there.
-blank_to: PROCEDURE
-    IF #qi > 240 THEN #qi = 240
-    WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
-    text_pos = #qi
+
+' A spirit standing on its body rises after three seconds (the realm waits
+' as long): 3, 2, 1 in the middle of the room. Stepping off stops the count.
+rise_frame: PROCEDURE
+    IF #spirit AND #corpse_cell <> ABSENT AND me_row * 20 + me_col = #corpse_cell THEN
+        IF rise_frames < 180 THEN
+            IF rise_frames % 60 = 0 THEN PRINT AT 130 COLOR 6,<>(3 - rise_frames / 60)
+            rise_frames = rise_frames + 1
+        END IF
+    ELSEIF rise_frames THEN
+        rise_frames = 0 : ecell = 110 : GOSUB draw_cell
+    END IF
     RETURN
 END
 
+' Blank the screen from text_pos up to #qi and continue there.
+blank_to: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_blank_to : POKE $7FFF,$7A51
+    RETURN
+END
 
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
@@ -898,7 +917,7 @@ draw_map: PROCEDURE
     RETURN
 END
 
-' Status bar: name, then health, energy and XP bars.
+' Status bar: name (level), then health, energy and XP bars.
 draw_hud: PROCEDURE
     FOR cell = HUD_ROW TO HUD_ROW + 19
         PRINT AT cell,0
@@ -910,6 +929,10 @@ draw_hud: PROCEDURE
         ' Six letters: the bars cover the rest of an older, longer name.
         text_pos = HUD_ROW : text_color = 6 : GOSUB print_name
     END IF
+    ' (level) right after the name: the first blank card.
+    #lc = 0
+    WHILE #lc < 8 AND (PEEK($200 + HUD_ROW + #lc) AND $01F8) <> 0 : #lc = #lc + 1 : WEND
+    PRINT AT HUD_ROW + #lc COLOR 7,"(",<>char_level,")"
     GOSUB draw_gauges
     RETURN
 END
@@ -1241,16 +1264,7 @@ END
 ' #taken = 2 when a living wolf stands on card #tcell, 1 when another hero
 ' stands on (or is walking to) it.
 cell_taken: PROCEDURE
-    #taken = 0
-    IF #spirit THEN RETURN  ' A spirit walks through the living.
-    IF #wolf_count THEN
-        FOR #tk = 0 TO #wolf_count - 1
-            IF #wolves(#tk) = #tcell THEN #taken = 2
-        NEXT #tk
-    END IF
-    FOR #tk = 0 TO 14
-        IF #tk <> local_slot AND #feet(#tk) <> ABSENT AND #tail_cell(#tk) = #tcell THEN #taken = 1
-    NEXT #tk
+    POKE $7FFF,$7A54 : GOSUB p4_cell_taken : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1346,7 +1360,7 @@ fetch_menu_text: PROCEDURE
 END
 
 three_digits: PROCEDURE
-    #value = ((PEEK(FN_RX + #i) AND 255) - 48) * 100 + ((PEEK(FN_RX + #i + 1) AND 255) - 48) * 10 + (PEEK(FN_RX + #i + 2) AND 255) - 48
+    POKE $7FFF,$7A54 : GOSUB p4_three_digits : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1428,16 +1442,7 @@ item_result_wait:
 END
 
 append_discovery: PROCEDURE
-    url_coord = area_id : GOSUB append_coord
-    POKE FN_TX + fn_payload,47 : fn_payload = fn_payload + 1
-    FOR fn_i = 0 TO 9
-        POKE FN_TX + fn_payload,#notice_id(fn_i) : fn_payload = fn_payload + 1
-    NEXT fn_i
-    POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
-    GOSUB append_hero_query
-    FOR fn_i = 0 TO 7
-        POKE FN_TX + fn_payload,audio_query(fn_i) : fn_payload = fn_payload + 1
-    NEXT fn_i
+    POKE $7FFF,$7A54 : GOSUB p4_append_discovery : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1485,6 +1490,14 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' After dying: what to do now, in the messages.
+died_notice: PROCEDURE
+    death_note = 0
+    FOR level_no = 6 TO 8 : GOSUB level_line : #notice_color = 7 : GOSUB push_notice : NEXT level_no
+    RETURN
+END
+
 fenris_rises: PROCEDURE
     FOR #lc = 0 TO 40 STEP 20
         FOR #pk = 0 TO 19 : #notice_text(#pk) = fenris_text(#lc + #pk) : NEXT #pk
@@ -4135,7 +4148,7 @@ list_error_wait:
 END
 
 npc_screen: PROCEDURE
-    #sale_pending = 0
+    #sale_pending = 0 : picked = 0
     #npc_query = 1
     #dialog_page = 0
     request_kind = TALK_NPC
@@ -4174,7 +4187,7 @@ fetch_dialog:
     IF #dialog_kind = 67 THEN
         GOSUB quest_picker
         IF #npc_query = 0 OR reload_area THEN RETURN
-        request_kind = TALK_NPC : GOTO fetch_dialog
+        picked = 1 : request_kind = TALK_NPC : GOTO fetch_dialog
     END IF
     IF #npc_query = 1 THEN #npc_query = 0
     IF #dialog_kind = 79 OR #dialog_kind = 65 OR #dialog_kind = 77 THEN
@@ -4186,7 +4199,7 @@ fetch_dialog:
             GOSUB print_char
         NEXT cell
         IF #dialog_kind = 79 THEN
-            GOSUB draw_choices
+            picked = 0 : GOSUB draw_choices
         ELSEIF #dialog_kind = 77 THEN
         ELSE
             GOSUB back_prompt
@@ -4212,6 +4225,9 @@ dialog_wait:
     END IF
     IF input_code = IN_BUTTON THEN
         IF #dialog_kind = 77 THEN #dialog_page = #dialog_page + 1 : request_kind = TALK_NPC : GOTO fetch_dialog
+        ' A reply to a choice from the menu (I AM LOST, no new moves yet)
+        ' goes back to the menu.
+        IF #dialog_kind = 65 AND picked THEN picked = 0 : #npc_query = 1 : request_kind = TALK_NPC : GOTO fetch_dialog
         IF #dialog_kind <> 79 OR #dialog_pick THEN RETURN
         #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
     END IF
@@ -4226,7 +4242,7 @@ modal_input: PROCEDURE
         input_code = 0
     ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS OR menu_key = MENU_JOURNAL THEN
         GOSUB read_map_keys
-        IF (#held_menu OR #shoot_dir OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
+        IF (#held_menu OR (#shoot_dir AND input_code <> IN_BUTTON) OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
     END IF
     idle_frames = idle_frames + 1
@@ -4979,6 +4995,46 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+p4_blank_to: PROCEDURE
+    IF #qi > 240 THEN #qi = 240
+    WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
+    text_pos = #qi
+    RETURN
+END
+
+p4_append_discovery: PROCEDURE
+    url_coord = area_id : GOSUB append_coord
+    POKE FN_TX + fn_payload,47 : fn_payload = fn_payload + 1
+    FOR fn_i = 0 TO 9
+        POKE FN_TX + fn_payload,#notice_id(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
+    GOSUB append_hero_query
+    FOR fn_i = 0 TO 7
+        POKE FN_TX + fn_payload,audio_query(fn_i) : fn_payload = fn_payload + 1
+    NEXT fn_i
+    RETURN
+END
+
+p4_three_digits: PROCEDURE
+    #value = ((PEEK(FN_RX + #i) AND 255) - 48) * 100 + ((PEEK(FN_RX + #i + 1) AND 255) - 48) * 10 + (PEEK(FN_RX + #i + 2) AND 255) - 48
+    RETURN
+END
+
+p4_cell_taken: PROCEDURE
+    #taken = 0
+    IF #spirit THEN RETURN  ' A spirit walks through the living.
+    IF #wolf_count THEN
+        FOR #tk = 0 TO #wolf_count - 1
+            IF #wolves(#tk) = #tcell THEN #taken = 2
+        NEXT #tk
+    END IF
+    FOR #tk = 0 TO 14
+        IF #tk <> local_slot AND #feet(#tk) <> ABSENT AND #tail_cell(#tk) = #tcell THEN #taken = 1
+    NEXT #tk
+    RETURN
+END
+
 p4_grave_card: PROCEDURE
     #col = ecell % 20 : #grave_row = ecell / 20
     IF #col = 0 OR #col = 19 OR #grave_row = 0 OR #grave_row = 10 THEN RETURN
@@ -5007,6 +5063,9 @@ level_lines:
     DATA 82,69,83,84,79,82,69,68,32,32,32,32,32,32,32,32,32,32,32,32  ' RESTORED
     DATA 78,69,87,32,84,65,76,69,78,84,32,80,79,73,78,84,32,32,32,32  ' NEW TALENT POINT
     DATA 80,82,69,83,83,32,55,32,84,79,32,83,80,69,78,68,32,32,32,32  ' PRESS 7 TO SPEND
+    DATA 89,79,85,32,72,65,86,69,32,68,73,69,68,46,32,32,32,32,32,32  ' YOU HAVE DIED.
+    DATA 82,69,84,85,82,78,32,89,79,85,82,32,83,79,85,76,32,32,32,32  ' RETURN YOUR SOUL
+    DATA 66,65,67,75,32,84,79,32,89,79,85,82,32,66,79,68,89,46,32,32  ' BACK TO YOUR BODY.
 
 p4_level_screen: PROCEDURE  ' text only: level_screen waits and plays the chime
     CLS
@@ -5045,10 +5104,10 @@ END
 
 p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to the status row
     ' Solid bars, no numbers, in 2-pixel steps: GRAM 26-29 are a bar 2, 4, 6
-    ' and 8 pixels wide shared by every bar; an empty card is a space. Yours
-    ' are 28 pixels after the name, 4 pixels apart, each from pixel 4 of its
-    ' first card (GRAM 32-33) through three more: health 6-9, energy 10-13,
-    ' XP 14-17; the level number at 18-19. The party's bars are two cards.
+    ' and 8 pixels wide shared by every bar; an empty card is a space. After
+    ' your name and (level), yours are 20 pixels each, 4 pixels apart, from
+    ' pixel 4 of cards 10, 13 and 16 (GRAM 32-33 start them) through two more
+    ' cards: health, energy, XP. The party's bars are two cards.
     FOR #g = 0 TO 3
         #lc = fill_bits(#g * 2 + 2)
         #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
@@ -5057,7 +5116,7 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     DEFINE 26,4,#gauge
     FOR #g = 0 TO 2
         IF #g = 2 THEN #fill = #xp_cells : #glyph = $0801 ELSE GOSUB p4_bar_px : #glyph = $1802 - #g
-        FOR #lx = 0 TO 3
+        FOR #lx = 0 TO 2
             #ecard = 7 : #lc = 0
             IF #lx = 0 THEN
                 #lc = #fill : IF #lc > 2 THEN #lc = 2
@@ -5066,11 +5125,10 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
                 #lc = #fill - (#lx * 4 - 2) : IF #lc > 4 THEN #lc = 4
             END IF
             IF #lc THEN #ecard = (25 + #lc) * 8 + #glyph
-            PRINT AT HUD_ROW + 6 + #g * 4 + #lx,#ecard
+            PRINT AT HUD_ROW + 10 + #g * 3 + #lx,#ecard
         NEXT #lx
     NEXT #g
-    PRINT AT HUD_ROW + 18," "
-    IF char_level < 10 THEN PRINT AT HUD_ROW + 19 COLOR 7,<>char_level ELSE PRINT AT HUD_ROW + 18 COLOR 7,<>char_level
+    PRINT AT HUD_ROW + 19," "
     RETURN
 END
 
@@ -5098,7 +5156,7 @@ p4_bar_px: PROCEDURE
         END IF
     END IF
     #fill = (#val * #index * 4 + 99) / 100 : IF #fill > #index * 4 THEN #fill = #index * 4
-    IF #g < 2 THEN #fill = (#val * 14 + 99) / 100 : IF #fill > 14 THEN #fill = 14  ' yours: 14 steps
+    IF #g < 2 THEN #fill = (#val * 10 + 99) / 100 : IF #fill > 10 THEN #fill = 10  ' yours: 10 steps
     RETURN
 END
 
@@ -5162,8 +5220,8 @@ p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no ch
         #xm = #xm * 10 + #menu_text(#qi) - 48 : #qi = #qi + 1
     WEND
     IF #xm = 0 THEN RETURN
-    IF #xm < 2000 THEN #xn = #xn * 14 / #xm ELSE #xn = #xn / ((#xm + 13) / 14)
-    IF #xn > 14 THEN #xn = 14
+    IF #xm < 3000 THEN #xn = #xn * 10 / #xm ELSE #xn = #xn / ((#xm + 9) / 10)
+    IF #xn > 10 THEN #xn = 10
     IF #xn = #xp_cells THEN #xm = 0 : RETURN
     #xp_cells = #xn
     RETURN
@@ -5510,7 +5568,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.42"
+    ASM @@version: STRING "v0.2.43"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

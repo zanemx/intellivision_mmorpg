@@ -510,7 +510,10 @@ class RealmTest(unittest.TestCase):
                 self.assertTrue(poll().startswith(b"!000"))
             self.assertEqual(wolf(), (6, None))
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
-            # Touching the body revives the hero at half health.
+            # Standing on the body for three seconds revives the hero at half health.
+            self.assertTrue(post("play/4/40/16?fight=1", token).startswith(b"!000"))
+            self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
+            db.execute("UPDATE characters SET corpse_touch_ms=corpse_touch_ms-3000 WHERE character_id=%s", (cid,))
             self.assertTrue(post("play/4/40/16?fight=1", token).startswith(b"!050"))
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (50, None, None, None))
             self.assertEqual(post("corpse", token), b"NONE")
@@ -1133,7 +1136,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE player_positions SET area_id = 6, x = 88, y = 32")
             menu = post("talk/6/11/3/0?menu=1", token).decode()
             self.assertIn("Return to life", menu)
-            key = re.search(r"[0-9A-F]{12}", menu).group()  # the only choice's key
+            lost, key = re.findall(r"[0-9A-F]{12}", menu)  # I am lost, help me; Return to life
+            self.assertIn("I am lost", menu)
+            self.assertIn("Return to your body", post(f"talk/6/11/3/0?q={lost}", token).decode())
             self.assertIn("far", post(f"talk/6/11/3/0?q={key}", token).decode())
             self.assertIn("Rise", post(f"accept/6/11/3?q={key}", token).decode())
             self.assertEqual(db.execute("SELECT health, corpse_area FROM characters").fetchone(), (50, None))

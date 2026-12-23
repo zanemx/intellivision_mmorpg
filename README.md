@@ -126,8 +126,8 @@ otherwise you stop where you are.
 | **0** | Quick chat strip on the bottom row: the disc cycles PARTY..., YES, NO, COME HERE, ATTACK, STOP, HEAL ME and PROTECT ME; **ENTER** says it (or opens the party screen); **CLEAR** or **0** closes it |
 | **ENTER** (or top side button + disc toward the water) | Fish when facing water from shore, out of combat |
 
-The top row shows your name, then three bars (health in orange, energy in
-cyan, progress through the level in blue) and your level number. Party
+The top row shows your name and (level), then three bars (health in orange,
+energy in cyan, progress through the level in blue). Party
 members' names and bars sit under your name at the left. When Fenris
 appears, the messages announce FENRIS RISES AND ROARS AT YOUR ARRIVAL.
 

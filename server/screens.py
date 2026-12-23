@@ -73,7 +73,7 @@ def summary_rows(sheet: dict, hero_class: int) -> list[str]:
     # ^n is the class figure: one card, two characters of text.
     name = f"{sheet['name']:<{18 - len(level)}}"
     rows = [f"~{YELLOW}^{hero_class} {name}~{WHITE}{level}",
-            f"~{WHITE}" + clean(f"{sheet['gender']} {sheet['race']}"),
+            f"~{WHITE}" + clean(f"{sheet['race']} {sheet['gender']}"),
             f"~{WHITE}" + clean(f"{sheet['specialization']} {sheet['hero_class']}"),
             f"~{YELLOW}{progress}", ""]
     return rows + [f"~{WHITE}" + clean(line) for line in textwrap.wrap(about, 20)[:4]]
@@ -389,7 +389,15 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
         if amount:
             extra[stat] = extra.get(stat, 0) + amount
     left_ms = meal_until - int(time.time() * 1000)
-    sources = [("GEAR", worn), ("TALENTS", trained)]
+    sources = []  # each worn piece by name ("IRON SWORD STR+1"), then talents and a meal
+    for _, (item_id, durability) in sorted(equipped.items()):
+        item = gear.gear_item(world, item_id)
+        if item is not None and durability:
+            bonus = dict(item.bonuses)
+            if getattr(item, "defense", 0):
+                bonus["armor"] = bonus.get("armor", 0) + item.defense
+            sources.append((clean(item.name), bonus))
+    sources.append(("TALENTS", trained))
     if left_ms > 0 and meal_will:
         sources.append((f"MEAL {-(-left_ms // 60000)}M", {"will": meal_will}))
     notes: list[str] = []  # up to three lines under the stats
