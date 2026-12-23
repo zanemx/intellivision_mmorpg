@@ -835,6 +835,14 @@ screen_art: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
     RETURN
 END
+' Blank the screen from text_pos up to #qi and continue there.
+blank_to: PROCEDURE
+    IF #qi > 240 THEN #qi = 240
+    WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
+    text_pos = #qi
+    RETURN
+END
+
 
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
@@ -1055,6 +1063,7 @@ room_frame: PROCEDURE
     GOSUB light_check
     IF area_id = GROBERS_LAKE THEN GOSUB lake_wolf_sprite
     GOSUB mob_sprites
+    IF hurt_flash THEN hurt_flash = hurt_flash - 1 : GOSUB place_me_sprite
     IF #bang_frames THEN GOSUB bang_frame
     #ghost_t = #ghost_t + 1
     IF #ghost_t >= 15 THEN #ghost_t = 0 : GOSUB ghost_flicker : GOSUB animate_terrain
@@ -1942,6 +1951,7 @@ chat_text:
 
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
 screen_view: PROCEDURE
+    CLS
     #scr_home = #scr_id : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0 : #scr_cols = 0 : #scr_act = 0
     FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
 screen_fetch:
@@ -1963,7 +1973,8 @@ screen_fetch:
         IF #scr_art <> 45 AND #scr_art < 65 THEN #scr_art = #scr_art + (#scr_sel / 8) * 256
         IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN GOSUB api_close : GOSUB screen_art : GOTO screen_fetch
     END IF
-    CLS
+    ' The new page is written over the old one, blanking whatever it leaves
+    ' out, so moving the selection doesn't flash the screen black.
     #scr_pages = 1 : #scr_items = 0 : #scr_target = 0 : #scr_art = 45 : #scr_cols = 0 : #scr_down = 0
     IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
         #scr_pages = (PEEK(FN_RX + 1) AND 255) - 48
@@ -1976,13 +1987,13 @@ screen_fetch:
         WHILE #pk < reply_len AND text_pos < 240
             key_char = PEEK(FN_RX + #pk) AND 255
             IF key_char = 124 THEN
-                #scr_row = #scr_row + 20 : text_pos = #scr_row  ' a full row doesn't skip one
+                #scr_row = #scr_row + 20 : #qi = #scr_row : GOSUB blank_to  ' a full row doesn't skip one
             ELSEIF key_char = 126 THEN
                 #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
                 IF #qi > 9 THEN #qi = #qi - 7
                 text_color = #qi AND 7 : #scr_ink = text_color + (#qi AND 8) * $0200
             ELSEIF key_char = 123 THEN
-                #pk = #pk + 1 : text_pos = #scr_row + (PEEK(FN_RX + #pk) AND 255) - 48
+                #pk = #pk + 1 : #qi = #scr_row + (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB blank_to
             ELSEIF key_char = 94 THEN
                 #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
                 IF #qi >= 17 THEN
@@ -1999,7 +2010,9 @@ screen_fetch:
             END IF
             #pk = #pk + 1
         WEND
+        #qi = 240 : GOSUB blank_to
     ELSE
+        CLS
         ASM CALL say_text
         ASM DECLE $200 + 40, 7
         ASM STRING "SCREEN UNAVAILABLE"
@@ -3340,6 +3353,8 @@ place_me_sprite: PROCEDURE
     ' The figures face left; turn to the last way walked or aimed sideways.
     IF #facing = IN_LEFT THEN #face_flip = 0
     IF #facing = IN_RIGHT THEN #face_flip = FLIP
+    ' A hit flashes the hero lavender (a color no hero wears) for a moment.
+    IF hurt_flash AND 4 THEN #ecard = (#ecard AND $EFF8) + $1005
     SPRITE 0,$0208 + me_x,$0108 + me_y + 8 + #face_flip,#ecard
     RETURN
 END
@@ -3742,7 +3757,7 @@ combat_roster:
             ecell = #wolves(#i) : GOSUB draw_cell
         NEXT #i
     END IF
-    IF #combat AND #next_hp < #hp AND #spirit = 0 THEN #hurt_frames = 9
+    IF #combat AND #next_hp < #hp AND #spirit = 0 THEN #hurt_frames = 9 : hurt_flash = 24
     IF #combat = 0 OR #hp <> #next_hp OR #energy <> #next_energy THEN
         #hp = #next_hp : #energy = #next_energy : GOSUB draw_gauges
     END IF
@@ -5495,7 +5510,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.41"
+    ASM @@version: STRING "v0.2.42"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
