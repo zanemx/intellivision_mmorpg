@@ -1519,21 +1519,23 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(len(post("screen/1/3/0", token)), 128)
 
             db.execute("UPDATE characters SET experience = 1300 WHERE name = 'CRAG'")  # level 3: two points
-            self.assertIn("LOCKED", post("screen/8/1/3", token).decode())  # nothing below it yet
+            self.assertIn("NEEDS THE ONE BELOW", post("screen/8/1/3", token).decode())  # nothing below it yet
             learned = post("screen/8/1/0", token).decode()
             self.assertIn("LEARNED!", learned)
             self.assertIn("POINTS 1", learned)
             self.assertIn("LEARNED!", post("screen/8/1/3", token).decode())
             self.assertIn("NO POINTS", post("screen/8/1/0", token).decode())
-            self.assertIn("LOCKED", post("screen/8/0/14", token).decode())  # two-digit selection
+            self.assertIn("NEEDS THE ONE BELOW", post("screen/8/0/14", token).decode())  # two-digit selection
             self.assertEqual(db.execute("SELECT talent_id, rank FROM character_talents ORDER BY talent_id").fetchall(),
                              [("keen_eye", 1), ("sharp_edge", 1)])
             combat = post("screen/0/2/0", token).decode()
-            self.assertIn("DAMAGE RATE       19", combat)  # 18 + Sharp Edge
-            self.assertIn("CRITICAL          3%", combat)  # 2 + Keen Eye
+            self.assertIn("DAMAGE RATE       ~519", combat)  # 18 + Sharp Edge, green
+            self.assertIn("CRITICAL          ~53%", combat)  # 2 + Keen Eye, green
+            self.assertIn("TALENTS DMG+1 CRT+1%", combat)  # what raised them, below
             summary = post("screen/0/3/0", token).decode()
             self.assertTrue(summary.startswith("W818"))  # ENTER opens the tree
-            self.assertIn("DAMAGE             2", summary)
+            self.assertIn("TIER 1 OF 5", summary)  # no points: the bottom row
+            self.assertRegex(summary, r"DAMAGE +2")
 
     def test_party_invite_chat_and_leave(self):
         with server() as (post, _):
