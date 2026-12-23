@@ -132,3 +132,19 @@ class TalentTreeTest(unittest.TestCase):
         self.assertEqual(talents.state(tree, {bottom.id: 1}, above, 1), "OPEN")
         self.assertEqual(talents.state(tree, {bottom.id: bottom.max_rank}, bottom, 3), "MAXED")
         self.assertEqual(talents.bonuses(self.world, "Warrior", {bottom.id: 2}), {"damage_rate": 2})
+
+
+class StatSourceTest(unittest.TestCase):
+    def test_raises_are_green_and_drops_red_per_source(self):
+        lines = screens.source_lines([("GEAR", {"strength": 2, "stamina": -1, "armor": 3}),
+                                      ("TALENTS", {"damage_rate": 2}),
+                                      ("MEAL 5M", {"will": 3})],
+                                     {"strength", "stamina", "will"})
+        self.assertEqual(lines, ["~5GEAR STR+2", "~2GEAR STA-1", "~5MEAL 5M WIL+3"])
+
+    def test_long_sources_wrap_within_twenty_cards(self):
+        lines = screens.source_lines([("TALENTS", {"spell_power": 2, "heal_power": 3, "cast_speed": 5,
+                                                   "energy_cost": 4})],
+                                     {"spell_power", "heal_power", "cast_speed", "energy_cost"})
+        self.assertTrue(all(len(line) - 2 <= 20 for line in lines))
+        self.assertIn("EN COST-4%", "".join(lines))
