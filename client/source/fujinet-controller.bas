@@ -1188,6 +1188,7 @@ try_start_move: PROCEDURE
     END IF
     IF etile = NPC_TILE THEN GOTO bump_npc
     IF etile >= 2 THEN RETURN
+    GOTO begin_move
 edge_request:
     ' Walking off an open edge leads into the next room at the same spot along
     ' it (the realm knows which edges are open); a closed edge does nothing.
@@ -5494,7 +5495,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.40"
+    ASM @@version: STRING "v0.2.41"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
