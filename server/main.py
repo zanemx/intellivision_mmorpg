@@ -64,6 +64,8 @@ MAX_CHARACTERS = 3
 CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,7}")
 # New heroes get at most six characters, so a name always fits the party
 # display; older heroes keep their longer names (enter and delete still take them).
+# A spirit stands on its body this long before it rises.
+REVIVE_DELAY_MS = 3000
 NEW_CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,5}")
 REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
 # Placeholder starting sheet from the Quicksilver character screen. The formulas
@@ -270,10 +272,17 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
                 ping_frames = COALESCE(excluded.ping_frames, room_presence.ping_frames)
         """, (player, now, forest is not None, ping))
         if corpse_area == area_id and position == (corpse_x, corpse_y):
-            # The spirit touched its body: revive at half health.
-            corpse_area = None
-            connection.execute("""UPDATE characters SET health=%s, corpse_area=NULL, corpse_x=NULL,
-                corpse_y=NULL WHERE player_id=%s AND active""", (FULL_HEALTH // 2, player))
+            # The spirit stands on its body: after REVIVE_DELAY_MS there it
+            # revives at half health (the cartridge counts 3, 2, 1 meanwhile).
+            touched, = connection.execute("""UPDATE characters SET corpse_touch_ms=COALESCE(corpse_touch_ms, %s)
+                WHERE player_id=%s AND active RETURNING corpse_touch_ms""", (int(now * 1000), player)).fetchone()
+            if int(now * 1000) - touched >= REVIVE_DELAY_MS:
+                corpse_area = None
+                connection.execute("""UPDATE characters SET health=%s, corpse_area=NULL, corpse_x=NULL,
+                    corpse_y=NULL, corpse_touch_ms=NULL WHERE player_id=%s AND active""", (FULL_HEALTH // 2, player))
+        elif corpse_area is not None:
+            connection.execute("""UPDATE characters SET corpse_touch_ms=NULL
+                WHERE player_id=%s AND active AND corpse_touch_ms IS NOT NULL""", (player,))
         if offline_since is not None and corpse_area is None:
             health, fraction = recover_health(health, fraction, offline_since, int(now * 1000),
                                               will, meal_will, meal_until)
