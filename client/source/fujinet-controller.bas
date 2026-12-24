@@ -5094,6 +5094,34 @@ p5_moth_wings: PROCEDURE
     RETURN
 END
 
+' Plays the current greeting the way the Intellivoice expects (as IntyBASIC's
+' IV_ISR does): each allophone's speech data goes into the FIFO ($0081,
+' full while bit 15 is set), and an address load of 0 ($0080, when bit 15
+' asks for one) tells the SP0256 to speak from the FIFO. Loading an
+' allophone's number into $0080 instead would play the chip's built-in
+' samples (numbers) or noise.
+p5_voice_feed: PROCEDURE
+    ' If the main loop stopped calling here for a while (a long screen), the
+    ' FIFO may have run dry mid-word: reset it and drop the greeting rather
+    ' than let the SP0256 read garbage.
+    IF ((FRAME - v_last) AND 255) > 20 THEN POKE $0081,$0400 : #voice_at = 0 : v_len = 0 : v_need = 0 : RETURN
+    v_last = FRAME
+    WHILE v_len
+        IF PEEK($0081) AND $8000 THEN GOTO voice_ald
+        POKE $0081,PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : v_len = v_len - 1
+    WEND
+voice_ald:
+    IF (PEEK($0080) AND $8000) = 0 THEN RETURN
+    IF v_need THEN POKE $0080,0 : v_need = 0 : RETURN
+    IF v_len THEN RETURN
+    v_c = greet_sounds(#voice_at - 1)
+    IF v_c = 255 THEN #voice_at = 0 : RETURN
+    #voice_at = #voice_at + 1
+    #v_ptr = greet_allo(v_c)
+    v_len = PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : v_need = 1
+    RETURN
+END
+
 ' Speak through the Intellivoice, if one is plugged in: when the hero comes
 ' to stand beside an NPC, that NPC says its greeting once (until the hero
 ' greets someone else or changes rooms). Each NPC keeps one of five
@@ -5105,12 +5133,8 @@ p5_greet_frame: PROCEDURE
         IF PEEK($0081) AND $4000 THEN voice_state = 2 ELSE voice_state = 1
     END IF
     IF voice_state <> 1 THEN RETURN
-    IF #voice_at THEN
-        IF PEEK($0080) AND $8000 THEN
-            IF greet_sounds(#voice_at - 1) = 255 THEN #voice_at = 0 ELSE POKE $0080,greet_sounds(#voice_at - 1) : #voice_at = #voice_at + 1
-        END IF
-        RETURN
-    END IF
+    IF #voice_at THEN GOSUB p5_voice_feed : RETURN
+    v_last = FRAME
     #gcell = me_row * 20 + me_col
     IF #gcell = #greet_seen THEN RETURN
     #greet_seen = #gcell
@@ -5125,12 +5149,134 @@ p5_greet_frame: PROCEDURE
     RETURN
 END
 
-' NPC greetings for the Intellivoice: SP0256 allophone numbers, 255 ends.
-' HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY EL PA3 TT2 RR2 AE AE VV EL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+' NPC greetings for the Intellivoice. HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY EL PA3 TT2 RR2 AE AE VV EL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+' greet_sounds lists entries of greet_allo, 255 ends a greeting.
 greet_start:
     DATA 0,10,22,33,47
 greet_sounds:
-    DATA 27,7,45,53,2,18,7,47,3,255,46,7,7,45,1,16,7,7,1,13,3,255,36,14,19,19,1,13,12,44,43,3,255,27,20,20,62,2,13,39,26,26,35,62,51,3,255,46,7,7,62,1,42,15,15,16,3,255
+    DATA 0,1,2,3,4,5,1,6,7,255,8,1,1,2,9,10,1,1,9,11,7,255,12,13,14,14,9,11,15,16,17,7,255,0,18,18,19,4,11,20,21,21,22,19,23,7,255,8,1,1,19,9,24,25,25,10,7,255
+' The allophones' speech data, fed to the Intellivoice's FIFO; each starts
+' with its length. Copied from IntyBASIC's library (SP0256-AL2 set):
+' The allophone data below was extracted from the SP0256-AL2 ROM image.
+' The SP0256-AL2 allophones are NOT in the public domain, nor are they
+' placed under the GNU General Public License. Microchip, Inc. retains the
+' copyright to the data and algorithms contained in the SP0256-AL2. This
+' speech data is distributed with explicit permission from Microchip, Inc.
+' All such redistributions must retain this notice of copyright.
+' See http://spatula-city.org/~im14u2c/sp0256-al2/ for details.
+greet_allo:
+    ASM DECLE al_HH1,al_EH,al_LL,al_OW,al_PA3,al_DH1,al_XR2,al_PA4
+    ASM DECLE al_WW,al_PA2,al_MM,al_TT2,al_GG1,al_RR1,al_IY,al_IH
+    ASM DECLE al_NG1,al_ZZ,al_EY,al_EL,al_RR2,al_AE1,al_VV,al_ER1
+    ASM DECLE al_KK1,al_AX
+    ASM al_HH1: DECLE 20
+    ASM DECLE $0218,$01C9,$0000,$0095,$0127,$0060,$01D6,$0213
+    ASM DECLE $0002,$01AE,$033E,$01A0,$03C4,$0122,$0001,$0218
+    ASM DECLE $01E4,$03FD,$0019,$0000
+    ASM al_EH: DECLE 11
+    ASM DECLE $0218,$02CD,$016F,$0105,$014B,$0224,$02CF,$0274
+    ASM DECLE $014C,$0005,$0000
+    ASM al_LL: DECLE 16
+    ASM DECLE $0318,$038C,$016D,$029E,$0333,$0260,$0221,$0294
+    ASM DECLE $01C4,$0299,$025A,$00E6,$014C,$012C,$0031,$0000
+    ASM al_OW: DECLE 21
+    ASM DECLE $0310,$034C,$016E,$02AE,$03B1,$00CF,$0304,$0192
+    ASM DECLE $018A,$022B,$0041,$0277,$015B,$0395,$03D1,$0082
+    ASM DECLE $03CE,$00B6,$03BB,$02DA,$0000
+    ASM al_PA3: DECLE 2
+    ASM DECLE $00F7,$0000
+    ASM al_DH1: DECLE 19
+    ASM DECLE $0018,$034F,$016D,$030B,$0306,$0363,$017E,$006A
+    ASM DECLE $0164,$019E,$01DA,$00CB,$00E8,$027A,$03E8,$01D7
+    ASM DECLE $0173,$00A1,$0000
+    ASM al_XR2: DECLE 43
+    ASM DECLE $0318,$034C,$016E,$02A6,$03BB,$002F,$0290,$008E
+    ASM DECLE $004B,$0392,$01DA,$024B,$013A,$01DA,$012F,$00B5
+    ASM DECLE $02E5,$0297,$02DC,$0372,$014B,$016D,$0377,$00E7
+    ASM DECLE $0376,$038A,$01CE,$026B,$02FA,$01AA,$011E,$0071
+    ASM DECLE $00D5,$0297,$02BC,$02EA,$01C7,$02D7,$0135,$0155
+    ASM DECLE $01DD,$0007,$0000
+    ASM al_PA4: DECLE 2
+    ASM DECLE $00FF,$0000
+    ASM al_WW: DECLE 28
+    ASM DECLE $0118,$034D,$016C,$00FA,$02C7,$0072,$03CC,$0109
+    ASM DECLE $000B,$01AD,$019E,$016B,$0130,$0278,$01F8,$0314
+    ASM DECLE $017E,$029E,$014D,$016D,$0205,$0147,$02E2,$001A
+    ASM DECLE $010A,$026E,$0004,$0000
+    ASM al_PA2: DECLE 2
+    ASM DECLE $00F4,$0000
+    ASM al_MM: DECLE 16
+    ASM DECLE $0210,$034D,$016D,$03F5,$00B0,$002E,$0220,$0290
+    ASM DECLE $03CE,$02B6,$03AA,$00F3,$00CF,$015D,$016E,$0000
+    ASM al_TT2: DECLE 19
+    ASM DECLE $00F5,$00C6,$01D2,$0100,$0335,$00E9,$0042,$027A
+    ASM DECLE $02A4,$0000,$0062,$01D1,$014C,$03EA,$02EC,$01E0
+    ASM DECLE $0007,$03A7,$0000
+    ASM al_GG1: DECLE 17
+    ASM DECLE $00F4,$00C6,$00C2,$0200,$0015,$03FE,$0283,$01FD
+    ASM DECLE $01E6,$00B7,$030A,$0364,$0331,$017F,$033D,$0215
+    ASM DECLE $0002
+    ASM al_RR1: DECLE 24
+    ASM DECLE $0118,$01CD,$016C,$029E,$0171,$038E,$01E0,$0190
+    ASM DECLE $0245,$0299,$01AA,$02E2,$01C7,$02DE,$0125,$00B5
+    ASM DECLE $02C5,$028F,$024E,$035E,$01CB,$02EC,$0005,$0000
+    ASM al_IY: DECLE 48
+    ASM DECLE $0318,$02CC,$016F,$0008,$030B,$01C3,$0330,$0178
+    ASM DECLE $002B,$019D,$01F6,$018B,$01E1,$0010,$020D,$0358
+    ASM DECLE $015F,$02A4,$02CC,$016F,$0109,$030B,$0193,$0320
+    ASM DECLE $017A,$034C,$009C,$0017,$0001,$0200,$03C1,$0020
+    ASM DECLE $00A7,$001D,$0001,$0104,$003D,$0040,$01A7,$01CA
+    ASM DECLE $018B,$0160,$0078,$01F6,$0343,$01C7,$0090,$0000
+    ASM al_IH: DECLE 11
+    ASM DECLE $0118,$02CD,$016F,$0205,$0144,$02C3,$00FE,$031A
+    ASM DECLE $000D,$0005,$0000
+    ASM al_NG1: DECLE 19
+    ASM DECLE $0118,$03CD,$016E,$00DC,$032F,$01BF,$01E0,$0116
+    ASM DECLE $02AB,$029A,$0358,$01DB,$015B,$01A7,$02FD,$02B1
+    ASM DECLE $03D2,$0356,$0000
+    ASM al_ZZ: DECLE 25
+    ASM DECLE $0218,$010D,$016F,$0225,$0351,$00B5,$02A0,$02EE
+    ASM DECLE $00E9,$014D,$002C,$0360,$0008,$00EC,$004C,$0342
+    ASM DECLE $03D4,$0156,$0052,$0131,$0008,$03B0,$01BE,$0172
+    ASM DECLE $0000
+    ASM al_EY: DECLE 28
+    ASM DECLE $0310,$038C,$016E,$02A7,$00BB,$0160,$0290,$0094
+    ASM DECLE $01CA,$03A9,$00C1,$02D7,$015B,$01D4,$03CE,$02FF
+    ASM DECLE $00EA,$03E7,$0041,$0277,$025B,$0355,$03C9,$0103
+    ASM DECLE $02EA,$03E4,$003F,$0000
+    ASM al_EL: DECLE 28
+    ASM DECLE $0118,$038D,$016E,$011C,$008B,$03D2,$030F,$0262
+    ASM DECLE $006C,$019D,$01CC,$022B,$0170,$0078,$03FE,$0018
+    ASM DECLE $0183,$03A3,$010D,$016E,$012E,$00C6,$00C3,$0300
+    ASM DECLE $0060,$000D,$0005,$0000
+    ASM al_RR2: DECLE 25
+    ASM DECLE $0218,$03CC,$016C,$030C,$02C8,$0393,$02CD,$025E
+    ASM DECLE $008A,$019D,$01AC,$02CB,$00BE,$0046,$017E,$01C2
+    ASM DECLE $0174,$00A1,$01E5,$00E0,$010E,$0007,$0313,$0017
+    ASM DECLE $0000
+    ASM al_AE1: DECLE 11
+    ASM DECLE $0118,$038E,$016E,$01FC,$0149,$0043,$026F,$036E
+    ASM DECLE $01CC,$0005,$0000
+    ASM al_VV: DECLE 28
+    ASM DECLE $0218,$030D,$016C,$010B,$010B,$0095,$034F,$03E4
+    ASM DECLE $0108,$01B5,$01BE,$028B,$0160,$00AA,$03E4,$0106
+    ASM DECLE $00EB,$02DE,$014C,$016E,$00F6,$0107,$00D2,$00CD
+    ASM DECLE $0296,$00E4,$0006,$0000
+    ASM al_ER1: DECLE 64
+    ASM DECLE $0118,$034C,$016E,$001C,$0089,$01C3,$034E,$03E6
+    ASM DECLE $00AB,$0095,$0001,$0000,$03FC,$0381,$0000,$0188
+    ASM DECLE $01DA,$00CB,$00E7,$0048,$03A6,$0244,$016C,$01A8
+    ASM DECLE $03E4,$0000,$0002,$0001,$00FC,$01DA,$02E4,$0000
+    ASM DECLE $0002,$0008,$0200,$0217,$0164,$0000,$000E,$0038
+    ASM DECLE $0014,$01EA,$0264,$0000,$0002,$0048,$01EC,$02F1
+    ASM DECLE $03CC,$016D,$021E,$0048,$00C2,$034E,$036A,$000D
+    ASM DECLE $008D,$000B,$0200,$0047,$0022,$03A8,$0000,$0000
+    ASM al_KK1: DECLE 15
+    ASM DECLE $00F4,$00C6,$00D2,$0000,$023A,$03E0,$02D1,$02E5
+    ASM DECLE $0184,$0200,$0041,$0210,$0188,$00C5,$0000
+    ASM al_AX: DECLE 11
+    ASM DECLE $0218,$02CD,$016F,$02F5,$0386,$00C2,$00CD,$0094
+    ASM DECLE $010C,$0005,$0000
 
 p5_music_frame: PROCEDURE
     IF in_world = 0 THEN
@@ -5903,7 +6049,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.53"
+    ASM @@version: STRING "v0.2.54"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
