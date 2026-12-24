@@ -5081,14 +5081,19 @@ p5_music_frame: PROCEDURE
     END IF
     ' Half volume: a new note starts at 8 and fades out over four steps, so a
     ' screen that stops calling this leaves no tone hanging.
-    music_tick = music_tick + 1
+    ' The song keeps time by the console's frame counter, not by how often the
+    ' main loop gets here: a busy frame that runs long would otherwise slow
+    ' the tempo. After a gap (a menu, a room loading) it just carries on.
+    mus_el = (FRAME - mus_last) AND 255 : mus_last = FRAME
+    IF mus_el > 6 THEN mus_el = 1
+    music_tick = music_tick + mus_el
     IF music_tick >= 6 THEN
-        music_tick = 0 : music_step = music_step + 1 : IF music_step >= 192 THEN music_step = 0
+        music_tick = music_tick - 6 : music_step = music_step + 1 : IF music_step >= 192 THEN music_step = 0
         IF song_steps(music_step) / 256 THEN note_a = song_steps(music_step) / 256 : age_a = 0
         IF song_steps(music_step) AND 255 THEN note_b = song_steps(music_step) AND 255 : age_b = 0
     END IF
-    IF age_a < 24 THEN age_a = age_a + 1
-    IF age_b < 24 THEN age_b = age_b + 1
+    age_a = age_a + mus_el : IF age_a > 24 THEN age_a = 24
+    age_b = age_b + mus_el : IF age_b > 24 THEN age_b = 24
     IF note_a THEN SOUND 0,song_periods(note_a),8 - age_a / 3
     IF note_b THEN SOUND 1,song_periods(note_b),8 - age_b / 3
     RETURN
@@ -5868,7 +5873,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.51"
+    ASM @@version: STRING "v0.2.52"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
