@@ -1099,7 +1099,8 @@ END
 
 room_frame: PROCEDURE
     WAIT
-    IF in_world THEN GOSUB music_frame
+    ' Only while page 1 is in: the world, or the moth loading a room.
+    IF in_world OR #moth_loading THEN GOSUB music_frame
     IF in_world = 0 THEN
         IF #door_pending THEN GOSUB door_slow
         IF #moth_loading THEN GOSUB loading_moth
@@ -3322,6 +3323,36 @@ END
 
     ASM ORG $D000
 
+' Sprite 0: x = 72 + 3 * sway (double width), y = 48 + bob (4x tall), and the
+' wing frame flips every 4 frames.
+loading_moth: PROCEDURE
+    ASM MVI var_&MOTH_T,R0
+    ASM INCR R0
+    ASM MVO R0,var_&MOTH_T
+    ASM MVII #const_MOTH_CARD,R1
+    ASM MVO R1,_mobs+16
+    ASM MOVR R0,R1
+    ASM SLR R1,2
+    ASM ANDI #15,R1
+    ASM ADDI #label_MOTH_BOB,R1
+    ASM MVI@ R1,R1
+    ASM ADDI #$0230,R1
+    ASM MVO R1,_mobs+8
+    ASM SLR R0,2
+    ASM SLR R0,1
+    ASM ANDI #15,R0
+    ASM ADDI #label_MOTH_BOB,R0
+    ASM MOVR R0,R1
+    ASM MVI@ R1,R0
+    ASM MOVR R0,R1
+    ASM ADDR R0,R0
+    ASM ADDR R1,R0
+    ASM ADDI #$0648,R0
+    ASM MVO R0,_mobs
+    RETURN
+END
+
+
 option_get: PROCEDURE
     IF option_row = 1 THEN option_value = gender
     IF option_row = 2 THEN option_value = race
@@ -3930,8 +3961,9 @@ END
 ' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
 ' CLEAR goes back, and the side button closes.
 loading_room: PROCEDURE
-    GOSUB unbar_40  ' the moth's wings take GRAM 40, the bars' empty card in rooms
-    DEFINE 39,2,moth_vine_bitmaps
+    ' The loading moth flaps by redefining card 39 (moth_wings), so card 40
+    ' keeps the bars' empty card and the status row stays whole.
+    DEFINE 39,1,moth_vine_bitmaps
     WAIT
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
@@ -4984,6 +5016,14 @@ END
 ' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
 ' page 4 through small unpaged calls that switch it in and back.
     ASM ORG $7000:5
+' The loading moth's wing beat: card 39 swaps between its two frames every
+' four frames (room_frame has just waited, so no other DEFINE is pending).
+p5_moth_wings: PROCEDURE
+    IF (#moth_t AND 7) = 0 THEN DEFINE 39,1,moth_vine_bitmaps
+    IF (#moth_t AND 7) = 4 THEN DEFINE 39,1,moth_raised
+    RETURN
+END
+
 ' Speak through the Intellivoice, if one is plugged in: when the hero comes
 ' to stand beside an NPC, that NPC says its greeting once (until the hero
 ' greets someone else or changes rooms). Each NPC keeps one of five
@@ -5023,6 +5063,10 @@ greet_sounds:
     DATA 27,7,45,53,2,18,7,47,3,255,46,7,7,45,1,16,7,7,1,13,3,255,36,14,19,19,1,13,12,44,43,3,255,27,20,20,62,2,13,39,26,26,35,62,51,3,255,46,7,7,62,1,42,15,15,16,3,255
 
 p5_music_frame: PROCEDURE
+    IF in_world = 0 THEN
+        IF #moth_loading THEN GOSUB p5_moth_wings
+        RETURN
+    END IF
     GOSUB p5_greet_frame
     ' Half volume: a new note starts at 8 and fades out over four steps, so a
     ' screen that stops calling this leaves no tone hanging.
@@ -5813,7 +5857,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.49"
+    ASM @@version: STRING "v0.2.50"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5926,6 +5970,7 @@ moth_vine_bitmaps:
     BITMAP "01011010"
     BITMAP "00000000"
     ' Moth, wings raised.
+moth_raised:
     BITMAP "01000010"
     BITMAP "00100100"
     BITMAP "00011000"
@@ -6436,38 +6481,6 @@ path_len:
     DATA 7,4,4,6,6,10,10,3,4,5,7,7,4,6,7,5,7,5,9,8,12,15,10,10,5,9,6,6,3,5,4,5
 page_divisor:
     DATA 10000,1000,100,10,1
-
-' Sprite 0: x = 72 + 3 * sway (double width), y = 48 + bob (4x tall), and the
-' wing frame flips every 4 frames.
-loading_moth: PROCEDURE
-    ASM MVI var_&MOTH_T,R0
-    ASM INCR R0
-    ASM MVO R0,var_&MOTH_T
-    ASM MOVR R0,R1
-    ASM ANDI #4,R1
-    ASM SLL R1,1
-    ASM ADDI #const_MOTH_CARD,R1
-    ASM MVO R1,_mobs+16
-    ASM MOVR R0,R1
-    ASM SLR R1,2
-    ASM ANDI #15,R1
-    ASM ADDI #label_MOTH_BOB,R1
-    ASM MVI@ R1,R1
-    ASM ADDI #$0230,R1
-    ASM MVO R1,_mobs+8
-    ASM SLR R0,2
-    ASM SLR R0,1
-    ASM ANDI #15,R0
-    ASM ADDI #label_MOTH_BOB,R0
-    ASM MOVR R0,R1
-    ASM MVI@ R1,R0
-    ASM MOVR R0,R1
-    ASM ADDR R0,R0
-    ASM ADDR R1,R0
-    ASM ADDI #$0648,R0
-    ASM MVO R0,_mobs
-    RETURN
-END
 
 ' Day ground color per area id: dark green grass (training grounds, village,
 ' lake shore), gray courtyard stone, olive forest floor. Others use grass.
