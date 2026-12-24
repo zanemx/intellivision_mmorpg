@@ -336,8 +336,8 @@ class Forest:
             for other in self.wolves:
                 if other.target == defeated:
                     other.target = None
-            self.db.execute("""UPDATE characters SET health=0, energy=100, corpse_area=%s,
-                corpse_x=%s, corpse_y=%s WHERE player_id=%s AND active""",
+            self.db.execute("""UPDATE characters SET health=0, energy=0, corpse_area=%s,
+                corpse_x=%s, corpse_y=%s, corpse_touch_ms=NULL WHERE player_id=%s AND active""",
                             (self.area_id, hero.pos[0] * CARD, hero.pos[1] * CARD, hero.player))
         else:
             self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s AND active",

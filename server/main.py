@@ -64,7 +64,7 @@ MAX_CHARACTERS = 3
 CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,7}")
 # New heroes get at most six characters, so a name always fits the party
 # display; older heroes keep their longer names (enter and delete still take them).
-# A spirit stands on its body this long before it rises.
+# A spirit rises this long after touching its body, wherever it is by then.
 REVIVE_DELAY_MS = 3000
 NEW_CHARACTER_NAME = re.compile(r"[A-Z][A-Z0-9]{0,5}")
 REALM_NAME = re.compile(r"[A-Z0-9 ]{1,12}")
@@ -271,18 +271,19 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
             ON CONFLICT(player_id) DO UPDATE SET last_seen = excluded.last_seen, combat = excluded.combat,
                 ping_frames = COALESCE(excluded.ping_frames, room_presence.ping_frames)
         """, (player, now, forest is not None, ping))
-        if corpse_area == area_id and position == (corpse_x, corpse_y):
-            # The spirit stands on its body: after REVIVE_DELAY_MS there it
-            # revives at half health (the cartridge counts 3, 2, 1 meanwhile).
-            touched, = connection.execute("""UPDATE characters SET corpse_touch_ms=COALESCE(corpse_touch_ms, %s)
-                WHERE player_id=%s AND active RETURNING corpse_touch_ms""", (int(now * 1000), player)).fetchone()
-            if int(now * 1000) - touched >= REVIVE_DELAY_MS:
+        if corpse_area is not None:
+            # Touching its body starts REVIVE_DELAY_MS (the cartridge counts 3, 2, 1);
+            # then the hero lives again wherever it stands, at half health and energy.
+            now_ms = int(now * 1000)
+            on_body = corpse_area == area_id and position == (corpse_x, corpse_y)
+            touched, = connection.execute("""UPDATE characters SET corpse_touch_ms=COALESCE(corpse_touch_ms,
+                CASE WHEN %s THEN %s END) WHERE player_id=%s AND active RETURNING corpse_touch_ms""",
+                (on_body, now_ms, player)).fetchone()
+            if touched is not None and now_ms - touched >= REVIVE_DELAY_MS:
                 corpse_area = None
-                connection.execute("""UPDATE characters SET health=%s, corpse_area=NULL, corpse_x=NULL,
-                    corpse_y=NULL, corpse_touch_ms=NULL WHERE player_id=%s AND active""", (FULL_HEALTH // 2, player))
-        elif corpse_area is not None:
-            connection.execute("""UPDATE characters SET corpse_touch_ms=NULL
-                WHERE player_id=%s AND active AND corpse_touch_ms IS NOT NULL""", (player,))
+                connection.execute("""UPDATE characters SET health=%s, energy=%s, corpse_area=NULL,
+                    corpse_x=NULL, corpse_y=NULL, corpse_touch_ms=NULL WHERE player_id=%s AND active""",
+                    (FULL_HEALTH // 2, 50, player))
         if offline_since is not None and corpse_area is None:
             health, fraction = recover_health(health, fraction, offline_since, int(now * 1000),
                                               will, meal_will, meal_until)

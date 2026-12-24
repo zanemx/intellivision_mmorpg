@@ -424,7 +424,7 @@ try_npc:
     ' The living can't hear a spirit; the Angel of Rest in the Graveyard can.
     IF #spirit AND area_id <> GRAVEYARD THEN #npc_request = 0 : GOTO play
     in_world = 0
-    GOSUB reset_world
+    keep_me = 1 : GOSUB reset_world : keep_me = 0  ' the hero stays until the dialogue draws
     GOSUB npc_screen
     #refresh_level = #realm_has_xp
     IF #spirit THEN
@@ -486,6 +486,7 @@ try_gate:
     ' No question: bumping a gate goes through. The disc must be let go once
     ' in the next room, so a held direction doesn't walk straight back out.
     in_world = 0 : #release_disc = RELEASE_FRAMES
+    GOSUB walk_out
     GOSUB door_box : GOSUB start_door
     GOSUB loading_room
 confirm_gate:
@@ -652,26 +653,7 @@ END
 ' orange @; gray or white once used), honeyweed (a yellow tuft, else *) or a
 ' wolf's body (the wolf in gray).
 spot_art: PROCEDURE
-    FOR ei = 1 TO #spot_count
-        IF #spots(ei - 1) = ecell THEN
-            #sk = #spot_kind(ei - 1)
-            IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
-                ' Rock mound (orange, gray once mined) and honeyweed (59-60).
-                #spot_lit = 1
-            IF #sk = 67 THEN #ecard = $1800 + 59 * 8 + 2
-                IF #sk = 99 THEN #ecard = $1800 + 59 * 8
-                IF #sk = 72 THEN #ecard = $0800 + 60 * 8 + 6
-            ELSE
-                IF #sk = 67 THEN #ecard = (64 - 32) * 8 + 2
-                IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
-                IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
-            END IF
-            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR 2  ' a body is red
-            ' A woodcutter (GRAM 31): yellow, red for a moment when a wolf bites.
-            IF #sk = 76 THEN #ecard = $0800 + 31 * 8 + 6
-            IF #sk = 108 THEN #ecard = $0800 + 31 * 8 + 2
-        END IF
-    NEXT ei
+    POKE $7FFF,$7A54 : GOSUB p4_spot_art : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -843,14 +825,14 @@ screen_art: PROCEDURE
     RETURN
 END
 
-' A spirit standing on its body rises after three seconds (the realm waits
-' as long): 3, 2, 1 in the middle of the room. Stepping off stops the count.
+' Touching its body starts the count: 3, 2, 1 in the middle of the room
+' while the spirit goes where it likes. The realm raises it three seconds
+' after the touch, wherever it stands then.
 rise_frame: PROCEDURE
-    IF #spirit AND #corpse_cell <> ABSENT AND me_row * 20 + me_col = #corpse_cell THEN
-        IF rise_frames < 180 THEN
-            IF rise_frames % 60 = 0 THEN PRINT AT 130 COLOR 6,<>(3 - rise_frames / 60)
-            rise_frames = rise_frames + 1
-        END IF
+    IF #spirit AND (rise_frames OR (#corpse_cell <> ABSENT AND me_row * 20 + me_col = #corpse_cell)) THEN
+        ' Drawn every frame: the spirit may walk over the middle card.
+        IF rise_frames < 179 THEN rise_frames = rise_frames + 1
+        PRINT AT 130 COLOR 6,<>(3 - rise_frames / 60)
     ELSEIF rise_frames THEN
         rise_frames = 0 : ecell = 110 : GOSUB draw_cell
     END IF
@@ -863,13 +845,21 @@ blank_to: PROCEDURE
     RETURN
 END
 
+' Through an open gate or edge, the hero walks on to the gate's card and,
+' at the room's edge, on off the screen before the next room slides in.
+walk_out: PROCEDURE
+    GOSUB place_me_sprite
+    POKE $7FFF,$7A54 : GOSUB p4_walk_out : POKE $7FFF,$7A51
+    RETURN
+END
+
 reset_world: PROCEDURE
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
         #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
     NEXT hero
     FOR mob = 0 TO 7
-        SPRITE mob,0
+        IF mob OR keep_me = 0 THEN SPRITE mob,0
         IF mob < 7 THEN #owner(mob) = ABSENT
     NEXT mob
     #light_row = 12
@@ -1062,15 +1052,7 @@ terrain_art: PROCEDURE
 END
 
 read_map_keys: PROCEDURE
-    ' Read the full keypad codes before interpreting their shared disc and side-button bits.
-    #held_menu = 0 : #shoot_dir = 0
-    GOSUB read_pad
-    IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
-    IF #pad_key = 0 THEN #held_menu = MENU_CHAT
-    IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
-    ' The top side button attacks the way the hero faces (or fishes, at the
-    ' shore). The lower side buttons are kept free for later uses.
-    IF (#pad_now AND $E0) = $A0 AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
+    POKE $7FFF,$7A54 : GOSUB p4_read_map_keys : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -3440,9 +3422,11 @@ END
 ' (10) for health and cyan (9) for energy.
 bar_card: PROCEDURE
     GOSUB bar_px
-    IF #fill <= #lx * 4 THEN #ecard = 7 : RETURN
-    #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
-    #ecard = (25 + #fill) * 8 + $1802
+    #ecard = 40 * 8 + $1802  ' an empty framed card
+    IF #fill > #lx * 4 THEN
+        #fill = #fill - #lx * 4 : IF #fill > 4 THEN #fill = 4
+        #ecard = (25 + #fill) * 8 + $1802
+    END IF
     IF #g AND 1 THEN #ecard = #ecard - 1
     RETURN
 END
@@ -4173,6 +4157,7 @@ fetch_dialog:
     IF reload_area THEN RETURN
     ' A lost confirmation may already have moved us. Read the saved area.
     IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
+    SPRITE 0,0
     CLS
     #dialog_pick = 0
     IF request_kind = TALK_NPC AND #npc_query >= 2 THEN
@@ -4712,6 +4697,8 @@ map_patterns: PROCEDURE
     WAIT
     DEFINE 30,4,sign_bitmap  ' then the woodcutter and the bar starts (32-33)
     WAIT
+    DEFINE 40,1,bar_empty
+    WAIT
     IF #inside_inn THEN
         ' Both floors stay visible during the stair transition.
         DEFINE 43,6,cellar_bitmaps
@@ -4995,6 +4982,66 @@ END
     ASM DATA_RETURN:
 
     ASM ORG $7000:4
+p4_read_map_keys: PROCEDURE
+    ' Read the full keypad codes before interpreting their shared disc and side-button bits.
+    #held_menu = 0 : #shoot_dir = 0
+    GOSUB read_pad
+    IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
+    IF #pad_key = 0 THEN #held_menu = MENU_CHAT
+    IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
+    ' The top side button attacks the way the hero faces (or fishes, at the
+    ' shore). The lower side buttons are kept free for later uses.
+    IF (#pad_now AND $E0) = $A0 AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
+    RETURN
+END
+
+p4_spot_art: PROCEDURE
+    FOR ei = 1 TO #spot_count
+        IF #spots(ei - 1) = ecell THEN
+            #sk = #spot_kind(ei - 1)
+            IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
+                ' Rock mound (orange, gray once mined) and honeyweed (59-60).
+                #spot_lit = 1
+            IF #sk = 67 THEN #ecard = $1800 + 59 * 8 + 2
+                IF #sk = 99 THEN #ecard = $1800 + 59 * 8
+                IF #sk = 72 THEN #ecard = $0800 + 60 * 8 + 6
+            ELSE
+                IF #sk = 67 THEN #ecard = (64 - 32) * 8 + 2
+                IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
+                IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
+            END IF
+            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR 2  ' a body is red
+            ' A woodcutter (GRAM 31): yellow, red for a moment when a wolf bites.
+            IF #sk = 76 THEN #ecard = $0800 + 31 * 8 + 6
+            IF #sk = 108 THEN #ecard = $0800 + 31 * 8 + 2
+        END IF
+    NEXT ei
+    RETURN
+END
+
+p4_walk_out: PROCEDURE  ' moves sprite 0 only (#ecard, #face_flip from place_me_sprite)
+    #lx = 0 : #ly = 0
+    IF edge_dir THEN
+        IF edge_dir = IN_LEFT THEN #lx = $FFFF
+        IF edge_dir = IN_RIGHT THEN #lx = 1
+        IF edge_dir = IN_UP THEN #ly = $FFFF
+        IF edge_dir = IN_DOWN THEN #ly = 1
+        #lc = 10
+    ELSE
+        IF gate_col < me_col THEN #lx = $FFFF
+        IF gate_col > me_col THEN #lx = 1
+        IF gate_row < me_row THEN #ly = $FFFF
+        IF gate_row > me_row THEN #ly = 1
+        #lc = 8
+        IF gate_col = 0 OR gate_col = 19 OR gate_row = 0 OR gate_row = 10 THEN #lc = 18
+    END IF
+    FOR #di = 1 TO #lc
+        WAIT
+        SPRITE 0,$0208 + me_x + #lx * #di,$0108 + me_y + 8 + #ly * #di + #face_flip,#ecard
+    NEXT #di
+    RETURN
+END
+
 p4_blank_to: PROCEDURE
     IF #qi > 240 THEN #qi = 240
     WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
@@ -5108,19 +5155,23 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     ' your name and (level), yours are 20 pixels each, 4 pixels apart, from
     ' pixel 4 of cards 10, 13 and 16 (GRAM 32-33 start them) through two more
     ' cards: health, energy, XP. The party's bars are two cards.
+    ' Every bar has a frame (top and bottom lines) in its own color, so an
+    ' empty one shows how far it goes: GRAM 40 is an empty card, 33 an empty
+    ' first card and 32 a filled one (its 4 pixels are one step).
     FOR #g = 0 TO 3
         #lc = fill_bits(#g * 2 + 2)
-        #gauge(#g * 4) = #lc * 256 : #gauge(#g * 4 + 1) = #lc * 257
-        #gauge(#g * 4 + 2) = #lc * 257 : #gauge(#g * 4 + 3) = #lc
+        #gauge(#g * 4) = #lc * 256 + 255 : #gauge(#g * 4 + 1) = #lc * 257
+        #gauge(#g * 4 + 2) = #lc * 257 : #gauge(#g * 4 + 3) = #lc + $FF00
     NEXT #g
     DEFINE 26,4,#gauge
     FOR #g = 0 TO 2
         IF #g = 2 THEN #fill = #xp_cells : #glyph = $0801 ELSE GOSUB p4_bar_px : #glyph = $1802 - #g
+        IF #g = 2 AND #fill = 0 THEN #fill = 1  ' a sliver of blue from the start
+        IF #g < 2 AND #spirit THEN #fill = 0  ' a spirit has neither
         FOR #lx = 0 TO 2
-            #ecard = 7 : #lc = 0
+            #ecard = 40 * 8 + #glyph : #lc = 0
             IF #lx = 0 THEN
-                #lc = #fill : IF #lc > 2 THEN #lc = 2
-                IF #lc THEN #ecard = (31 + #lc) * 8 + #glyph : #lc = 0
+                #ecard = 33 * 8 + #glyph : IF #fill THEN #ecard = 32 * 8 + #glyph
             ELSEIF #fill > #lx * 4 - 2 THEN
                 #lc = #fill - (#lx * 4 - 2) : IF #lc > 4 THEN #lc = 4
             END IF
@@ -5446,10 +5497,13 @@ woodcutter_bitmap:
     BITMAP "..XX...."
     BITMAP ".X..X..."
     BITMAP ".X..X..."
-' GRAM 32-33: the first card of your bars, filled from pixel 4 (2 or 4 pixels).
+' GRAM 32-33: the first card of your bars from pixel 4, filled or an empty frame.
+' GRAM 40 (bar_empty, after them): an empty framed card.
 bar_starts:
-    DATA $0C00,$0C0C,$0C0C,$000C
-    DATA $0F00,$0F0F,$0F0F,$000F
+    DATA $0F0F,$0F0F,$0F0F,$0F0F
+    DATA $000F,$0000,$0000,$0F00
+bar_empty:
+    DATA $00FF,$0000,$0000,$FF00
 
 
 
@@ -5568,7 +5622,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.43"
+    ASM @@version: STRING "v0.2.44"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -5901,8 +5955,8 @@ read_input: PROCEDURE
         RETURN
     END IF
     IF #pad_raw THEN
-        ' Only the top side button selects; the lower ones are kept free.
-        IF #pad_raw = $A0 THEN input_code = IN_BUTTON
+        ' Any side button selects in menus and dialogue.
+        IF #pad_raw = $A0 OR #pad_raw = $60 OR #pad_raw = $C0 THEN input_code = IN_BUTTON
     ELSEIF #pad_now AND 4 THEN
         input_code = IN_UP
     ELSEIF #pad_now AND 1 THEN
