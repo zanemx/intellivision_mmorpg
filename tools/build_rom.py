@@ -9,7 +9,9 @@ JLP and FujiNet coexist, and this script applies both:
    to $8040-$9BFF.
 2. The .cfg gets `fujinet = 1` under [vars], which tells the FujiNet
    cartridge (and the FujiNet jzIntv) to keep the mailbox inside JLP's
-   window.
+   window. It also gets `voice = 1` ("enhanced by the Intellivoice"), so
+   jzIntv turns the Intellivoice on for the NPC greetings unless the
+   player passes -v0.
 
 Usage, from the repo root:
     python3 tools/build_rom.py [--intybasic DIR] [--as1600 PATH]
@@ -87,7 +89,7 @@ def main() -> None:
         cfg = binary.with_suffix(".cfg").read_text(encoding="ascii")
         if "jlp = 1" not in cfg:
             sys.exit("Expected 'jlp = 1' in the generated .cfg.")
-        cfg = cfg.replace("jlp = 1\n", "jlp = 1\nfujinet = 1\n")
+        cfg = cfg.replace("jlp = 1\n", "jlp = 1\nfujinet = 1\nvoice = 1\n")
         shutil.copyfile(binary, OUTPUT.with_suffix(".bin"))
         OUTPUT.with_suffix(".cfg").write_text(cfg, encoding="ascii")
     print(f"wrote {OUTPUT.with_suffix('.bin').relative_to(ROOT)} and .cfg")

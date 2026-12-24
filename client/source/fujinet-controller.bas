@@ -923,6 +923,13 @@ path_card: PROCEDURE
     RETURN
 END
 
+' The world's music on channels A and B (effects use C), a step per six
+' frames, played from the main loop while in the world.
+music_frame: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_music_frame : POKE $7FFF,$7A51
+    RETURN
+END
+
 reset_world: PROCEDURE
     POKE $7FFF,$7A55 : GOSUB p5_reset_world : POKE $7FFF,$7A51
     RETURN
@@ -1092,6 +1099,7 @@ END
 
 room_frame: PROCEDURE
     WAIT
+    IF in_world THEN GOSUB music_frame
     IF in_world = 0 THEN
         IF #door_pending THEN GOSUB door_slow
         IF #moth_loading THEN GOSUB loading_moth
@@ -1601,11 +1609,11 @@ END
 whoosh_frame: PROCEDURE
     #whoosh_frames = #whoosh_frames - 1
     IF #whoosh_frames THEN
-        SOUND 4,whoosh_noise(#whoosh_frames),$2A
-        SOUND 1,,whoosh_volume(#whoosh_frames)
+        SOUND 4,whoosh_noise(#whoosh_frames),$1C
+        SOUND 2,,whoosh_volume(#whoosh_frames)
     ELSE
-        SOUND 1,,0
-        SOUND 4,9,$28
+        SOUND 2,,0
+        SOUND 4,9,$38
     END IF
     RETURN
 END
@@ -3806,17 +3814,17 @@ sound_frame: PROCEDURE
     ' The chime takes the cast channel, leaving impacts and wolf howls audible.
     IF #chime_frames THEN
         #cast_frames = 0 : #chime_frames = #chime_frames - 1
-        SOUND 0,quest_notes(#chime_frames / 8),quest_volume(#chime_frames AND 7)
+        SOUND 2,quest_notes(#chime_frames / 8),quest_volume(#chime_frames AND 7)
     ELSEIF #cast_frames THEN
         #cast_frames = #cast_frames - 1
-        SOUND 0,70 + #cast_frames * 18,#cast_frames
+        SOUND 2,70 + #cast_frames * 18,#cast_frames
     END IF
     GOSUB extra_sounds
     IF #hurt_frames THEN
     ELSEIF #hit_frames THEN
-        IF #whoosh_frames THEN #whoosh_frames = 0 : SOUND 4,9,$28
+        IF #whoosh_frames THEN #whoosh_frames = 0 : SOUND 4,9,$38
         #hit_frames = #hit_frames - 1
-        SOUND 1,720 - #hit_frames * 95,#hit_frames * 2
+        SOUND 2,720 - #hit_frames * 95,#hit_frames * 2
     ELSEIF #whoosh_frames THEN
         GOSUB whoosh_frame
     END IF
@@ -4637,8 +4645,8 @@ END
 ' flying over the old room.
 start_door: PROCEDURE
     GOSUB door_restore
-    FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 0,#di * 16 + 60,#di : NEXT #di
-    SOUND 0,1,0
+    FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 2,#di * 16 + 60,#di : NEXT #di
+    SOUND 2,1,0
     GOSUB reset_world
     ' The old room goes black at once; the next one slides in over it.
     FOR #di = 0 TO 219 : #old_map(#di) = 0 : POKE $214 + #di,0 : NEXT #di
@@ -4976,6 +4984,81 @@ END
 ' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
 ' page 4 through small unpaged calls that switch it in and back.
     ASM ORG $7000:5
+' Speak through the Intellivoice, if one is plugged in: when the hero comes
+' to stand beside an NPC, that NPC says its greeting once (until the hero
+' greets someone else or changes rooms). Each NPC keeps one of five
+' greetings by where it stands. The allophones go to the SP0256 one at a
+' time whenever it asks for the next (bit 15 of $0080).
+p5_greet_frame: PROCEDURE
+    IF voice_state = 0 THEN
+        POKE $0081,$0400
+        IF PEEK($0081) AND $4000 THEN voice_state = 2 ELSE voice_state = 1
+    END IF
+    IF voice_state <> 1 THEN RETURN
+    IF #voice_at THEN
+        IF PEEK($0080) AND $8000 THEN
+            IF greet_sounds(#voice_at - 1) = 255 THEN #voice_at = 0 ELSE POKE $0080,greet_sounds(#voice_at - 1) : #voice_at = #voice_at + 1
+        END IF
+        RETURN
+    END IF
+    #gcell = me_row * 20 + me_col
+    IF #gcell = #greet_seen THEN RETURN
+    #greet_seen = #gcell
+    #gnpc = ABSENT
+    IF me_col < 19 THEN IF #area_tiles(#gcell + 1) = NPC_TILE THEN #gnpc = #gcell + 1
+    IF me_col > 0 THEN IF #area_tiles(#gcell - 1) = NPC_TILE THEN #gnpc = #gcell - 1
+    IF me_row < 10 THEN IF #area_tiles(#gcell + 20) = NPC_TILE THEN #gnpc = #gcell + 20
+    IF me_row > 0 THEN IF #area_tiles(#gcell - 20) = NPC_TILE THEN #gnpc = #gcell - 20
+    IF #gnpc = ABSENT OR #gnpc = #greet_npc THEN RETURN
+    #greet_npc = #gnpc
+    #voice_at = greet_start(#gnpc % 5) + 1
+    RETURN
+END
+
+' NPC greetings for the Intellivoice: SP0256 allophone numbers, 255 ends.
+' HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY EL PA3 TT2 RR2 AE AE VV EL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+greet_start:
+    DATA 0,10,22,33,47
+greet_sounds:
+    DATA 27,7,45,53,2,18,7,47,3,255,46,7,7,45,1,16,7,7,1,13,3,255,36,14,19,19,1,13,12,44,43,3,255,27,20,20,62,2,13,39,26,26,35,62,51,3,255,46,7,7,62,1,42,15,15,16,3,255
+
+p5_music_frame: PROCEDURE
+    GOSUB p5_greet_frame
+    ' Half volume: a new note starts at 8 and fades out over four steps, so a
+    ' screen that stops calling this leaves no tone hanging.
+    music_tick = music_tick + 1
+    IF music_tick >= 6 THEN
+        music_tick = 0 : music_step = music_step + 1 : IF music_step >= 192 THEN music_step = 0
+        IF song_steps(music_step) / 256 THEN note_a = song_steps(music_step) / 256 : age_a = 0
+        IF song_steps(music_step) AND 255 THEN note_b = song_steps(music_step) AND 255 : age_b = 0
+    END IF
+    IF age_a < 24 THEN age_a = age_a + 1
+    IF age_b < 24 THEN age_b = age_b + 1
+    IF note_a THEN SOUND 0,song_periods(note_a),8 - age_a / 3
+    IF note_b THEN SOUND 1,song_periods(note_b),8 - age_b / 3
+    RETURN
+END
+
+' The world's song (Inty Music Box, "haunting fantasy minor"): 192 steps of
+' six frames, a note index per voice (A high byte, B low byte, 0 holds the
+' note). Read by music_frame in page 5, not by the interrupt.
+song_steps:
+    DATA 2818,0,7,0,5,0,3335,0,3842,0,7,0,3591,0,7,0
+    DATA 3336,0,5,0,2,0,5,0,2824,0,5,0,2818,0,5,0
+    DATA 3329,0,6,0,2819,0,3078,0,3329,0,6,0,6,0,6,0
+    DATA 3847,0,4,0,3585,0,4,0,3335,0,4,0,2305,0,4,0
+    DATA 2818,0,7,0,3333,0,7,0,3842,0,7,0,2567,0,4103,0
+    DATA 3848,0,5,0,3330,0,5,0,3080,0,5,0,3330,0,5,0
+    DATA 3585,0,6,0,2563,0,6,0,3329,0,6,0,3334,0,6,0
+    DATA 3847,0,4,0,2817,0,4,0,3591,0,4,0,3329,0,4,0
+    DATA 2818,0,7,0,3333,0,7,0,3842,0,7,0,4359,0,7,0
+    DATA 4104,0,5,0,3842,0,5,0,3336,0,5,0,3330,0,5,0
+    DATA 3073,0,6,0,2819,0,6,0,2817,0,6,0,6,0,6,0
+    DATA 3330,0,7,0,3077,0,7,0,2818,0,7,0,2309,0,7,0
+' PSG periods of the song's notes, lowest first (C2 D2 D2# E2 F2 G2 A2 A2# A4 C5 D5 E5 F5 G5 A5 A5# C6).
+song_periods:
+    DATA 0,1710,1524,1438,1357,1281,1141,1017,960,254,214,190,170,160,143,127,120,107
+
 ' Walls and doors share a seam. At the right border only seven pixels of
 ' the last card are visible, so both side walls end at pixel 6.
 p5_wall_card: PROCEDURE
@@ -5061,6 +5144,8 @@ p5_terrain_art: PROCEDURE
 END
 
 p5_reset_world: PROCEDURE
+    #greet_npc = ABSENT : #greet_seen = ABSENT
+    SOUND 0,1,0 : SOUND 1,1,0  ' the music waits while out of the world
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
         #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
@@ -5081,7 +5166,7 @@ p5_reset_world: PROCEDURE
     #death_seen = ABSENT : #deaths_waiting = 0
     #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
     SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
-    SOUND 4,9,$28
+    SOUND 4,9,$38
     local_slot = 255
     RETURN
 END
@@ -5654,16 +5739,16 @@ END
 extra_sounds: PROCEDURE
     IF #tink_frames THEN
         #tink_frames = #tink_frames - 1
-        SOUND 0,40 + (8 - #tink_frames) * 2,#tink_frames + 4
-        IF #tink_frames = 0 THEN SOUND 0,1,0
+        SOUND 2,40 + (8 - #tink_frames) * 2,#tink_frames + 4
+        IF #tink_frames = 0 THEN SOUND 2,1,0
     END IF
     IF #hurt_frames THEN
         #hurt_frames = #hurt_frames - 1
         IF #hurt_frames THEN
-            SOUND 4,hurt_noise(#hurt_frames),$2A
-            SOUND 1,,#hurt_frames + 5
+            SOUND 4,hurt_noise(#hurt_frames),$1C
+            SOUND 2,,#hurt_frames + 5
         ELSE
-            SOUND 1,,0 : SOUND 4,9,$28
+            SOUND 2,,0 : SOUND 4,9,$38
         END IF
     END IF
     RETURN
@@ -5728,7 +5813,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.48"
+    ASM @@version: STRING "v0.2.49"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

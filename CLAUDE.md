@@ -138,7 +138,11 @@ Text color tells players what it is. Follow this on every screen:
   page-1 procedure there behind the same kind of call.
   Page 5 (`ASM ORG $7000:5`, $7A55) works like page 4 (same rules): it holds
   `reset_world`, `terrain_art`, `wall_card`, `path_card`, `fire_now` and
-  `unbar_40` behind unpaged calls.
+  `unbar_40` behind unpaged calls, plus the world music and the
+  Intellivoice NPC greetings (`music_frame`, called by `room_frame` while
+  in the world; about 2,500 words free). The music owns PSG channels A and B
+  at half volume; sound effects use channel C (noise on C, mixer $1C while
+  noise plays, $38 otherwise).
   Keep `DEFINE` source data unpaged (or in page 1 followed at once by
   `WAIT`): the interrupt copies it at vertical blank, possibly while page 4
   or 5 is switched in.
