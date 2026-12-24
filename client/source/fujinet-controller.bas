@@ -5068,6 +5068,17 @@ p5_music_frame: PROCEDURE
         RETURN
     END IF
     GOSUB p5_greet_frame
+    ' Either lower side button, pressed alone, turns the music off or on.
+    IF ((#pad_now AND $E0) = $60 OR (#pad_now AND $E0) = $C0) AND #pad_key = KEY_NONE THEN
+        IF music_held = 0 THEN music_off = 1 - music_off
+        music_held = 1
+    ELSE
+        music_held = 0
+    END IF
+    IF music_off THEN
+        IF note_a OR note_b THEN note_a = 0 : note_b = 0 : SOUND 0,1,0 : SOUND 1,1,0
+        RETURN
+    END IF
     ' Half volume: a new note starts at 8 and fades out over four steps, so a
     ' screen that stops calling this leaves no tone hanging.
     music_tick = music_tick + 1
@@ -5224,7 +5235,7 @@ p4_read_map_keys: PROCEDURE
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
     ' The top side button attacks the way the hero faces (or fishes, at the
-    ' shore). The lower side buttons are kept free for later uses.
+    ' shore). Either lower side button turns the music off or on (music_frame).
     IF (#pad_now AND $E0) = $A0 AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
     RETURN
 END
@@ -5857,7 +5868,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.50"
+    ASM @@version: STRING "v0.2.51"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
