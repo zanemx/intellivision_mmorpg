@@ -909,6 +909,19 @@ option_get: PROCEDURE
 END
 
 
+' Two staggered ripples drift in opposite directions, wrapping at the edges.
+' Each word packs two rows, low byte first. Unpaged: the interrupt copies
+' them while page 4 or 5 may be switched in.
+wave_frames:
+    DATA $C7FF,$FFFB,$FCFF,$FFFF
+    DATA $E3FF,$FFFD,$F9FF,$FFFF
+    DATA $F1FF,$FFFE,$F3FF,$FFFF
+    DATA $F8FF,$FF7F,$E7FF,$FFFF
+    DATA $7CFF,$FFBF,$CFFF,$FFFF
+    DATA $3EFF,$FFDF,$9FFF,$FFFF
+    DATA $1FFF,$FFEF,$3FFF,$FFFF
+    DATA $8FFF,$FFF7,$7EFF,$FFFF
+
 reset_world: PROCEDURE
     POKE $7FFF,$7A55 : GOSUB p5_reset_world : POKE $7FFF,$7A51
     RETURN
@@ -1830,17 +1843,6 @@ animate_terrain: PROCEDURE
     RETURN
 END
 
-' Two staggered ripples drift in opposite directions, wrapping at the edges.
-' Each word packs two rows, low byte first.
-wave_frames:
-    DATA $C7FF,$FFFB,$FCFF,$FFFF
-    DATA $E3FF,$FFFD,$F9FF,$FFFF
-    DATA $F1FF,$FFFE,$F3FF,$FFFF
-    DATA $F8FF,$FF7F,$E7FF,$FFFF
-    DATA $7CFF,$FFBF,$CFFF,$FFFF
-    DATA $3EFF,$FFDF,$9FFF,$FFFF
-    DATA $1FFF,$FFEF,$3FFF,$FFFF
-    DATA $8FFF,$FFF7,$7EFF,$FFFF
 
 ' ---- Quick chat and parties --------------------------------------------------
 
@@ -5671,7 +5673,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.45"
+    ASM @@version: STRING "v0.2.46"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
