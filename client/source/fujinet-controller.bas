@@ -2502,6 +2502,8 @@ title:
     ' The moths start off screen and fly in one by one while the title forms.
     FOR #moth_i = 0 TO 6 : #tmx(#moth_i) = 2040 - (#moth_i AND 1) * 690 : #tmy(#moth_i) = tm_y(#moth_i) : NEXT #moth_i
     #moth_t = 0
+    ' The music starts as the letters form and plays from then on.
+    ON FRAME GOSUB music_isr
     ' The letters grow out of the dark a card at a time, in scattered order...
     FOR #ly = 0 TO 56
         #lq = big_order(#ly) : #lc = 6 : GOSUB big_card
@@ -5016,6 +5018,74 @@ END
 ' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
 ' page 4 through small unpaged calls that switch it in and back.
     ASM ORG $7000:5
+' Bounded breadth-first search for an obstacle in both simple paths.
+' parent is zero for unseen cells. Clear just the entries used by this search.
+p5_find_detour: PROCEDURE
+    #read_node = 0 : #write_node = 1 : #frontier(0) = #start_cell
+    #parent(#start_cell) = #start_cell + 1
+    WHILE #read_node < #write_node AND #parent(#new_cell) = 0
+        #node = #frontier(#read_node) : #read_node = #read_node + 1
+        #cx = #node % 20
+        IF #cx > 0 THEN #neighbor = #node - 1 : GOSUB visit_neighbor
+        IF #cx < 19 THEN #neighbor = #node + 1 : GOSUB visit_neighbor
+        IF #node >= 20 THEN #neighbor = #node - 20 : GOSUB visit_neighbor
+        IF #node < 200 THEN #neighbor = #node + 20 : GOSUB visit_neighbor
+    WEND
+    #length = 0
+    IF #parent(#new_cell) THEN
+        #node = #new_cell
+        WHILE #node <> #start_cell AND #length < MAX_TRAIL
+            #trail(#length) = #node : #length = #length + 1
+            #node = #parent(#node) - 1
+        WEND
+        IF #node <> #start_cell THEN #length = 0
+    END IF
+    FOR #read_node = 0 TO #write_node - 1
+        #parent(#frontier(#read_node)) = 0
+    NEXT #read_node
+    RETURN
+END
+
+p5_try_corner: PROCEDURE
+    #cx = #gx : #cy = #gy : #length = 0
+    WHILE #cx <> #sx OR #cy <> #sy
+        #node = #cy * 20 + #cx
+        IF #area_tiles(#node) > 1 THEN #length = 0 : RETURN
+        #trail(#length) = #node : #length = #length + 1
+        IF #cx = #sx OR (#vertical_first AND #cy <> #sy) THEN
+            IF #cy < #sy THEN #cy = #cy + 1 ELSE #cy = #cy - 1
+        ELSE
+            IF #cx < #sx THEN #cx = #cx + 1 ELSE #cx = #cx - 1
+        END IF
+    WEND
+    RETURN
+END
+
+' Prefer nearby movers. For equal distance keep an existing sprite, then slot order.
+p5_choose_peer_sprites: PROCEDURE
+    IF #peers_walking <= 6 THEN
+        FOR #peer = 0 TO 14
+            #wanted(#peer) = 1
+        NEXT #peer
+        RETURN
+    END IF
+    FOR #peer = 0 TO 14
+        #wanted(#peer) = 0 : #priority(#peer) = 255
+        IF #depth(#peer) THEN
+            #priority(#peer) = (ABS((#feet(#peer) % 20) - me_col) + ABS((#feet(#peer) / 20) - me_row)) * 2
+            IF #peer_mob(#peer) = 0 THEN #priority(#peer) = #priority(#peer) + 1
+        END IF
+    NEXT #peer
+    FOR #rank = 1 TO 6
+        #best = 255
+        FOR #peer = 0 TO 14
+            IF #priority(#peer) < #best THEN #best = #priority(#peer) : #pick = #peer
+        NEXT #peer
+        #wanted(#pick) = 1 : #priority(#pick) = 255
+    NEXT #rank
+    RETURN
+END
+
 ' The loading moth's wing beat: card 39 swaps between its two frames every
 ' four frames (room_frame has just waited, so no other DEFINE is pending).
 p5_moth_wings: PROCEDURE
@@ -5068,56 +5138,17 @@ p5_music_frame: PROCEDURE
         RETURN
     END IF
     GOSUB p5_greet_frame
-    ' Either lower side button, pressed alone, turns the music off or on.
+    ' Either lower side button, pressed alone, turns the music off or on
+    ' (music_isr plays it).
     IF ((#pad_now AND $E0) = $60 OR (#pad_now AND $E0) = $C0) AND #pad_key = KEY_NONE THEN
         IF music_held = 0 THEN music_off = 1 - music_off
         music_held = 1
     ELSE
         music_held = 0
     END IF
-    IF music_off THEN
-        IF note_a OR note_b THEN note_a = 0 : note_b = 0 : SOUND 0,1,0 : SOUND 1,1,0
-        RETURN
-    END IF
-    ' Half volume: a new note starts at 8 and fades out over four steps, so a
-    ' screen that stops calling this leaves no tone hanging.
-    ' The song keeps time by the console's frame counter, not by how often the
-    ' main loop gets here: a busy frame that runs long would otherwise slow
-    ' the tempo. After a gap (a menu, a room loading) it just carries on.
-    mus_el = (FRAME - mus_last) AND 255 : mus_last = FRAME
-    IF mus_el > 6 THEN mus_el = 1
-    music_tick = music_tick + mus_el
-    IF music_tick >= 6 THEN
-        music_tick = music_tick - 6 : music_step = music_step + 1 : IF music_step >= 192 THEN music_step = 0
-        IF song_steps(music_step) / 256 THEN note_a = song_steps(music_step) / 256 : age_a = 0
-        IF song_steps(music_step) AND 255 THEN note_b = song_steps(music_step) AND 255 : age_b = 0
-    END IF
-    age_a = age_a + mus_el : IF age_a > 24 THEN age_a = 24
-    age_b = age_b + mus_el : IF age_b > 24 THEN age_b = 24
-    IF note_a THEN SOUND 0,song_periods(note_a),8 - age_a / 3
-    IF note_b THEN SOUND 1,song_periods(note_b),8 - age_b / 3
     RETURN
 END
 
-' The world's song (Inty Music Box, "haunting fantasy minor"): 192 steps of
-' six frames, a note index per voice (A high byte, B low byte, 0 holds the
-' note). Read by music_frame in page 5, not by the interrupt.
-song_steps:
-    DATA 2818,0,7,0,5,0,3335,0,3842,0,7,0,3591,0,7,0
-    DATA 3336,0,5,0,2,0,5,0,2824,0,5,0,2818,0,5,0
-    DATA 3329,0,6,0,2819,0,3078,0,3329,0,6,0,6,0,6,0
-    DATA 3847,0,4,0,3585,0,4,0,3335,0,4,0,2305,0,4,0
-    DATA 2818,0,7,0,3333,0,7,0,3842,0,7,0,2567,0,4103,0
-    DATA 3848,0,5,0,3330,0,5,0,3080,0,5,0,3330,0,5,0
-    DATA 3585,0,6,0,2563,0,6,0,3329,0,6,0,3334,0,6,0
-    DATA 3847,0,4,0,2817,0,4,0,3591,0,4,0,3329,0,4,0
-    DATA 2818,0,7,0,3333,0,7,0,3842,0,7,0,4359,0,7,0
-    DATA 4104,0,5,0,3842,0,5,0,3336,0,5,0,3330,0,5,0
-    DATA 3073,0,6,0,2819,0,6,0,2817,0,6,0,6,0,6,0
-    DATA 3330,0,7,0,3077,0,7,0,2818,0,7,0,2309,0,7,0
-' PSG periods of the song's notes, lowest first (C2 D2 D2# E2 F2 G2 A2 A2# A4 C5 D5 E5 F5 G5 A5 A5# C6).
-song_periods:
-    DATA 0,1710,1524,1438,1357,1281,1141,1017,960,254,214,190,170,160,143,127,120,107
 
 ' Walls and doors share a seam. At the right border only seven pixels of
 ' the last card are visible, so both side walls end at pixel 6.
@@ -5205,7 +5236,6 @@ END
 
 p5_reset_world: PROCEDURE
     #greet_npc = ABSENT : #greet_seen = ABSENT
-    SOUND 0,1,0 : SOUND 1,1,0  ' the music waits while out of the world
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
         #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
@@ -5873,7 +5903,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.52"
+    ASM @@version: STRING "v0.2.53"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6799,6 +6829,60 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+find_detour: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_find_detour : POKE $7FFF,$7A51
+    RETURN
+END
+
+try_corner: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_try_corner : POKE $7FFF,$7A51
+    RETURN
+END
+
+choose_peer_sprites: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_choose_peer_sprites : POKE $7FFF,$7A51
+    RETURN
+END
+
+' The music, played by the interrupt each frame (ON FRAME GOSUB, set when
+' the title starts) so its timing never depends on the main loop. Voices A
+' and B at half volume: a note starts at 8 and fades one step every three
+' frames. Everything it reads is unpaged, since the interrupt can come while
+' any page is switched in; it uses only its own variables.
+music_isr: PROCEDURE
+    IF music_off THEN
+        IF m_sound THEN m_sound = 0 : SOUND 0,1,0 : SOUND 1,1,0
+        RETURN
+    END IF
+    m_sound = 1
+    IF m_tick THEN m_tick = m_tick - 1
+    IF m_tick = 0 THEN
+        m_tick = 12
+        IF song_steps(m_step) / 256 THEN note_a = song_steps(m_step) / 256 : vol_a = 8 : sub_a = 3
+        IF song_steps(m_step) AND 255 THEN note_b = song_steps(m_step) AND 255 : vol_b = 8 : sub_b = 3
+        m_step = m_step + 1 : IF m_step >= 96 THEN m_step = 0
+    END IF
+    sub_a = sub_a - 1 : IF sub_a = 0 THEN sub_a = 3 : IF vol_a THEN vol_a = vol_a - 1
+    sub_b = sub_b - 1 : IF sub_b = 0 THEN sub_b = 3 : IF vol_b THEN vol_b = vol_b - 1
+    SOUND 0,song_periods(note_a),vol_a
+    SOUND 1,song_periods(note_b),vol_b
+    RETURN
+END
+
+' The song (Inty Music Box, "haunting fantasy minor"): 96 steps of 12
+' frames, a note index per voice (A high byte, B low byte; 0 holds the note).
+' Unpaged: music_isr reads it during the interrupt.
+song_steps:
+    DATA 2818,7,5,3335,3842,7,3591,7,3336,5,2,5,2824,5,2818,5
+    DATA 3329,6,2819,3078,3329,6,6,6,3847,4,3585,4,3335,4,2305,4
+    DATA 2818,7,3333,7,3842,7,2567,4103,3848,5,3330,5,3080,5,3330,5
+    DATA 3585,6,2563,6,3329,6,3334,6,3847,4,2817,4,3591,4,3329,4
+    DATA 2818,7,3333,7,3842,7,4359,7,4104,5,3842,5,3336,5,3330,5
+    DATA 3073,6,2819,6,2817,6,6,6,3330,7,3077,7,2818,7,2309,7
+' PSG periods of the song's notes, lowest first (C2 D2 D2# E2 F2 G2 A2 A2# A4 C5 D5 E5 F5 G5 A5 A5# C6).
+song_periods:
+    DATA 0,1710,1524,1438,1357,1281,1141,1017,960,254,214,190,170,160,143,127,120,107
+
 
 wolf_art: PROCEDURE
     FOR #wi = 0 TO #wolf_count - 1
@@ -7367,48 +7451,7 @@ peer_warp:
     RETURN
 END
 
-try_corner: PROCEDURE
-    #cx = #gx : #cy = #gy : #length = 0
-    WHILE #cx <> #sx OR #cy <> #sy
-        #node = #cy * 20 + #cx
-        IF #area_tiles(#node) > 1 THEN #length = 0 : RETURN
-        #trail(#length) = #node : #length = #length + 1
-        IF #cx = #sx OR (#vertical_first AND #cy <> #sy) THEN
-            IF #cy < #sy THEN #cy = #cy + 1 ELSE #cy = #cy - 1
-        ELSE
-            IF #cx < #sx THEN #cx = #cx + 1 ELSE #cx = #cx - 1
-        END IF
-    WEND
-    RETURN
-END
 
-' Bounded breadth-first search for an obstacle in both simple paths.
-' parent is zero for unseen cells. Clear just the entries used by this search.
-find_detour: PROCEDURE
-    #read_node = 0 : #write_node = 1 : #frontier(0) = #start_cell
-    #parent(#start_cell) = #start_cell + 1
-    WHILE #read_node < #write_node AND #parent(#new_cell) = 0
-        #node = #frontier(#read_node) : #read_node = #read_node + 1
-        #cx = #node % 20
-        IF #cx > 0 THEN #neighbor = #node - 1 : GOSUB visit_neighbor
-        IF #cx < 19 THEN #neighbor = #node + 1 : GOSUB visit_neighbor
-        IF #node >= 20 THEN #neighbor = #node - 20 : GOSUB visit_neighbor
-        IF #node < 200 THEN #neighbor = #node + 20 : GOSUB visit_neighbor
-    WEND
-    #length = 0
-    IF #parent(#new_cell) THEN
-        #node = #new_cell
-        WHILE #node <> #start_cell AND #length < MAX_TRAIL
-            #trail(#length) = #node : #length = #length + 1
-            #node = #parent(#node) - 1
-        WEND
-        IF #node <> #start_cell THEN #length = 0
-    END IF
-    FOR #read_node = 0 TO #write_node - 1
-        #parent(#frontier(#read_node)) = 0
-    NEXT #read_node
-    RETURN
-END
 
 visit_neighbor: PROCEDURE
     IF #write_node >= 80 OR #area_tiles(#neighbor) > 1 OR #parent(#neighbor) THEN RETURN
@@ -7417,30 +7460,6 @@ visit_neighbor: PROCEDURE
     RETURN
 END
 
-' Prefer nearby movers. For equal distance keep an existing sprite, then slot order.
-choose_peer_sprites: PROCEDURE
-    IF #peers_walking <= 6 THEN
-        FOR #peer = 0 TO 14
-            #wanted(#peer) = 1
-        NEXT #peer
-        RETURN
-    END IF
-    FOR #peer = 0 TO 14
-        #wanted(#peer) = 0 : #priority(#peer) = 255
-        IF #depth(#peer) THEN
-            #priority(#peer) = (ABS((#feet(#peer) % 20) - me_col) + ABS((#feet(#peer) / 20) - me_row)) * 2
-            IF #peer_mob(#peer) = 0 THEN #priority(#peer) = #priority(#peer) + 1
-        END IF
-    NEXT #peer
-    FOR #rank = 1 TO 6
-        #best = 255
-        FOR #peer = 0 TO 14
-            IF #priority(#peer) < #best THEN #best = #priority(#peer) : #pick = #peer
-        NEXT #peer
-        #wanted(#pick) = 1 : #priority(#pick) = 255
-    NEXT #rank
-    RETURN
-END
 
 step_peer: PROCEDURE
     IF #lead(rh) THEN #lead(rh) = #lead(rh) - 1 : RETURN
