@@ -388,6 +388,16 @@ check_clock:
 sync_step:
     ' Freeze this batch and its action. Input can fill the next batch during I/O.
     target_x = me_col * 8 : target_y = me_row * 8
+    ' On a gate at the room's edge the realm keeps the card just inside: a
+    ' realm that doesn't let heroes stand on gates still takes the step, and
+    ' going on through is one card from there.
+    etile = #area_tiles(me_row * 20 + me_col)
+    IF etile = 6 OR etile = 7 THEN
+        IF me_row = 10 THEN target_y = target_y - 8
+        IF me_row = 0 THEN target_y = target_y + 8
+        IF me_col = 19 THEN target_x = target_x - 8
+        IF me_col = 0 THEN target_x = target_x + 8
+    END IF
     #sent_shot = #shot : #queued_steps = 0
     IF #has_dummies AND #shot <> 0 THEN #quest_tick = 8
 retry_step:
@@ -897,14 +907,6 @@ draw_party: PROCEDURE
         END IF
         GOSUB overlay_art : GOSUB show_card
     NEXT #pk
-    RETURN
-END
-
-option_get: PROCEDURE
-    IF option_row = 1 THEN option_value = gender
-    IF option_row = 2 THEN option_value = race
-    IF option_row = 3 THEN option_value = hero_cls
-    IF option_row = 4 THEN option_value = spec
     RETURN
 END
 
@@ -3333,6 +3335,15 @@ END
 
     ASM ORG $D000
 
+option_get: PROCEDURE
+    IF option_row = 1 THEN option_value = gender
+    IF option_row = 2 THEN option_value = race
+    IF option_row = 3 THEN option_value = hero_cls
+    IF option_row = 4 THEN option_value = spec
+    RETURN
+END
+
+
 ' The full level-up screen (drawn in page 4) until the button or 15 seconds.
 level_screen: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_level_screen : POKE $7FFF,$7A51
@@ -5673,7 +5684,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.46"
+    ASM @@version: STRING "v0.2.47"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
