@@ -137,7 +137,8 @@ Text color tells players what it is. Follow this on every screen:
   page-1 code. Do the `api_post` in unpaged code and parse the reply in page 4. Put new code that needs no
   page-1 procedure there behind the same kind of call.
   Page 5 (`ASM ORG $7000:5`, $7A55) works like page 4 (same rules): it holds
-  `reset_world` and `terrain_art` behind unpaged calls.
+  `reset_world`, `terrain_art`, `wall_card`, `path_card`, `fire_now` and
+  `unbar_40` behind unpaged calls.
   Keep `DEFINE` source data unpaged (or in page 1 followed at once by
   `WAIT`): the interrupt copies it at vertical blank, possibly while page 4
   or 5 is switched in.
