@@ -118,7 +118,7 @@ class RomAreasTest(unittest.TestCase):
                     link = area.exit_at(gate_x, gate_y)
                     self.assertEqual((link.area, link.arrival), (destination, arrival))
                 self.assertIsNone(area.exit_at(68, gate_y))  # overlaps gate and wall
-                self.assertFalse(area.layout.walkable(72, gate_y))
+                self.assertTrue(area.layout.walkable(72, gate_y))  # a hero may stand on a gate at the edge
         lake = world.maps["grobers_lake"]
         self.assertTrue(world.zones[lake.zone_id].rules.combat_allowed)
         self.assertEqual([(group.monster_id, pos.x, pos.y)

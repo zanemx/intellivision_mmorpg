@@ -23,6 +23,9 @@ COMBAT_MONSTER_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris", "cellar
 class GameMap:
     rows: tuple[str, ...]
     npc_tiles: frozenset[tuple[int, int]] = frozenset()
+    # Gates on the room's border: a hero may stand on one and walks on
+    # through it off the screen (a locked one the cartridge won't enter).
+    gate_tiles: frozenset[tuple[int, int]] = frozenset()
 
     @cached_property
     def water_sizes(self) -> Mapping[tuple[int, int], int]:
@@ -44,7 +47,8 @@ class GameMap:
         if not (0 <= x <= MAX_X and 0 <= y <= MAX_Y):
             return False
         return all(
-            self.rows[row][column] in WALKABLE and (column, row) not in self.npc_tiles
+            (self.rows[row][column] in WALKABLE or (column, row) in self.gate_tiles)
+            and (column, row) not in self.npc_tiles
             for row in range(y // 8, (y + HERO_HEIGHT - 1) // 8 + 1)
             for column in range(x // 8, (x + HERO_WIDTH - 1) // 8 + 1)
         )
@@ -178,7 +182,7 @@ def _drawbridge(area_id, area, terrain):
                 night[y][x] = "~"
             else:
                 night[y][x] = "#"
-    layout = GameMap(tuple("".join(row) for row in night), area.layout.npc_tiles)
+    layout = GameMap(tuple("".join(row) for row in night), area.layout.npc_tiles, area.layout.gate_tiles)
     closed = replace(area, layout=layout, packet=_terrain_packet(area_id, layout.rows))
     return replace(area, night=closed)
 
@@ -261,7 +265,10 @@ def build_areas(world: WorldRegistry) -> Areas:
                 if art:
                     living_figures[cell] = art
                 living_objects[cell] = 4 + art
-        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs) - spirit_only)
+        border_gates = frozenset((gate.at.x, gate.at.y) for gate in room.transitions
+                                 if gate.at.x in (0, COLUMNS - 1) or gate.at.y in (0, ROWS - 1))
+        layout = GameMap(tuple(row.replace("B", ":") for row in room.terrain), frozenset(npcs) - spirit_only,
+                         border_gates)
         bonuses = {(spot.at.x, spot.at.y): spot.bonus_percent for spot in room.fishing_spots}
         for x, y in bonuses:
             if not any(layout.walkable(col * CARD, row * CARD)
