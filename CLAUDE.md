@@ -138,6 +138,9 @@ Text color tells players what it is. Follow this on every screen:
   page-1 procedure there behind the same kind of call.
   Page 5 (`ASM ORG $7000:5`, $7A55) works like page 4 (same rules): it holds
   `reset_world` and `terrain_art` behind unpaged calls.
+  Keep `DEFINE` source data unpaged (or in page 1 followed at once by
+  `WAIT`): the interrupt copies it at vertical blank, possibly while page 4
+  or 5 is switched in.
   Code in a page may call unpaged procedures but never another page, and never
   switches its own page (the next instruction would come from the new page).
   The startup write of $7A51 happens
