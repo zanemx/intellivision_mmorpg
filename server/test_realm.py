@@ -771,7 +771,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             receipts = race([lambda: post(accept, token)] * 2)
             self.assertEqual(receipts[0], receipts[1])
             self.assertIn(b"is now your Home.", receipts[0])
-            self.assertIn(b"Your Home", post(talk + "menu=1", token))
+            self.assertNotIn(b"Home", post(talk + "menu=1", token))  # nothing to set at your own inn
             self.assertEqual(db.execute("SELECT home_map_id FROM characters").fetchone(), ("copper_bell_inn",))
             self.assertIn(b"Already home", post("home/12?h=BELL", token))
             self.assertEqual(dashboard()["players"][0]["area_id"], 12)

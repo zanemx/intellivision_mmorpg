@@ -487,6 +487,9 @@ paint_room:
     GOTO restore_avatar
 
 try_gate:
+    ' Going on through a gate the hero stands on: walk off the screen at once
+    ' while the realm is asked (a refusal puts the hero back).
+    IF gate_here AND walked_out = 0 THEN walked_out = 1 : GOSUB walk_out
     ' The server checks the gate against our saved card, so sync first.
     IF #queued_steps OR #shot THEN GOTO sync_step
     ' Ask where the gate leads while the room is still on screen, so a closed
@@ -504,7 +507,8 @@ try_gate:
     ' No question: bumping a gate goes through. The disc must be let go once
     ' in the next room, so a held direction doesn't walk straight back out.
     in_world = 0 : #release_disc = RELEASE_FRAMES
-    GOSUB walk_out
+    IF walked_out = 0 THEN GOSUB walk_out
+    walked_out = 0
     GOSUB door_box : GOSUB start_door
     GOSUB loading_room
 confirm_gate:
@@ -535,7 +539,8 @@ gate_failed:
     ' must be let go before the next bump asks again, or held for two seconds
     ' (a controller that never reads centred must not lock the hero).
     gate_request = 0 : #release_disc = 120
-    IF edge_dir THEN edge_dir = 0 : GOTO play  ' a closed edge just stops the hero
+    IF walked_out THEN walked_out = 0 : GOSUB place_me_sprite  ' back on the gate
+    IF edge_dir THEN edge_dir = 0 : gate_here = 0 : GOTO play  ' a closed edge just stops the hero
     ' The Training Grounds' south gate is the way out of Finkeep.
     #lc = 20 : IF area_id = 1 AND gate_row = 10 THEN #lc = 0
     FOR #pk = 0 TO 19 : #notice_text(#pk) = gate_closed_text(#lc + #pk) : NEXT #pk
@@ -655,14 +660,7 @@ END
 
 ' Attack the way the hero faces.
 fire_now: PROCEDURE
-    IF #shot OR gate_request OR #map_menu OR #npc_request OR #fish_cell <> ABSENT THEN RETURN
-    #shot = #facing : #fire_wait = FIRE_FRAMES : #after_shot = RELEASE_FRAMES
-    IF hero_cls THEN #cast_frames = 10
-    IF hero_cls AND (#bolt_pixels = 0) THEN
-        ' Show the cast immediately, including a tap made midway through a step.
-        #bolt_x = me_x : #bolt_y = me_y
-        GOSUB place_bolt
-    END IF
+    POKE $7FFF,$7A55 : GOSUB p5_fire_now : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -684,7 +682,8 @@ END
 ' a ragged line of eight moths sweeps down over three seconds, painting the
 ' room black behind it. Loading the graveyard follows.
 death_moths: PROCEDURE
-    DEFINE 39,2,moth_vine_bitmaps  ' the moth's wings (40 is a bar card in rooms)
+    GOSUB unbar_40  ' the moth's wings take GRAM 40, the bars' empty card in rooms
+    DEFINE 39,2,moth_vine_bitmaps
     WAIT
     FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
     FOR #pk = 0 TO 219
@@ -893,23 +892,6 @@ walk_out: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_walk_out : POKE $7FFF,$7A51
     RETURN
 END
-draw_party: PROCEDURE
-    ' Per member two rows at the left: the name, then its health and energy bars.
-    IF #party_n = 0 THEN RETURN
-    GOSUB draw_gauges
-    FOR #pk = 0 TO #party_n * 10 - 1
-        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
-        IF #lx < 6 THEN
-            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
-        ELSE
-            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
-            #lx = (#lx - 6) AND 1 : GOSUB bar_card
-        END IF
-        GOSUB overlay_art : GOSUB show_card
-    NEXT #pk
-    RETURN
-END
-
 
 ' Two staggered ripples drift in opposite directions, wrapping at the edges.
 ' Each word packs two rows, low byte first. Unpaged: the interrupt copies
@@ -923,6 +905,23 @@ wave_frames:
     DATA $3EFF,$FFDF,$9FFF,$FFFF
     DATA $1FFF,$FFEF,$3FFF,$FFFF
     DATA $8FFF,$FFF7,$7EFF,$FFFF
+
+' Blank the bars' empty cards (GRAM 40) on the top rows before the moth's
+' second wing frame takes that card back.
+unbar_40: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_unbar_40 : POKE $7FFF,$7A51
+    RETURN
+END
+
+wall_card: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_wall_card : POKE $7FFF,$7A51
+    RETURN
+END
+
+path_card: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_path_card : POKE $7FFF,$7A51
+    RETURN
+END
 
 reset_world: PROCEDURE
     POKE $7FFF,$7A55 : GOSUB p5_reset_world : POKE $7FFF,$7A51
@@ -1217,6 +1216,8 @@ try_start_move: PROCEDURE
         IF etile < 2 THEN GOTO begin_move
         IF etile = 6 OR etile = 7 THEN
             IF me_row * 20 + try_col = gate_ok THEN GOTO begin_move  ' an open gate at the edge: stand on it
+            ' Only the Training Grounds' gates can be locked: elsewhere step on at once.
+            IF area_id <> 1 AND (try_col = 0 OR try_col = 19 OR me_row = 0 OR me_row = 10) THEN GOTO begin_move
             gate_col = try_col : gate_row = me_row : gate_request = 1
             RETURN
         END IF
@@ -1234,6 +1235,7 @@ try_start_move: PROCEDURE
     etile = #area_tiles(try_row * 20 + me_col)
     IF etile = 6 OR etile = 7 THEN
         IF try_row * 20 + me_col = gate_ok THEN GOTO begin_move
+        IF area_id <> 1 AND (me_col = 0 OR me_col = 19 OR try_row = 0 OR try_row = 10) THEN GOTO begin_move
         gate_col = me_col : gate_row = try_row : gate_request = 1
         RETURN
     END IF
@@ -1509,6 +1511,24 @@ END
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
 
+draw_party: PROCEDURE
+    ' Per member two rows at the left: the name, then its health and energy bars.
+    IF #party_n = 0 THEN RETURN
+    GOSUB draw_gauges
+    FOR #pk = 0 TO #party_n * 10 - 1
+        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
+        IF #lx < 6 THEN
+            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
+        ELSE
+            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
+            #lx = (#lx - 6) AND 1 : GOSUB bar_card
+        END IF
+        GOSUB overlay_art : GOSUB show_card
+    NEXT #pk
+    RETURN
+END
+
+
 ' After dying: what to do now, in the messages.
 died_notice: PROCEDURE
     death_note = 0
@@ -1619,6 +1639,7 @@ prepare_terrain: PROCEDURE
     wild_room = 0 : IF area_id >= 4 AND area_id <= 9 THEN IF area_id <> 6 THEN wild_room = 1
     IF area_id = COPPER_BELL THEN #room_ground = 10  ' orange boards
     IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
+    IF area_id = BASEMENT THEN #room_ground = 8  ' a stone floor, seen where the torch reaches
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -1740,29 +1761,6 @@ inn_bitmaps:
     DATA $FC00,$FEFE,$FC00,$0C0C
     DATA $7E3C,$3C24,$BD5A,$243C
 
-' Walls and doors share a seam. At the right border only seven pixels of
-' the last card are visible, so both side walls end at pixel 6.
-wall_card: PROCEDURE
-    #col = ecell % 20
-    IF #col = 0 OR #col = 19 THEN
-        IF ecell < 20 OR ecell >= 200 THEN
-            IF #col = 0 THEN #ecard = $1800 + 7 * 8
-        ELSE
-            #ecard = $1800 + 8 * 8
-            IF ecell >= 180 OR #area_tiles(ecell + 20) = 7 THEN #ecard = $1800 + 9 * 8
-        END IF
-        RETURN
-    END IF
-    #west = joins_wall(#area_tiles(ecell - 1))
-    #east = joins_wall(#area_tiles(ecell + 1))
-    IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
-    #ecard = $1800 + 2 * 8
-    IF #west = 0 THEN #ecard = $1800 + 1 * 8
-    IF #east = 0 THEN #ecard = $1800 + 3 * 8
-    ' The next course supplies the bottom line. Avoid a double-width seam.
-    IF ecell < 200 THEN IF #area_tiles(ecell + 20) = 2 THEN #ecard = #ecard + 3 * 8
-    RETURN
-END
 
 ' Discovery can close a gate again. Restore the same orientation as on entry.
 scenery_state: PROCEDURE
@@ -1781,26 +1779,7 @@ scenery_state: PROCEDURE
     RETURN
 END
 
-' Only a single connection earns a rounded cap. Gates and doors count as
-' connections, so turns, crossings and paths meeting an exit stay full width.
-path_card: PROCEDURE
-    #col = ecell % 20 : #links = 0
-    IF #col > 0 THEN #links = joins_path(#area_tiles(ecell - 1))
-    IF #col < 19 THEN #links = #links + joins_path(#area_tiles(ecell + 1)) * 2
-    IF ecell >= 20 THEN #links = #links + joins_path(#area_tiles(ecell - 20)) * 4
-    IF ecell < 200 THEN #links = #links + joins_path(#area_tiles(ecell + 20)) * 8
-    IF #links = 2 THEN #ecard = $0800 + 43 * 8 + 3
-    IF #links = 1 THEN #ecard = $0800 + 44 * 8 + 3
-    IF #links = 8 THEN #ecard = $0800 + 45 * 8 + 3
-    IF #links = 4 THEN #ecard = $0800 + 46 * 8 + 3
-    RETURN
-END
 
-' Terrain order: ground, path, wall, tree, water, fountain, door, gate, dummy.
-joins_wall:
-    DATA 0,0,1,0,0,0,1,1,0
-joins_path:
-    DATA 0,1,0,0,0,0,1,1,0
 
 ' GRAM 41-52 replace menu art only while on the map. Both rooms use the
 ' same definitions throughout a slide. Byte pairs pack the top row first.
@@ -3943,7 +3922,8 @@ END
 ' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
 ' CLEAR goes back, and the side button closes.
 loading_room: PROCEDURE
-    DEFINE 39,2,moth_vine_bitmaps  ' the moth's wings (40 is a bar card in rooms)
+    GOSUB unbar_40  ' the moth's wings take GRAM 40, the bars' empty card in rooms
+    DEFINE 39,2,moth_vine_bitmaps
     WAIT
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
@@ -4996,6 +4976,70 @@ END
 ' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
 ' page 4 through small unpaged calls that switch it in and back.
     ASM ORG $7000:5
+' Walls and doors share a seam. At the right border only seven pixels of
+' the last card are visible, so both side walls end at pixel 6.
+p5_wall_card: PROCEDURE
+    #col = ecell % 20
+    IF #col = 0 OR #col = 19 THEN
+        IF ecell < 20 OR ecell >= 200 THEN
+            IF #col = 0 THEN #ecard = $1800 + 7 * 8
+        ELSE
+            #ecard = $1800 + 8 * 8
+            IF ecell >= 180 OR #area_tiles(ecell + 20) = 7 THEN #ecard = $1800 + 9 * 8
+        END IF
+        RETURN
+    END IF
+    #west = joins_wall(#area_tiles(ecell - 1))
+    #east = joins_wall(#area_tiles(ecell + 1))
+    IF #west = 0 AND #east = 0 THEN RETURN  ' Enclosed single stone.
+    #ecard = $1800 + 2 * 8
+    IF #west = 0 THEN #ecard = $1800 + 1 * 8
+    IF #east = 0 THEN #ecard = $1800 + 3 * 8
+    ' The next course supplies the bottom line. Avoid a double-width seam.
+    IF ecell < 200 THEN IF #area_tiles(ecell + 20) = 2 THEN #ecard = #ecard + 3 * 8
+    RETURN
+END
+
+' Only a single connection earns a rounded cap. Gates and doors count as
+' connections, so turns, crossings and paths meeting an exit stay full width.
+p5_path_card: PROCEDURE
+    #col = ecell % 20 : #links = 0
+    IF #col > 0 THEN #links = joins_path(#area_tiles(ecell - 1))
+    IF #col < 19 THEN #links = #links + joins_path(#area_tiles(ecell + 1)) * 2
+    IF ecell >= 20 THEN #links = #links + joins_path(#area_tiles(ecell - 20)) * 4
+    IF ecell < 200 THEN #links = #links + joins_path(#area_tiles(ecell + 20)) * 8
+    IF #links = 2 THEN #ecard = $0800 + 43 * 8 + 3
+    IF #links = 1 THEN #ecard = $0800 + 44 * 8 + 3
+    IF #links = 8 THEN #ecard = $0800 + 45 * 8 + 3
+    IF #links = 4 THEN #ecard = $0800 + 46 * 8 + 3
+    RETURN
+END
+
+' Terrain order: ground, path, wall, tree, water, fountain, door, gate, dummy.
+joins_wall:
+    DATA 0,0,1,0,0,0,1,1,0
+joins_path:
+    DATA 0,1,0,0,0,0,1,1,0
+
+p5_fire_now: PROCEDURE
+    IF #shot OR gate_request OR #map_menu OR #npc_request OR #fish_cell <> ABSENT THEN RETURN
+    #shot = #facing : #fire_wait = FIRE_FRAMES : #after_shot = RELEASE_FRAMES
+    IF hero_cls THEN #cast_frames = 10
+    IF hero_cls AND (#bolt_pixels = 0) THEN
+        ' Show the cast immediately, including a tap made midway through a step.
+        #bolt_x = me_x : #bolt_y = me_y
+        GOSUB place_bolt
+    END IF
+    RETURN
+END
+
+p5_unbar_40: PROCEDURE
+    FOR #lx = 0 TO 99
+        IF (PEEK($200 + #lx) AND $09F8) = $0940 THEN POKE $200 + #lx,0
+    NEXT #lx
+    RETURN
+END
+
 p5_terrain_art: PROCEDURE
     #ecard = #base_cards(ecell) : #ltile = #area_tiles(ecell)
     IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #ltile <> NPC_TILE THEN #ecard = tile_words(#ltile)
@@ -5684,7 +5728,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.47"
+    ASM @@version: STRING "v0.2.48"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

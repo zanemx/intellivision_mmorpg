@@ -36,8 +36,9 @@ def sale_selection(selected, qty):
 
 def services(db, npc, cid, home):
     revision = service_orders.begin(db, cid, npc.id)
-    label = "Your Home" if home == npc.map_id else "Set as Home"
-    return [(label, choice_key(f"home/{revision}/{npc.map_id}")), ("Sell goods", SELL)]
+    if home == npc.map_id:  # already home: nothing to set
+        return [("Sell goods", SELL)]
+    return [("Set as Home", choice_key(f"home/{revision}/{npc.map_id}")), ("Sell goods", SELL)]
 
 
 def innkeeper(db, world, npc, cid, copper, home, selected, page, accept, qty=None):
