@@ -48,6 +48,7 @@
     DIM sign_cells(4)  ' 8-bit: up to four signposts' cells (0 for none)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4), #body_spr(4)
+    DIM spot_spr(6)  ' the sprite showing a wolf's body on a road, or 0
     DIM #spots(6), #spot_kind(6), #next_spots(6), #next_kind(6)  ' harvest spots (n=1)  ' cards of bodies on the ground (b=1)
     CONST ABSENT = $FFFF
     CONST MAX_REPLY = 255  ' The reply length is one byte; screens use up to 255.
@@ -249,6 +250,7 @@ load_current_area:
         GOTO load_current_area
     END IF
 show_area:
+    gate_ok = 255  ' no gate card in the new room is checked open yet
     in_world = 0
     area_id = pending_area
     #refresh_level = 1  ' read the sheet: level and the XP bar
@@ -352,6 +354,7 @@ play:
     IF level_pending THEN GOTO level_up
     IF death_note THEN GOSUB died_notice
     IF rise_frames OR #spirit THEN GOSUB rise_frame
+    IF rise_frames = 1 THEN rise_frames = 2 : GOTO sync_step  ' let the realm see the touch now
     IF shore_check THEN GOTO check_shore
     IF sign_check THEN GOTO check_sign
     IF #npc_request THEN GOTO try_npc
@@ -414,10 +417,10 @@ check_sign:
     IF #notice_text(0) THEN #notice_color = 6 : GOSUB push_notice
     GOTO play
 check_shore:
-    ' FIRE + DISC TO FISH for a trained hero, TRAIN TO FISH for anyone else.
+    ' TRAIN TO FISH for a hero who hasn't learned; nothing for one who has.
     shore_check = 0 : fish_trained = 0 : GOSUB read_professions : #menu_len = 0
-    #fish_label = 7 : IF fish_trained THEN #fish_label = 1
-    GOSUB fish_text : GOSUB push_notice
+    IF fish_trained THEN GOTO play  ' the training explained how
+    #fish_label = 7 : GOSUB fish_text : GOSUB push_notice
     GOTO play
 try_npc:
     IF #queued_steps OR #shot THEN GOTO sync_step
@@ -483,6 +486,11 @@ try_gate:
     GOSUB fetch_map
     IF map_ok = 0 THEN GOTO gate_failed
     IF pending_area = area_id THEN GOTO gate_failed
+    ' An open gate on the room's edge is a card to stand on: step on to it,
+    ' and walk on off the screen to go through (edge_request, gate_here).
+    IF edge_dir = 0 AND (gate_col = 0 OR gate_col = 19 OR gate_row = 0 OR gate_row = 10) THEN
+        gate_ok = gate_row * 20 + gate_col : gate_request = 0 : GOTO play
+    END IF
     ' No question: bumping a gate goes through. The disc must be let go once
     ' in the next room, so a held direction doesn't walk straight back out.
     in_world = 0 : #release_disc = RELEASE_FRAMES
@@ -504,7 +512,7 @@ confirm_gate:
             NEXT fn_i
         END IF
         GOSUB api_close
-        IF gate_ack THEN edge_dir = 0
+        IF gate_ack THEN edge_dir = 0 : gate_here = 0 : gate_ok = 255
         IF gate_ack = 1 THEN GOTO show_area
         IF gate_ack = 2 THEN GOTO load_current_area
     END IF
@@ -666,6 +674,8 @@ END
 ' a ragged line of eight moths sweeps down over three seconds, painting the
 ' room black behind it. Loading the graveyard follows.
 death_moths: PROCEDURE
+    DEFINE 39,2,moth_vine_bitmaps  ' the moth's wings (40 is a bar card in rooms)
+    WAIT
     FOR #pk = 0 TO 19 : POKE $0200 + #pk,PEEK($0200 + #pk) AND $DFFF : NEXT #pk
     FOR #pk = 0 TO 219
         #gcard = #base_cards(#pk)
@@ -801,6 +811,24 @@ mob_sprites: PROCEDURE
             END IF
         NEXT #wi
     END IF
+    ' So does a skinnable wolf's body on a road.
+    IF #spot_count THEN
+        FOR #wi = 0 TO #spot_count - 1
+            #ns = 0 : #wolf_cell = #spots(#wi)
+            IF #spot_kind(#wi) = 87 AND #area_tiles(#wolf_cell) = 1 AND #ms <= #ms_end THEN
+                #gcard = PEEK(#active_styles + #wolf_cell)
+                IF #gcard < VARPTR #room_art(NEAR_DARK) OR #gcard >= VARPTR #room_art(DIM_PLANE) THEN
+                    SPRITE #ms,$0208 + (#wolf_cell % 20) * 8,$0110 + (#wolf_cell / 20) * 8,(figure_words(2) AND $EFF8) OR 2
+                    #ns = #ms : #ms = #ms + 1
+                END IF
+            END IF
+            IF (#ns = 0) <> (spot_spr(#wi) = 0) THEN
+                spot_spr(#wi) = #ns : ecell = #wolf_cell : GOSUB draw_cell
+            ELSE
+                spot_spr(#wi) = #ns
+            END IF
+        NEXT #wi
+    END IF
     WHILE #ms <= #ms_end
         SPRITE #ms,0 : #ms = #ms + 1
     WEND
@@ -830,9 +858,12 @@ END
 ' after the touch, wherever it stands then.
 rise_frame: PROCEDURE
     IF #spirit AND (rise_frames OR (#corpse_cell <> ABSENT AND me_row * 20 + me_col = #corpse_cell)) THEN
-        ' Drawn every frame: the spirit may walk over the middle card.
-        IF rise_frames < 179 THEN rise_frames = rise_frames + 1
-        PRINT AT 130 COLOR 6,<>(3 - rise_frames / 60)
+        ' Counted by the frame clock (the loop can run slower than 60 a
+        ' second) and drawn every pass: the spirit may walk over the card.
+        IF rise_frames = 0 THEN rise_frames = 1 : rise_start = FRAME AND 255
+        rise_age = 179 : IF rise_frames < 3 THEN rise_age = (FRAME - rise_start) AND 255
+        IF rise_age >= 179 THEN rise_age = 179 : rise_frames = 3  ' hold the 1 until the realm raises it
+        PRINT AT 130 COLOR 6,<>(3 - rise_age / 60)
     ELSEIF rise_frames THEN
         rise_frames = 0 : ecell = 110 : GOSUB draw_cell
     END IF
@@ -852,30 +883,34 @@ walk_out: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_walk_out : POKE $7FFF,$7A51
     RETURN
 END
+draw_party: PROCEDURE
+    ' Per member two rows at the left: the name, then its health and energy bars.
+    IF #party_n = 0 THEN RETURN
+    GOSUB draw_gauges
+    FOR #pk = 0 TO #party_n * 10 - 1
+        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
+        IF #lx < 6 THEN
+            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
+        ELSE
+            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
+            #lx = (#lx - 6) AND 1 : GOSUB bar_card
+        END IF
+        GOSUB overlay_art : GOSUB show_card
+    NEXT #pk
+    RETURN
+END
+
+option_get: PROCEDURE
+    IF option_row = 1 THEN option_value = gender
+    IF option_row = 2 THEN option_value = race
+    IF option_row = 3 THEN option_value = hero_cls
+    IF option_row = 4 THEN option_value = spec
+    RETURN
+END
+
 
 reset_world: PROCEDURE
-    FOR hero = 0 TO 14
-        #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
-        #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
-    NEXT hero
-    FOR mob = 0 TO 7
-        IF mob OR keep_me = 0 THEN SPRITE mob,0
-        IF mob < 7 THEN #owner(mob) = ABSENT
-    NEXT mob
-    #light_row = 12
-    #roster_age = 0 : #peers_walking = 0
-    roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
-    #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
-    #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
-    #body_count = 0 : #spot_count = 0 : #in_combat = 0
-    FOR #wi = 0 TO 27 : #wolf_spr(#wi) = 0 : #slide_t(#wi) = 0 : NEXT #wi
-    #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
-    #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
-    #death_seen = ABSENT : #deaths_waiting = 0
-    #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
-    SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
-    SOUND 4,9,$28
-    local_slot = 255
+    POKE $7FFF,$7A55 : GOSUB p5_reset_world : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1032,22 +1067,7 @@ END
 
 ' Build the light and shadow versions when the contents of this cell change.
 terrain_art: PROCEDURE
-    #ecard = #base_cards(ecell) : #ltile = #area_tiles(ecell)
-    IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #ltile <> NPC_TILE THEN #ecard = tile_words(#ltile)
-    #shadow = #ecard
-    IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
-        #shadow = 0
-    ELSEIF #ecard >= GRASS_CARD AND #ecard <= LAST_GRASS THEN
-        #shadow = 0
-    ELSEIF #shadow AND $0800 THEN
-        #shadow = (#shadow AND $EFF8) OR 1
-    END IF
-    #room_art(NEAR_DARK + ecell) = #shadow : #room_art(FAR_DARK + ecell) = #shadow
-    IF #quest_cards(ecell) THEN #ecard = #quest_cards(ecell)
-    IF (#ecard AND $0800) THEN
-        IF (#ecard AND $1007) = #ground_fg THEN #ecard = #ecard AND $EFF8
-    END IF
-    #room_art(ecell) = #ecard
+    POKE $7FFF,$7A55 : GOSUB p5_terrain_art : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1181,6 +1201,7 @@ try_start_move: PROCEDURE
         IF etile = NPC_TILE THEN GOTO bump_npc
         IF etile < 2 THEN GOTO begin_move
         IF etile = 6 OR etile = 7 THEN
+            IF me_row * 20 + try_col = gate_ok THEN GOTO begin_move  ' an open gate at the edge: stand on it
             gate_col = try_col : gate_row = me_row : gate_request = 1
             RETURN
         END IF
@@ -1197,6 +1218,7 @@ try_start_move: PROCEDURE
     IF try_row = me_row THEN RETURN
     etile = #area_tiles(try_row * 20 + me_col)
     IF etile = 6 OR etile = 7 THEN
+        IF try_row * 20 + me_col = gate_ok THEN GOTO begin_move
         gate_col = me_col : gate_row = try_row : gate_request = 1
         RETURN
     END IF
@@ -1206,6 +1228,9 @@ try_start_move: PROCEDURE
 edge_request:
     ' Walking off an open edge leads into the next room at the same spot along
     ' it (the realm knows which edges are open); a closed edge does nothing.
+    ' Standing on a gate at the edge, it is the gate the hero goes through.
+    gate_here = 0 : etile = #area_tiles(me_row * 20 + me_col)
+    IF etile = 6 OR etile = 7 THEN gate_here = 1
     gate_col = me_col : gate_row = me_row : gate_request = 1
     RETURN
 begin_move:
@@ -1346,11 +1371,7 @@ three_digits: PROCEDURE
     RETURN
 END
 
-list_controls: PROCEDURE
-    ASM CALL say_text
-    ASM DECLE $200 + 220, 2
-    ASM STRING "UP/DOWN  BTN:SELECT"
-    ASM DECLE 0
+list_controls: PROCEDURE  ' the button selects; no hint needed
     RETURN
 END
 
@@ -3325,23 +3346,6 @@ level_screen: PROCEDURE
 END
 
 
-draw_party: PROCEDURE
-    ' Per member two rows at the left: the name, then its health and energy bars.
-    IF #party_n = 0 THEN RETURN
-    GOSUB draw_gauges
-    FOR #pk = 0 TO #party_n * 10 - 1
-        #lq = #pk / 10 : #lx = #pk % 10 : ecell = party_at(#pk)
-        IF #lx < 6 THEN
-            #ecard = (#pv(#lq * 13 + #lx + 1) - 32) * 8 + vital_inks((#pv(#lq * 13) - 48) AND 3)
-        ELSE
-            #g = 2 + #lq * 2 : IF #lx >= 8 THEN #g = #g + 1
-            #lx = (#lx - 6) AND 1 : GOSUB bar_card
-        END IF
-        GOSUB overlay_art : GOSUB show_card
-    NEXT #pk
-    RETURN
-END
-
 
 place_me_sprite: PROCEDURE
     eh = local_slot : #walk_phase = me_x + me_y + 2 : GOSUB walking_hero_card
@@ -3720,6 +3724,7 @@ combat_roster:
     #spot_count = #next_spot_count
     IF #spot_count THEN
         FOR #i = 0 TO #spot_count - 1
+            IF #spots(#i) <> #next_spots(#i) OR #i >= #old_count THEN spot_spr(#i) = 0
             #spots(#i) = #next_spots(#i) : #spot_kind(#i) = #next_kind(#i) : ecell = #spots(#i) : GOSUB draw_cell
         NEXT #i
     END IF
@@ -3925,6 +3930,8 @@ END
 ' to a column. Left/Right page, Up/Down select, ENTER opens the item screen,
 ' CLEAR goes back, and the side button closes.
 loading_room: PROCEDURE
+    DEFINE 39,2,moth_vine_bitmaps  ' the moth's wings (40 is a bar card in rooms)
+    WAIT
     ' Called on a cleared display before the first request for this room.
     in_world = 0 : #loading = 1
     RETURN
@@ -4209,10 +4216,10 @@ dialog_wait:
         IF input_code = IN_DOWN THEN #dialog_pick = 1 : GOSUB draw_choices
     END IF
     IF input_code = IN_BUTTON THEN
-        IF #dialog_kind = 77 THEN #dialog_page = #dialog_page + 1 : request_kind = TALK_NPC : GOTO fetch_dialog
+        IF #dialog_kind = 77 THEN picked = 0 : #dialog_page = #dialog_page + 1 : request_kind = TALK_NPC : GOTO fetch_dialog
         ' A reply to a choice from the menu (I AM LOST, no new moves yet)
         ' goes back to the menu.
-        IF #dialog_kind = 65 AND picked THEN picked = 0 : #npc_query = 1 : request_kind = TALK_NPC : GOTO fetch_dialog
+        IF #dialog_kind = 65 AND picked THEN picked = 0 : #npc_query = 1 : #dialog_page = 0 : request_kind = TALK_NPC : GOTO fetch_dialog
         IF #dialog_kind <> 79 OR #dialog_pick THEN RETURN
         #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
     END IF
@@ -4269,14 +4276,6 @@ print_name: PROCEDURE
         GOSUB print_char
         text_pos = text_pos + 1
     NEXT fn_i
-    RETURN
-END
-
-option_get: PROCEDURE
-    IF option_row = 1 THEN option_value = gender
-    IF option_row = 2 THEN option_value = race
-    IF option_row = 3 THEN option_value = hero_cls
-    IF option_row = 4 THEN option_value = spec
     RETURN
 END
 
@@ -4528,7 +4527,7 @@ api_post: PROCEDURE
     IF request_kind = POLL_ROOM OR request_kind = MOVE_IN_ROOM THEN GOSUB append_fight
     IF request_kind = PREVIEW_GATE OR request_kind = CROSS_GATE THEN
         POKE FN_TX + fn_payload,63 : fn_payload = fn_payload + 1
-        IF edge_dir THEN
+        IF edge_dir AND gate_here = 0 THEN
             ' e=N/S/W/E: leaving by an open edge from the hero's own card.
             POKE FN_TX + fn_payload,101 : POKE FN_TX + fn_payload + 1,61
             POKE FN_TX + fn_payload + 2,edge_letters(edge_dir - 1) : POKE FN_TX + fn_payload + 3,38
@@ -4981,6 +4980,55 @@ END
 
     ASM DATA_RETURN:
 
+' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
+' page 4 through small unpaged calls that switch it in and back.
+    ASM ORG $7000:5
+p5_terrain_art: PROCEDURE
+    #ecard = #base_cards(ecell) : #ltile = #area_tiles(ecell)
+    IF #legacy_wolves = 0 AND #ecard = figure_words(2) AND #ltile <> NPC_TILE THEN #ecard = tile_words(#ltile)
+    #shadow = #ecard
+    IF #ltile = 1 OR #ltile = 4 OR #ltile = FISHING_TILE THEN
+        #shadow = 0
+    ELSEIF #ecard >= GRASS_CARD AND #ecard <= LAST_GRASS THEN
+        #shadow = 0
+    ELSEIF #shadow AND $0800 THEN
+        #shadow = (#shadow AND $EFF8) OR 1
+    END IF
+    #room_art(NEAR_DARK + ecell) = #shadow : #room_art(FAR_DARK + ecell) = #shadow
+    IF #quest_cards(ecell) THEN #ecard = #quest_cards(ecell)
+    IF (#ecard AND $0800) THEN
+        IF (#ecard AND $1007) = #ground_fg THEN #ecard = #ecard AND $EFF8
+    END IF
+    #room_art(ecell) = #ecard
+    RETURN
+END
+
+p5_reset_world: PROCEDURE
+    FOR hero = 0 TO 14
+        #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
+        #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
+    NEXT hero
+    FOR mob = 0 TO 7
+        IF mob OR keep_me = 0 THEN SPRITE mob,0
+        IF mob < 7 THEN #owner(mob) = ABSENT
+    NEXT mob
+    #light_row = 12
+    #roster_age = 0 : #peers_walking = 0
+    roster_size = 0 : was_full = 0 : local_ready = 0 : moving = 0 : gate_request = 0
+    #npc_request = 0 : #map_menu = 0 : #release_disc = 0 : #moth_loading = 0 : #loading = 0
+    #legacy_wolves = 0 : #combat = 0 : #wolf_count = 0 : #fenris = ABSENT : #shot = 0 : #sent_shot = 0
+    #body_count = 0 : #spot_count = 0 : #in_combat = 0
+    FOR #wi = 0 TO 27 : #wolf_spr(#wi) = 0 : #slide_t(#wi) = 0 : NEXT #wi
+    #fx_cell = ABSENT : #fx_hit = 0 : #bolt_pixels = 0 : #button_held = 1
+    #cast_frames = 0 : #hit_frames = 0 : #whoosh_frames = 0 : #howl_frames = 0 : #tink_frames = 0 : #hurt_frames = 0
+    #death_seen = ABSENT : #deaths_waiting = 0
+    #shore_cell = ABSENT : #fish_cell = ABSENT : #fish_message = 0 : #fish_feedback = 0 : #catch_pending = 0
+    SOUND 0,1,0 : SOUND 1,1,0 : SOUND 2,1,0
+    SOUND 4,9,$28
+    local_slot = 255
+    RETURN
+END
+
     ASM ORG $7000:4
 p4_read_map_keys: PROCEDURE
     ' Read the full keypad codes before interpreting their shared disc and side-button bits.
@@ -5010,7 +5058,8 @@ p4_spot_art: PROCEDURE
                 IF #sk = 99 THEN #ecard = (64 - 32) * 8 + 7
                 IF #sk = 72 THEN #ecard = (42 - 32) * 8 + 6
             END IF
-            IF #sk = 87 THEN #ecard = (figure_words(2) AND $EFF8) OR 2  ' a body is red
+            ' A wolf's body is red; on a road it is a sprite over the road.
+            IF #sk = 87 AND spot_spr(ei - 1) = 0 THEN #ecard = (figure_words(2) AND $EFF8) OR 2
             ' A woodcutter (GRAM 31): yellow, red for a moment when a wolf bites.
             IF #sk = 76 THEN #ecard = $0800 + 31 * 8 + 6
             IF #sk = 108 THEN #ecard = $0800 + 31 * 8 + 2
@@ -5166,8 +5215,8 @@ p4_draw_gauges: PROCEDURE  ' in page 4: no draw_cell, so it prints straight to t
     DEFINE 26,4,#gauge
     FOR #g = 0 TO 2
         IF #g = 2 THEN #fill = #xp_cells : #glyph = $0801 ELSE GOSUB p4_bar_px : #glyph = $1802 - #g
-        IF #g = 2 AND #fill = 0 THEN #fill = 1  ' a sliver of blue from the start
         IF #g < 2 AND #spirit THEN #fill = 0  ' a spirit has neither
+        IF #fill = 0 THEN #fill = 1  ' every bar keeps a sliver, even empty
         FOR #lx = 0 TO 2
             #ecard = 40 * 8 + #glyph : #lc = 0
             IF #lx = 0 THEN
@@ -5622,7 +5671,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.44"
+    ASM @@version: STRING "v0.2.45"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6789,10 +6838,6 @@ quest_picker: PROCEDURE
     IF #dialog_text(40) <> 32 THEN #npc_rows = 2
     IF #dialog_text(60) <> 32 THEN #npc_rows = 3
     #menu_release = 1 : idle_frames = 0
-    ASM CALL say_text
-    ASM DECLE $200 + 180, 2
-    ASM STRING "UP/DOWN: SELECT"
-    ASM DECLE 0
     IF #dialog_page OR #dialog_text(116) = 49 THEN
         ASM CALL say_text
         ASM DECLE $200 + 200, 2

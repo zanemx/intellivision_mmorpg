@@ -2904,7 +2904,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 if serial == 4:
                     self.assertIn(b"Hunt for Fenris 0/1", post("journal/0", token))
                     db.execute("UPDATE player_positions SET x=40 WHERE player_id=%s", (pid,))
-                db.execute("UPDATE characters SET attack_ready=0")
+                db.execute("UPDATE characters SET attack_ready=0, energy=100")  # each swing costs 5
                 x = 112 if serial <= 3 else 40
                 strike = f"play/9/{x}/32?fight=1&order=1&elite=1&h=TRACKR&d=1&s={serial}"
                 self.assertEqual(post(strike, token)[10:11], b"6")
@@ -2944,8 +2944,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post(poll + "&elite=1", fighter)[12:19], b"ODHIfD!")
             # Exercise a movement tick even when the 27 requests take less than half a second.
             db.execute("UPDATE forest_wolves SET next_step=extract(epoch from now()) WHERE area_id=9")
-            for serial in range(1, 28):
-                db.execute("UPDATE characters SET attack_ready=0 WHERE name='HUNT'")
+            for serial in range(1, 28):  # (energy topped up: each swing costs 5)
+                db.execute("UPDATE characters SET attack_ready=0, energy=100 WHERE name='HUNT'")
                 strike = f"play/9/40/32?fight=1&order=1&elite=1&h=HUNT&d=1&s={serial}"
                 reply = post(strike, fighter)
                 self.assertEqual(reply[10:12], b"60" if serial < 27 else b"61")

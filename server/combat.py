@@ -16,6 +16,7 @@ ENERGY_REST_MS = 5000  # counted as combat for energy after the hero's last atta
 COMBAT_ENERGY_PERCENT = 25  # energy comes back this fast in combat
 CASTER_MELEE = (1, 2)  # a caster out of energy strikes a touching enemy for 1-2
 SPELL_ENERGY = 10  # a skinnable wolf's body lies this long
+WARRIOR_ENERGY = 5  # a warrior's strike; special moves will cost more
 HERE = 9  # direction: act on the hero's own card (harvest a node or a body)
 DUMMY_HEALTH = 6
 DUMMY_RESPAWN_SECONDS = 15
@@ -556,9 +557,9 @@ class Forest:
                 target = pos[0] + dx, pos[1] + dy
                 if now >= fish_ready and target in self.water_sizes:
                     result = self.cast_line(cid, now, target)
-            elif direction and now >= ready and cls in CASTERS and en < SPELL_ENERGY:
-                # Too tired to cast: strike a touching enemy with the staff for
-                # 1-2, or say so at the lower left when nothing is in reach.
+            elif direction and now >= ready and en < (SPELL_ENERGY if cls in CASTERS else WARRIOR_ENERGY):
+                # Too tired to cast or swing properly: strike a touching enemy
+                # for 1-2, or say so at the lower left when nothing is in reach.
                 result = self.attack(pos, cid, 0, level, direction, now, damage=random.randint(*CASTER_MELEE))
                 if result < 6:
                     self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
@@ -566,9 +567,8 @@ class Forest:
                 ready = now + STEP
             elif direction and now >= ready:
                 self.healed = None
-                if cls in CASTERS:
-                    en -= SPELL_ENERGY
-                    self.db.execute("UPDATE characters SET energy=%s WHERE character_id=%s", (en, cid))
+                en -= SPELL_ENERGY if cls in CASTERS else WARRIOR_ENERGY
+                self.db.execute("UPDATE characters SET energy=%s WHERE character_id=%s", (en, cid))
                 result = self.attack(pos, cid, cls, level, direction, now, stance)
                 ready = now + STEP
                 if self.healed == cid:  # a holy bolt with no one else in line
