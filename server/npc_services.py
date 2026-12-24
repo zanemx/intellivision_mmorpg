@@ -62,13 +62,13 @@ def revive(db, npc, character_id: int, accept: bool, spirit: bool) -> str:
     """A spirit healer brings a spirit back to life here, leaving its body.
 
     For a hero who would rather not run back (to restock for the party, or
-    to go elsewhere). Revives at half health, as reaching the body does.
+    to go elsewhere). Revives at half health and energy, as reaching the body does.
     """
     if not spirit:
         return dialogue(npc.name, ["You still live,", "child. Go in", "peace."])
     if not accept:
         return dialogue(npc.name, ["Shall I return you", "to life here, far", "from your body?"], "Return to life")
-    db.execute("""UPDATE characters SET health = %s, corpse_area = NULL, corpse_x = NULL, corpse_y = NULL,
-                  corpse_touch_ms = NULL WHERE character_id = %s AND corpse_area IS NOT NULL""",
+    db.execute("""UPDATE characters SET health = %s, energy = 50, corpse_area = NULL, corpse_x = NULL,
+                  corpse_y = NULL, corpse_touch_ms = NULL WHERE character_id = %s AND corpse_area IS NOT NULL""",
                (REVIVE_HEALTH, character_id))
     return dialogue(npc.name, ["Rise, and walk in", "the light again."])

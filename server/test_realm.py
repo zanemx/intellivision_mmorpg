@@ -500,6 +500,8 @@ class RealmTest(unittest.TestCase):
                                         (pid,)).fetchone(), (88, 40, 6))
             spirit = "SELECT health,corpse_area,corpse_x,corpse_y FROM characters WHERE character_id=%s"
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
+            self.assertEqual(db.execute("SELECT energy FROM characters WHERE character_id=%s", (cid,)).fetchone(),
+                             (0,))  # a spirit has no energy either
             self.assertEqual(post("corpse", token), b"04040016")
             self.assertEqual(post("play/6", token)[7:8], b"5")  # A mage's spirit: class 2 + 3.
             self.assertEqual(wolf(), (6, None))
@@ -510,12 +512,16 @@ class RealmTest(unittest.TestCase):
                 self.assertTrue(poll().startswith(b"!000"))
             self.assertEqual(wolf(), (6, None))
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
-            # Standing on the body for three seconds revives the hero at half health.
+            # Touching the body revives the hero three seconds later, wherever it has
+            # walked by then, at half health and energy.
             self.assertTrue(post("play/4/40/16?fight=1", token).startswith(b"!000"))
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (0, 4, 40, 16))
+            self.assertTrue(post("play/4/48/16?fight=1", token).startswith(b"!000"))  # still counting
             db.execute("UPDATE characters SET corpse_touch_ms=corpse_touch_ms-3000 WHERE character_id=%s", (cid,))
-            self.assertTrue(post("play/4/40/16?fight=1", token).startswith(b"!050"))
+            self.assertTrue(post("play/4/48/16?fight=1", token).startswith(b"!050"))
             self.assertEqual(db.execute(spirit, (cid,)).fetchone(), (50, None, None, None))
+            self.assertEqual(db.execute("SELECT energy FROM characters WHERE character_id=%s", (cid,)).fetchone(),
+                             (50,))
             self.assertEqual(post("corpse", token), b"NONE")
 
     def test_wolf_overlap_and_recovery(self):
