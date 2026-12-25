@@ -8,6 +8,7 @@
 ' Build with tools/build_rom.py: arrays live in JLP RAM ($8040-$9BFF), so the
 ' ROM needs --jlp plus the mailbox-safe startup patch that script applies.
     DIM #credential(32), #origin(64)
+    DIM greet_done(6)  ' NPC cells that have greeted the hero in this room
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     ' Each remote has a ring of confirmed or inferred walkable card destinations.
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
@@ -923,13 +924,6 @@ path_card: PROCEDURE
     RETURN
 END
 
-' The world's music on channels A and B (effects use C), a step per six
-' frames, played from the main loop while in the world.
-music_frame: PROCEDURE
-    POKE $7FFF,$7A55 : GOSUB p5_music_frame : POKE $7FFF,$7A51
-    RETURN
-END
-
 reset_world: PROCEDURE
     POKE $7FFF,$7A55 : GOSUB p5_reset_world : POKE $7FFF,$7A51
     RETURN
@@ -1519,6 +1513,26 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+' Party vitals at the left: per other member its name in its party color and
+' under it its health and energy cards (party_gauges).
+apply_party: PROCEDURE
+    #party_new = (#party_n <> #next_party)
+    FOR #pk = 0 TO 25 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
+    NEXT #pk
+    IF #party_new = 0 THEN RETURN
+    FOR #pk = 0 TO 25 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
+    ' Give back the cells of a member who left, then draw who is there.
+    #pf = #party_n : #party_n = 0
+    IF #pf > #next_party THEN
+        FOR #pk = #next_party * 10 TO 19
+            ecell = party_at(#pk) : GOSUB draw_cell
+        NEXT #pk
+    END IF
+    #party_n = #next_party : GOSUB draw_party
+    RETURN
+END
+
 
 draw_party: PROCEDURE
     ' Per member two rows at the left: the name, then its health and energy bars.
@@ -3937,9 +3951,13 @@ game_menu: PROCEDURE
     ASM DECLE $200 + 81, 7
     ASM STRING "CHARACTER SELECT"
     ASM DECLE 0
+game_menu_music:
+    ' MUSIC: ON or OFF (the lower side buttons switch it too).
+    PRINT AT 101,"MUSIC: "
+    IF music_off THEN PRINT AT 108,"OFF" ELSE PRINT AT 108,"ON "
 game_menu_draw:
     ' The picked row is yellow with the marker, the other white.
-    FOR #pk = 40 TO 96
+    FOR #pk = 40 TO 116
         #pr = PEEK($200 + #pk) AND $FFF8
         IF #pk / 20 = #menu_pick + 2 THEN #pr = #pr + 6 ELSE #pr = #pr + 7
         IF #pk % 20 = 0 THEN #pr = 0
@@ -3949,9 +3967,10 @@ game_menu_draw:
 game_menu_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #menu_pick = 0 : RETURN
+    IF input_code = IN_BUTTON AND #menu_pick = 3 THEN music_off = 1 - music_off : GOTO game_menu_music
     IF input_code = IN_BUTTON THEN RETURN
     IF input_code = IN_UP AND #menu_pick > 0 THEN #menu_pick = #menu_pick - 1 : GOTO game_menu_draw
-    IF input_code = IN_DOWN AND #menu_pick < 2 THEN #menu_pick = #menu_pick + 1 : GOTO game_menu_draw
+    IF input_code = IN_DOWN AND #menu_pick < 3 THEN #menu_pick = #menu_pick + 1 : GOTO game_menu_draw
     GOTO game_menu_wait
 END
 
@@ -4945,25 +4964,6 @@ fishing_frame: PROCEDURE
 END
 
 
-' Party vitals at the left: per other member its name in its party color and
-' under it its health and energy cards (party_gauges).
-apply_party: PROCEDURE
-    #party_new = (#party_n <> #next_party)
-    FOR #pk = 0 TO 25 : IF #pv(#pk) <> #next_pv(#pk) THEN #party_new = 1
-    NEXT #pk
-    IF #party_new = 0 THEN RETURN
-    FOR #pk = 0 TO 25 : #pv(#pk) = #next_pv(#pk) : NEXT #pk
-    ' Give back the cells of a member who left, then draw who is there.
-    #pf = #party_n : #party_n = 0
-    IF #pf > #next_party THEN
-        FOR #pk = #next_party * 10 TO 19
-            ecell = party_at(#pk) : GOSUB draw_cell
-        NEXT #pk
-    END IF
-    #party_n = #next_party : GOSUB draw_party
-    RETURN
-END
-
 ' Map cells of the party vitals, per member the six name letters (row 0 or
 ' 2) and under them its health and energy bars, two cards each.
 party_at:
@@ -5132,7 +5132,6 @@ p5_greet_frame: PROCEDURE
         POKE $0081,$0400
         IF PEEK($0081) AND $4000 THEN voice_state = 2 ELSE voice_state = 1
     END IF
-    IF voice_state <> 1 THEN RETURN
     IF #voice_at THEN GOSUB p5_voice_feed : RETURN
     v_last = FRAME
     #gcell = me_row * 20 + me_col
@@ -5143,18 +5142,34 @@ p5_greet_frame: PROCEDURE
     IF me_col > 0 THEN IF #area_tiles(#gcell - 1) = NPC_TILE THEN #gnpc = #gcell - 1
     IF me_row < 10 THEN IF #area_tiles(#gcell + 20) = NPC_TILE THEN #gnpc = #gcell + 20
     IF me_row > 0 THEN IF #area_tiles(#gcell - 20) = NPC_TILE THEN #gnpc = #gcell - 20
-    IF #gnpc = ABSENT OR #gnpc = #greet_npc THEN RETURN
-    #greet_npc = #gnpc
-    #voice_at = greet_start(#gnpc % 5) + 1
+    IF #gnpc = ABSENT THEN RETURN
+    ' Each NPC greets once per visit to the room (greet_done, cleared in
+    ' reset_world when the room changes), so a quest screen or stepping
+    ' away and back doesn't repeat it.
+    FOR greet_i = 0 TO 5
+        IF greet_done(greet_i) = #gnpc THEN RETURN
+    NEXT greet_i
+    greet_done(greet_next) = #gnpc : greet_next = greet_next + 1 : IF greet_next >= 6 THEN greet_next = 0
+    greet_i = #gnpc % 5
+    FOR #gcell = 0 TO 19 : #notice_text(#gcell) = greet_words(greet_i * 20 + #gcell) : NEXT #gcell
+    greet_say = 1
+    IF voice_state = 1 THEN #voice_at = greet_start(greet_i) + 1
     RETURN
 END
 
-' NPC greetings for the Intellivoice. HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY EL PA3 TT2 RR2 AE AE VV EL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+' NPC greetings for the Intellivoice. HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY LL PA3 TT2 RR1 AE AE VV AX LL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+' Each greeting's words for the messages, 20 characters each.
+greet_words:
+    DATA 34,72,69,76,76,79,32,84,72,69,82,69,33,34,32,32,32,32,32,32  ' HELLO THERE!
+    DATA 34,87,69,76,76,32,77,69,84,33,34,32,32,32,32,32,32,32,32,32  ' WELL MET!
+    DATA 34,71,82,69,69,84,73,78,71,83,33,34,32,32,32,32,32,32,32,32  ' GREETINGS!
+    DATA 34,72,65,73,76,44,32,84,82,65,86,69,76,69,82,33,34,32,32,32  ' HAIL, TRAVELER!
+    DATA 34,87,69,76,67,79,77,69,33,34,32,32,32,32,32,32,32,32,32,32  ' WELCOME!
 ' greet_sounds lists entries of greet_allo, 255 ends a greeting.
 greet_start:
-    DATA 0,10,22,33,47
+    DATA 0,10,22,33,48
 greet_sounds:
-    DATA 0,1,2,3,4,5,1,6,7,255,8,1,1,2,9,10,1,1,9,11,7,255,12,13,14,14,9,11,15,16,17,7,255,0,18,18,19,4,11,20,21,21,22,19,23,7,255,8,1,1,19,9,24,25,25,10,7,255
+    DATA 0,1,2,3,4,5,1,6,7,255,8,1,1,2,9,10,1,1,9,11,7,255,12,13,14,14,9,11,15,16,17,7,255,0,18,18,2,4,11,13,19,19,20,21,2,22,7,255,8,1,1,23,9,24,21,21,10,7,255
 ' The allophones' speech data, fed to the Intellivoice's FIFO; each starts
 ' with its length. Copied from IntyBASIC's library (SP0256-AL2 set):
 ' The allophone data below was extracted from the SP0256-AL2 ROM image.
@@ -5167,8 +5182,8 @@ greet_sounds:
 greet_allo:
     ASM DECLE al_HH1,al_EH,al_LL,al_OW,al_PA3,al_DH1,al_XR2,al_PA4
     ASM DECLE al_WW,al_PA2,al_MM,al_TT2,al_GG1,al_RR1,al_IY,al_IH
-    ASM DECLE al_NG1,al_ZZ,al_EY,al_EL,al_RR2,al_AE1,al_VV,al_ER1
-    ASM DECLE al_KK1,al_AX
+    ASM DECLE al_NG1,al_ZZ,al_EY,al_AE1,al_VV,al_AX,al_ER1,al_EL
+    ASM DECLE al_KK1
     ASM al_HH1: DECLE 20
     ASM DECLE $0218,$01C9,$0000,$0095,$0127,$0060,$01D6,$0213
     ASM DECLE $0002,$01AE,$033E,$01A0,$03C4,$0122,$0001,$0218
@@ -5244,16 +5259,6 @@ greet_allo:
     ASM DECLE $01CA,$03A9,$00C1,$02D7,$015B,$01D4,$03CE,$02FF
     ASM DECLE $00EA,$03E7,$0041,$0277,$025B,$0355,$03C9,$0103
     ASM DECLE $02EA,$03E4,$003F,$0000
-    ASM al_EL: DECLE 28
-    ASM DECLE $0118,$038D,$016E,$011C,$008B,$03D2,$030F,$0262
-    ASM DECLE $006C,$019D,$01CC,$022B,$0170,$0078,$03FE,$0018
-    ASM DECLE $0183,$03A3,$010D,$016E,$012E,$00C6,$00C3,$0300
-    ASM DECLE $0060,$000D,$0005,$0000
-    ASM al_RR2: DECLE 25
-    ASM DECLE $0218,$03CC,$016C,$030C,$02C8,$0393,$02CD,$025E
-    ASM DECLE $008A,$019D,$01AC,$02CB,$00BE,$0046,$017E,$01C2
-    ASM DECLE $0174,$00A1,$01E5,$00E0,$010E,$0007,$0313,$0017
-    ASM DECLE $0000
     ASM al_AE1: DECLE 11
     ASM DECLE $0118,$038E,$016E,$01FC,$0149,$0043,$026F,$036E
     ASM DECLE $01CC,$0005,$0000
@@ -5262,6 +5267,9 @@ greet_allo:
     ASM DECLE $0108,$01B5,$01BE,$028B,$0160,$00AA,$03E4,$0106
     ASM DECLE $00EB,$02DE,$014C,$016E,$00F6,$0107,$00D2,$00CD
     ASM DECLE $0296,$00E4,$0006,$0000
+    ASM al_AX: DECLE 11
+    ASM DECLE $0218,$02CD,$016F,$02F5,$0386,$00C2,$00CD,$0094
+    ASM DECLE $010C,$0005,$0000
     ASM al_ER1: DECLE 64
     ASM DECLE $0118,$034C,$016E,$001C,$0089,$01C3,$034E,$03E6
     ASM DECLE $00AB,$0095,$0001,$0000,$03FC,$0381,$0000,$0188
@@ -5271,12 +5279,14 @@ greet_allo:
     ASM DECLE $0014,$01EA,$0264,$0000,$0002,$0048,$01EC,$02F1
     ASM DECLE $03CC,$016D,$021E,$0048,$00C2,$034E,$036A,$000D
     ASM DECLE $008D,$000B,$0200,$0047,$0022,$03A8,$0000,$0000
+    ASM al_EL: DECLE 28
+    ASM DECLE $0118,$038D,$016E,$011C,$008B,$03D2,$030F,$0262
+    ASM DECLE $006C,$019D,$01CC,$022B,$0170,$0078,$03FE,$0018
+    ASM DECLE $0183,$03A3,$010D,$016E,$012E,$00C6,$00C3,$0300
+    ASM DECLE $0060,$000D,$0005,$0000
     ASM al_KK1: DECLE 15
     ASM DECLE $00F4,$00C6,$00D2,$0000,$023A,$03E0,$02D1,$02E5
     ASM DECLE $0184,$0200,$0041,$0210,$0188,$00C5,$0000
-    ASM al_AX: DECLE 11
-    ASM DECLE $0218,$02CD,$016F,$02F5,$0386,$00C2,$00CD,$0094
-    ASM DECLE $010C,$0005,$0000
 
 p5_music_frame: PROCEDURE
     IF in_world = 0 THEN
@@ -5381,7 +5391,11 @@ p5_terrain_art: PROCEDURE
 END
 
 p5_reset_world: PROCEDURE
-    #greet_npc = ABSENT : #greet_seen = ABSENT
+    #greet_seen = ABSENT
+    IF area_id <> greet_area THEN
+        greet_area = area_id
+        FOR greet_i = 0 TO 5 : greet_done(greet_i) = 255 : NEXT greet_i
+    END IF
     FOR hero = 0 TO 14
         #room_xy(hero) = ABSENT : #shown(hero) = ABSENT
         #feet(hero) = ABSENT : #depth(hero) = 0 : #peer_mob(hero) = 0
@@ -6049,7 +6063,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.54"
+    ASM @@version: STRING "v0.2.55"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6975,6 +6989,15 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+' Once a frame in the world: the music button, the moth's wings and the
+' NPC greetings (page 5). A greeting's words go in the messages here, since
+' page-5 code can't draw.
+music_frame: PROCEDURE
+    POKE $7FFF,$7A55 : GOSUB p5_music_frame : POKE $7FFF,$7A51
+    IF greet_say THEN greet_say = 0 : #notice_color = 7 : GOSUB push_notice
+    RETURN
+END
+
 find_detour: PROCEDURE
     POKE $7FFF,$7A55 : GOSUB p5_find_detour : POKE $7FFF,$7A51
     RETURN
