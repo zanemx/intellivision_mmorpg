@@ -2284,8 +2284,10 @@ sale_dialog: PROCEDURE
         END IF
     NEXT cell
     IF text_pos = 50 THEN RETURN
-    IF #sale_mode = SALE_STACK THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: AMOUNT"
-    IF #sale_mode = SALE_CLASSIC THEN PRINT AT 180 COLOR 2,"LEFT/RIGHT: ONE/ALL"
+    IF #sale_mode <> SALE_SINGLE THEN
+        PRINT AT 180 COLOR 2,"SELL 1: FIRE"
+        PRINT AT 200 COLOR 2,"SELL ALL: ENTER"
+    END IF
 sale_one:
     FOR cell = 0 TO 17 : #sale_digits(cell) = 48 : NEXT cell
     #sale_digits(18) = 49
@@ -2301,10 +2303,19 @@ sale_draw:
     GOSUB sale_line
     #sale_quote_len = 0
     GOSUB sale_payout
+    ' A side button sells one, ENTER sells them all: the amount is set and
+    ' shown first, then sold as if chosen (sale_go).
+    IF sale_go THEN sale_go = 0 : GOTO sale_sell
 sale_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN RETURN
+    IF input_code = IN_BUTTON AND #sale_mode <> SALE_SINGLE THEN
+        sale_go = 1
+        IF #enter_down THEN GOTO sale_all
+        GOTO sale_one
+    END IF
     IF input_code = IN_BUTTON THEN
+sale_sell:
         IF #sale_quote_len = 0 THEN GOTO sale_wait
         IF #sale_mode = SALE_SINGLE THEN #sale_action = ACCEPT_QUEST : RETURN
         IF #sale_mode = SALE_CLASSIC THEN
@@ -3339,6 +3350,14 @@ END
 
     ASM ORG $D000
 
+door_restore: PROCEDURE
+    #box_up = 0
+    FOR #di = 0 TO #box_len : IF #di < 20 THEN POKE $02DC + #di,#door_save(#di)
+    NEXT #di
+    RETURN
+END
+
+
 ' Sprite 0: x = 72 + 3 * sway (double width), y = 48 + bob (4x tall), and the
 ' wing frame flips every 4 frames.
 loading_moth: PROCEDURE
@@ -3889,6 +3908,7 @@ sound_frame: PROCEDURE
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
     END IF
+    IF #jingle THEN GOSUB jingle_frame
     RETURN
 END
 read_sheet: PROCEDURE
@@ -4224,14 +4244,17 @@ fetch_dialog:
     IF dialog_join AND (#dialog_kind = 65 OR #dialog_kind = 77) THEN dialog_join = 3 ELSE dialog_join = 0 : CLS
     #dialog_pick = 0
     IF request_kind = TALK_NPC AND #npc_query >= 2 THEN
-        POKE $7FFF,$7A52
+        POKE $7FFF,$7A52 : page_two = 1
         GOSUB sale_dialog
-        POKE $7FFF,$7A51
+        POKE $7FFF,$7A51 : page_two = 0
         IF reload_area OR #sale_action = IN_CLOSE_MENU THEN RETURN
         IF #sale_action THEN
             #sale_pending = 1 : request_kind = #sale_action : GOTO fetch_dialog
         END IF
+
     END IF
+    ' The coins of a completed sale.
+    IF request_kind = ACCEPT_QUEST AND #sale_pending AND #dialog_kind = 65 THEN GOSUB coin_jingle
     IF #dialog_kind = 67 THEN
         GOSUB quest_picker
         IF #npc_query = 0 OR reload_area THEN RETURN
@@ -4303,13 +4326,16 @@ modal_input: PROCEDURE
     END IF
     idle_frames = idle_frames + 1
     IF idle_frames >= 100 THEN
-        ' Keep presence alive without drawing a roster over the dialogue.
+        ' Keep presence alive without drawing a roster over the dialogue. The
+        ' sale screen runs in page 2; the network code needs page 1 in.
         request_kind = POLL_ROOM
+        IF page_two THEN POKE $7FFF,$7A51
         GOSUB api_post
         IF fn_ok THEN
             GOSUB check_reload
             GOSUB api_close
         END IF
+        IF page_two THEN POKE $7FFF,$7A52
         idle_frames = 0
     END IF
     RETURN
@@ -4695,13 +4721,6 @@ fuji_answer:
 END
 
 ' ---- Data ------------------------------------------------------------------
-
-door_restore: PROCEDURE
-    #box_up = 0
-    FOR #di = 0 TO #box_len : IF #di < 20 THEN POKE $02DC + #di,#door_save(#di)
-    NEXT #di
-    RETURN
-END
 
 ' The character sheet borrows these patterns. The inn front uses the
 ' dummy (23), float and fish (36-38), three road caps (44-46) and broken
@@ -6057,7 +6076,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.56"
+    ASM @@version: STRING "v0.2.57"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6983,6 +7002,26 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+' Short jingles on channel C (#jingle: 1 the coins of a sale, 2 loot),
+' a frame at a time: from sound_frame in the world, or in a WAIT loop.
+jingle_frame: PROCEDURE
+    #jingle_t = #jingle_t + 1
+    IF #jingle_t > 12 THEN #jingle = 0 : #jingle_t = 0 : SOUND 2,1,0 : RETURN
+    #jw = jingle_notes((#jingle - 1) * 12 + #jingle_t - 1)
+    SOUND 2,#jw / 16,#jw AND 15
+    RETURN
+END
+
+coin_jingle: PROCEDURE
+    #jingle = 1 : #jingle_t = 0 : #sale_pending = 0
+    WHILE #jingle : WAIT : GOSUB jingle_frame : WEND
+    RETURN
+END
+
+jingle_notes:
+    DATA 1148,1146,1144,781,780,779,778,777,776,774,772,770  ' cha-ching
+    DATA 1706,1705,1704,1355,1354,1353,1148,1147,1145,1143,1141,1139  ' a rising C, E, G
+
 
 ' A short rising blip. The old room stays on screen and is saved for the push
 ' into the next one; the moth only shows if loading is slow (door_slow),
@@ -7559,6 +7598,8 @@ fetch_discovery: PROCEDURE
     IF #new_notice AND (PEEK(FN_RX+13) AND 255) <> 32 AND disc_quiet = 0 THEN
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
+        ' Loot ("+5C", "+WOLF PELT") jingles as it lands in the bag.
+        IF #notice_text(0) = 43 THEN #jingle = 2 : #jingle_t = 0
         #notice_color = 7 : GOSUB push_notice
         #quest_tick = 8
     END IF
