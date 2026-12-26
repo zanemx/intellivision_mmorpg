@@ -4219,7 +4219,9 @@ fetch_dialog:
     ' A lost confirmation may already have moved us. Read the saved area.
     IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
     SPRITE 0,0
-    CLS
+    ' A page joined to the one above (dialog_join) keeps the screen; any
+    ' other reply starts a clean one.
+    IF dialog_join AND (#dialog_kind = 65 OR #dialog_kind = 77) THEN dialog_join = 3 ELSE dialog_join = 0 : CLS
     #dialog_pick = 0
     IF request_kind = TALK_NPC AND #npc_query >= 2 THEN
         POKE $7FFF,$7A52
@@ -4239,11 +4241,19 @@ fetch_dialog:
     IF #dialog_kind = 79 OR #dialog_kind = 65 OR #dialog_kind = 77 THEN
         FOR cell = 0 TO 79
             text_pos = cell
-            IF cell >= 20 THEN text_pos = cell + 40
+            IF cell >= 20 THEN text_pos = cell + 40 + dialog_join * 20
             key_char = #dialog_text(cell) : text_color = 7
             IF cell < 20 THEN text_color = 6
-            GOSUB print_char
+            IF cell >= 20 OR dialog_join = 0 THEN GOSUB print_char
         NEXT cell
+        ' A page that ends in a blank line (a quest's finishing words, padded
+        ' before the reward) is joined by the next page below it on the same
+        ' screen, so the reward shows under the words. A next page that
+        ' offers choices gets its own screen.
+        IF #dialog_kind = 77 AND dialog_join = 0 AND #dialog_text(60) = 32 AND #dialog_text(79) = 32 THEN
+            dialog_join = 1 : #dialog_page = #dialog_page + 1 : GOTO fetch_dialog
+        END IF
+        dialog_join = 0
         IF #dialog_kind = 79 THEN
             picked = 0 : GOSUB draw_choices
         ELSEIF #dialog_kind = 77 THEN
@@ -4690,26 +4700,6 @@ door_restore: PROCEDURE
     #box_up = 0
     FOR #di = 0 TO #box_len : IF #di < 20 THEN POKE $02DC + #di,#door_save(#di)
     NEXT #di
-    RETURN
-END
-
-' A short rising blip. The old room stays on screen and is saved for the push
-' into the next one; the moth only shows if loading is slow (door_slow),
-' flying over the old room.
-start_door: PROCEDURE
-    GOSUB door_restore
-    FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 2,#di * 16 + 60,#di : NEXT #di
-    SOUND 2,1,0
-    GOSUB reset_world
-    ' The old room goes black at once; the next one slides in over it.
-    FOR #di = 0 TO 219 : #old_map(#di) = 0 : POKE $214 + #di,0 : NEXT #di
-    ' The next room comes in from the gate's side: north from the top.
-    #push_dir = IN_UP
-    IF gate_row = 10 OR (area_id = COPPER_BELL AND gate_row = 9) THEN #push_dir = IN_DOWN
-    IF gate_col = 0 THEN #push_dir = IN_LEFT
-    IF gate_col = 19 THEN #push_dir = IN_RIGHT
-    IF edge_dir THEN #push_dir = edge_dir
-    #door_pending = 1 : #push_wait = 0
     RETURN
 END
 
@@ -5478,7 +5468,11 @@ p4_walk_out: PROCEDURE  ' moves sprite 0 only (#ecard, #face_flip from place_me_
     END IF
     FOR #di = 1 TO #lc
         WAIT
-        SPRITE 0,$0208 + me_x + #lx * #di,$0108 + me_y + 8 + #ly * #di + #face_flip,#ecard
+        ' Going north, the hero vanishes as it reaches the status row rather
+        ' than walking over the bars.
+        #ly2 = $0110 + me_y + #ly * #di
+        IF #ly2 < $0118 THEN SPRITE 0,0,0,0 : RETURN
+        SPRITE 0,$0208 + me_x + #lx * #di,#ly2 + #face_flip,#ecard
     NEXT #di
     RETURN
 END
@@ -6063,7 +6057,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.55"
+    ASM @@version: STRING "v0.2.56"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6232,7 +6226,7 @@ slot_wait:
     IF #slot_cmd = 0 THEN GOTO slot_wait
     IF #slot_confirm THEN
         IF #slot_cmd = SLOT_CLEAR THEN #slot_confirm = 0 : GOSUB draw_slot_help
-        IF #slot_cmd = SLOT_ENTER THEN GOTO delete_slot
+        IF #slot_cmd = SLOT_ENTER OR #slot_cmd = SLOT_BUTTON THEN GOTO delete_slot
         GOTO slot_wait
     END IF
     IF #slot_cmd <= 3 THEN #slot_pick = #slot_cmd - 1 : GOTO slot_draw
@@ -6989,6 +6983,27 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
+
+' A short rising blip. The old room stays on screen and is saved for the push
+' into the next one; the moth only shows if loading is slow (door_slow),
+' flying over the old room.
+start_door: PROCEDURE
+    GOSUB door_restore
+    FOR #di = 12 TO 1 STEP -1 : WAIT : SOUND 2,#di * 16 + 60,#di : NEXT #di
+    SOUND 2,1,0
+    GOSUB reset_world
+    ' The old room goes black at once; the next one slides in over it.
+    FOR #di = 0 TO 219 : #old_map(#di) = 0 : POKE $214 + #di,0 : NEXT #di
+    ' The next room comes in from the gate's side: north from the top.
+    #push_dir = IN_UP
+    IF gate_row = 10 OR (area_id = COPPER_BELL AND gate_row = 9) THEN #push_dir = IN_DOWN
+    IF gate_col = 0 THEN #push_dir = IN_LEFT
+    IF gate_col = 19 THEN #push_dir = IN_RIGHT
+    IF edge_dir THEN #push_dir = edge_dir
+    #door_pending = 1 : #push_wait = 0
+    RETURN
+END
+
 ' Once a frame in the world: the music button, the moth's wings and the
 ' NPC greetings (page 5). A greeting's words go in the messages here, since
 ' page-5 code can't draw.
