@@ -376,7 +376,7 @@ service selection before moving the hero to the inn's `home` spawn or the
 nearest free card. Travel costs no coin.
 
 A successful teleport sets the hero's `home_ready_at` to the server time
-plus 20 minutes in the same transaction as the move. Both preview and
+plus 10 minutes in the same transaction as the move. Both preview and
 confirmation check this deadline. While it is active, an `A` dialogue shows
 the time remaining in minutes and seconds, rounded up to the next second.
 The timer runs while offline and survives changing chapters or inns.

@@ -109,8 +109,8 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.60): about 20 words at $5000, 190 at $A000 (after the DATA_RETURN
-  data), 660 at $C040, 13 at $D000, 54 at $F000, 89 in page 1, 940 in page 2,
+  now (v0.2.61): about 1 word at $5000, 170 at $A000 (after the DATA_RETURN
+  data), 410 at $C040, 100 at $D000, 54 at $F000, 89 in page 1, 940 in page 2,
   250 in page 3, 230 in page 4, 1,400 in page 5 and 2,680 in page 6. JLP RAM has
   about 8 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
@@ -151,7 +151,7 @@ Text color tells players what it is. Follow this on every screen:
   variables. It owns PSG channels A and B at half volume; sound effects use
   channel C (noise on C, mixer $1C while noise plays, $38 otherwise). The
   interrupt also plays the short jingles (`#jingle`: 1 a sale's coins, 2 loot,
-  3 a quest accepted, 4 a quest done; data at $C040) and ends a side button's
+  3 a quest accepted, 4 a quest done, 5 the trip Home; data at $C040) and ends a side button's
   tick (`m_fx`).
   Page 6 (`ASM ORG $7000:6`, $7A56) holds the server-composed screen viewer
   (stats, party, bag, talents: `p6_screen_view`, its art loader and
