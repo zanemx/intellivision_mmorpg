@@ -109,9 +109,13 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.17): about 230 words at $5000, 300 at $A000 (after the DATA_RETURN data), 13
-  at $C040, 80 at $D000, 95 at $F000 and 66 in page 1. JLP RAM has about 12 words
-  left: check the last `var_`/`array_` address in the listing stays below $9C00. New world code can go at
+  now (v0.2.58): about 30 words at $5000, 180 at $A000 (after the DATA_RETURN
+  data), 670 at $C040, 13 at $D000, 54 at $F000, 120 in page 1, 940 in page 2,
+  250 in page 3, 210 in page 4, 1,400 in page 5 and 2,680 in page 6. JLP RAM has
+  about 8 words left: check that the last `var_`/`array_` address plus its size
+  (RMB) stays at or below $9C00. An array that runs past it overwrites the
+  FujiNet mailbox and the title shows FUJINET OFFLINE. Prefer 8-bit variables
+  and arrays (scratch RAM) for new small state. New world code can go at
   $5000 or in page 1; new pre-game screens in page 3; anything else in its own
   page of the $7000 window. Page 1 (`ASM ORG $7000:1`; quick chat, parties and
   the server-composed screen viewer) is switched in at startup by writing $7A51 to
@@ -145,7 +149,20 @@ Text color tells players what it is. Follow this on every screen:
   by `ON FRAME GOSUB` when the title starts) so its tempo never depends on the
   main loop; it and the song data live unpaged at $C040 and use only their own
   variables. It owns PSG channels A and B at half volume; sound effects use
-  channel C (noise on C, mixer $1C while noise plays, $38 otherwise).
+  channel C (noise on C, mixer $1C while noise plays, $38 otherwise). The
+  interrupt also plays the short jingles (`#jingle`: 1 a sale's coins, 2 loot,
+  3 a quest accepted, 4 a quest done; data at $C040) and ends a side button's
+  tick (`m_fx`).
+  Page 6 (`ASM ORG $7000:6`, $7A56) holds the server-composed screen viewer
+  (stats, party, bag, talents: `p6_screen_view`, its art loader and
+  `p6_blank_to`). It is entered only through `screen_view` ($C040), which
+  writes $7A56 and sets `page_now = 6`; the viewer runs with `in_world` 0 and
+  may call unpaged procedures only. The sale screen in page 2 sets
+  `page_now = 2` the same way. `api_post` (a small wrapper at $C040 around
+  `api_post_raw`) switches page 1 in for every network call and back to
+  `page_now` afterwards, because the request builders' trampolines return to
+  page 1; `read_map_keys` also returns to `page_now`. Any other trampoline
+  returns to page 1, so code in pages 2 and 6 must not call one.
   Keep `DEFINE` source data unpaged (or in page 1 followed at once by
   `WAIT`): the interrupt copies it at vertical blank, possibly while page 4
   or 5 is switched in.

@@ -9,6 +9,7 @@
 ' ROM needs --jlp plus the mailbox-safe startup patch that script applies.
     DIM #credential(32), #origin(64)
     DIM greet_done(6)  ' NPC cells that have greeted the hero in this room
+    DIM sale_back(12)  ' the choice that opened a SELL list (sale_dialog)
     DIM #room_xy(15), #next_xy(15), #hero_class(15), #next_class(15), #shown(15)
     ' Each remote has a ring of confirmed or inferred walkable card destinations.
     DIM #route(240), #head(15), #depth(15), #tail_cell(15), #feet(15)
@@ -39,7 +40,7 @@
     DIM #light_field(332), #top_field(20), #light_writes(440)
     DIM #door_save(21)  ' a corner box saves at most 21 cards
     DIM #ls_cell(2), #ls_r(2), #ptorch(3), #tmx(7), #tmy(7)  ' party torches lighting this room (page 4)
-    DIM #pad_q(2), #corpse_d(8)
+    DIM #pad_q(4), #corpse_d(8)  ' #pad_q: quiet frames, then the last raw reading, per controller
     DIM #old_map(220), #new_map(220), #mix_map(220)
     DIM #area_tiles(220), #base_cards(220), #pending_pairs(110)
     DIM #dialog_text(120), #menu_text(128), #entry_handle(10)
@@ -858,10 +859,6 @@ grave_card: PROCEDURE
     RETURN
 END
 
-screen_art: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_screen_art : POKE $7FFF,$7A51
-    RETURN
-END
 
 ' Touching its body starts the count: 3, 2, 1 in the middle of the room
 ' while the spirit goes where it likes. The realm raises it three seconds
@@ -881,10 +878,6 @@ rise_frame: PROCEDURE
 END
 
 ' Blank the screen from text_pos up to #qi and continue there.
-blank_to: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_blank_to : POKE $7FFF,$7A51
-    RETURN
-END
 
 ' Through an open gate or edge, the hero walks on to the gate's card and,
 ' at the room's edge, on off the screen before the next room slides in.
@@ -1087,7 +1080,9 @@ terrain_art: PROCEDURE
 END
 
 read_map_keys: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_read_map_keys : POKE $7FFF,$7A51
+    ' Back to page 1, or to the page that called (the viewer, a sale).
+    POKE $7FFF,$7A54 : GOSUB p4_read_map_keys
+    IF page_now THEN POKE $7FFF,$7A50 + page_now ELSE POKE $7FFF,$7A51
     RETURN
 END
 
@@ -1513,6 +1508,156 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+
+step_peer: PROCEDURE
+    IF #lead(rh) THEN #lead(rh) = #lead(rh) - 1 : RETURN
+    ra = #peer_mob(rh)
+    IF #stride(rh) = 0 THEN
+        #direction(rh) = #route(rh * 16 + #head(rh)) - #feet(rh)
+        IF ra AND #wanted(rh) = 0 THEN
+            SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0 : ra = 0
+            #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
+        END IF
+        IF ra = 0 AND #wanted(rh) THEN
+            ' Only party members glide as sprites; others hop card to card.
+            IF #party_ink(rh) = 0 THEN GOTO peer_advance
+            FOR ea = 1 TO 2
+                IF #owner(ea) = ABSENT THEN ra = ea : GOTO peer_claim
+            NEXT ea
+            GOTO peer_advance
+peer_claim:
+            #owner(ra) = rh : #peer_mob(rh) = ra
+            ' STIC latches MOB registers at VBlank. Stage it over the standing
+            ' card for one frame before exposing the terrain underneath.
+            eh = rh : GOSUB hero_card
+            SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
+            RETURN
+        END IF
+    END IF
+peer_advance:
+    ' Match local walking unless a deep queue needs to catch up.
+    #pixels = 1
+    IF #depth(rh) > 5 THEN
+        IF #stride(rh) < 7 THEN #pixels = 2  ' Always land exactly on corners.
+    ELSEIF walk_tick = 0 THEN
+        RETURN
+    END IF
+    IF ra AND #shown(rh) <> ABSENT THEN
+        #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
+    END IF
+    IF #direction(rh) = 1 THEN
+        #px(rh) = #px(rh) + #pixels : #pflip(rh) = FLIP
+    ELSEIF #direction(rh) = -1 THEN
+        #px(rh) = #px(rh) - #pixels : #pflip(rh) = 0
+    ELSEIF #direction(rh) = 20 THEN
+        #py(rh) = #py(rh) + #pixels
+    ELSE
+        #py(rh) = #py(rh) - #pixels
+    END IF
+    #stride(rh) = #stride(rh) + #pixels
+    IF #stride(rh) = 8 THEN
+        #stride(rh) = 0 : #old_cell = #feet(rh) : #feet(rh) = #old_cell + #direction(rh)
+        #head(rh) = (#head(rh) + 1) AND 15 : #depth(rh) = #depth(rh) - 1
+        IF ra = 0 THEN
+            #shown(rh) = #feet(rh) : ecell = #old_cell : GOSUB draw_cell
+            ecell = #feet(rh) : GOSUB draw_cell
+        END IF
+        IF #depth(rh) = 0 THEN
+            IF #area_tiles(#feet(rh)) = 1 THEN
+                GOSUB peer_road
+            ELSEIF ra THEN
+                SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
+                #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
+            END IF
+            #peers_walking = #peers_walking - 1
+            IF #peers_walking >= 6 THEN GOSUB choose_peer_sprites
+            RETURN
+        END IF
+    END IF
+    IF ra THEN
+        eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
+        SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
+    END IF
+    RETURN
+END
+
+
+' Work backwards from the observed destination so trail can be appended atomically.
+' Prefer a straight run or one turn, continuing the previous axis out of the tail.
+queue_route: PROCEDURE
+    #start_cell = #tail_cell(rh)
+    #sx = #start_cell % 20 : #sy = #start_cell / 20
+    #gx = #new_cell % 20 : #gy = #new_cell / 20
+    IF ABS(#gx - #sx) + ABS(#gy - #sy) > MAX_TRAIL THEN GOTO peer_warp
+    #vertical_first = 1
+    IF #arrival_dir(rh) = 20 OR #arrival_dir(rh) = -20 THEN #vertical_first = 0
+    ' When the endpoint reverses the old heading, turn onto the other axis first.
+    IF (#arrival_dir(rh) = 1 AND #gx < #sx) OR (#arrival_dir(rh) = -1 AND #gx > #sx) THEN #vertical_first = 0
+    IF (#arrival_dir(rh) = 20 AND #gy < #sy) OR (#arrival_dir(rh) = -20 AND #gy > #sy) THEN #vertical_first = 1
+    GOSUB try_corner
+    IF #length = 0 THEN
+        #vertical_first = 1 - #vertical_first : GOSUB try_corner
+        IF #length = 0 THEN GOSUB find_detour
+    END IF
+    IF #length = 0 OR #depth(rh) + #length > 16 THEN GOTO peer_warp
+    IF #depth(rh) = 0 THEN
+        ' Buffer a fresh short walk once. A refill just after underrun can play immediately.
+        #lead(rh) = 0
+        IF #warm(rh) = 0 AND #length < 4 THEN #lead(rh) = LEAD_FRAMES
+        #peers_walking = #peers_walking + 1
+    END IF
+    #warm(rh) = 1
+    IF #length > 1 THEN
+        #arrival_dir(rh) = #new_cell - #trail(1)
+    ELSE
+        #arrival_dir(rh) = #new_cell - #start_cell
+    END IF
+    WHILE #length
+        #length = #length - 1
+        #route(rh * 16 + ((#head(rh) + #depth(rh)) AND 15)) = #trail(#length)
+        #depth(rh) = #depth(rh) + 1
+    WEND
+    #tail_cell(rh) = #new_cell
+    RETURN
+peer_warp:
+    GOSUB place_peer
+    RETURN
+END
+
+
+gate_card: PROCEDURE
+    ' Forest and lake exits are just the trail running on (areas 4-9).
+    IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
+    #col = ecell % 20
+    IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
+    RETURN
+END
+
+
+' Every 15 frames (4 times a second) ghosts swap between white and gray, and
+' each standing ghost card or sprite is redrawn in the new color.
+ghost_flicker: PROCEDURE
+    #ghost_phase = #ghost_phase + 1 : IF #ghost_phase > 2 THEN #ghost_phase = 0
+    IF local_ready = 0 THEN RETURN
+    IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
+    FOR rh = 0 TO 14
+        IF rh <> local_slot AND #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
+        END IF
+    NEXT rh
+    FOR ra = 1 TO 6
+        rh = #owner(ra)
+        IF rh <> ABSENT THEN
+            IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
+                eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
+                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
+            END IF
+        END IF
+    NEXT ra
+    RETURN
+END
+
 
 ' Party vitals at the left: per other member its name in its party color and
 ' under it its health and energy cards (party_gauges).
@@ -1972,7 +2117,15 @@ chat_text:
 
 
     ' Cartridge ROM expansion above the JLP RAM and FujiNet mailbox.
-screen_view: PROCEDURE
+
+
+    ' ---- Page 6 of the $7000 window: the server-composed screen viewer -----
+    ' (stats, party, bag, talents). Entered only through screen_view, which
+    ' writes $7A56 and sets page_now so network calls switch page 1 in.
+    ' Page-6 code may call unpaged procedures only, and runs with in_world 0.
+    ASM ORG $7000:6
+
+p6_screen_view: PROCEDURE
     CLS
     #scr_home = #scr_id : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0 : #scr_cols = 0 : #scr_act = 0
     FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
@@ -1993,7 +2146,7 @@ screen_fetch:
     IF fn_ok AND reply_len >= 5 AND (PEEK(FN_RX) AND 255) = 87 THEN
         #scr_art = PEEK(FN_RX + 4) AND 255
         IF #scr_art <> 45 AND #scr_art < 65 THEN #scr_art = #scr_art + (#scr_sel / 8) * 256
-        IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN GOSUB api_close : GOSUB screen_art : GOTO screen_fetch
+        IF #scr_art <> 45 AND #scr_art <> #art_loaded THEN GOSUB api_close : GOSUB p6_screen_art : GOTO screen_fetch
     END IF
     ' The new page is written over the old one, blanking whatever it leaves
     ' out, so moving the selection doesn't flash the screen black.
@@ -2009,13 +2162,13 @@ screen_fetch:
         WHILE #pk < reply_len AND text_pos < 240
             key_char = PEEK(FN_RX + #pk) AND 255
             IF key_char = 124 THEN
-                #scr_row = #scr_row + 20 : #qi = #scr_row : GOSUB blank_to  ' a full row doesn't skip one
+                #scr_row = #scr_row + 20 : #qi = #scr_row : GOSUB p6_blank_to  ' a full row doesn't skip one
             ELSEIF key_char = 126 THEN
                 #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
                 IF #qi > 9 THEN #qi = #qi - 7
                 text_color = #qi AND 7 : #scr_ink = text_color + (#qi AND 8) * $0200
             ELSEIF key_char = 123 THEN
-                #pk = #pk + 1 : #qi = #scr_row + (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB blank_to
+                #pk = #pk + 1 : #qi = #scr_row + (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB p6_blank_to
             ELSEIF key_char = 94 THEN
                 #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
                 IF #qi >= 17 THEN
@@ -2032,7 +2185,7 @@ screen_fetch:
             END IF
             #pk = #pk + 1
         WEND
-        #qi = 240 : GOSUB blank_to
+        #qi = 240 : GOSUB p6_blank_to
     ELSE
         CLS
         ASM CALL say_text
@@ -2110,6 +2263,37 @@ screen_done:
     RETURN
 END
 
+p6_screen_art: PROCEDURE
+    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
+    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
+    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
+    #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
+    #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
+    IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
+    FOR #art_pick = 0 TO 1
+        #scr_page = #art_base + #art_pick
+        request_kind = LOAD_SCREEN : GOSUB api_post
+        IF fn_ok AND reply_len = 128 THEN
+            FOR #pk = 0 TO 63
+                #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
+            NEXT #pk
+            GOSUB api_close
+            DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
+            WAIT
+        ELSE
+            GOSUB api_close
+        END IF
+    NEXT #art_pick
+    #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    RETURN
+END
+
+p6_blank_to: PROCEDURE
+    IF #qi > 240 THEN #qi = 240
+    WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
+    text_pos = #qi
+    RETURN
+END
 
     ' ---- Page 2 of the $7000 window: intro story and sale dialog ------------
     ' story_exit and npc_screen restore page 1 before returning to play.
@@ -2212,6 +2396,11 @@ CONST SALE_CLASSIC = 2
 CONST SALE_SINGLE = 3
 sale_dialog: PROCEDURE
     #sale_action = 0
+    ' Remember which choice opened a SELL list, to come back to it after a
+    ' sale with the counts updated (coin_jingle).
+    IF #dialog_kind = 67 AND #dialog_text(0) = 83 AND #dialog_text(1) = 69 AND #dialog_text(2) = 76 AND #dialog_text(3) = 76 THEN
+        FOR cell = 0 TO 11 : sale_back(cell) = #quest_choice(cell) : NEXT cell
+    END IF
     IF #dialog_kind = 81 THEN
         #sale_mode = SALE_STACK
     ELSEIF #dialog_kind = 67 THEN
@@ -2285,7 +2474,8 @@ sale_dialog: PROCEDURE
     NEXT cell
     IF text_pos = 50 THEN RETURN
     IF #sale_mode <> SALE_SINGLE THEN
-        PRINT AT 180 COLOR 2,"SELL 1: FIRE"
+        PRINT AT 160 COLOR 2,"LEFT/RIGHT: AMOUNT"
+        PRINT AT 180 COLOR 2,"SELL: FIRE"
         PRINT AT 200 COLOR 2,"SELL ALL: ENTER"
     END IF
 sale_one:
@@ -2303,17 +2493,13 @@ sale_draw:
     GOSUB sale_line
     #sale_quote_len = 0
     GOSUB sale_payout
-    ' A side button sells one, ENTER sells them all: the amount is set and
-    ' shown first, then sold as if chosen (sale_go).
+    ' A side button sells the amount shown; ENTER sets it to all first, then
+    ' sells as if chosen (sale_go).
     IF sale_go THEN sale_go = 0 : GOTO sale_sell
 sale_wait:
     GOSUB modal_input
     IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN RETURN
-    IF input_code = IN_BUTTON AND #sale_mode <> SALE_SINGLE THEN
-        sale_go = 1
-        IF #enter_down THEN GOTO sale_all
-        GOTO sale_one
-    END IF
+    IF input_code = IN_BUTTON AND #sale_mode <> SALE_SINGLE AND #enter_down THEN sale_go = 1 : GOTO sale_all
     IF input_code = IN_BUTTON THEN
 sale_sell:
         IF #sale_quote_len = 0 THEN GOTO sale_wait
@@ -3908,7 +4094,6 @@ sound_frame: PROCEDURE
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
     END IF
-    IF #jingle THEN GOSUB jingle_frame
     RETURN
 END
 read_sheet: PROCEDURE
@@ -4244,9 +4429,9 @@ fetch_dialog:
     IF dialog_join AND (#dialog_kind = 65 OR #dialog_kind = 77) THEN dialog_join = 3 ELSE dialog_join = 0 : CLS
     #dialog_pick = 0
     IF request_kind = TALK_NPC AND #npc_query >= 2 THEN
-        POKE $7FFF,$7A52 : page_two = 1
+        POKE $7FFF,$7A52 : page_now = 2
         GOSUB sale_dialog
-        POKE $7FFF,$7A51 : page_two = 0
+        POKE $7FFF,$7A51 : page_now = 0
         IF reload_area OR #sale_action = IN_CLOSE_MENU THEN RETURN
         IF #sale_action THEN
             #sale_pending = 1 : request_kind = #sale_action : GOTO fetch_dialog
@@ -4254,7 +4439,11 @@ fetch_dialog:
 
     END IF
     ' The coins of a completed sale.
-    IF request_kind = ACCEPT_QUEST AND #sale_pending AND #dialog_kind = 65 THEN GOSUB coin_jingle
+    ' A quest accepted plays the hero's jingle; a quest finished, the triumph.
+    IF request_kind = ACCEPT_QUEST AND #sale_pending = 0 AND fn_ok THEN #jingle_t = 0 : #jingle = 3
+    IF request_kind = TALK_NPC AND (#dialog_kind = 65 OR #dialog_kind = 77) THEN GOSUB quest_done_check
+    ' After the coins, straight back to the SELL list with the new counts.
+    IF request_kind = ACCEPT_QUEST AND #sale_pending AND #dialog_kind = 65 THEN GOSUB coin_jingle : FOR #pk = 0 TO 11 : #quest_choice(#pk) = sale_back(#pk) : NEXT #pk : IF #quest_choice(0) THEN #npc_query = 2 : picked = 1 : request_kind = TALK_NPC : GOTO fetch_dialog
     IF #dialog_kind = 67 THEN
         GOSUB quest_picker
         IF #npc_query = 0 OR reload_area THEN RETURN
@@ -4326,16 +4515,13 @@ modal_input: PROCEDURE
     END IF
     idle_frames = idle_frames + 1
     IF idle_frames >= 100 THEN
-        ' Keep presence alive without drawing a roster over the dialogue. The
-        ' sale screen runs in page 2; the network code needs page 1 in.
+        ' Keep presence alive without drawing a roster over the dialogue.
         request_kind = POLL_ROOM
-        IF page_two THEN POKE $7FFF,$7A51
         GOSUB api_post
         IF fn_ok THEN
             GOSUB check_reload
             GOSUB api_close
         END IF
-        IF page_two THEN POKE $7FFF,$7A52
         idle_frames = 0
     END IF
     RETURN
@@ -4531,7 +4717,7 @@ END
 
 ' Append /d for one creation choice.
 ' On success leave the reply in FN_RX until the caller has consumed it.
-api_post: PROCEDURE
+api_post_raw: PROCEDURE
     #ping_last = #ping_acc : #ping_acc = 0  ' frames the last exchange took
     POKE FN_TX,78 : POKE (FN_TX + 1),58
     FOR fn_i = 0 TO origin_len - 1
@@ -4673,12 +4859,6 @@ post_read:
     IF fn_ok = 0 THEN GOTO post_failed
     IF (PEEK(FN_RX_HI) AND 255) <> 0 THEN GOTO post_failed
     IF (PEEK(FN_RX_LO) AND 255) <> reply_len THEN GOTO post_failed
-    RETURN
-END
-
-api_close: PROCEDURE
-    fn_cmd = $43 : fn_nparams = 0 : fn_payload = 0
-    GOSUB fuji_call
     RETURN
 END
 
@@ -4998,30 +5178,6 @@ place_bolt: PROCEDURE
     RETURN
 END
 
-' Paint the stack: newest on the bottom row, or one row up (three at most)
-' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
-show_notices: PROCEDURE
-    GOSUB clear_bottom_notice
-    #msg_base = 220 : IF #box_up THEN #msg_base = 200 : IF #msg_count > 3 THEN #msg_count = 3
-    #notice_at = #msg_base + 20 - #msg_count * 20 : #msg_last = #msg_base - 1
-    FOR #qi = 0 TO #msg_count - 1
-        #pk = (3 - #qi) * 10 : text_pos = #msg_base - #qi * 20 : text_color = #msg_ink(3 - #qi)
-        FOR ei = 0 TO 19
-            #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
-            #notice_text(ei) = #mc
-        NEXT ei
-        #notice_len = 0
-        FOR ei = 0 TO 19 : IF #notice_text(ei) <> 32 THEN #notice_len = ei + 1
-        NEXT ei
-        IF #notice_len THEN
-            FOR ei = 0 TO #notice_len - 1
-                POKE $0200 + text_pos + ei,(PEEK($0200 + text_pos + ei) AND $2000) + #notice_text(ei) * 8 - 256 + text_color
-            NEXT ei
-        END IF
-    NEXT #qi
-    RETURN
-END
-
     ASM DATA_RETURN:
 
 ' Page 5 ($7A55): more code that needs no page-1 procedure, reached like
@@ -5306,7 +5462,7 @@ p5_music_frame: PROCEDURE
     ' Either lower side button, pressed alone, turns the music off or on
     ' (music_isr plays it).
     IF ((#pad_now AND $E0) = $60 OR (#pad_now AND $E0) = $C0) AND #pad_key = KEY_NONE THEN
-        IF music_held = 0 THEN music_off = 1 - music_off
+        IF music_held = 0 THEN music_off = 1 - music_off : SOUND 2,45,12 : m_fx = 3
         music_held = 1
     ELSE
         music_held = 0
@@ -5400,6 +5556,10 @@ p5_terrain_art: PROCEDURE
 END
 
 p5_reset_world: PROCEDURE
+    ' Leaving the room's play (a dialogue, a menu, another room): let a
+    ' greeting finish first. Speech fed only from the play loop would stall
+    ' mid-word and leave the SP0256 droning.
+    WHILE #voice_at : WAIT : v_last = FRAME : GOSUB p5_voice_feed : WEND
     #greet_seen = ABSENT
     IF area_id <> greet_area THEN
         greet_area = area_id
@@ -5496,12 +5656,6 @@ p4_walk_out: PROCEDURE  ' moves sprite 0 only (#ecard, #face_flip from place_me_
     RETURN
 END
 
-p4_blank_to: PROCEDURE
-    IF #qi > 240 THEN #qi = 240
-    WHILE text_pos < #qi : POKE $200 + text_pos,0 : text_pos = text_pos + 1 : WEND
-    text_pos = #qi
-    RETURN
-END
 
 p4_append_discovery: PROCEDURE
     url_coord = area_id : GOSUB append_coord
@@ -5689,30 +5843,6 @@ p4_disc_way: PROCEDURE
 END
 
 
-p4_screen_art: PROCEDURE
-    ' New icon art: 128 bytes (16 cards) per page into GRAM 26-57. Gear art
-    ' (versions A-Z) is screen 1 pages 0-1; talent art (lower case) pages 2-3;
-    ' bag art ("0"-"@", for the bag page holding the selection) pages 4-5.
-    #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
-    #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
-    IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
-    FOR #art_pick = 0 TO 1
-        #scr_page = #art_base + #art_pick
-        request_kind = LOAD_SCREEN : GOSUB api_post
-        IF fn_ok AND reply_len = 128 THEN
-            FOR #pk = 0 TO 63
-                #icon_buf(#pk) = (PEEK(FN_RX + #pk * 2) AND 255) + (PEEK(FN_RX + #pk * 2 + 1) AND 255) * 256
-            NEXT #pk
-            GOSUB api_close
-            DEFINE 26 + #art_pick * 16,16,VARPTR #icon_buf(0)
-            WAIT
-        ELSE
-            GOSUB api_close
-        END IF
-    NEXT #art_pick
-    #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
-    RETURN
-END
 
 p4_xp_parse: PROCEDURE  ' #xp_cells from the sheet's XP n / m; #xm = 0 for no change
     #xn = 0 : #xm = 0 : #qi = 108
@@ -5978,16 +6108,6 @@ mix_light: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_mix_row : POKE $7FFF,$7A51
     RETURN
 END
-append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
-    IF url_coord < 10 THEN
-        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
-    ELSE
-        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
-        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
-    END IF
-    RETURN
-END
-
 append_choice: PROCEDURE
     POKE (FN_TX + fn_payload),47
     POKE (FN_TX + fn_payload + 1),48 + url_coord
@@ -6076,7 +6196,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.57"
+    ASM @@version: STRING "v0.2.58"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6423,6 +6543,7 @@ read_input: PROCEDURE
     END IF
     IF input_code = 0 OR input_code <> last_input THEN
         last_input = input_code : held_frames = 0
+        IF input_code = IN_BUTTON THEN SOUND 2,45,12 : m_fx = 3  ' a side button's tick
         RETURN
     END IF
     held_frames = held_frames + 1
@@ -6459,7 +6580,18 @@ read_pad: PROCEDURE
     ASM DECR R1
     ASM MVO@ R1,R3
     ASM B @@next
-    ASM @@use: MOVR R0,R1
+    ' A reading counts only when it matches the last frame's: the first
+    ' frame of a keypad press can read as part of its code (5 as the disc
+    ' east, 7 as north) before the keypad bits arrive.
+    ASM @@use: MOVR R3,R1
+    ASM ADDI #2,R1
+    ASM PSHR R5
+    ASM MVI@ R1,R5
+    ASM MVO@ R0,R1
+    ASM CMPR R0,R5
+    ASM PULR R5
+    ASM BNEQ @@next
+    ASM MOVR R0,R1
     ASM COMR R1
     ASM ANDR R1,R2
     ASM XORR R0,R2
@@ -7002,25 +7134,136 @@ push_copy: PROCEDURE
 END
 
     ASM ORG $C040
-' Short jingles on channel C (#jingle: 1 the coins of a sale, 2 loot),
-' a frame at a time: from sound_frame in the world, or in a WAIT loop.
-jingle_frame: PROCEDURE
-    #jingle_t = #jingle_t + 1
-    IF #jingle_t > 12 THEN #jingle = 0 : #jingle_t = 0 : SOUND 2,1,0 : RETURN
-    #jw = jingle_notes((#jingle - 1) * 12 + #jingle_t - 1)
-    SOUND 2,#jw / 16,#jw AND 15
+
+' Paint the stack: newest on the bottom row, or one row up (three at most)
+' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
+show_notices: PROCEDURE
+    GOSUB clear_bottom_notice
+    #msg_base = 220 : IF #box_up THEN #msg_base = 200 : IF #msg_count > 3 THEN #msg_count = 3
+    #notice_at = #msg_base + 20 - #msg_count * 20 : #msg_last = #msg_base - 1
+    GOSUB notice_letters
     RETURN
 END
 
+
+' The notices' letters. Also after a relight (publish_light): its writes
+' would otherwise leave the darkness's color, or the ground, on letters.
+notice_letters: PROCEDURE
+    FOR #qi = 0 TO #msg_count - 1
+        #pk = (3 - #qi) * 10 : text_pos = #msg_base - #qi * 20 : text_color = #msg_ink(3 - #qi)
+        FOR ei = 0 TO 19
+            #mc = #msg_text(#pk + ei / 2) : IF ei AND 1 THEN #mc = #mc / 256 ELSE #mc = #mc AND 255
+            #notice_text(ei) = #mc
+        NEXT ei
+        #notice_len = 0
+        FOR ei = 0 TO 19 : IF #notice_text(ei) <> 32 THEN #notice_len = ei + 1
+        NEXT ei
+        IF #notice_len THEN
+            FOR ei = 0 TO #notice_len - 1
+                POKE $0200 + text_pos + ei,(PEEK($0200 + text_pos + ei) AND $2000) + #notice_text(ei) * 8 - 256 + text_color
+            NEXT ei
+        END IF
+    NEXT #qi
+    RETURN
+END
+
+
+append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
+    IF url_coord < 10 THEN
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
+    ELSE
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
+        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
+    END IF
+    RETURN
+END
+
+
+' ---- Remote walk playback (expansion ROM) -----------------------------------
+' First sight, a departure, or a discontinuity. Release only this hero's sprite.
+place_peer: PROCEDURE
+    IF #depth(rh) THEN #peers_walking = #peers_walking - 1
+    #depth(rh) = 0 : #head(rh) = 0 : #stride(rh) = 0
+    #arrival_dir(rh) = 0 : #warm(rh) = 0
+    ra = #peer_mob(rh)
+    IF ra THEN SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
+    #old_cell = #shown(rh) : #shown(rh) = #new_cell
+    #feet(rh) = #new_cell : #tail_cell(rh) = #new_cell
+    IF #old_cell <> ABSENT THEN ecell = #old_cell : GOSUB draw_cell
+    IF #new_cell <> ABSENT THEN
+        #px(rh) = (#new_cell % 20) * 8 : #py(rh) = (#new_cell / 20) * 8
+        ecell = #new_cell : GOSUB draw_cell
+        IF #area_tiles(#new_cell) = 1 THEN GOSUB peer_road
+    END IF
+    RETURN
+END
+
+' The screen viewer lives in page 6.
+screen_view: PROCEDURE
+    POKE $7FFF,$7A56 : page_now = 6
+    GOSUB p6_screen_view
+    page_now = 0 : POKE $7FFF,$7A51
+    RETURN
+END
+
+' Network calls run with page 1 in (their helpers' trampolines return to
+' page 1), then switch back to the page that called (page_now: 2 the sale
+' screen, 6 the screen viewer).
+api_post: PROCEDURE
+    IF page_now THEN POKE $7FFF,$7A51
+    GOSUB api_post_raw
+    IF page_now THEN POKE $7FFF,$7A50 + page_now
+    RETURN
+END
+
+
+api_close: PROCEDURE
+    fn_cmd = $43 : fn_nparams = 0 : fn_payload = 0
+    GOSUB fuji_call
+    RETURN
+END
+
+' Short jingles on channel C (#jingle: 1 the coins of a sale, 2 loot),
+' a frame at a time: from sound_frame in the world, or in a WAIT loop.
+jingle_frame: PROCEDURE
+    ' Called by music_isr every frame: it uses only its own #m_jw.
+    #jingle_t = #jingle_t + 1
+    IF #jingle_t > jingle_len(#jingle - 1) THEN #jingle = 0 : #jingle_t = 0 : SOUND 2,1,0 : RETURN
+    #m_jw = jingle_notes(jingle_start(#jingle - 1) + #jingle_t - 1)
+    SOUND 2,#m_jw / 16,#m_jw AND 15
+    RETURN
+END
+
+' Waits for the sale's cha-ching before going back to the SELL list.
 coin_jingle: PROCEDURE
-    #jingle = 1 : #jingle_t = 0 : #sale_pending = 0
-    WHILE #jingle : WAIT : GOSUB jingle_frame : WEND
+    #jingle_t = 0 : #jingle = 1 : #sale_pending = 0
+    WHILE #jingle : WAIT : WEND
+    RETURN
+END
+
+' A finished quest's page lists its XP ("100 XP"): the triumphant jingle.
+quest_done_check: PROCEDURE
+    FOR #pk = 21 TO 77
+        IF #dialog_text(#pk) = 32 AND #dialog_text(#pk + 1) = 88 AND #dialog_text(#pk + 2) = 80 THEN
+            IF #dialog_text(#pk - 1) >= 48 AND #dialog_text(#pk - 1) <= 57 THEN #jingle_t = 0 : #jingle = 4 : RETURN
+        END IF
+    NEXT #pk
     RETURN
 END
 
 jingle_notes:
     DATA 1148,1146,1144,781,780,779,778,777,776,774,772,770  ' cha-ching
-    DATA 1706,1705,1704,1355,1354,1353,1148,1147,1145,1143,1141,1139  ' a rising C, E, G
+    DATA 1706,1705,1704,1355,1354,1353,1148,1147,1145,1143,1141,1139  ' loot: a rising C, E, G
+    DATA 1532,1532,1531,1531,1520,1532,1532,1531,1531,1520,1148,1148,1147,1147,1146,1037  ' a quest accepted: D, D, G, A
+    DATA 1037,1036,1036,1035,1035,1034,1034,1033,1033,1032,1032,1031,1031,1030,1030
+    DATA 1724,1724,1723,1723,1722,1372,1372,1371,1371,1370,1148,1148,1147,1147,1146,862  ' a quest done: C, E, G, high C
+    DATA 862,861,861,860,860,859,859,858,858,857,857,856,856,855,855,854
+    DATA 854,853,853,852,852
+jingle_start:
+    DATA 0,12,24,55
+jingle_len:
+    DATA 12,12,31,37
+
 
 
 ' A short rising blip. The old room stays on screen and is saved for the push
@@ -7073,6 +7316,9 @@ END
 ' frames. Everything it reads is unpaged, since the interrupt can come while
 ' any page is switched in; it uses only its own variables.
 music_isr: PROCEDURE
+    ' A side button's tick (read_input) ends after three frames.
+    IF m_fx THEN m_fx = m_fx - 1 : IF m_fx = 0 THEN SOUND 2,,0
+    IF #jingle THEN GOSUB jingle_frame
     IF music_off THEN
         IF m_sound THEN m_sound = 0 : SOUND 0,1,0 : SOUND 1,1,0
         RETURN
@@ -7172,37 +7418,6 @@ append_fight: PROCEDURE
 END
 
 
-gate_card: PROCEDURE
-    ' Forest and lake exits are just the trail running on (areas 4-9).
-    IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
-    #col = ecell % 20
-    IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
-    RETURN
-END
-
-
-' Every 15 frames (4 times a second) ghosts swap between white and gray, and
-' each standing ghost card or sprite is redrawn in the new color.
-ghost_flicker: PROCEDURE
-    #ghost_phase = #ghost_phase + 1 : IF #ghost_phase > 2 THEN #ghost_phase = 0
-    IF local_ready = 0 THEN RETURN
-    IF #spirit THEN ecell = me_row * 20 + me_col : GOSUB draw_cell
-    FOR rh = 0 TO 14
-        IF rh <> local_slot AND #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
-            IF #shown(rh) <> ABSENT THEN ecell = #shown(rh) : GOSUB draw_cell
-        END IF
-    NEXT rh
-    FOR ra = 1 TO 6
-        rh = #owner(ra)
-        IF rh <> ABSENT THEN
-            IF #hero_class(rh) >= 3 AND #hero_class(rh) <= 5 THEN
-                eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
-                SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
-            END IF
-        END IF
-    NEXT ra
-    RETURN
-END
 
 
 
@@ -7460,6 +7675,7 @@ publish_light: PROCEDURE
     ASM light_unchanged:
     ASM CMPR R3,R4
     ASM BNEQ light_publish
+    IF #notice_frames THEN GOSUB notice_letters
     RETURN
 END
 
@@ -7599,7 +7815,7 @@ fetch_discovery: PROCEDURE
         FOR #qi = 0 TO 9 : #notice_id(#qi) = PEEK(FN_RX+3+#qi) AND 255 : NEXT #qi
         FOR #qi = 0 TO 19 : #notice_text(#qi) = PEEK(FN_RX+13+#qi) AND 255 : NEXT #qi
         ' Loot ("+5C", "+WOLF PELT") jingles as it lands in the bag.
-        IF #notice_text(0) = 43 THEN #jingle = 2 : #jingle_t = 0
+        IF #notice_text(0) = 43 THEN #jingle_t = 0 : #jingle = 2
         #notice_color = 7 : GOSUB push_notice
         #quest_tick = 8
     END IF
@@ -7615,67 +7831,6 @@ quest_divisors:
 
 
 
-' ---- Remote walk playback (expansion ROM) -----------------------------------
-' First sight, a departure, or a discontinuity. Release only this hero's sprite.
-place_peer: PROCEDURE
-    IF #depth(rh) THEN #peers_walking = #peers_walking - 1
-    #depth(rh) = 0 : #head(rh) = 0 : #stride(rh) = 0
-    #arrival_dir(rh) = 0 : #warm(rh) = 0
-    ra = #peer_mob(rh)
-    IF ra THEN SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
-    #old_cell = #shown(rh) : #shown(rh) = #new_cell
-    #feet(rh) = #new_cell : #tail_cell(rh) = #new_cell
-    IF #old_cell <> ABSENT THEN ecell = #old_cell : GOSUB draw_cell
-    IF #new_cell <> ABSENT THEN
-        #px(rh) = (#new_cell % 20) * 8 : #py(rh) = (#new_cell / 20) * 8
-        ecell = #new_cell : GOSUB draw_cell
-        IF #area_tiles(#new_cell) = 1 THEN GOSUB peer_road
-    END IF
-    RETURN
-END
-
-' Work backwards from the observed destination so trail can be appended atomically.
-' Prefer a straight run or one turn, continuing the previous axis out of the tail.
-queue_route: PROCEDURE
-    #start_cell = #tail_cell(rh)
-    #sx = #start_cell % 20 : #sy = #start_cell / 20
-    #gx = #new_cell % 20 : #gy = #new_cell / 20
-    IF ABS(#gx - #sx) + ABS(#gy - #sy) > MAX_TRAIL THEN GOTO peer_warp
-    #vertical_first = 1
-    IF #arrival_dir(rh) = 20 OR #arrival_dir(rh) = -20 THEN #vertical_first = 0
-    ' When the endpoint reverses the old heading, turn onto the other axis first.
-    IF (#arrival_dir(rh) = 1 AND #gx < #sx) OR (#arrival_dir(rh) = -1 AND #gx > #sx) THEN #vertical_first = 0
-    IF (#arrival_dir(rh) = 20 AND #gy < #sy) OR (#arrival_dir(rh) = -20 AND #gy > #sy) THEN #vertical_first = 1
-    GOSUB try_corner
-    IF #length = 0 THEN
-        #vertical_first = 1 - #vertical_first : GOSUB try_corner
-        IF #length = 0 THEN GOSUB find_detour
-    END IF
-    IF #length = 0 OR #depth(rh) + #length > 16 THEN GOTO peer_warp
-    IF #depth(rh) = 0 THEN
-        ' Buffer a fresh short walk once. A refill just after underrun can play immediately.
-        #lead(rh) = 0
-        IF #warm(rh) = 0 AND #length < 4 THEN #lead(rh) = LEAD_FRAMES
-        #peers_walking = #peers_walking + 1
-    END IF
-    #warm(rh) = 1
-    IF #length > 1 THEN
-        #arrival_dir(rh) = #new_cell - #trail(1)
-    ELSE
-        #arrival_dir(rh) = #new_cell - #start_cell
-    END IF
-    WHILE #length
-        #length = #length - 1
-        #route(rh * 16 + ((#head(rh) + #depth(rh)) AND 15)) = #trail(#length)
-        #depth(rh) = #depth(rh) + 1
-    WEND
-    #tail_cell(rh) = #new_cell
-    RETURN
-peer_warp:
-    GOSUB place_peer
-    RETURN
-END
-
 
 
 visit_neighbor: PROCEDURE
@@ -7685,78 +7840,6 @@ visit_neighbor: PROCEDURE
     RETURN
 END
 
-
-step_peer: PROCEDURE
-    IF #lead(rh) THEN #lead(rh) = #lead(rh) - 1 : RETURN
-    ra = #peer_mob(rh)
-    IF #stride(rh) = 0 THEN
-        #direction(rh) = #route(rh * 16 + #head(rh)) - #feet(rh)
-        IF ra AND #wanted(rh) = 0 THEN
-            SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0 : ra = 0
-            #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
-        END IF
-        IF ra = 0 AND #wanted(rh) THEN
-            ' Only party members glide as sprites; others hop card to card.
-            IF #party_ink(rh) = 0 THEN GOTO peer_advance
-            FOR ea = 1 TO 2
-                IF #owner(ea) = ABSENT THEN ra = ea : GOTO peer_claim
-            NEXT ea
-            GOTO peer_advance
-peer_claim:
-            #owner(ra) = rh : #peer_mob(rh) = ra
-            ' STIC latches MOB registers at VBlank. Stage it over the standing
-            ' card for one frame before exposing the terrain underneath.
-            eh = rh : GOSUB hero_card
-            SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
-            RETURN
-        END IF
-    END IF
-peer_advance:
-    ' Match local walking unless a deep queue needs to catch up.
-    #pixels = 1
-    IF #depth(rh) > 5 THEN
-        IF #stride(rh) < 7 THEN #pixels = 2  ' Always land exactly on corners.
-    ELSEIF walk_tick = 0 THEN
-        RETURN
-    END IF
-    IF ra AND #shown(rh) <> ABSENT THEN
-        #shown(rh) = ABSENT : ecell = #feet(rh) : GOSUB draw_cell
-    END IF
-    IF #direction(rh) = 1 THEN
-        #px(rh) = #px(rh) + #pixels : #pflip(rh) = FLIP
-    ELSEIF #direction(rh) = -1 THEN
-        #px(rh) = #px(rh) - #pixels : #pflip(rh) = 0
-    ELSEIF #direction(rh) = 20 THEN
-        #py(rh) = #py(rh) + #pixels
-    ELSE
-        #py(rh) = #py(rh) - #pixels
-    END IF
-    #stride(rh) = #stride(rh) + #pixels
-    IF #stride(rh) = 8 THEN
-        #stride(rh) = 0 : #old_cell = #feet(rh) : #feet(rh) = #old_cell + #direction(rh)
-        #head(rh) = (#head(rh) + 1) AND 15 : #depth(rh) = #depth(rh) - 1
-        IF ra = 0 THEN
-            #shown(rh) = #feet(rh) : ecell = #old_cell : GOSUB draw_cell
-            ecell = #feet(rh) : GOSUB draw_cell
-        END IF
-        IF #depth(rh) = 0 THEN
-            IF #area_tiles(#feet(rh)) = 1 THEN
-                GOSUB peer_road
-            ELSEIF ra THEN
-                SPRITE ra,0 : #owner(ra) = ABSENT : #peer_mob(rh) = 0
-                #shown(rh) = #feet(rh) : ecell = #feet(rh) : GOSUB draw_cell
-            END IF
-            #peers_walking = #peers_walking - 1
-            IF #peers_walking >= 6 THEN GOSUB choose_peer_sprites
-            RETURN
-        END IF
-    END IF
-    IF ra THEN
-        eh = rh : #walk_phase = #px(rh) + #py(rh) + 2 : GOSUB walking_hero_card
-        SPRITE ra,$0208 + #px(rh),$0110 + #py(rh) + #pflip(rh),#ecard
-    END IF
-    RETURN
-END
 
 ' A black strip at the start of screen row 11: #box_len cards of door_text
 ' from #box_off ("ENTER?", "JOIN PARTY?", or blanks for the chat strip),
