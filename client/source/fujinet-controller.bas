@@ -791,6 +791,7 @@ mob_sprites: PROCEDURE
                         IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
                     END IF
                     #wolf_art = figure_words(2)
+                    IF area_id = BASEMENT THEN #wolf_art = $08C8
                     IF #wi = #fenris THEN #wolf_art = $08CE
                     IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
                     SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
@@ -5322,7 +5323,7 @@ p5_greet_frame: PROCEDURE
     RETURN
 END
 
-' NPC greetings for the Intellivoice. HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY EY LL PA3 TT2 RR1 AE AE VV AX LL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
+' NPC greetings for the Intellivoice. HELLO THERE: HH1 EH LL OW PA3 DH1 EH XR PA4; WELL MET: WW EH EH LL PA2 MM EH EH PA2 TT2 PA4; GREETINGS: GG1 RR1 IY IY PA2 TT2 IH NG ZZ PA4; HAIL TRAVELER: HH1 EY LL PA3 TT2 RR1 AE AE VV AX LL ER1 PA4; WELCOME: WW EH EH EL PA2 KK1 AX AX MM PA4.
 ' Each greeting's words for the messages, 20 characters each.
 greet_words:
     DATA 34,72,69,76,76,79,32,84,72,69,82,69,33,34,32,32,32,32,32,32  ' HELLO THERE!
@@ -5332,9 +5333,9 @@ greet_words:
     DATA 34,87,69,76,67,79,77,69,33,34,32,32,32,32,32,32,32,32,32,32  ' WELCOME!
 ' greet_sounds lists entries of greet_allo, 255 ends a greeting.
 greet_start:
-    DATA 0,10,22,33,48
+    DATA 0,10,22,33,47
 greet_sounds:
-    DATA 0,1,2,3,4,5,1,6,7,255,8,1,1,2,9,10,1,1,9,11,7,255,12,13,14,14,9,11,15,16,17,7,255,0,18,18,2,4,11,13,19,19,20,21,2,22,7,255,8,1,1,23,9,24,21,21,10,7,255
+    DATA 0,1,2,3,4,5,1,6,7,255,8,1,1,2,9,10,1,1,9,11,7,255,12,13,14,14,9,11,15,16,17,7,255,0,18,2,4,11,13,19,19,20,21,2,22,7,255,8,1,1,23,9,24,21,21,10,7,255
 ' The allophones' speech data, fed to the Intellivoice's FIFO; each starts
 ' with its length. Copied from IntyBASIC's library (SP0256-AL2 set):
 ' The allophone data below was extracted from the SP0256-AL2 ROM image.
@@ -6196,7 +6197,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.58"
+    ASM @@version: STRING "v0.2.59"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7362,6 +7363,7 @@ wolf_art: PROCEDURE
             ' the ground, as under a hero.
             IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
                 #room_art(ecell) = figure_words(2)
+                IF area_id = BASEMENT THEN #room_art(ecell) = $08C8  ' Black rats: gray would vanish on the torch-lit stone
                 IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
             END IF
             IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
