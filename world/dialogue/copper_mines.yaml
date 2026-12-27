@@ -13,8 +13,8 @@ offer:
     decline: "Not now."
 active:
   lines:
-    - "Follow the north"
-    - "road to Wolf Forest."
+    - "Go behind the castle"
+    - "to Wolf Forest."
     - "Look for six."
 turn_in:
   lines:

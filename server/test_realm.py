@@ -140,18 +140,19 @@ class RealmTest(unittest.TestCase):
             areas = {a["id"]: a for a in snapshot["areas"]}
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
-                (1, "Training Grounds", [2]), (2, "Finkeep Courtyard", [1, 3]),
-                (3, "Village Exterior", [2, 4, 6, 10, 12]), (4, "Forest Entrance", [3, 5, 7, 8]), (5, "Grobers Lake", [4]),
-                (6, "Graveyard", [3]), (7, "Pine Hollow", [4, 9]),
+                (1, "Training Grounds", [3, 18]), (2, "Finkeep Courtyard", [3, 14, 16, 17]),
+                (3, "Village Exterior", [1, 2, 6, 10, 12]), (4, "Forest Entrance", [7, 8, 14]), (5, "Grobers Lake", [14]),
+                (6, "Graveyard", [3, 16]), (7, "Pine Hollow", [4, 9]),
                 (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
-                (10, "Village Market", [3, 11]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3, 13]),
-                (13, "Copper Bell Basement", [12]),
+                (10, "Village Market", [3, 11, 17, 18]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3, 13]),
+                (13, "Copper Bell Basement", [12]), (14, "Castle Backlands", [2, 4, 5, 15]), (15, "Old Mine Road", [14]),
+                (16, "West Fields", [2, 6]), (17, "East Pasture", [2, 10]), (18, "Crafters' Yard", [1, 10]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
                 self.assertEqual([len(row) for row in areas[area_id]["map"]], [20] * 11)
-            self.assertIn({"x": 19, "y": 6, "to": 5}, areas[4]["exits"])
-            self.assertIn({"x": 0, "y": 6, "to": 4}, areas[5]["exits"])
+            self.assertIn({"x": 17, "y": 0, "to": 14}, areas[2]["exits"])
+            self.assertIn({"x": 11, "y": 10, "to": 2}, areas[14]["exits"])
             self.assertIn({"x": 14, "y": 3, "to": 12}, areas[3]["exits"])
             self.assertCountEqual(areas[12]["exits"], [{"x": 9, "y": 10, "to": 3}, {"x": 17, "y": 9, "to": 13}])
             self.assertEqual(areas[13]["exits"], [{"x": 14, "y": 0, "to": 12}])
@@ -203,28 +204,28 @@ class RealmTest(unittest.TestCase):
                 db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
                               SELECT character_id,'gate_trial',true FROM characters WHERE name=%s""", (name,))
             training = post("map", token)
-            courtyard = post("gate/1/76/4", token)
-            self.assertEqual(len(courtyard), 112)
-            self.assertEqual(courtyard[:2], b"02")
-            self.assertTrue(all(33 <= c <= 113 for c in courtyard[2:]))
+            village = post("gate/1/76/4", token)
+            self.assertEqual(len(village), 112)
+            self.assertEqual(village[:2], b"03")
+            self.assertTrue(all(33 <= c <= 113 for c in village[2:]))
             self.assertEqual(post("map", token), training)
-            self.assertEqual(post("cross/1/76/4/3", token), b"BLOCKED")
+            self.assertEqual(post("cross/1/76/4/2", token), b"BLOCKED")
             for attempt in range(2):
-                self.assertEqual(post("cross/1/76/4/2", token), b"OK")
+                self.assertEqual(post("cross/1/76/4/3", token), b"OK")
             self.assertEqual(post("play/1/76/8", token), b"RELOAD")
-            self.assertEqual(post("play/2", token), room[:1] + b"072072" + room[7:8])
+            self.assertEqual(post("play/3", token), room[:1] + b"072072" + room[7:8])
             self.assertNotIn(room[:1], post("play/1", tokens[1])[::8])
         with server() as (post, dashboard):
             training_roster = post("play/1", tokens[1])
             online = dashboard()["players"]
             hero = next(p for p in online if p["slot"] == room[0] - 65)
-            self.assertEqual((hero["area_id"], hero["x"], hero["y"]), (2, 72, 72))
+            self.assertEqual((hero["area_id"], hero["x"], hero["y"]), (3, 72, 72))
             self.assertEqual({p["slot"] for p in online},
                              {slot - 65 for slot in training_roster[::8]} | {hero["slot"]})
             self.assertTrue(all(p["area_id"] == 1 for p in online if p != hero))
-            self.assertEqual(post("map", token), courtyard)
-            self.assertEqual(post("gate/2/76/76", token), training)
-            self.assertEqual(post("cross/2/76/76/1", token), b"OK")
+            self.assertEqual(post("map", token), village)
+            self.assertEqual(post("gate/3/72/80", token), training)
+            self.assertEqual(post("cross/3/72/80/1", token), b"OK")
             self.assertEqual(post("play/1", token)[:8], room[:1] + b"072008" + room[7:8])
 
             # Card-grid cartridges step whole cards and may report a short walk at once.
@@ -238,22 +239,20 @@ class RealmTest(unittest.TestCase):
             self.assertEqual(at("play/1/68/40"), b"068040")  # older half steps still work
             self.assertEqual(at("play/1/72/40"), b"072040")
             self.assertEqual(at("play/1/72/8"), b"072008")  # four cards back to the gate
-            self.assertEqual(post("gate/1/72/0", token)[:2], b"02")  # one card onto the gate
-            self.assertEqual(post("cross/1/72/0/2", token), b"OK")
-            self.assertEqual(post("play/2", token)[1:7], b"072072")
+            self.assertEqual(post("gate/1/72/0", token)[:2], b"03")  # one card onto the gate
+            self.assertEqual(post("cross/1/72/0/3", token), b"OK")
+            self.assertEqual(post("play/3", token)[1:7], b"072072")
 
-            # Follow the village road north, the forest trail east, then walk back from the lake.
+            # Follow the village road north into the courtyard, round the fountain to
+            # the corner gate, out to the Castle Backlands and back.
             for source, path, (gate_x, gate_y), target, arrival in (
-                (2, [(64, 72), (64, 40), (64, 8), (72, 8)], (72, 0), 3, b"072072"),
-                (3, [(72, 40), (72, 32), (72, 8)], (72, 0), 4, b"072072"),
-                (4, [(72, 48), (104, 48), (136, 48), (144, 48)], (152, 48), 5, b"008048"),
-                (5, [(40, 48), (48, 48), (16, 48), (8, 48)], (0, 48), 4, b"144048"),
-                (4, [(112, 48), (80, 48), (72, 48), (72, 72)], (72, 80), 3, b"072008"),
-                (3, [(72, 40), (72, 72)], (72, 80), 2, b"072008"),
+                (3, [(72, 40), (72, 32), (72, 8)], (72, 0), 2, b"072072"),
+                (2, [(72, 64), (104, 64), (128, 64), (128, 32), (136, 32), (136, 8)], (136, 0), 14, b"088072"),
+                (14, [], (88, 80), 2, b"136008"),
             ):
                 for x, y in path:
                     self.assertEqual(at(f"play/{source}/{x}/{y}"), f"{x:03}{y:03}".encode())
-                    if (source, target, x, y) == (3, 4, 72, 32):
+                    if (source, target, x, y) == (3, 2, 72, 32):
                         offer = post("talk/3/8/4/0", token)
                         self.assertEqual(len(offer), 121)
                         self.assertEqual(offer[:21].rstrip(), b"OVillage Elder")
@@ -268,13 +267,16 @@ class RealmTest(unittest.TestCase):
                         active, retry = race([lambda: post("accept/3/8/4", token)] * 2)
                         self.assertEqual(retry, active)
                         self.assertEqual(active[:1], b"A")
-                        self.assertIn(b"Take the north path.", active)
+                        self.assertIn(b"Go behind the castle", active)
                         self.assertEqual(post("talk/3/8/4/0", token), active)
                 preview = post(f"gate/{source}/{gate_x}/{gate_y}", token)
                 self.assertEqual((len(preview), preview[:2]), (112, f"{target:02}".encode()))
                 self.assertEqual(post(f"cross/{source}/{gate_x}/{gate_y}/{target}", token), b"OK")
                 self.assertEqual(at(f"play/{target}"), arrival)
                 self.assertEqual(post("map", token), preview)
+            for x in (104, 72):
+                self.assertEqual(at(f"play/2/{x}/8"), f"{x:03}008".encode())
+            courtyard = post("map", token)
 
         # Restart the same saved heroes with an edited, independently located world.
         with TemporaryDirectory() as folder:
@@ -482,12 +484,12 @@ class RealmTest(unittest.TestCase):
             db.execute("UPDATE forest_wolves SET next_step=0 WHERE home_x=5")
             poll()
             self.assertEqual(wolf(), (6, None))
-            # Cross the south gate with a live target, then immediately re-enter.
-            db.execute("UPDATE player_positions SET x=72,y=72 WHERE player_id=%s", (pid,))
+            # Leave by the open east edge with a live target, then immediately re-enter.
+            db.execute("UPDATE player_positions SET x=152,y=48 WHERE player_id=%s", (pid,))
             db.execute("UPDATE forest_wolves SET target=%s WHERE home_x=5", (cid,))
-            self.assertEqual(post("cross/4/72/80/3", token), b"OK")
+            self.assertEqual(post("cross/4/152/48/14?e=E", token), b"OK")
             self.assertEqual(wolf(), (6, None))
-            self.assertEqual(post("cross/3/72/0/4", token), b"OK")
+            self.assertEqual(post("cross/14/0/48/4?e=W", token), b"OK")
             poll()
             self.assertEqual(wolf(), (6, None))
             # A lethal adjacent bite releases the target. The body stays where the
@@ -562,10 +564,10 @@ class RealmTest(unittest.TestCase):
             check_recovery("4/40/32?fight=1", in_combat=True)
             self.assertEqual(db.execute("SELECT x,y FROM player_positions WHERE player_id=%s", (pid,)).fetchone(),
                              (40, 32))  # Leave the overlap through the far side.
-            db.execute("UPDATE player_positions SET x=72,y=72 WHERE player_id=%s", (pid,))
-            self.assertEqual(post("cross/4/72/80/3", token), b"OK")
-            check_recovery("3?fight=1")
-            self.assertEqual(play("3/72/8?fight=1&d=2&s=1")[10:11], b"4")  # Clear spell path in town.
+            db.execute("UPDATE player_positions SET x=152,y=48 WHERE player_id=%s", (pid,))
+            self.assertEqual(post("cross/4/152/48/14?e=E", token), b"OK")
+            check_recovery("14?fight=1")
+            self.assertEqual(play("14/0/48?fight=1&d=4&s=1")[10:11], b"4")  # Clear spell path outside combat.
 
 
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
@@ -886,16 +888,16 @@ class QuestAndRecoveryTest(unittest.TestCase):
                                         ("npcs", "innkeeper_branst", "pine_keeper")):
             data = (root / directory / f"{source}.yaml").read_text()
             data = data.replace("copper_bell_inn", "pine_inn").replace("innkeeper_branst", "pine_keeper")
-            data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 14")
+            data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 98")
             (root / directory / f"{dest}.yaml").write_text(data)
         with server(root) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             tokens = [post("players") for _ in range(3)]
             for i, token in enumerate(tokens):
                 post(f"characters/0/0/0/0/HERO{i}", token)
             db.execute("INSERT INTO player_positions SELECT player_id,72,48,12 FROM characters")
-            for area in (12, 14):
+            for area in (12, 98):
                 db.execute("UPDATE player_positions SET area_id=%s", (area,))
-                if area == 14:
+                if area == 98:
                     db.execute("UPDATE characters SET home_ready_at=clock_timestamp()+interval '5 minutes' "
                                "WHERE name='HERO0'")
                 for token in tokens:
@@ -914,7 +916,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 jobs.append(lambda t=token, path=path, k=key: post(path + "&q=" + k, t))
             self.assertEqual(race(jobs), [b"RELOAD"] * 3)
             for token in tokens:
-                roster = post("play/14", token)
+                roster = post("play/98", token)
                 self.assertEqual(len({roster[i+1:i+7] for i in range(0, len(roster), 8)}), 3)
 
     def test_inn_sales_reserve_deliveries_and_pay_once(self):
@@ -1335,7 +1337,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             signs = post("signs/3", token)
             self.assertEqual(signs[:2], b"N4")
             self.assertEqual(len(signs), 2 + 4 * 23)
-            self.assertIn(b"188FINKEEP COURTYARD   ", signs)  # (8, 9), beside the road south
+            self.assertIn(b"188TRAINING GROUNDS    ", signs)  # (8, 9), beside the road south
             self.assertEqual(post("signs/1", token), b"N0")
 
     def test_stance_travels_with_the_attack(self):
@@ -1666,9 +1668,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 for x in (72, 80):
                     self.assertEqual(post(f"play/1/{x}/8", token)[1:7], f"{x:03}008".encode())
                     preview = post(f"gate/1/{x}/0", token)
-                    self.assertEqual(preview[:2] if allowed else preview, b"02" if allowed else b"BLOCKED")
+                    self.assertEqual(preview[:2] if allowed else preview, b"03" if allowed else b"BLOCKED")
                     if not allowed:
-                        self.assertEqual(post(f"cross/1/{x}/0/2", token), b"BLOCKED")
+                        self.assertEqual(post(f"cross/1/{x}/0/3", token), b"BLOCKED")
 
             check_gate(hero, False)
             post("play/1/72/32", hero)
@@ -1739,13 +1741,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
         with server() as (post, _):
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 2))
             check_gate(hero, True)
-            self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
-            self.assertEqual(post("cross/1/80/0/2?h=CADET", hero), b"OK")
-            self.assertEqual(post("play/2", hero)[1:7], b"072072")
-            courtyard = post("discovery/2/0?h=CADET", hero)
-            for i in (209, 210):  # South gate seen from inside the courtyard.
-                self.assertEqual(((courtyard[33 + i // 3] - 33) >> (2 * (i % 3))) & 3, 1)
-            self.assertEqual(post("cross/2/72/80/1", hero), b"OK")
+            self.assertEqual(post("cross/1/80/0/3?h=CADET", hero), b"OK")
+            self.assertEqual(post("cross/1/80/0/3?h=CADET", hero), b"OK")
+            self.assertEqual(post("play/3", hero)[1:7], b"072072")
+            self.assertEqual(post("cross/3/72/80/1", hero), b"OK")
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 0, 2))
 
         # The Elder's selected conversation should credit and pay exactly once.
@@ -1775,7 +1774,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             migrate()
             self.assertIn(b"The Gate Trial 1/1", post("journal/0", token))
             post("play/1/72/8", token)
-            self.assertEqual(post("cross/1/72/0/2", token), b"BLOCKED")
+            self.assertEqual(post("cross/1/72/0/3", token), b"BLOCKED")
             post("play/1/72/40", token)
             self.assertIn(b"Well struck", post("talk/1/10/5/0", token))
             self.assertIn(b"50c / 20 XP", post("talk/1/10/5/1", token))
@@ -1820,9 +1819,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(post("play/1", token)[1:7], b"072032")
 
             self.assertEqual(play("/72/8", 1)[7:11], b"0020")
-            self.assertEqual(post("cross/1/72/0/2", token), b"OK")
+            self.assertEqual(post("cross/1/72/0/3", token), b"OK")
             self.assertEqual(play("/72/8", 1), b"RELOAD")
-            self.assertEqual(post("play/2", token)[1:7], b"072072")
+            self.assertEqual(post("play/3", token)[1:7], b"072072")
 
             # A second client on the same profile selects a different hero.
             post("characters/0/0/0/0/RUNNER", token)
@@ -1831,7 +1830,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(play("/80/32", 1), b"RESELECT")  # Same serial as the new hero.
             self.assertEqual(post("play/1?fight=1&order=1&h=RUNNER", token)[7:11], b"0010")
             post("play/1/72/8", token)
-            self.assertEqual(post("cross/1/72/0/2?h=WALKER", token), b"BLOCKED")
+            self.assertEqual(post("cross/1/72/0/3?h=WALKER", token), b"BLOCKED")
             self.assertEqual(post("play/1", token)[1:7], b"072008")
 
     def fishing_world(self, chance):
@@ -2759,7 +2758,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             talk = "talk/3/8/4/0"
             post("accept/3/8/4", token)
             entry = post("journal/0", token)[2:12].decode()
-            self.assertIn(b"Take the north path", post(talk, token))
+            self.assertIn(b"Go behind the castle", post(talk, token))
             bash = "talk/3/10/4/0"
             cards = [code for pair in post("objects/3", token)[2:] for code in divmod(pair - 33, 9)]
             self.assertEqual(cards[4*20 + 8:4*20 + 11], [5, 0, 7])  # Elder, open road, Bash.

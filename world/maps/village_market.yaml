@@ -4,23 +4,25 @@ zone_id: starting_village
 area_id: 10
 
 # East of the village elder and Bash. A weapon smith and an armorer keep the
-# two stalls; the east gate leads on to the Trainers Hall.
+# two stalls; the east gate leads on to the Trainers Hall and the south gate
+# to the Crafters' Yard. The north side opens onto the East Pasture.
 terrain:
-  - "####################"
+  - "####............####"
   - "#..................#"
   - "#.###..........###.#"
   - "#.###..........###.#"
   - "#..................#"
   - "g::::::::::S:::::::g"
-  - "#..................#"
-  - "#..................#"
-  - "#..T............T..#"
-  - "#..................#"
-  - "####################"
+  - "#........:.........#"
+  - "#........:.........#"
+  - "#..T.....:......T..#"
+  - "#........:.........#"
+  - "#########g##########"
 
 spawn_points:
   from_village: {x: 1, y: 5}
   from_trainers: {x: 18, y: 5}
+  from_crafters_yard: {x: 9, y: 9}
 transitions:
   - at: {x: 0, y: 5}
     to_map_id: village_exterior
@@ -28,7 +30,15 @@ transitions:
   - at: {x: 19, y: 5}
     to_map_id: trainers_hall
     to_spawn_id: from_market
+  - at: {x: 9, y: 10}
+    to_map_id: crafters_yard
+    to_spawn_id: from_market
 # Signposts beside the roads out: walking over one names the next room.
 signs:
   - {at: {x: 2, y: 6}, text: "Village"}
   - {at: {x: 18, y: 4}, text: "Trainers Hall"}
+  - {at: {x: 8, y: 9}, text: "Crafters' Yard"}
+  - {at: {x: 8, y: 1}, text: "East Pasture"}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  north: east_pasture

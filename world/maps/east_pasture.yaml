@@ -1,0 +1,32 @@
+id: east_pasture
+name: East Pasture
+zone_id: finkeep
+area_id: 17
+
+# Grazing land east of the courtyard: a sheep pen and a watering pond.
+# The south side opens onto the Village Market.
+terrain:
+  - "####################"
+  - "#..T.........T.....#"
+  - "#.........#######..#"
+  - "#..~~~....#.....#..#"
+  - "g:::::....#.....#..#"
+  - "#...:.....##.####..#"
+  - "#...:..............#"
+  - "#...::::S:::.......#"
+  - "#..........:...T...#"
+  - "#..T.......:.......#"
+  - "####.......:....####"
+
+spawn_points:
+  from_courtyard: {x: 1, y: 4}
+transitions:
+  - at: {x: 0, y: 4}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_east_pasture
+signs:
+  - {at: {x: 1, y: 5}, text: "Finkeep Courtyard"}
+  - {at: {x: 12, y: 9}, text: "Village Market"}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  south: village_market

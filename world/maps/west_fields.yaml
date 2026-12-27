@@ -1,0 +1,36 @@
+id: west_fields
+name: West Fields
+zone_id: finkeep
+area_id: 16
+
+# Farmland inside the town wall, west of the courtyard. Honeyweed grows at
+# the field edges. The south side opens onto the Graveyard.
+terrain:
+  - "####################"
+  - "#T..............T..#"
+  - "#..:::::...:::::...#"
+  - "#..................#"
+  - "#..:::::.::::::::::g"
+  - "#........S.........#"
+  - "#..:::::.:.:::::...#"
+  - "#........:.........#"
+  - "#..:::::.:.:::::...#"
+  - "#........:.........#"
+  - "####.....:......####"
+
+spawn_points:
+  from_courtyard: {x: 18, y: 4}
+transitions:
+  - at: {x: 19, y: 4}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_west_fields
+harvest_nodes:
+  - {at: {x: 2, y: 3}, kind: honeyweed}
+  - {at: {x: 17, y: 7}, kind: honeyweed}
+  - {at: {x: 6, y: 9}, kind: honeyweed}
+signs:
+  - {at: {x: 17, y: 3}, text: "Finkeep Courtyard"}
+  - {at: {x: 10, y: 9}, text: "Graveyard"}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  south: graveyard

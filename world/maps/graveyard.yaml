@@ -6,9 +6,9 @@ area_id: 6
 # West of the village. Defeated heroes rise here as spirits and walk back to
 # their bodies, or ask the Angel of Rest to return them to life here. The
 # headstones are walls; the cartridge draws them as gravestones, crosses and
-# four statues.
+# four statues. The north wall opens onto the West Fields.
 terrain:
-  - "####################"
+  - "####............####"
   - "#T................T#"
   - "#..#..#..#..#..#...#"
   - "#..................#"
@@ -27,3 +27,6 @@ transitions:
   - at: {x: 19, y: 5}
     to_map_id: village_exterior
     to_spawn_id: from_graveyard
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  north: west_fields

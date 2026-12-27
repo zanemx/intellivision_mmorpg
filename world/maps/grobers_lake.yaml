@@ -10,26 +10,26 @@ fishing_spots:
   - {at: {x: 16, y: 5}, bonus_percent: 10}
   - {at: {x: 10, y: 8}, bonus_percent: 10}
 
+# The west shore opens onto the Castle Backlands.
 terrain:
   - "TTTTTTTTTTTTTTTTTTTT"
   - "T..................T"
   - "T........~~~~~.....T"
-  - "T......~~~~~~~~....T"
-  - "T.....~~~~~~~~~~...T"
-  - "T.....~~~~~~~~~~~..T"
-  - "gS:::..~~~~~~~~~...T"
-  - "T.......~~~~~~~....T"
+  - ".......~~~~~~~~....T"
+  - "......~~~~~~~~~~...T"
+  - "......~~~~~~~~~~~..T"
+  - ":S:::..~~~~~~~~~...T"
+  - "........~~~~~~~....T"
   - "T..T......~~~......T"
   - "T...............T..T"
   - "TTTTTTTTTTTTTTTTTTTT"
 
 spawn_points:
-  from_forest: {x: 1, y: 6}
-transitions:
-  - at: {x: 0, y: 6}
-    to_map_id: forest_entrance
-    to_spawn_id: from_lake
+  shore: {x: 1, y: 6}
 monster_spawns:
   - monster_id: grobers_wolf
     positions:
       - {x: 18, y: 5}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  west: castle_backlands

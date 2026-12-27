@@ -11,7 +11,7 @@ offer:
     decline: "Maybe later."
 active:
   lines:
-    - "Take the north road."
+    - "Go behind the castle"
     - "I'll keep the sheep"
     - "penned till dusk."
 turn_in:

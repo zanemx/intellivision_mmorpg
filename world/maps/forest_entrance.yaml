@@ -3,35 +3,28 @@ name: Forest Entrance
 zone_id: wolf_forest
 area_id: 4
 
-# The north and west trails meet again in Fenris Den.
+# The north and west trails meet again in Fenris Den. The east side opens
+# onto the Castle Backlands.
 terrain:
   - "TTTTTTTTTgTTTTTTTTTT"
   - "T........:.........T"
   - "T..TT....:..TT.....T"
-  - ".....:::::.........T"
-  - "::::::...:....T....T"
-  - "...T.....:.........T"
-  - "T........::::::::::g"
-  - "T..TT....:....TT...T"
+  - ".....:::::.........."
+  - "::::::...:....T....."
+  - "...T.....:.........."
+  - "T........:::::::::::"
+  - "T..TT....:....TT...."
   - "T........S.........T"
-  - "T........:.........T"
-  - "TTTTTTTTTgTTTTTTTTTT"
+  - "T..................T"
+  - "TTTTTTTTTTTTTTTTTTTT"
 
 spawn_points:
   from_pines: {x: 9, y: 1}
   from_briars: {x: 1, y: 4}
-  from_village: {x: 9, y: 9}
-  from_lake: {x: 18, y: 6}
 transitions:
   - at: {x: 9, y: 0}
     to_map_id: pine_hollow
     to_spawn_id: from_entrance
-  - at: {x: 9, y: 10}
-    to_map_id: village_exterior
-    to_spawn_id: from_forest
-  - at: {x: 19, y: 6}
-    to_map_id: grobers_lake
-    to_spawn_id: from_forest
 monster_spawns:
   - monster_id: forest_wolf
     positions:
@@ -45,8 +38,8 @@ harvest_nodes:
 signs:
   - {at: {x: 8, y: 1}, text: "Pine Hollow"}
   - {at: {x: 2, y: 5}, text: "Briarwood"}
-  - {at: {x: 18, y: 5}, text: "Grobers Lake"}
-  - {at: {x: 8, y: 9}, text: "Village"}
-# An open edge (walk off it to the neighbour's matching edge).
+  - {at: {x: 18, y: 5}, text: "Castle Backlands"}
+# Open edges (walk off one to the neighbour's matching edge).
 edges:
   west: briarwood
+  east: castle_backlands

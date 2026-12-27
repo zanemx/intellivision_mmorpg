@@ -2,35 +2,48 @@ id: finkeep_courtyard
 name: Finkeep Courtyard
 zone_id: finkeep
 area_id: 2
+
+# The castle fills the north side; its doors stay shut until the castle
+# opens. A gate in the outer wall at the northeast corner leads out to the
+# Castle Backlands, side gates to the West Fields and the East Pasture, and
+# the south gates down to the village.
 terrain:
-  - "#########dd#########"
-  - "#........::........#"
-  - "#..T..T..::..T..T..#"
-  - "#........::........#"
-  - "#..::::::SS::::::..#"
+  - "#########dd######g##"
+  - "#........::......:.#"
+  - "#..T..T..::..T..T:.#"
+  - "#........::......:.#"
+  - "g::::::::SS::::::::g"
   - "#..:.....FF.....:..#"
   - "#..:.....~~.....:..#"
   - "#..:............:..#"
   - "#..::::::::::::::..#"
   - "#........::........#"
   - "#########gg#########"
+
 spawn_points:
-  from_training_grounds: {x: 9, y: 9}
-  from_village: {x: 9, y: 1}
+  from_village: {x: 9, y: 9}
+  from_backlands: {x: 17, y: 1}
+  from_west_fields: {x: 1, y: 4}
+  from_east_pasture: {x: 18, y: 4}
 transitions:
-  - at: {x: 9, y: 0}
-    to_map_id: village_exterior
-    to_spawn_id: from_courtyard
-  - at: {x: 10, y: 0}
-    to_map_id: village_exterior
-    to_spawn_id: from_courtyard
   - at: {x: 9, y: 10}
-    to_map_id: training_grounds
+    to_map_id: village_exterior
     to_spawn_id: from_courtyard
   - at: {x: 10, y: 10}
-    to_map_id: training_grounds
+    to_map_id: village_exterior
+    to_spawn_id: from_courtyard
+  - at: {x: 17, y: 0}
+    to_map_id: castle_backlands
+    to_spawn_id: from_courtyard
+  - at: {x: 0, y: 4}
+    to_map_id: west_fields
+    to_spawn_id: from_courtyard
+  - at: {x: 19, y: 4}
+    to_map_id: east_pasture
     to_spawn_id: from_courtyard
 # Signposts beside the roads out: walking over one names the next room.
 signs:
-  - {at: {x: 8, y: 1}, text: "Village"}
-  - {at: {x: 8, y: 9}, text: "Training Grounds"}
+  - {at: {x: 8, y: 9}, text: "Village"}
+  - {at: {x: 18, y: 1}, text: "Castle Backlands"}
+  - {at: {x: 1, y: 3}, text: "West Fields"}
+  - {at: {x: 18, y: 3}, text: "East Pasture"}
