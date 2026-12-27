@@ -542,9 +542,13 @@ gate_failed:
     ' (a controller that never reads centred must not lock the hero).
     gate_request = 0 : #release_disc = 120
     IF walked_out THEN walked_out = 0 : GOSUB place_me_sprite  ' back on the gate
-    IF edge_dir THEN edge_dir = 0 : gate_here = 0 : GOTO play  ' a closed edge just stops the hero
-    ' The Training Grounds' south gate is the way out of Finkeep.
-    #lc = 20 : IF area_id = 1 AND gate_row = 10 THEN #lc = 0
+    ' A closed open edge just stops the hero; a door or gate on the edge
+    ' with nowhere to go says so.
+    IF edge_dir THEN edge_dir = 0 : IF gate_here = 0 THEN GOTO play
+    gate_here = 0
+    ' The Training Grounds' south gate is the way out of Finkeep. Only its
+    ' gates lock; anywhere else a dead door (the castle, the old mine) is barred.
+    #lc = 40 : IF area_id = 1 THEN #lc = 20 : IF gate_row = 10 THEN #lc = 0
     FOR #pk = 0 TO 19 : #notice_text(#pk) = gate_closed_text(#lc + #pk) : NEXT #pk
     #notice_color = 7 : GOSUB push_notice
     GOTO play
@@ -568,6 +572,7 @@ level_up:
 gate_closed_text:
     DATA 89,79,85,32,65,82,69,32,78,79,84,32,80,82,69,80,65,82,69,68  ' YOU ARE NOT PREPARED
     DATA 71,65,84,69,32,67,76,79,83,69,68,32,32,32,32,32,32,32,32,32  ' GATE CLOSED
+    DATA 84,72,69,32,68,79,79,82,83,32,65,82,69,32,66,65,82,82,69,68  ' THE DOORS ARE BARRED
 
 fetch_map: PROCEDURE
     map_ok = 0
@@ -1910,7 +1915,7 @@ picker_prompt: PROCEDURE
     IF menu_key = MENU_EXIT THEN
         ASM CALL say_text
         ASM DECLE $200 + 20, 7
-        ASM STRING "20 MIN COOLDOWN"
+        ASM STRING "10 MIN COOLDOWN"
         ASM DECLE 0
     END IF
     RETURN
@@ -3693,19 +3698,6 @@ bar_card: PROCEDURE
 END
 
 
-' Messages stack at the lower left: the newest on the bottom row, older ones
-' pushed up, at most four. All of them go three seconds after the last push.
-' Each cell keeps its color-stack bit so the room's lighting stays in step.
-push_notice: PROCEDURE
-    ' Two characters per word: JLP RAM is nearly full.
-    FOR #pk = 0 TO 29 : #msg_text(#pk) = #msg_text(#pk + 10) : NEXT #pk
-    FOR #pk = 0 TO 9 : #msg_text(30 + #pk) = #notice_text(#pk * 2) + #notice_text(#pk * 2 + 1) * 256 : NEXT #pk
-    #msg_ink(0) = #msg_ink(1) : #msg_ink(1) = #msg_ink(2) : #msg_ink(2) = #msg_ink(3) : #msg_ink(3) = #notice_color
-    IF #msg_count < 4 THEN #msg_count = #msg_count + 1
-    #notice_frames = 180 : GOSUB show_notices
-    RETURN
-END
-
 
 notice_frame: PROCEDURE
     #notice_frames = #notice_frames - 1
@@ -4425,9 +4417,11 @@ fetch_dialog:
         END IF
         GOSUB api_close
     END IF
+    ' The trip Home: the teleport's shimmer plays before the inn loads.
+    IF reload_area = 1 AND request_kind = LOAD_HOME THEN GOSUB hearth_jingle
     IF reload_area THEN RETURN
     ' A lost confirmation may already have moved us. Read the saved area.
-    IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : RETURN
+    IF request_kind = LOAD_HOME AND #npc_query = 2 AND #dialog_kind = 0 THEN reload_area = 1 : GOSUB hearth_jingle : RETURN
     SPRITE 0,0
     ' A page joined to the one above (dialog_join) keeps the screen; any
     ' other reply starts a clean one.
@@ -6201,7 +6195,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.60"
+    ASM @@version: STRING "v0.2.61"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7140,6 +7134,27 @@ END
 
     ASM ORG $C040
 
+' Messages stack at the lower left: the newest on the bottom row, older ones
+' pushed up, at most four. All of them go three seconds after the last push.
+' Each cell keeps its color-stack bit so the room's lighting stays in step.
+push_notice: PROCEDURE
+    ' The same message again while it still shows only keeps it up longer.
+    IF #msg_count THEN
+        #pr = 0
+        FOR #pk = 0 TO 9 : IF #msg_text(30 + #pk) <> #notice_text(#pk * 2) + #notice_text(#pk * 2 + 1) * 256 THEN #pr = 1
+        NEXT #pk
+        IF #pr = 0 AND #msg_ink(3) = #notice_color THEN #notice_frames = 180 : RETURN
+    END IF
+    ' Two characters per word: JLP RAM is nearly full.
+    FOR #pk = 0 TO 29 : #msg_text(#pk) = #msg_text(#pk + 10) : NEXT #pk
+    FOR #pk = 0 TO 9 : #msg_text(30 + #pk) = #notice_text(#pk * 2) + #notice_text(#pk * 2 + 1) * 256 : NEXT #pk
+    #msg_ink(0) = #msg_ink(1) : #msg_ink(1) = #msg_ink(2) : #msg_ink(2) = #msg_ink(3) : #msg_ink(3) = #notice_color
+    IF #msg_count < 4 THEN #msg_count = #msg_count + 1
+    #notice_frames = 180 : GOSUB show_notices
+    RETURN
+END
+
+
 ' Paint the stack: newest on the bottom row, or one row up (three at most)
 ' while a corner box (ENTER?, JOIN PARTY?, the chat strip) holds that row.
 show_notices: PROCEDURE
@@ -7246,6 +7261,13 @@ coin_jingle: PROCEDURE
     RETURN
 END
 
+' The trip Home: a rising, sparkling sweep (jingle 5), waited out.
+hearth_jingle: PROCEDURE
+    #jingle_t = 0 : #jingle = 5
+    WHILE #jingle : WAIT : WEND
+    RETURN
+END
+
 ' A finished quest's page lists its XP ("100 XP"): the triumphant jingle.
 quest_done_check: PROCEDURE
     FOR #pk = 21 TO 77
@@ -7264,10 +7286,15 @@ jingle_notes:
     DATA 1724,1724,1723,1723,1722,1372,1372,1371,1371,1370,1148,1148,1147,1147,1146,862  ' a quest done: C, E, G, high C
     DATA 862,861,861,860,860,859,859,858,858,857,857,856,856,855,855,854
     DATA 854,853,853,852,852
+    DATA 4813,3117,4541,2941,4285,2093,4045,2637,3837,2477,3613,1757,3421,2221,3229,2093  ' the trip Home: a rising shimmer
+    DATA 3053,1485,2877,1869,2717,1773,2573,1261,2429,1581,2301,1485,2173,1053,2045,1325
+    DATA 1933,1261,1837,893,1725,1117,1629,1069,1549,749,1469,957,1373,893,1308,636
+    DATA 1227,795,1162,762,1097,537,1032,664,983,631,918,454,869,565,820,532
+    DATA 771,371
 jingle_start:
-    DATA 0,12,24,55
+    DATA 0,12,24,55,92
 jingle_len:
-    DATA 12,12,31,37
+    DATA 12,12,31,37,66
 
 
 

@@ -817,7 +817,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             deadline, left = db.execute(
                 "SELECT home_ready_at,extract(epoch FROM home_ready_at-clock_timestamp()) FROM characters WHERE active"
             ).fetchone()
-            self.assertTrue(1190 < left <= 1200)
+            self.assertTrue(590 < left <= 600)
 
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             self.assertRegex(post(travel, token), rb"Ready in [0-9]+:[0-5][0-9]")
@@ -826,7 +826,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             db.execute("UPDATE characters SET home_map_id='copper_bell_inn' WHERE active")
             pick(post("home/1?h=OTHER", token), b"The Copper Bell Inn")
             post("characters/BELL/enter", token)
-            self.assertIn(b"20 min cooldown", post(travel, token))
+            self.assertIn(b"10 min cooldown", post(travel, token))
             db.execute("UPDATE characters SET home_ready_at=clock_timestamp()-interval '1 second' WHERE active")
             self.assertIn(b"expired", post(travel + "&q=" + key, token))
             new_key = pick(post(travel, token), b"The Copper Bell Inn")

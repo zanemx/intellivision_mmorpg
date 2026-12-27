@@ -10,7 +10,7 @@ from world import CARD, HERO_HEIGHT, HERO_WIDTH
 
 SELL = choice_key("service/sell")
 TRAVEL = "@home"  # Outside the world NPC ID alphabet.
-HOME_COOLDOWN_MINUTES = 20
+HOME_COOLDOWN_MINUTES = 10
 
 
 def sale_stacks(db, world, cid, allowed=None):

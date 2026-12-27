@@ -238,7 +238,7 @@ Use `role: innkeeper` on a numbered map with a walkable spawn named `home`.
 See [Innkeeper Branst](npcs/innkeeper_branst.yaml). The realm supplies the
 Home and Sell goods choices, followed by available or active quests such
 as [Cellar Rats](quests/cellar_rats.yaml). Each hero saves one inn map ID across chapters.
-Changing inns preserves the hero's 20-minute Return Home cooldown.
+Changing inns preserves the hero's 10-minute Return Home cooldown.
 
 A quest giver names its first dialogue in `dialogue_id`. A vendor or trainer
 needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
