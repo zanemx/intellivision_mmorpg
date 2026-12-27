@@ -1,0 +1,33 @@
+id: crafters_yard
+name: Crafters' Yard
+zone_id: starting_village
+area_id: 18
+
+# Workshops south of the market. The west gate leads to the Training
+# Grounds (open once the Gate Trial is done).
+terrain:
+  - "#########g##########"
+  - "#........:.........#"
+  - "#.###....:....###..#"
+  - "#.###....:....###..#"
+  - "#........:.........#"
+  - "g::::::::S.........#"
+  - "#........:.........#"
+  - "#.###....:....###..#"
+  - "#.###.........###..#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_market: {x: 9, y: 1}
+  from_training_grounds: {x: 1, y: 5}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: village_market
+    to_spawn_id: from_crafters_yard
+  - at: {x: 0, y: 5}
+    to_map_id: training_grounds
+    to_spawn_id: from_crafters_yard
+signs:
+  - {at: {x: 8, y: 1}, text: "Village Market"}
+  - {at: {x: 1, y: 4}, text: "Training Grounds"}

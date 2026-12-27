@@ -79,19 +79,27 @@ PostgreSQL stores player identities, characters, saved positions, inventory quan
 ### Add a playable map
 
 The live ROM starts heroes in **Training Grounds** (area 1). Its north gate
-opens for each hero who turns in The Gate Trial to Drillmaster Vale. The
-drawbridge ends at a south gate with no transition, so bumping it shows
-GATE CLOSED.
-It leads to **Finkeep Courtyard** (area 2). Walk around the fountain and
-through the north doors to reach **Village Exterior** (area 3). Follow
-the village road north to **Forest Entrance** (area 4) in Wolf Forest.
-Each south gate takes the hero back to the preceding room. The forest's east
-gate leads to **Grobers Lake** (area 5). Return through the lake's west gate.
+opens for each hero who turns in The Gate Trial to Drillmaster Vale, and so
+does its east gate to the **Crafters' Yard** (area 18). The drawbridge ends at
+a south gate with no transition, so bumping it shows GATE CLOSED.
+The north gate leads into **Village Exterior** (area 3). The village road
+runs north to **Finkeep Courtyard** (area 2), whose north side is the castle.
+The courtyard's west and east gates lead to the **West Fields** (area 16) and
+the **East Pasture** (area 17), and the gate in its northeast corner goes out
+through the town wall to the **Castle Backlands** (area 14). The backlands
+open wide onto **Forest Entrance** (area 4) in Wolf Forest to the west,
+**Grobers Lake** (area 5) to the east and the **Old Mine Road** (area 15) to
+the north, where the silver mine's mouth is still boarded shut.
 The village's west gate leads to the **Graveyard** (area 6), where defeated
 heroes rise as spirits and the Angel of Rest can return them to life. The
-cartridge draws its inner walls as headstones, crosses and four statues. Its east gate leads to the **Village Market**
-(area 10), with a weapon smith and an armorer, and on to the **Trainers Hall**
-(area 11), with the warrior, priest and mage trainers.
+cartridge draws its inner walls as headstones, crosses and four statues. Its
+north wall opens onto the West Fields. The village's east gate leads to the
+**Village Market** (area 10), with a weapon smith and an armorer, and on to
+the **Trainers Hall** (area 11), with the warrior, priest and mage trainers.
+The market opens north onto the East Pasture and its south gate leads to the
+Crafters' Yard. [The Finkeep layout](../docs/finkeep-layout.png) shows the
+whole plan, including the castle rooms still to come.
+
 The door under the bell in Village Exterior leads into
 [The Copper Bell Inn](maps/copper_bell_inn.yaml) (area 12).
 Its south door returns to the steps outside. The southeast stairs lead down

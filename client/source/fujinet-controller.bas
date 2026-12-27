@@ -1629,7 +1629,7 @@ END
 
 gate_card: PROCEDURE
     ' Forest and lake exits are just the trail running on (areas 4-9).
-    IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN #ecard = tile_words(1) : RETURN
+    IF wild_room OR area_id = GRAVEYARD THEN #ecard = tile_words(1) : RETURN
     #col = ecell % 20
     IF #col = 0 OR #col = 19 THEN #ecard = $0800 + 42 * 8 + 3
     RETURN
@@ -1805,7 +1805,11 @@ prepare_terrain: PROCEDURE
     #old_inn_front = #inn_exterior : #inn_exterior = 0
     IF area_id < 10 THEN #room_ground = area_ground(area_id) ELSE #room_ground = 4
     IF #inside_inn THEN #room_ground = 0
+    ' Wild rooms (trees sway, harvest art): the forests and lake, and the
+    ' backlands, mine road, fields and pasture (areas 14-17).
     wild_room = 0 : IF area_id >= 4 AND area_id <= 9 THEN IF area_id <> 6 THEN wild_room = 1
+    IF area_id >= 14 AND area_id <= 17 THEN wild_room = 1
+    IF area_id = 15 THEN #room_ground = 11  ' the Old Mine Road's olive forest floor
     IF area_id = COPPER_BELL THEN #room_ground = 10  ' orange boards
     IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
     IF area_id = BASEMENT THEN #room_ground = 8  ' a stone floor, seen where the torch reaches
@@ -4928,7 +4932,7 @@ map_patterns: PROCEDURE
         DEFINE 59,4,inn_bitmaps
     ELSEIF area_id = GRAVEYARD THEN
         DEFINE 59,4,grave_bitmaps
-    ELSEIF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
+    ELSEIF wild_room THEN
         DEFINE 59,2,harvest_bitmaps  ' the forest and the lake have no drawbridge
         WAIT
         DEFINE 61,2,tree_bitmaps  ' a swaying tree's two frames
@@ -5609,7 +5613,7 @@ p4_spot_art: PROCEDURE
     FOR ei = 1 TO #spot_count
         IF #spots(ei - 1) = ecell THEN
             #sk = #spot_kind(ei - 1)
-            IF area_id >= FOREST_ENTRANCE AND area_id <= FENRIS_DEN THEN
+            IF wild_room THEN
                 ' Rock mound (orange, gray once mined) and honeyweed (59-60).
                 #spot_lit = 1
             IF #sk = 67 THEN #ecard = $1800 + 59 * 8 + 2
@@ -6197,7 +6201,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.59"
+    ASM @@version: STRING "v0.2.60"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7

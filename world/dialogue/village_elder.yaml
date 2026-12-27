@@ -11,7 +11,7 @@ offer:
     decline: "Not now."
 active:
   lines:
-    - "Take the north path."
+    - "Go behind the castle"
     - "Come back when all"
     - "six are gone."
 turn_in:

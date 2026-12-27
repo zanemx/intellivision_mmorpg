@@ -1,0 +1,31 @@
+id: old_mine_road
+name: Old Mine Road
+zone_id: wolf_forest
+area_id: 15
+
+# An overgrown road north of the castle. The silver mine's mouth is boarded
+# shut in the north rocks; it will open as an instance later.
+terrain:
+  - "TTTTTT########TTTTTT"
+  - "TT....###dd###....TT"
+  - "T........::.......TT"
+  - "T..T.....::....T...T"
+  - "T.......::.........T"
+  - "T..TT...:....TT....T"
+  - "T.......S..........T"
+  - "TT......:.......T..T"
+  - "T...T...:..........T"
+  - "T.......:......T...T"
+  - "TTTT....:.......TTTT"
+
+spawn_points:
+  road: {x: 8, y: 6}
+monster_spawns:
+  - monster_id: forest_wolf
+    positions:
+      - {x: 5, y: 4}
+      - {x: 14, y: 6}
+      - {x: 11, y: 9}
+# An open edge (walk off it to the neighbour's matching edge).
+edges:
+  south: castle_backlands

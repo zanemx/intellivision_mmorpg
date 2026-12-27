@@ -81,7 +81,7 @@ class RomAreasTest(unittest.TestCase):
     def test_open_edge_between_forest_entrance_and_briarwood(self):
         from main import edge_exit
         areas = build_areas(initialize_world())
-        self.assertEqual((dict(areas[4].edges), dict(areas[8].edges)), ({"W": 8}, {"E": 4}))
+        self.assertEqual((dict(areas[4].edges), dict(areas[8].edges)), ({"W": 8, "E": 14}, {"E": 4}))
         # Any open card of the edge leads to the same spot along the other side.
         for row in (3, 4, 5):
             link = edge_exit(areas[4], 0, row * CARD, "W")
@@ -105,12 +105,10 @@ class RomAreasTest(unittest.TestCase):
                 terrain = "".join(".:#T~FdgX"[i] for i in tiles)
                 self.assertEqual(terrain, "".join(world.maps[map_id].terrain).replace("S", ":").replace("B", ":"))
         for source, gate_y, gate_xs, destination, arrival in (
-            (1, 0, (72, 76, 80), 2, (72, 72)),
-            (2, 80, (72, 76, 80), 1, (72, 8)),
-            (2, 0, (72, 76, 80), 3, (72, 72)),
-            (3, 80, (72,), 2, (72, 8)),
-            (3, 0, (72,), 4, (72, 72)),
-            (4, 80, (72,), 3, (72, 8)),
+            (1, 0, (72, 76, 80), 3, (72, 72)),
+            (3, 80, (72,), 1, (72, 8)),
+            (3, 0, (72,), 2, (72, 72)),
+            (2, 80, (72, 76, 80), 3, (72, 8)),
         ):
             with self.subTest(source=source, destination=destination):
                 area = areas[source]
@@ -119,6 +117,15 @@ class RomAreasTest(unittest.TestCase):
                     self.assertEqual((link.area, link.arrival), (destination, arrival))
                 self.assertIsNone(area.exit_at(68, gate_y))  # overlaps gate and wall
                 self.assertTrue(area.layout.walkable(72, gate_y))  # a hero may stand on a gate at the edge
+        # The courtyard's corner gate leads out to the Castle Backlands, whose
+        # open edges join Wolf Forest, Grobers Lake and the Old Mine Road.
+        link = areas[2].exit_at(136, 0)
+        self.assertEqual((link.area, link.arrival), (14, (88, 72)))
+        link = areas[14].exit_at(88, 80)
+        self.assertEqual((link.area, link.arrival), (2, (136, 8)))
+        self.assertEqual(dict(areas[14].edges), {"N": 15, "W": 4, "E": 5})
+        self.assertEqual((dict(areas[6].edges), dict(areas[16].edges)), ({"N": 16}, {"S": 6}))
+        self.assertEqual((dict(areas[10].edges), dict(areas[17].edges)), ({"N": 17}, {"S": 10}))
         lake = world.maps["grobers_lake"]
         self.assertTrue(world.zones[lake.zone_id].rules.combat_allowed)
         self.assertEqual([(group.monster_id, pos.x, pos.y)

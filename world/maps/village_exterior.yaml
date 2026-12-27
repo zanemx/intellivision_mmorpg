@@ -3,8 +3,9 @@ name: Village Exterior
 zone_id: starting_village
 area_id: 3
 
-# The road joins Finkeep Courtyard to the south and Wolf Forest to the north;
-# the west gate leads to the graveyard and the east gate to the market.
+# The road joins Finkeep Courtyard to the north and the Training Grounds to
+# the south; the west gate leads to the graveyard and the east gate to the
+# market.
 # Copper Bell Inn (columns 11-17): ridge, eaves, front, stone step.
 # The step between the low walls stays walkable from the road.
 terrain:
@@ -22,8 +23,8 @@ terrain:
 
 spawn_points:
   player_start: {x: 9, y: 7}
-  from_forest: {x: 9, y: 1}
-  from_courtyard: {x: 9, y: 9}
+  from_courtyard: {x: 9, y: 1}
+  from_training_grounds: {x: 9, y: 9}
   from_graveyard: {x: 1, y: 5}
   from_market: {x: 18, y: 5}
   from_inn: {x: 14, y: 4}
@@ -32,10 +33,10 @@ transitions:
     to_map_id: copper_bell_inn
     to_spawn_id: from_village
   - at: {x: 9, y: 0}
-    to_map_id: forest_entrance
+    to_map_id: finkeep_courtyard
     to_spawn_id: from_village
   - at: {x: 9, y: 10}
-    to_map_id: finkeep_courtyard
+    to_map_id: training_grounds
     to_spawn_id: from_village
   - at: {x: 0, y: 5}
     to_map_id: graveyard
@@ -45,7 +46,7 @@ transitions:
     to_spawn_id: from_village
 # Signposts beside the roads out: walking over one names the next room.
 signs:
-  - {at: {x: 8, y: 1}, text: "Forest Entrance"}
+  - {at: {x: 8, y: 1}, text: "Finkeep Courtyard"}
   - {at: {x: 2, y: 6}, text: "Graveyard"}
   - {at: {x: 18, y: 4}, text: "Village Market"}
-  - {at: {x: 8, y: 9}, text: "Finkeep Courtyard"}
+  - {at: {x: 8, y: 9}, text: "Training Grounds"}

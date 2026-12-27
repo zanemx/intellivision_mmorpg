@@ -8,20 +8,25 @@ terrain:
   - "T..X...X.::.X...X..T"
   - "T........::........T"
   - "T..::::::SS::::::..T"
-  - "T..:............:..T"
+  - "T..:............:..g"
   - "T..:.....::.....:..T"
   - "TT.::::::::::::::.TT"
   - "TT~~~~~~~BB~~~~~~~TT"
   - "T~~~~~~~~BB~~~~~~~~T"
   - "TTTTTTT##gg##TTTTTTT"
 spawn_points:
-  from_courtyard: {x: 9, y: 1}
+  from_village: {x: 9, y: 1}
+  from_crafters_yard: {x: 18, y: 5}
 transitions:
   - at: {x: 9, y: 0}
     required_quest_id: gate_trial
-    to_map_id: finkeep_courtyard
+    to_map_id: village_exterior
     to_spawn_id: from_training_grounds
   - at: {x: 10, y: 0}
     required_quest_id: gate_trial
-    to_map_id: finkeep_courtyard
+    to_map_id: village_exterior
+    to_spawn_id: from_training_grounds
+  - at: {x: 19, y: 5}
+    required_quest_id: gate_trial
+    to_map_id: crafters_yard
     to_spawn_id: from_training_grounds

@@ -1,0 +1,38 @@
+id: castle_backlands
+name: Castle Backlands
+zone_id: finkeep
+area_id: 14
+
+# Open meadow behind Finkeep Castle, outside the town wall. Wide openings
+# lead west into Wolf Forest, east to Grobers Lake and north up the Old Mine
+# Road; the gate in the castle wall goes back to the courtyard.
+terrain:
+  - "TTTT....:.......TTTT"
+  - "T.......:..........T"
+  - "T..T....:.....T....T"
+  - "...................."
+  - "....T.........T....."
+  - "...................."
+  - "::::::::S:::::::::::"
+  - "...T.......:.....T.."
+  - "T..........:.......T"
+  - "T..................T"
+  - "###########g########"
+
+spawn_points:
+  from_courtyard: {x: 11, y: 9}
+transitions:
+  - at: {x: 11, y: 10}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_backlands
+# Signposts beside the roads out: walking over one names the next room.
+signs:
+  - {at: {x: 9, y: 1}, text: "Old Mine Road"}
+  - {at: {x: 1, y: 5}, text: "Forest Entrance"}
+  - {at: {x: 18, y: 5}, text: "Grobers Lake"}
+  - {at: {x: 10, y: 9}, text: "Finkeep Courtyard"}
+# Open edges (walk off one to the neighbour's matching edge).
+edges:
+  north: old_mine_road
+  west: forest_entrance
+  east: grobers_lake

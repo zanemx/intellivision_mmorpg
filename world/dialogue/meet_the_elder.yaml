@@ -9,9 +9,9 @@ offer:
   choices: {accept: "I'll go.", decline: "Maybe later."}
 active:
   lines:
-    - "Go north through"
-    - "the courtyard. Tell"
-    - "the Elder I sent you"
+    - "Go north into the"
+    - "village. Tell the"
+    - "Elder I sent you."
 turn_in:
   lines: ["Seek the Elder."]
 completed:
