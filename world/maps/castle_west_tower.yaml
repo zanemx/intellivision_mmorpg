@@ -1,0 +1,25 @@
+id: castle_west_tower
+name: "West Guard Tower"
+zone_id: finkeep_castle
+area_id: 29
+
+# A round lookout over Wolf Forest.
+terrain:
+  - "####################"
+  - "#####..........#####"
+  - "###..............###"
+  - "##................##"
+  - "##................##"
+  - "##.......S........##"
+  - "##................##"
+  - "##................##"
+  - "###..............###"
+  - "#####..........#####"
+  - "#########d##########"
+
+spawn_points:
+  from_guest_rooms: {x: 9, y: 9}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: castle_guest_rooms
+    to_spawn_id: from_west_tower

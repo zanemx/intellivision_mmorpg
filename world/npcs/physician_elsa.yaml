@@ -1,0 +1,9 @@
+id: physician_elsa
+name: Physician Elsa
+map_id: castle_physicians_ward
+position: {x: 13, y: 4}
+sprite: assets/sprites/npcs/village_elder.png
+greeting:
+  - "Bandages, splints,"
+  - "poultices. I will"
+  - "teach first aid."

@@ -1,0 +1,33 @@
+id: castle_throne_room
+name: "Throne Room"
+zone_id: finkeep_castle
+area_id: 21
+
+# A long carpet runs from the doors to the throne of Finkeep.
+terrain:
+  - "####################"
+  - "#.......#..#.......#"
+  - "#.#.....:::::....#.#"
+  - "#.......::::.......#"
+  - "#.#......::......#.#"
+  - "d.........S........d"
+  - "#.#......::......#.#"
+  - "#........::........#"
+  - "#.#......::......#.#"
+  - "#........::........#"
+  - "#########d##########"
+
+spawn_points:
+  from_arcane_study: {x: 1, y: 5}
+  from_workshop: {x: 18, y: 5}
+  from_great_hall: {x: 9, y: 9}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: castle_arcane_study
+    to_spawn_id: from_throne_room
+  - at: {x: 19, y: 5}
+    to_map_id: castle_workshop
+    to_spawn_id: from_throne_room
+  - at: {x: 9, y: 10}
+    to_map_id: castle_great_hall
+    to_spawn_id: from_throne_room

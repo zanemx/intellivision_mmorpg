@@ -1,0 +1,30 @@
+id: castle_kitchen
+name: "Kitchen"
+zone_id: finkeep_castle
+area_id: 26
+
+# Ovens along the north wall, a butcher's block, and stairs down to the
+# cellars in the southwest corner.
+terrain:
+  - "#########d##########"
+  - "#.####.....####....#"
+  - "#..................#"
+  - "#.....######.......#"
+  - "#.....######.......#"
+  - "#........S.........#"
+  - "#..................#"
+  - "#...##........##...#"
+  - "#..................#"
+  - "#.d................#"
+  - "####################"
+
+spawn_points:
+  from_dining_hall: {x: 9, y: 1}
+  from_cellar_stairs: {x: 2, y: 8}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_dining_hall
+    to_spawn_id: from_kitchen
+  - at: {x: 2, y: 9}
+    to_map_id: castle_cellar_stairs
+    to_spawn_id: from_kitchen

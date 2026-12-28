@@ -1,0 +1,33 @@
+id: castle_dining_hall
+name: "Dining Hall"
+zone_id: finkeep_castle
+area_id: 24
+
+# Two long tables and a great hearth on the west wall.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#..................#"
+  - "##...##########....#"
+  - "#..................#"
+  - "##.......S.........d"
+  - "#..................#"
+  - "##...##########....#"
+  - "#..................#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_great_hall: {x: 18, y: 5}
+  from_arcane_study: {x: 9, y: 1}
+  from_kitchen: {x: 9, y: 9}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: castle_great_hall
+    to_spawn_id: from_dining_hall
+  - at: {x: 9, y: 0}
+    to_map_id: castle_arcane_study
+    to_spawn_id: from_dining_hall
+  - at: {x: 9, y: 10}
+    to_map_id: castle_kitchen
+    to_spawn_id: from_dining_hall

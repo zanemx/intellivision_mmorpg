@@ -1,0 +1,25 @@
+id: castle_royal_quarters
+name: "Royal Quarters"
+zone_id: finkeep_castle
+area_id: 30
+
+# The king's private rooms: a canopied bed and a wardrobe.
+terrain:
+  - "####################"
+  - "#.....######.......#"
+  - "#.....######.......#"
+  - "#..................#"
+  - "#.###..........###.#"
+  - "#.###....S.....###.#"
+  - "#..................#"
+  - "#..................#"
+  - "#.....##....##.....#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_upper_gallery: {x: 9, y: 9}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: castle_upper_gallery
+    to_spawn_id: from_royal_quarters

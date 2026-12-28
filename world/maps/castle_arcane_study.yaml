@@ -1,0 +1,30 @@
+id: castle_arcane_study
+name: "Arcane Study"
+zone_id: finkeep_castle
+area_id: 22
+
+# Shelves of tomes and a scrying pool. Enchanting and alchemy will be taught
+# here.
+terrain:
+  - "####################"
+  - "#.################.#"
+  - "#..................#"
+  - "#.##..........##...#"
+  - "#.##...~~~~...##...#"
+  - "#......~~~~....S...d"
+  - "#.##...........##..#"
+  - "#.##...........##..#"
+  - "#..................#"
+  - "#.#######..#######.#"
+  - "#########d##########"
+
+spawn_points:
+  from_throne_room: {x: 18, y: 5}
+  from_dining_hall: {x: 9, y: 9}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: castle_throne_room
+    to_spawn_id: from_arcane_study
+  - at: {x: 9, y: 10}
+    to_map_id: castle_dining_hall
+    to_spawn_id: from_arcane_study

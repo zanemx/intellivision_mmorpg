@@ -1,0 +1,29 @@
+id: castle_guest_rooms
+name: "Guest Rooms"
+zone_id: finkeep_castle
+area_id: 32
+
+# Beds for visiting heroes.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "#..................#"
+  - "#........S.........d"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_west_tower: {x: 9, y: 1}
+  from_upper_gallery: {x: 18, y: 5}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_west_tower
+    to_spawn_id: from_guest_rooms
+  - at: {x: 19, y: 5}
+    to_map_id: castle_upper_gallery
+    to_spawn_id: from_guest_rooms

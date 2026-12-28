@@ -1,0 +1,30 @@
+id: castle_wine_cellar
+name: "Wine Cellar"
+zone_id: castle_cellars
+area_id: 37
+
+# Racks of casks. Behind the barred iron door in the east wall, something
+# weeps.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#.####.####.####...#"
+  - "#..................#"
+  - "#.####.####.####...#"
+  - "d.........S........d"
+  - "#.####.####.####...#"
+  - "#..................#"
+  - "#.####.####.####...#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_grain_store: {x: 1, y: 5}
+  from_larder: {x: 9, y: 1}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: castle_grain_store
+    to_spawn_id: from_wine_cellar
+  - at: {x: 9, y: 0}
+    to_map_id: castle_larder
+    to_spawn_id: from_wine_cellar

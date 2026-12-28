@@ -1,0 +1,30 @@
+id: castle_larder
+name: "Larder"
+zone_id: castle_cellars
+area_id: 35
+
+# Hanging hams and wheels of cheese. A rusted door in the east wall is
+# chained shut.
+terrain:
+  - "####################"
+  - "#.#.#.#.#.#.#.#.#..#"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "d.........S........d"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_cellar_stairs: {x: 1, y: 5}
+  from_wine_cellar: {x: 9, y: 9}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: castle_cellar_stairs
+    to_spawn_id: from_larder
+  - at: {x: 9, y: 10}
+    to_map_id: castle_wine_cellar
+    to_spawn_id: from_larder

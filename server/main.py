@@ -565,6 +565,11 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
         if selected in npc_services.KEYS and npc.role:
             return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
                                         spirit=hero[8] is not None)
+        if not npc.dialogue_ids and npc.role is None and not npc.wares and not services(npc) and npc.greeting:
+            # A townsperson who only talks: the greeting, one page.
+            if selected or accept or page:
+                return "BLOCKED"
+            return service_orders.dialogue(npc.name, list(npc.greeting)[:3])
         if not npc.dialogue_ids:  # a vendor or trainer: just the services menu
             if selected or accept:
                 return "BLOCKED"

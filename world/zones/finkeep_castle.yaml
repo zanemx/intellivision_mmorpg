@@ -1,0 +1,4 @@
+id: finkeep_castle
+name: Finkeep Castle
+rules:
+  combat_allowed: false

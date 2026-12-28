@@ -1,0 +1,29 @@
+id: castle_physicians_ward
+name: "Physician's Ward"
+zone_id: finkeep_castle
+area_id: 25
+
+# Rows of cots. The physician will teach first aid.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.##..##..##..##...#"
+  - "#..................#"
+  - "#..................#"
+  - "d........S.........#"
+  - "#..................#"
+  - "#.##..##..##..##...#"
+  - "#..................#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_great_hall: {x: 1, y: 5}
+  from_guardroom: {x: 9, y: 9}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: castle_great_hall
+    to_spawn_id: from_physicians_ward
+  - at: {x: 9, y: 10}
+    to_map_id: castle_guardroom
+    to_spawn_id: from_physicians_ward

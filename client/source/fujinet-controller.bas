@@ -796,7 +796,7 @@ mob_sprites: PROCEDURE
                         IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
                     END IF
                     #wolf_art = figure_words(2)
-                    IF area_id = BASEMENT THEN #wolf_art = $08C8
+                    IF #room_ground = 8 THEN #wolf_art = $08C8
                     IF #wi = #fenris THEN #wolf_art = $08CE
                     IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
                     SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
@@ -1818,6 +1818,7 @@ prepare_terrain: PROCEDURE
     IF area_id = COPPER_BELL THEN #room_ground = 10  ' orange boards
     IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
     IF area_id = BASEMENT THEN #room_ground = 8  ' a stone floor, seen where the torch reaches
+    IF area_id >= 19 THEN #room_ground = 8  ' Finkeep Castle and its cellars: stone
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -4080,13 +4081,13 @@ sound_frame: PROCEDURE
     IF #deaths_waiting AND (#howl_frames = 0) THEN
         IF #fx_hit = 0 AND #hit_frames < 3 THEN
             #deaths_waiting = #deaths_waiting - 1 : #howl_frames = 26
-            IF area_id = BASEMENT THEN #howl_frames = 7
+            IF #room_ground = 8 THEN #howl_frames = 7
         END IF
     END IF
     IF #howl_frames THEN
         #howl_frames = #howl_frames - 1
         #howl_period = 790 - #howl_frames * 20 + (#howl_frames AND 2) * 9
-        IF area_id = BASEMENT THEN #howl_period = 80 - #howl_frames * 7
+        IF #room_ground = 8 THEN #howl_period = 80 - #howl_frames * 7
         #howl_volume = #howl_frames / 3 + 3
         IF #howl_frames < 4 THEN #howl_volume = #howl_frames * 2
         SOUND 2,#howl_period,#howl_volume
@@ -4911,7 +4912,8 @@ map_patterns: PROCEDURE
     DEFINE 41,12,edge_bitmaps
     WAIT
     ' Figure 2 uses one shared card for both the map and live combat.
-    IF area_id = BASEMENT THEN
+    ' Rats in the inn basement and the castle cellars (34-37).
+    IF area_id = BASEMENT OR area_id >= 34 THEN
         DEFINE 25,1,rat_bitmap
     ELSE
         DEFINE 25,1,wolf_bitmap
@@ -6195,7 +6197,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.61"
+    ASM @@version: STRING "v0.2.62"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7394,7 +7396,7 @@ wolf_art: PROCEDURE
             ' the ground, as under a hero.
             IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
                 #room_art(ecell) = figure_words(2)
-                IF area_id = BASEMENT THEN #room_art(ecell) = $08C8  ' Black rats: gray would vanish on the torch-lit stone
+                IF #room_ground = 8 THEN #room_art(ecell) = $08C8  ' Black rats: gray would vanish on stone
                 IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
             END IF
             IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
@@ -7434,7 +7436,7 @@ fetch_clock: PROCEDURE
         IF sky_night <> 0 AND #spirit = 0 THEN sky_say = 1 + #clock_night
         sky_night = #clock_night + 1  ' 0 until the first look
     END IF
-    IF #inside_inn OR area_id = TRAINERS_HALL THEN #clock_night = 0  ' Indoor lighting.
+    IF #inside_inn OR area_id = TRAINERS_HALL OR area_id >= 19 THEN #clock_night = 0  ' Indoor lighting.
     IF area_id = BASEMENT THEN #clock_night = 1  ' The cellar is always dark.
     IF #spirit THEN #clock_night = 0
     IF #clock_night <> #night THEN
