@@ -1,0 +1,25 @@
+id: castle_workshop
+name: "Workshop"
+zone_id: finkeep_castle
+area_id: 23
+
+# Workbenches and looms. Tailoring and engineering will be taught here.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.####......####...#"
+  - "#..................#"
+  - "#.####......####...#"
+  - "d...S..............#"
+  - "#.####......####...#"
+  - "#..................#"
+  - "#.####......####...#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_throne_room: {x: 1, y: 5}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: castle_throne_room
+    to_spawn_id: from_workshop

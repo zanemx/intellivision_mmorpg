@@ -1,0 +1,25 @@
+id: castle_east_tower
+name: "East Guard Tower"
+zone_id: finkeep_castle
+area_id: 31
+
+# A round lookout over Grobers Lake.
+terrain:
+  - "####################"
+  - "#####..........#####"
+  - "###..............###"
+  - "##................##"
+  - "##................##"
+  - "##.......S........##"
+  - "##................##"
+  - "##................##"
+  - "###..............###"
+  - "#####..........#####"
+  - "#########d##########"
+
+spawn_points:
+  from_barracks: {x: 9, y: 9}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: castle_barracks
+    to_spawn_id: from_east_tower

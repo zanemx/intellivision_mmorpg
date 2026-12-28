@@ -140,13 +140,21 @@ class RealmTest(unittest.TestCase):
             areas = {a["id"]: a for a in snapshot["areas"]}
             self.assertEqual(areas[1]["map"], snapshot["map"])
             for area_id, name, neighbors in (
-                (1, "Training Grounds", [3, 18]), (2, "Finkeep Courtyard", [3, 14, 16, 17]),
+                (1, "Training Grounds", [3, 18]), (2, "Finkeep Courtyard", [3, 14, 16, 17, 19]),
                 (3, "Village Exterior", [1, 2, 6, 10, 12]), (4, "Forest Entrance", [7, 8, 14]), (5, "Grobers Lake", [14]),
                 (6, "Graveyard", [3, 16]), (7, "Pine Hollow", [4, 9]),
                 (8, "Briarwood", [4, 9]), (9, "Fenris Den", [7, 8]),
                 (10, "Village Market", [3, 11, 17, 18]), (11, "Trainers Hall", [10]), (12, "The Copper Bell Inn", [3, 13]),
                 (13, "Copper Bell Basement", [12]), (14, "Castle Backlands", [2, 4, 5, 15]), (15, "Old Mine Road", [14]),
                 (16, "West Fields", [2, 6]), (17, "East Pasture", [2, 10]), (18, "Crafters' Yard", [1, 10]),
+                (19, "Castle Gatehouse", [2, 20, 27]), (20, "Great Hall", [19, 21, 24, 25, 28]),
+                (21, "Throne Room", [20, 22, 23]), (22, "Arcane Study", [21, 24]), (23, "Workshop", [21]),
+                (24, "Dining Hall", [20, 22, 26]), (25, "Physician's Ward", [20, 27]), (26, "Kitchen", [24, 34]),
+                (27, "Guardroom", [19, 25, 33]), (28, "Upper Gallery", [20, 30, 32, 33]),
+                (29, "West Guard Tower", [32]), (30, "Royal Quarters", [28]), (31, "East Guard Tower", [33]),
+                (32, "Guest Rooms", [28, 29]), (33, "Barracks", [27, 28, 31]),
+                (34, "Cellar Stairs", [26, 35, 36]), (35, "Larder", [34, 37]), (36, "Grain Store", [34, 37]),
+                (37, "Wine Cellar", [35, 36]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -1180,6 +1188,20 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertAlmostEqual(left, 300, delta=5)
             db.execute("UPDATE lingering_bodies SET expires_at = 0")
             self.assertEqual(bodies(), "*0")
+
+    def test_greeting_only_npc_talks(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            token = post("players")
+            post("characters/0/0/0/0/GUEST", token)
+            post("characters/GUEST/enter", token)
+            pid, = db.execute("SELECT player_id FROM characters WHERE name = 'GUEST'").fetchone()
+            db.execute("INSERT INTO player_positions VALUES (%s,72,16,21)", (pid,))  # below King Aldric (9,1)
+            for query in ("", "?menu=1"):
+                reply = post("talk/21/9/1/0" + query, token)
+                self.assertEqual(reply[:21], b"A" + b"King Aldric".ljust(20))
+                self.assertIn(b"Finkeep endures", reply)
+            self.assertEqual(post("talk/21/9/1/1", token), b"BLOCKED")
+            self.assertEqual(post("accept/21/9/1", token), b"BLOCKED")
 
     def test_potion_vendor_sells_for_coin_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

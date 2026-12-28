@@ -1,0 +1,35 @@
+id: castle_grain_store
+name: "Grain Store"
+zone_id: castle_cellars
+area_id: 36
+
+# Sacks of grain and barrels of flour. Rats.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#.##..##..##..##...#"
+  - "#.##..##..##..##...#"
+  - "#..................#"
+  - "#........S.........d"
+  - "#..................#"
+  - "#.##..##..##..##...#"
+  - "#.##..##..##..##...#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_cellar_stairs: {x: 9, y: 1}
+  from_wine_cellar: {x: 18, y: 5}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_cellar_stairs
+    to_spawn_id: from_grain_store
+  - at: {x: 19, y: 5}
+    to_map_id: castle_wine_cellar
+    to_spawn_id: from_grain_store
+monster_spawns:
+  - monster_id: cellar_rat
+    positions:
+      - {x: 4, y: 4}
+      - {x: 13, y: 6}
+      - {x: 17, y: 9}

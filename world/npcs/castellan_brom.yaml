@@ -1,0 +1,9 @@
+id: castellan_brom
+name: Castellan Brom
+map_id: castle_gatehouse
+position: {x: 13, y: 8}
+sprite: assets/sprites/npcs/village_elder.png
+greeting:
+  - "Welcome to Castle"
+  - "Finkeep. Mind your"
+  - "boots on the rugs."

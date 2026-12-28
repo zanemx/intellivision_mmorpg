@@ -1,0 +1,33 @@
+id: castle_cellar_stairs
+name: "Cellar Stairs"
+zone_id: castle_cellars
+area_id: 34
+
+# The foot of the kitchen stairs. The castle's stores run east and south.
+terrain:
+  - "####################"
+  - "#........d.........#"
+  - "#.#..#..#..#..#....#"
+  - "#..................#"
+  - "#..................#"
+  - "#.......S..........d"
+  - "#..................#"
+  - "#.#..#..#..#..#....#"
+  - "#..................#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_larder: {x: 18, y: 5}
+  from_grain_store: {x: 9, y: 9}
+  from_kitchen: {x: 9, y: 2}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: castle_larder
+    to_spawn_id: from_cellar_stairs
+  - at: {x: 9, y: 10}
+    to_map_id: castle_grain_store
+    to_spawn_id: from_cellar_stairs
+  - at: {x: 9, y: 1}
+    to_map_id: castle_kitchen
+    to_spawn_id: from_cellar_stairs

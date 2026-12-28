@@ -1,0 +1,9 @@
+id: tinker_pell
+name: Tinker Pell
+map_id: castle_workshop
+position: {x: 17, y: 5}
+sprite: assets/sprites/npcs/village_elder.png
+greeting:
+  - "Looms and gears!"
+  - "Tailoring and"
+  - "engineering, soon."

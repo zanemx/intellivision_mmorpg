@@ -1,0 +1,9 @@
+id: lookout_wren
+name: Lookout Wren
+map_id: castle_west_tower
+position: {x: 5, y: 3}
+sprite: assets/sprites/npcs/village_elder.png
+greeting:
+  - "Wolves at the tree"
+  - "line again. Keep"
+  - "your blade handy."

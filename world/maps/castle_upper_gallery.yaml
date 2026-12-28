@@ -1,0 +1,38 @@
+id: castle_upper_gallery
+name: "Upper Gallery"
+zone_id: finkeep_castle
+area_id: 28
+
+# Portraits of the old kings. Stairs in the northeast corner lead down to
+# the Great Hall.
+terrain:
+  - "#########d##########"
+  - "#................d.#"
+  - "#.#.#.#.#..#.#.#...#"
+  - "#..................#"
+  - "#..................#"
+  - "d.:::::::SS:::::::.d"
+  - "#..................#"
+  - "#..................#"
+  - "#.#.#.#.#..#.#.#.#.#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_royal_quarters: {x: 9, y: 1}
+  from_guest_rooms: {x: 1, y: 5}
+  from_barracks: {x: 18, y: 5}
+  from_great_hall: {x: 17, y: 2}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_royal_quarters
+    to_spawn_id: from_upper_gallery
+  - at: {x: 0, y: 5}
+    to_map_id: castle_guest_rooms
+    to_spawn_id: from_upper_gallery
+  - at: {x: 19, y: 5}
+    to_map_id: castle_barracks
+    to_spawn_id: from_upper_gallery
+  - at: {x: 17, y: 1}
+    to_map_id: castle_great_hall
+    to_spawn_id: from_upper_gallery

@@ -1,0 +1,42 @@
+id: castle_great_hall
+name: "Great Hall"
+zone_id: finkeep_castle
+area_id: 20
+
+# The heart of the castle. Stairs in the northeast corner climb to the Upper
+# Gallery.
+terrain:
+  - "#########d##########"
+  - "#................d.#"
+  - "#...#....::....#...#"
+  - "#........::........#"
+  - "#...#....::....#...#"
+  - "d.:::::::SS:::::::.d"
+  - "#...#....::....#...#"
+  - "#........::........#"
+  - "#...#....::....#...#"
+  - "#........::........#"
+  - "#########d##########"
+
+spawn_points:
+  from_throne_room: {x: 9, y: 1}
+  from_dining_hall: {x: 1, y: 5}
+  from_physicians_ward: {x: 18, y: 5}
+  from_gatehouse: {x: 9, y: 9}
+  from_upper_gallery: {x: 17, y: 2}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_throne_room
+    to_spawn_id: from_great_hall
+  - at: {x: 0, y: 5}
+    to_map_id: castle_dining_hall
+    to_spawn_id: from_great_hall
+  - at: {x: 19, y: 5}
+    to_map_id: castle_physicians_ward
+    to_spawn_id: from_great_hall
+  - at: {x: 9, y: 10}
+    to_map_id: castle_gatehouse
+    to_spawn_id: from_great_hall
+  - at: {x: 17, y: 1}
+    to_map_id: castle_upper_gallery
+    to_spawn_id: from_great_hall

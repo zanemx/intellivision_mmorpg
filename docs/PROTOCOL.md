@@ -475,7 +475,9 @@ prioritizes a ready turn-in, then an outstanding conversation objective at that
 NPC, then the highest-level eligible offer or unfinished
 quest. Unfinished quests break level ties, followed by the NPC's dialogue order.
 A completed conversation or a choice-free `A` greeting fills an otherwise empty
-list. A new offer requires the minimum level and every prerequisite turn-in
+list. An NPC with no dialogue and no services answers every page-zero talk,
+with or without `menu=1`, with its authored greeting as one `A` page; other
+pages and `accept` are `BLOCKED`. A new offer requires the minimum level and every prerequisite turn-in
 on the active hero's journal. Accepted quests keep their progress if the
 authored requirements change.
 

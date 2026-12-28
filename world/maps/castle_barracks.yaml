@@ -1,0 +1,34 @@
+id: castle_barracks
+name: "Barracks"
+zone_id: finkeep_castle
+area_id: 33
+
+# Bunks for the castle guard. Stairs in the southeast corner lead down to
+# the Guardroom.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#.###.###.###.###..#"
+  - "#..................#"
+  - "#.###.###.###.###..#"
+  - "d........S.........#"
+  - "#..................#"
+  - "#.###.###.###.##...#"
+  - "#..................#"
+  - "#................d.#"
+  - "####################"
+
+spawn_points:
+  from_east_tower: {x: 9, y: 1}
+  from_upper_gallery: {x: 1, y: 5}
+  from_guardroom: {x: 17, y: 8}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_east_tower
+    to_spawn_id: from_barracks
+  - at: {x: 0, y: 5}
+    to_map_id: castle_upper_gallery
+    to_spawn_id: from_barracks
+  - at: {x: 17, y: 9}
+    to_map_id: castle_guardroom
+    to_spawn_id: from_barracks

@@ -1,0 +1,4 @@
+id: castle_cellars
+name: Castle Cellars
+rules:
+  combat_allowed: true

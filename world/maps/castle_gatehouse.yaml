@@ -1,0 +1,37 @@
+id: castle_gatehouse
+name: "Castle Gatehouse"
+zone_id: finkeep_castle
+area_id: 19
+
+# Inside the castle doors. Guards' alcoves flank the hall; the doors south
+# lead back out to the courtyard.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#.###..........###.#"
+  - "#.#.#....::....#.#.#"
+  - "#.....:::::::::....#"
+  - "#.....:::SS:::.....d"
+  - "#.....:::::::::....#"
+  - "#.#.#....::....#.#.#"
+  - "#.###..........###.#"
+  - "#........::........#"
+  - "#########dd#########"
+
+spawn_points:
+  from_great_hall: {x: 9, y: 1}
+  from_guardroom: {x: 18, y: 5}
+  from_courtyard: {x: 9, y: 9}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: castle_great_hall
+    to_spawn_id: from_gatehouse
+  - at: {x: 19, y: 5}
+    to_map_id: castle_guardroom
+    to_spawn_id: from_gatehouse
+  - at: {x: 9, y: 10}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_castle
+  - at: {x: 10, y: 10}
+    to_map_id: finkeep_courtyard
+    to_spawn_id: from_castle

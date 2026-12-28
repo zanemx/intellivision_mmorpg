@@ -1,0 +1,9 @@
+id: captain_rhys
+name: Captain Rhys
+map_id: castle_barracks
+position: {x: 17, y: 3}
+sprite: assets/sprites/npcs/village_elder.png
+greeting:
+  - "The guard drills at"
+  - "dawn. The cellars"
+  - "below are not safe."

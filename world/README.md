@@ -97,7 +97,16 @@ north wall opens onto the West Fields. The village's east gate leads to the
 **Village Market** (area 10), with a weapon smith and an armorer, and on to
 the **Trainers Hall** (area 11), with the warrior, priest and mage trainers.
 The market opens north onto the East Pasture and its south gate leads to the
-Crafters' Yard. [The Finkeep layout](../docs/finkeep-layout.png) shows the
+Crafters' Yard.
+The courtyard's north doors open into **Finkeep Castle** (areas 19-33): the
+Gatehouse, Great Hall, Throne Room, Arcane Study, Workshop, Dining Hall,
+Physician's Ward, Kitchen and Guardroom on the ground floor, and, up the
+stairs from the Great Hall and the Guardroom, the Upper Gallery, the two
+guard towers, the Royal Quarters, the Guest Rooms and the Barracks. Stairs in
+the Kitchen lead down to the **castle cellars** (areas 34-37, zone
+`castle_cellars`): Cellar Stairs, Larder, Grain Store (cellar rats) and Wine
+Cellar. The barred doors in the Larder and the Wine Cellar will open onto the
+Haunted Cellar instance. [The Finkeep layout](../docs/finkeep-layout.png) shows the
 whole plan, including the castle rooms still to come.
 
 The door under the bell in Village Exterior leads into
@@ -246,7 +255,9 @@ needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
 its services. Vendors show their `greeting` lines (up to three of 20
 characters) until Lelia has coin. Trainers will teach new moves, and reset
 talents for heroes of their class (free for now). See the
-[Warrior Trainer](npcs/warrior_trainer.yaml). A `spirit_healer` (the
+[Warrior Trainer](npcs/warrior_trainer.yaml). A townsperson with no
+dialogue and no role just says its `greeting` (one page, up to three lines of
+20 characters), like [King Aldric](npcs/king_aldric.yaml). A `spirit_healer` (the
 [Angel of Rest](npcs/graveyard_angel.yaml)) offers **Return to life**, which
 revives a spirit where it stands at half health; the cartridge lets spirits
 speak to NPCs only in the Graveyard. The cartridge draws NPC figures
