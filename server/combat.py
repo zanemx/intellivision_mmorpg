@@ -3,6 +3,7 @@ from collections import deque
 from dataclasses import dataclass
 import random
 
+from instances import store_key
 from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
 from world import CARD, COMBAT_MONSTER_IDS
@@ -33,6 +34,11 @@ HEALTH_RECOVERY_PERCENT = 30  # At 100%, each point of Will gives 1 HP per 10 se
 BAIT_BONUS = 10
 POLE_BONUS = 5
 REFERENCE_WATER_TILES = 53  # The authored species weights describe Grobers Lake.
+WARRIOR_THREAT = 3   # a warrior's hit counts three times on an elite's threat list
+HEAL_THREAT_PERCENT = 50  # healing an ally draws this share of it as threat
+THREAT_SWITCH_PERCENT = 110  # an elite changes target only to someone this far ahead
+HEAL_BELOW_PERCENT = 70  # a healer mends a pack-mate below this share of its health
+ELITE_XP, BOSS_XP = 2, 4  # kill XP multipliers
 
 
 def fishing_weights(world, entries, upgrades, water_tiles):
@@ -63,6 +69,21 @@ class Wolf:
     body: tuple[int, int] | None = None  # where a skinnable wolf's body lies
     body_until: float = 0
     came_from: tuple[int, int] | None = None  # this request's last step, not saved
+    threat: dict = None  # elites: character id -> threat
+    next_cast: float = 0  # a healer's next heal or a boss's next wail
+    pack: int | None = None
+
+    def __post_init__(self):
+        if self.threat is None:
+            self.threat = {}
+
+
+def parse_threat(text):
+    return {int(cid): int(value) for cid, value in (pair.split(":") for pair in text.split(",") if pair)}
+
+
+def format_threat(threat):
+    return ",".join(f"{cid}:{value}" for cid, value in sorted(threat.items()) if value > 0)
 
 
 @dataclass
@@ -147,14 +168,15 @@ def recover_health(health, fraction, start_ms, now_ms, will, meal_will, meal_unt
 
 
 class Forest:
-    def __init__(self, db, world, area, area_id, now, chapter=1):
+    def __init__(self, db, world, area, area_id, now, chapter=1, instance=0):
         self.healed = None  # who a holy bolt healed this turn (see attack)
         self.leveled = None  # who a kill just raised a level (see attack)
         self.db = db
         self.chapter = chapter
-        # Each chapter keeps its own wolves and dummies under its own room
-        # key: the area itself in chapter 1, the area plus 1000 per chapter after.
-        self.store = area_id + 1000 * (chapter - 1)
+        # Each chapter, and each party's copy of an instance, keeps its own
+        # wolves and dummies under its own room key (instances.store_key).
+        self.store = store_key(area_id, chapter, instance)
+        self.instance = instance if area.instance_zone else None
         self.world = world
         self.room = world.maps[area.map_id]
         self.area_id = area_id
@@ -170,24 +192,28 @@ class Forest:
                       if tile in WALKABLE and (x, y) not in area.npcs}
         homes = {(pos.x, pos.y): group.monster_id for group in self.room.monster_spawns
                  if group.monster_id in COMBAT_MONSTER_IDS for pos in group.positions}
+        packs = {(pos.x, pos.y): group.pack for group in self.room.monster_spawns for pos in group.positions}
         if not homes or not world.zones[self.room.zone_id].rules.combat_allowed:
             return
         saved = {(hx, hy): ((x, y), hp, target, step, bite, deaths, move,
-                            (bx, by) if bx is not None else None, until or 0)
-                 for hx, hy, x, y, hp, target, step, bite, deaths, move, bx, by, until in db.execute("""
+                            (bx, by) if bx is not None else None, until or 0, threat, cast)
+                 for hx, hy, x, y, hp, target, step, bite, deaths, move, bx, by, until, threat, cast in db.execute("""
                      SELECT home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
-                            body_x,body_y,body_until
+                            body_x,body_y,body_until,threat,next_cast
                      FROM forest_wolves WHERE area_id=%s""", (self.store,))}
         for home, monster_id in homes.items():
             state = saved.get(home, (home, world.monsters[monster_id].max_health, None, now, 0))
             body, until = state[7:9] if len(state) > 7 else (None, 0)
-            self.wolves.append(Wolf(home, *state[:7], monster_id=monster_id, body=body, body_until=until))
+            threat, cast = (parse_threat(state[9]), state[10]) if len(state) > 9 else ({}, 0)
+            self.wolves.append(Wolf(home, *state[:7], monster_id=monster_id, body=body, body_until=until,
+                                    threat=threat, next_cast=cast, pack=packs.get(home)))
         for cid, x, y, level, hp, player, active in db.execute("""
             SELECT c.character_id,p.x,p.y,LEAST(c.level, c.chapter * 10),c.health,c.player_id,r.combat
             FROM characters c JOIN player_positions p USING (player_id)
             JOIN room_presence r USING (player_id)
             WHERE p.area_id=%s AND c.active AND c.corpse_area IS NULL AND c.chapter=%s
-        """, (area_id, chapter)):
+                  AND (%s::int IS NULL OR c.instance_id = %s)
+        """, (area_id, chapter, self.instance, self.instance)):
             tile = x // CARD, y // CARD
             if active:
                 self.heroes[cid] = Hero(tile, level, hp, player)
@@ -226,7 +252,32 @@ class Forest:
                    and abs(w.pos[0] - cell[0]) + abs(w.pos[1] - cell[1]) <= 1
                    and now - (w.next_bite - 1) < WOODCUTTER_HURT for w in self.wolves)
 
+    def add_threat(self, wolf, cid, amount):
+        """An elite (and its pack) remembers who hurt it; others just turn on them."""
+        if not self.world.monsters[wolf.monster_id].elite:
+            wolf.target = wolf.target or cid
+            return
+        wolf.threat[cid] = wolf.threat.get(cid, 0) + amount
+        if wolf.target not in self.heroes:
+            wolf.target = cid
+        for mate in self.pack_of(wolf):
+            if mate.health and cid not in mate.threat:
+                mate.threat[cid] = 1
+                if mate.target not in self.heroes:
+                    mate.target = cid
+
+    def pack_of(self, wolf):
+        return [w for w in self.wolves if w is not wolf and wolf.pack is not None and w.pack == wolf.pack]
+
     def acquire(self, wolf, routes, now=0):
+        if self.world.monsters[wolf.monster_id].elite:
+            present = {cid: value for cid, value in wolf.threat.items() if cid in self.heroes}
+            if present:
+                top = max(present, key=lambda cid: (present[cid], -cid))
+                current = present.get(wolf.target, 0)
+                if wolf.target not in present or present[top] * 100 > current * THREAT_SWITCH_PERCENT:
+                    wolf.target = top
+                return
         if wolf.target in self.heroes:
             return
         candidates = []
@@ -243,6 +294,8 @@ class Forest:
                 if cell == wolf.pos or (around and min(around) + 1 <= WOODCUTTER_REACH):
                     candidates.append((min(around, default=0) + 1, -(index + 1)))
         wolf.target = min(candidates)[1] if candidates else None
+        if wolf.target is not None and wolf.target > 0 and self.world.monsters[wolf.monster_id].elite:
+            self.add_threat(wolf, wolf.target, 1)  # noticed: the pack comes too
 
     def advance(self, now):
         # Active presence expires in ten seconds. Never replay an offline backlog.
@@ -252,6 +305,8 @@ class Forest:
             if not self.heroes and not self.bystanders and wolf.health:
                 wolf.pos = wolf.home
                 wolf.next_step = now
+                if self.world.monsters[wolf.monster_id].elite:  # an empty room resets the fight
+                    wolf.health, wolf.threat = self.world.monsters[wolf.monster_id].max_health, {}
             wolf.next_step = max(wolf.next_step, now - 10)
         while self.wolves:
             wolf = min(self.wolves, key=lambda w: w.next_step)
@@ -271,11 +326,21 @@ class Forest:
             routes = paths(wolf.pos, self.floor, set())
             self.acquire(wolf, routes, tick)
             hero = self.heroes.get(wolf.target)
-            if hero and hero.pos in routes and routes[hero.pos][0] <= 1:
+            if hero and spec.heal and tick >= wolf.next_cast and self.mend(wolf, spec, routes):
+                wolf.next_cast = tick + spec.heal_seconds
+                continue
+            if hero and spec.wail and tick >= wolf.next_cast:
+                wolf.next_cast = tick + spec.wail_seconds
+                for cid in list(self.heroes):
+                    self.hurt(cid, spec.wail)
+                hero = self.heroes.get(wolf.target)
+            if hero and hero.pos in routes and routes[hero.pos][0] <= spec.reach:
                 if tick >= wolf.next_bite:
-                    wolf.next_bite = tick + 1
+                    wolf.next_bite = tick + spec.attack_seconds
                     self.bite(wolf, hero)
                 continue
+            if hero is None and spec.elite and wolf.pos == wolf.home and wolf.health < spec.max_health:
+                wolf.health, wolf.threat = spec.max_health, {}  # back home: the fight is off
             goal = hero.pos if hero else wolf.home
             woodcutters = self.woodcutter_cells(tick) if self.room.woodcutters else []
             if wolf.target is not None and wolf.target < 0:
@@ -322,8 +387,30 @@ class Forest:
             if spot:
                 wolf.pos = spot
 
-    def bite(self, wolf, hero):
-        hero.health = max(0, hero.health - self.world.monsters[wolf.monster_id].attack)
+    def mend(self, wolf, spec, routes):
+        """A healer mends the most hurt pack-mate in reach (or itself). True if it did."""
+        hurt = [w for w in [wolf, *self.pack_of(wolf)] if w.health
+                and w.health * 100 < self.world.monsters[w.monster_id].max_health * HEAL_BELOW_PERCENT
+                and (w is wolf or routes.get(w.pos, (99,))[0] <= 4)]
+        if not hurt:
+            return False
+        patient = min(hurt, key=lambda w: w.health * 100 // self.world.monsters[w.monster_id].max_health)
+        patient.health = min(self.world.monsters[patient.monster_id].max_health, patient.health + spec.heal)
+        return True
+
+    def hurt(self, cid, amount):
+        hero = self.heroes.get(cid)
+        if hero is None:
+            return
+        target = next((w for w in self.wolves if w.target == cid), None)
+        if target is not None:
+            self.bite(target, hero, amount)
+        else:
+            hero.health = max(1, hero.health - amount)
+            self.db.execute("UPDATE characters SET health=%s WHERE player_id=%s AND active", (hero.health, hero.player))
+
+    def bite(self, wolf, hero, amount=None):
+        hero.health = max(0, hero.health - (self.world.monsters[wolf.monster_id].attack if amount is None else amount))
         if hero.health == 0:
             # The body stays where the hero fell; the spirit rises in the
             # graveyard and must walk back to touch it.
@@ -383,7 +470,9 @@ class Forest:
                 ally = next((other for other, hero in self.heroes.items() if other != cid and hero.pos == pos), None)
                 if ally is not None:
                     hero = self.heroes[ally]
-                    hero.health = min(FULL_HEALTH, hero.health + random.randint(*HOLY_HEAL))
+                    healed = random.randint(*HOLY_HEAL)
+                    hero.health = min(FULL_HEALTH, hero.health + healed)
+                    self.heal_threat(cid, ally, healed)
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s AND corpse_area IS NULL",
                                     (hero.health, ally))
                     return distance + 5
@@ -397,7 +486,7 @@ class Forest:
                 wolf.next_move = max(wolf.next_move, now + FREEZE_SECONDS)
                 wolf.next_bite = max(wolf.next_bite, now + FREEZE_SECONDS)
             if wolf.health:
-                wolf.target = wolf.target or cid
+                self.add_threat(wolf, cid, damage * (WARRIOR_THREAT if hero_class == 0 else 1))
             else:
                 # Recovery starts at the kill, including when a different hero
                 # lands the final hit between two polls by the wolf's target.
@@ -414,7 +503,8 @@ class Forest:
                     SELECT analytics_log(player_id, character_id, 'kill', %s,
                                          jsonb_build_object('monster', %s::text))
                     FROM characters WHERE character_id=%s""", (self.area_id, wolf.monster_id, cid))
-                reward = kill_experience(hero_level, spec.level)
+                reward = kill_experience(hero_level, spec.level) * (BOSS_XP if spec.boss else ELITE_XP if spec.elite else 1)
+                wolf.threat = {}
                 if reward:
                     # No XP in an earlier chapter (see chapters.py).
                     gained = next(iter(self.db.execute("UPDATE characters SET experience=experience+%s"
@@ -433,6 +523,12 @@ class Forest:
         if holy:
             self.healed = cid
         return distance
+
+    def heal_threat(self, healer, patient, amount):
+        """Healing draws the attention of every elite fighting the patient."""
+        for wolf in self.wolves:
+            if wolf.health and (wolf.target == patient or patient in wolf.threat):
+                self.add_threat(wolf, healer, max(1, amount * HEAL_THREAT_PERCENT // 100))
 
     def cast_line(self, cid, now, target):
         tackle = dict(self.db.execute("""
@@ -510,7 +606,7 @@ class Forest:
         credit_objective(self.db, self.world, cid, f"catch/{item_id}")
 
     def packet(self, player, pos, direction, serial, now, audio=False, ordered=False, command=None, elite=False,
-               stance=0):
+               stance=0, roles=False):
         row = self.db.execute("""
             SELECT character_id,class,health,energy,attack_serial,attack_ready,attack_result,will,LEAST(level, chapter * 10),
                    vitals_ms,health_after_ms,health_fraction,energy_fraction,fish_ready,meal_will,meal_until_ms,
@@ -572,7 +668,9 @@ class Forest:
                 result = self.attack(pos, cid, cls, level, direction, now, stance)
                 ready = now + STEP
                 if self.healed == cid:  # a holy bolt with no one else in line
-                    hp = min(FULL_HEALTH, hp + random.randint(*HOLY_HEAL))
+                    healed = random.randint(*HOLY_HEAL)
+                    hp = min(FULL_HEALTH, hp + healed)
+                    self.heal_threat(cid, cid, healed)
                     self.db.execute("UPDATE characters SET health=%s WHERE character_id=%s", (hp, cid))
             if self.leveled == cid:  # a new level refilled both (migration 046)
                 hp, en, self.leveled = FULL_HEALTH, 100, None
@@ -585,9 +683,15 @@ class Forest:
             if (direction > 4) == (previous == FISH_CAUGHT):
                 result = previous
         self.save()
-        # Only opted-in cartridges understand the lowercase Fenris column.
-        cells = "".join(chr((97 if elite and w.monster_id == "fenris" else 65) + w.pos[0])
-                        + chr(65 + w.pos[1]) for w in self.wolves if w.health)
+        # Only opted-in cartridges understand the lowercase Fenris column; with
+        # `roles` a boss's column is lowercase too and a healer's row is.
+        def named(w):
+            return elite and w.monster_id == "fenris" or roles and self.world.monsters[w.monster_id].boss
+
+        def healer(w):
+            return roles and self.world.monsters[w.monster_id].role == "healer"
+        cells = "".join(chr((97 if named(w) else 65) + w.pos[0])
+                        + chr((97 if healer(w) else 65) + w.pos[1]) for w in self.wolves if w.health)
         header = "%" if ordered else "#" if audio else "!"
         deaths = chr(48 + sum(w.deaths for w in self.wolves) % 64) if audio or ordered else ""
         return f"{header}{hp:03}{en:03}{expected:03}{result}{deaths}{cells}!"
@@ -597,13 +701,13 @@ class Forest:
             body = w.body or (None, None)
             self.db.execute("""INSERT INTO forest_wolves
                 (area_id,home_x,home_y,x,y,health,target,next_step,next_bite,death_count,next_move,
-                 body_x,body_y,body_until)
-                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                 body_x,body_y,body_until,threat,next_cast)
+                VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT (area_id,home_x,home_y) DO UPDATE SET
                 x=excluded.x,y=excluded.y,health=excluded.health,target=excluded.target,
                 next_step=excluded.next_step,next_bite=excluded.next_bite,death_count=excluded.death_count,
                 next_move=excluded.next_move,body_x=excluded.body_x,body_y=excluded.body_y,
-                body_until=excluded.body_until""",
+                body_until=excluded.body_until,threat=excluded.threat,next_cast=excluded.next_cast""",
                 (self.store, *w.home, *w.pos, w.health, w.target if w.target and w.target > 0 else None,
                  w.next_step, w.next_bite, w.deaths, w.next_move,
-                 *body, w.body_until))
+                 *body, w.body_until, format_threat(w.threat), w.next_cast))

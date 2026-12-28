@@ -1,0 +1,9 @@
+id: crypt_keeper
+name: Crypt Keeper Loot
+copper_min: 200
+copper_max: 300
+entries:
+  - {item_id: ectoplasm, quantity: 3, chance_percent: 100}
+  - {item_id: crypt_keepers_maul, quantity: 1, chance_percent: 60}
+  - {item_id: ghostwalker_boots, quantity: 1, chance_percent: 30}
+  - {item_id: health_potion, quantity: 2, chance_percent: 50}

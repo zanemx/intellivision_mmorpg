@@ -3,7 +3,4 @@ name: Quartermaster Tobin
 map_id: castle_cellar_stairs
 position: {x: 14, y: 4}
 sprite: assets/sprites/npcs/village_elder.png
-greeting:
-  - "Salt pork, cheese,"
-  - "lamp oil. The iron"
-  - "door stays shut."
+dialogue_id: into_the_haunted_cellar

@@ -29,6 +29,7 @@ import beta
 import gear
 import screens
 import chapters
+import instances
 from coins import coins
 import shop
 from bodies import MAILBOX, body_block, body_cells, spot_block
@@ -152,19 +153,19 @@ LiveWorld = Annotated[WorldRegistry, Depends(get_world)]
 def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, area_id: int | None = None,
               combat_world: WorldRegistry | None = None, direction: int | None = None, serial: int = 0,
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
-              elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False,
+              elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False, roles: bool = False,
               combat_flag: bool = False, party: int = 0, light: bool = False,
               ping: int | None = None) -> str:
     started = time.perf_counter()
     try:
         return _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
-                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping)
+                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles)
     finally:
         social.server_time((time.perf_counter() - started) * 1000)
 
 
 def _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
-               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping) -> str:
+               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles=False) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -183,7 +184,7 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
         hero = connection.execute("""
             SELECT class, health, will, offline_since_ms, offline_health_fraction, attack_serial,
                    last_ordered_move, character_id, meal_will, meal_until_ms, corpse_area, corpse_x,
-                   corpse_y, chapter, name
+                   corpse_y, chapter, instance_id, name
             FROM characters WHERE player_id=%s AND active
         """, (player,)).fetchone()
         if ordered and (hero is None or hero[-1] != hero_name):
@@ -191,7 +192,7 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
         if hero is None:
             return "NOCHR"
         (hero_class, health, will, offline_since, fraction, expected, last_command, cid,
-         meal_will, meal_until, corpse_area, corpse_x, corpse_y, chapter, _) = hero
+         meal_will, meal_until, corpse_area, corpse_x, corpse_y, chapter, instance_id, _) = hero
         saved = connection.execute(
             "SELECT x, y, area_id FROM player_positions WHERE player_id = %s", (player,)
         ).fetchone()
@@ -201,6 +202,9 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
         # Earlier cartridges can display only the training grounds.
         area_id = area_id or START_AREA_ID
         area = areas[area_id].for_phase(daylight(now)[0])
+        # In an instanced room, heroes and monsters belong to one party's copy.
+        instance = instance_id if area.instance_zone else 0
+        instances.touch(connection, instance, now)
         forest = None
         layout = area.layout
         previous = saved[:2] if saved and saved_area == area_id else None
@@ -224,13 +228,13 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
             if (serial + 1) % 1000 != expected or move != previous or command != last_command:
                 return "RELOAD"
         if combat_world is not None:
-            forest = Forest(connection, combat_world, area, area_id, now, chapter)
+            forest = Forest(connection, combat_world, area, area_id, now, chapter, instance)
             forest.advance(now)
             if player in forest.defeated_players:
                 forest.save()
                 return "RELOAD"
         others = connection.execute("""
-            SELECT r.player_id, p.x, p.y, c.slot, p.area_id, h.chapter FROM room_presence AS r
+            SELECT r.player_id, p.x, p.y, c.slot, p.area_id, h.chapter, h.instance_id FROM room_presence AS r
             JOIN player_positions AS p ON p.player_id = r.player_id
             LEFT JOIN player_colors AS c ON c.player_id = r.player_id
             LEFT JOIN characters AS h ON h.player_id = r.player_id AND h.active
@@ -241,14 +245,15 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
                 forest.save()
             return "FULL"
 
-        used = {slot for _, _, _, slot, _, _ in others if slot is not None}
+        used = {slot for _, _, _, slot, _, _, _ in others if slot is not None}
         # Allocate missing assignments for pre-upgrade players while holding the room lock.
         peers = []
-        for peer_id, x, y, slot, peer_area, peer_chapter in others:
+        for peer_id, x, y, slot, peer_area, peer_chapter, peer_instance in others:
             if slot is None:
                 slot = assign_color(connection, peer_id, used)
                 used.add(slot)
-            if peer_area == area_id and peer_chapter == chapter:  # other chapters are unseen
+            # Other chapters, and other parties' copies of an instance, are unseen.
+            if peer_area == area_id and peer_chapter == chapter and (not area.instance_zone or peer_instance == instance):
                 peers.append((slot, x, y, peer_id))
         color = assign_color(connection, player, used)
         position = previous if previous and layout.walkable(*previous) else None
@@ -300,7 +305,7 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
             forest.make_room(cid, (position[0] // CARD, position[1] // CARD),
                              (previous[0] // CARD, previous[1] // CARD) if previous else None)
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now, audio, ordered, command, elite, stance)
+                                   direction, serial, now, audio, ordered, command, elite, stance, roles)
             if forest.quests_to_complete:
                 journal = read_journal(connection, combat_world, cid, for_update=True)
                 for quest_id in forest.quests_to_complete:
@@ -310,7 +315,7 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
             block = social.social_block(connection, cid, roster)
             if bodies:
                 room = body_space(prefix, block, heroes)
-                block += body_block(body_cells(connection, area_id, chapter, now), room)
+                block += body_block(body_cells(connection, area_id, chapter, now, instance if area.instance_zone else None), room)
                 if spots:
                     block += spot_block(forest.harvest_spots(now), body_space(prefix, block, heroes))
                     if combat_flag and body_space(prefix, block, heroes) >= 2:
@@ -409,7 +414,7 @@ def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                 fight: bool = False, audio: bool = False, order: bool = False, h: str | None = None, elite: bool = False,
                 b: bool = False, n: bool = False, k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0,
                 l: bool = False, m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
-                w: bool = False, player: int = Depends(player_id)) -> str:
+                w: bool = False, g: bool = False, player: int = Depends(player_id)) -> str:
     """`b=1` adds the bodies on the ground to a combat reply; with it, `n=1` adds
     harvest spots, then `k=1` the hero's combat flag, `p=1` party vitals and
     `l=1` the light radii. `m` is the cartridge's last round trip in frames."""
@@ -417,7 +422,7 @@ def area_roster(areas: LiveAreas, area_id: int, world: LiveWorld,
                      audio=audio, ordered=fight and order, hero_name=h, elite=elite, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
                      party=(3 if f and w else 2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
-                     ping=m)
+                     ping=m, roles=g)
 
 
 def hero_is_spirit(player: int) -> bool:
@@ -786,7 +791,7 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
               k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0, l: bool = False,
               m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
-              w: bool = False, player: int = Depends(player_id)) -> str:
+              w: bool = False, g: bool = False, player: int = Depends(player_id)) -> str:
     """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
@@ -794,7 +799,7 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
                      ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
                      party=(3 if f and w else 2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
-                     ping=m)
+                     ping=m, roles=g)
 
 
 def edge_exit(area, x: int, y: int, edge: str) -> Exit | None:
@@ -863,6 +868,12 @@ def use_gate(areas: Areas, player: int, source: int, x: int, y: int, destination
                 connection.execute("UPDATE room_presence SET health_after_ms=%s,health_fraction=0 WHERE player_id=%s",
                                    (int(now * 1000), player))
             write_position(connection, player, *arrival, link.area)
+            zone = areas[link.area].instance_zone
+            if zone and area.instance_zone != zone:
+                # Walking in from outside: the party's copy, or a new one.
+                cid, = connection.execute("SELECT character_id FROM characters WHERE player_id=%s AND active",
+                                          (player,)).fetchone()
+                instances.enter(connection, cid, zone, now)
     return "OK"
 
 

@@ -1,0 +1,40 @@
+id: haunted_vault_stair
+name: "Vault Stair"
+zone_id: haunted_cellar
+area_id: 48
+
+# Spectral lieutenants guard the way down, with a mourning shade behind
+# them.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.#..#..#..#..#..#.#"
+  - "#..................#"
+  - "#..................#"
+  - "d.........S........#"
+  - "#..................#"
+  - "#..................#"
+  - "#.#..#..#..#..#..#.#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_servants_rest: {x: 1, y: 5}
+  from_grey_lady_chamber: {x: 9, y: 9}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_servants_rest
+    to_spawn_id: from_vault_stair
+  - at: {x: 9, y: 10}
+    to_map_id: haunted_grey_lady_chamber
+    to_spawn_id: from_vault_stair
+monster_spawns:
+  - monster_id: spectral_lieutenant
+    pack: 1
+    positions:
+      - {x: 7, y: 7}
+      - {x: 12, y: 7}
+  - monster_id: mourning_shade
+    pack: 1
+    positions:
+      - {x: 10, y: 6}

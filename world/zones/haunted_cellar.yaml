@@ -1,0 +1,6 @@
+id: haunted_cellar
+name: Haunted Cellar
+# Each party plays its own copy (see server/instances.py).
+rules:
+  combat_allowed: true
+  instance: true

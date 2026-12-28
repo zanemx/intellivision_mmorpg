@@ -1,0 +1,11 @@
+id: chained_wraith
+name: Chained Wraith
+sprite: assets/sprites/monsters/ghost.png
+level: 10
+max_health: 26
+attack: 6
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true
+attack_seconds: 1.5

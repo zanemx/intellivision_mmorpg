@@ -1,0 +1,13 @@
+id: wailing_spirit
+name: Wailing Spirit
+sprite: assets/sprites/monsters/ghost.png
+level: 9
+max_health: 16
+attack: 4
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true
+role: caster
+reach: 3
+attack_seconds: 1.5

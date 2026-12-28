@@ -8,14 +8,18 @@ MAILBOX = 129  # bytes in the FujiNet reply mailbox
 MAX_BODIES = 4
 
 
-def body_cells(db, area_id: int, chapter: int, now: float) -> list[tuple[int, int]]:
+def body_cells(db, area_id: int, chapter: int, now: float, instance: int | None = None) -> list[tuple[int, int]]:
+    """Bodies in this room and chapter; in an instanced room (`instance` set),
+    only those of heroes in the same copy."""
     rows = db.execute("""
         SELECT corpse_x, corpse_y FROM characters
         WHERE active AND corpse_area = %(area)s AND chapter = %(chapter)s
+              AND (%(instance)s::int IS NULL OR instance_id = %(instance)s)
         UNION
         SELECT b.x, b.y FROM lingering_bodies AS b JOIN characters AS c USING (character_id)
         WHERE b.area_id = %(area)s AND b.expires_at > %(now)s AND c.chapter = %(chapter)s
-        """, {"area": area_id, "chapter": chapter, "now": now}).fetchall()
+              AND (%(instance)s::int IS NULL OR c.instance_id = %(instance)s)
+        """, {"area": area_id, "chapter": chapter, "now": now, "instance": instance}).fetchall()
     return sorted({(x // CARD, y // CARD) for x, y in rows})
 
 

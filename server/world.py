@@ -16,7 +16,11 @@ MAX_Y = (ROWS - 1) * CARD
 # The hero bitmap covers five columns and seven rows from its (x, y) corner.
 HERO_WIDTH = 5
 HERO_HEIGHT = 7
-COMBAT_MONSTER_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris", "cellar_rat"})
+COMBAT_MONSTER_IDS = frozenset({"forest_wolf", "grobers_wolf", "fenris", "cellar_rat",
+                                "restless_servant", "drowned_spirit", "bone_warden", "wailing_spirit",
+                                "mourning_shade", "crypt_keeper", "ghostly_priest", "chained_wraith",
+                                "spectral_guard", "phantom_cook", "poltergeist", "lingering_shade",
+                                "spectral_lieutenant", "grey_lady"})
 
 
 @dataclass(frozen=True)
@@ -112,6 +116,8 @@ class Area:
     night: "Area | None" = None
     # Open edges: N, S, E or W to the neighbouring area ID.
     edges: Mapping[str, int] = MappingProxyType({})
+    # The zone ID when each party plays its own copy of this room (instances.py).
+    instance_zone: str | None = None
 
     def for_phase(self, phase: str) -> "Area":
         return self.night if phase == "N" and self.night else self
@@ -287,6 +293,8 @@ def build_areas(world: WorldRegistry) -> Areas:
                                    MappingProxyType(npcs), dummies, MappingProxyType(bonuses),
                                    _pack_cards(room.area_id, living_figures) if spirit_only else None,
                                    _pack_cards(room.area_id, living_objects) if spirit_only else None)
+        if world.zones[room.zone_id].rules.instance:
+            areas[room.area_id] = replace(areas[room.area_id], instance_zone=room.zone_id)
         if any("B" in row for row in room.terrain):
             areas[room.area_id] = _drawbridge(room.area_id, areas[room.area_id], room.terrain)
     _join_edges(world, areas)

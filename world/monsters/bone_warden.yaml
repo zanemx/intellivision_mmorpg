@@ -1,0 +1,10 @@
+id: bone_warden
+name: Bone Warden
+sprite: assets/sprites/monsters/ghost.png
+level: 9
+max_health: 24
+attack: 4
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true

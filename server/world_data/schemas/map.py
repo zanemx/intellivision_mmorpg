@@ -30,6 +30,9 @@ class Transition(ContentModel):
 class MonsterSpawn(ContentModel):
     monster_id: WorldId
     positions: Annotated[WorldSequence[TilePosition], Field(min_length=1)]
+    # A pack fights together: hit or approach one and every monster in the
+    # room's packs with the same number joins in.
+    pack: Annotated[int, Field(ge=1, le=9)] | None = None
 
 
 class FishingSpot(ContentModel):

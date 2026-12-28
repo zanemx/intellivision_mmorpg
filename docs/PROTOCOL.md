@@ -992,6 +992,29 @@ columns uppercase and the packet length stays the same. Ordinary wolves
 respawn 180 seconds after death and Fenris after 600 seconds, once their
 home tile is clear. Retried killing blows grant no additional loot or XP.
 
+With `&g=1` on either combat request, a boss (a monster authored `boss: true`,
+such as the Crypt Keeper) also uses a lowercase column, and a healer (`role:
+healer`) uses a lowercase row (`a`–`k`). Omitting the flag keeps both
+uppercase. The ROM colors bosses gold and healers green.
+
+**Instances.** Rooms in a zone whose rules set `instance: true` (the Haunted
+Cellar, areas 38-49) are played in copies. Crossing into such a room from
+outside the zone puts the hero in the newest live copy held by the hero or a
+party member, or in a new one. In an instanced room the roster, the bodies
+block and the monsters cover only heroes in the same copy, and each copy saves
+its own monsters. A copy stays alive for 30 minutes after a hero last stood
+in it; leaving does not end it. No route or reply changes shape.
+
+**Elites.** Monsters authored `elite: true` keep a threat list: damage adds
+threat (three times for a warrior's hit), and healing an ally adds half the
+heal to the healer's threat on every elite fighting that ally. An elite turns
+to whoever leads by more than 10%. Hitting or alerting one monster of a spawn
+`pack` brings its whole pack. Casters strike from up to `reach` cards; healers
+mend a pack-mate below 70% health; a boss's wail hits every hero in the room.
+An elite whose room empties, or which walks home with no one left to chase,
+returns to full health with its threat cleared. Elites give twice the kill XP
+and bosses four times.
+
 Combat cartridges can add `&audio=1` to both forms of the `?fight=1` request.
 The reply then starts with `#` and inserts one byte after the result digit,
 before the list of monsters. Subtract ASCII 48 for the room’s cumulative monster

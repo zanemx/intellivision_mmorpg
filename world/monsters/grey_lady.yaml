@@ -1,0 +1,14 @@
+id: grey_lady
+name: The Grey Lady
+sprite: assets/sprites/monsters/ghost.png
+level: 11
+max_health: 110
+attack: 6
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: grey_lady
+elite: true
+boss: true
+reach: 2
+wail: 6
+wail_seconds: 7.0

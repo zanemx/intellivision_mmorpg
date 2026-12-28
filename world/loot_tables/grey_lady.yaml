@@ -1,0 +1,9 @@
+id: grey_lady
+name: Grey Lady Loot
+copper_min: 400
+copper_max: 600
+entries:
+  - {item_id: ectoplasm, quantity: 3, chance_percent: 100}
+  - {item_id: grey_ladys_veil, quantity: 1, chance_percent: 50}
+  - {item_id: mourners_locket, quantity: 1, chance_percent: 50}
+  - {item_id: spectral_shroud, quantity: 1, chance_percent: 40}

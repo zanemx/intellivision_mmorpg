@@ -1,0 +1,10 @@
+id: spectral_lieutenant
+name: Spectral Lieutenant
+sprite: assets/sprites/monsters/ghost.png
+level: 11
+max_health: 30
+attack: 5
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true

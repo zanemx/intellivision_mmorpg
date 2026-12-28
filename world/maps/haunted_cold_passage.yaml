@@ -1,0 +1,39 @@
+id: haunted_cold_passage
+name: "Cold Passage"
+zone_id: haunted_cellar
+area_id: 38
+
+# The barred door gives onto a freezing passage. Restless servants still
+# keep their posts.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.#..#..#..#..#..#.#"
+  - "#..................#"
+  - "#..................#"
+  - "d.........S........#"
+  - "#..................#"
+  - "#.#..#..#..#..#..#.#"
+  - "#..................#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_drowned_cistern: {x: 9, y: 9}
+  from_wine_cellar: {x: 1, y: 5}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: haunted_drowned_cistern
+    to_spawn_id: from_cold_passage
+  - at: {x: 0, y: 5}
+    to_map_id: castle_wine_cellar
+    to_spawn_id: from_haunted_cellar
+monster_spawns:
+  - monster_id: restless_servant
+    pack: 1
+    positions:
+      - {x: 13, y: 3}
+      - {x: 14, y: 4}
+  - monster_id: restless_servant
+    positions:
+      - {x: 9, y: 8}

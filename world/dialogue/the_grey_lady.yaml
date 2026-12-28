@@ -1,0 +1,24 @@
+id: the_grey_lady
+name: "The Grey Lady Dialogue"
+quest_id: the_grey_lady
+offer:
+  lines:
+    - "My grandmother's"
+    - "ghost weeps below"
+    - "the castle. Give"
+    - "the Grey Lady rest."
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "She waits at the"
+    - "far end of the"
+    - "Haunted Cellar."
+turn_in:
+  lines:
+    - "She is at peace."
+    - "Finkeep thanks you."
+completed:
+  lines:
+    - "Finkeep endures."

@@ -1,0 +1,24 @@
+id: restless_spirits
+name: "Restless Spirits Dialogue"
+quest_id: restless_spirits
+offer:
+  lines:
+    - "Dead servants and"
+    - "chained wraiths"
+    - "below the castle."
+    - "Clear three each?"
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "Let your warrior"
+    - "hold the wraiths."
+turn_in:
+  lines:
+    - "Good work, soldier."
+    - "Take these gloves."
+completed:
+  lines:
+    - "The guard salutes"
+    - "you."

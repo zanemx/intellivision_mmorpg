@@ -1,0 +1,37 @@
+id: haunted_servants_rest
+name: "Servants' Rest"
+zone_id: haunted_cellar
+area_id: 47
+
+# Rows of empty cots. Lingering shades crowd the room; they are weak alone.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "#..................#"
+  - "d.........S........d"
+  - "#..................#"
+  - "#.##.##.##.##.##...#"
+  - "#..................#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_ghost_kitchen: {x: 1, y: 5}
+  from_vault_stair: {x: 18, y: 5}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_ghost_kitchen
+    to_spawn_id: from_servants_rest
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_vault_stair
+    to_spawn_id: from_servants_rest
+monster_spawns:
+  - monster_id: lingering_shade
+    positions:
+      - {x: 12, y: 3}
+      - {x: 14, y: 4}
+      - {x: 16, y: 6}
+      - {x: 13, y: 8}
+      - {x: 10, y: 6}

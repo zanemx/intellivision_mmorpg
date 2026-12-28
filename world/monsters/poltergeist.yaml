@@ -1,0 +1,13 @@
+id: poltergeist
+name: Poltergeist
+sprite: assets/sprites/monsters/ghost.png
+level: 10
+max_health: 14
+attack: 5
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true
+role: caster
+reach: 4
+attack_seconds: 2.0

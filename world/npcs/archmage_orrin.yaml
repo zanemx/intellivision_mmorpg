@@ -3,7 +3,4 @@ name: Archmage Orrin
 map_id: castle_arcane_study
 position: {x: 12, y: 2}
 sprite: assets/sprites/npcs/village_elder.png
-greeting:
-  - "Enchanting and"
-  - "alchemy will be"
-  - "taught here soon."
+dialogue_id: essence_of_the_dead

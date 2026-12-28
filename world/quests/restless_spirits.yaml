@@ -1,0 +1,21 @@
+id: restless_spirits
+name: "Restless Spirits"
+description: "Clear three Restless Servants and three Chained Wraiths in the Haunted Cellar."
+requirements:
+  min_level: 6
+objectives:
+  - type: defeat
+    monster_id: restless_servant
+    zone_id: haunted_cellar
+    count: 3
+  - type: defeat
+    monster_id: chained_wraith
+    zone_id: haunted_cellar
+    count: 3
+turn_in_npc_id: captain_rhys
+rewards:
+  copper: 250
+  experience: 500
+  items:
+    - item_id: wraith_chain_gloves
+      quantity: 1

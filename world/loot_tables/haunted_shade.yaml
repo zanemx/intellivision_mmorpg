@@ -1,0 +1,6 @@
+id: haunted_shade
+name: Lingering Shade Loot
+copper_min: 5
+copper_max: 12
+entries:
+  - {item_id: ectoplasm, quantity: 1, chance_percent: 25}

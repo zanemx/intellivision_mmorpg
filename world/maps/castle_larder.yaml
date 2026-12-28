@@ -3,8 +3,8 @@ name: "Larder"
 zone_id: castle_cellars
 area_id: 35
 
-# Hanging hams and wheels of cheese. A rusted door in the east wall is
-# chained shut.
+# Hanging hams and wheels of cheese. The rusted door in the east wall only
+# opens from the far side: the way out of the Haunted Cellar.
 terrain:
   - "####################"
   - "#.#.#.#.#.#.#.#.#..#"
@@ -19,6 +19,7 @@ terrain:
   - "#########d##########"
 
 spawn_points:
+  from_grey_lady: {x: 18, y: 5}
   from_cellar_stairs: {x: 1, y: 5}
   from_wine_cellar: {x: 9, y: 9}
 transitions:

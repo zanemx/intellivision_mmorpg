@@ -1,0 +1,40 @@
+id: haunted_drowned_cistern
+name: "Drowned Cistern"
+zone_id: haunted_cellar
+area_id: 39
+
+# Black water fills the old cistern. Spirits rise from it and cast from a
+# distance.
+terrain:
+  - "#########d##########"
+  - "#..................#"
+  - "#..~~~~~~~~~~~~~~..#"
+  - "#..~~~~~~~~~~~~~~..#"
+  - "#..................#"
+  - "d.........S........#"
+  - "#..................#"
+  - "#..~~~~~~~~~~~~~~..#"
+  - "#..~~~~~~~~~~~~~~..#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_cold_passage: {x: 9, y: 1}
+  from_ossuary: {x: 1, y: 5}
+transitions:
+  - at: {x: 9, y: 0}
+    to_map_id: haunted_cold_passage
+    to_spawn_id: from_drowned_cistern
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_ossuary
+    to_spawn_id: from_drowned_cistern
+monster_spawns:
+  - monster_id: drowned_spirit
+    pack: 1
+    positions:
+      - {x: 4, y: 4}
+      - {x: 4, y: 6}
+  - monster_id: restless_servant
+    pack: 1
+    positions:
+      - {x: 2, y: 5}
