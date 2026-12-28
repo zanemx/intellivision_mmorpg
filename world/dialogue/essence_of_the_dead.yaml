@@ -1,0 +1,22 @@
+id: essence_of_the_dead
+name: "Essence of the Dead Dialogue"
+quest_id: essence_of_the_dead
+offer:
+  lines:
+    - "Ghosts leave behind"
+    - "ectoplasm. Bring me"
+    - "eight for my study?"
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "Eight ectoplasm,"
+    - "from the cellar."
+turn_in:
+  lines:
+    - "Marvelous! It still"
+    - "glows."
+completed:
+  lines:
+    - "Enchanting soon!"

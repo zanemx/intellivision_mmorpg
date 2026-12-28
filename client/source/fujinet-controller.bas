@@ -47,6 +47,8 @@
     DIM #quest_choice(12), #sale_digits(19), #sale_limit(19), #sale_coin(25), #sale_quote(20)
     DIM #quest_cards(220), #discovery_cells(220), #notice_id(10), #notice_text(20), #msg_text(40), #msg_ink(4)
     DIM #wolves(28), #incoming_wolves(28), #gauge(16)
+    ' Haunted Cellar healers among the monsters: one bit per index (0-15, 16-27).
+    #heal_lo = 0 : #heal_hi = 0 : #in_heal_lo = 0 : #in_heal_hi = 0
     DIM sign_cells(4)  ' 8-bit: up to four signposts' cells (0 for none)
     DIM #wolf_spr(28), #slide_from(28), #slide_t(28)  ' wolf sprites (mob_sprites)
     DIM #bodies(4), #next_bodies(4), #body_spr(4)
@@ -795,9 +797,7 @@ mob_sprites: PROCEDURE
                         IF #from / 20 > #wolf_cell / 20 THEN #my = #my + #slide_t(#wi)
                         IF #from / 20 < #wolf_cell / 20 THEN #my = #my - #slide_t(#wi)
                     END IF
-                    #wolf_art = figure_words(2)
-                    IF #room_ground = 8 THEN #wolf_art = $08C8
-                    IF #wi = #fenris THEN #wolf_art = $08CE
+                    GOSUB monster_art
                     IF #spirit THEN #wolf_art = #wolf_art AND $EFF8
                     SPRITE #ms,$0208 + #mx,$0110 + #my,#wolf_art
                     #ns = #ms : #ms = #ms + 1
@@ -1819,6 +1819,7 @@ prepare_terrain: PROCEDURE
     IF area_id = TRAINERS_HALL THEN #room_ground = 10  ' a wooden floor
     IF area_id = BASEMENT THEN #room_ground = 8  ' a stone floor, seen where the torch reaches
     IF area_id >= 19 THEN #room_ground = 8  ' Finkeep Castle and its cellars: stone
+    IF area_id >= 38 THEN #room_ground = 1  ' the Haunted Cellar: cold blue flagstones
     #has_water = 0
     FOR ecell = 0 TO 219
         #ltile = #area_tiles(ecell)
@@ -3853,7 +3854,7 @@ read_combat: PROCEDURE
     IF #next_hp > 100 OR #next_energy > 100 THEN RETURN
     #i = 7 : GOSUB three_digits : #next_serial = #value
     #result = (PEEK(FN_RX + 10) AND 255) - 48
-    #incoming_fenris = ABSENT
+    #incoming_fenris = ABSENT : #in_heal_lo = 0 : #in_heal_hi = 0
     #i = 11 : #incoming_count = 0 : #incoming_deaths = ABSENT
     IF #marker <> 33 THEN
         #incoming_deaths = (PEEK(FN_RX + #i) AND 255) - 48
@@ -3865,10 +3866,16 @@ read_combat: PROCEDURE
         IF #incoming_count >= 28 OR #i + 1 >= reply_len THEN RETURN
         pair_x = (PEEK(FN_RX + #i) AND 255) - 65
         pair_y = (PEEK(FN_RX + #i + 1) AND 255) - 65
-        ' Lowercase column means Fenris. Commit only after validating the roster.
+        ' Lowercase column means Fenris (or a boss), a lowercase row a healer
+        ' (g=1). Commit only after validating the roster.
         IF pair_x >= 32 AND pair_x <= 51 THEN
             IF #incoming_fenris <> ABSENT THEN RETURN
             #incoming_fenris = #incoming_count : pair_x = pair_x - 32
+        END IF
+        IF pair_y >= 32 AND pair_y <= 42 THEN
+            pair_y = pair_y - 32
+            IF #incoming_count < 16 THEN #in_heal_lo = #in_heal_lo OR bit_of(#incoming_count)
+            IF #incoming_count >= 16 THEN #in_heal_hi = #in_heal_hi OR bit_of(#incoming_count - 16)
         END IF
         IF pair_x > 19 OR pair_y > 10 THEN RETURN
         #incoming_wolves(#incoming_count) = pair_y * 20 + pair_x
@@ -3987,8 +3994,9 @@ combat_roster:
         NEXT #i
     END IF
     ' Fenris announces himself in the messages when he appears.
-    IF #fenris = ABSENT AND #incoming_fenris <> ABSENT AND #spirit = 0 THEN GOSUB fenris_rises
+    IF #fenris = ABSENT AND #incoming_fenris <> ABSENT AND #spirit = 0 THEN IF area_id < 38 THEN GOSUB fenris_rises
     #wolf_count = #incoming_count : #fenris = #incoming_fenris
+    #heal_lo = #in_heal_lo : #heal_hi = #in_heal_hi
     IF #wolf_count THEN
         FOR #i = 0 TO #wolf_count - 1
             ' A step to a neighbouring card slides (mob_sprites); anything else jumps.
@@ -4912,8 +4920,10 @@ map_patterns: PROCEDURE
     DEFINE 41,12,edge_bitmaps
     WAIT
     ' Figure 2 uses one shared card for both the map and live combat.
-    ' Rats in the inn basement and the castle cellars (34-37).
-    IF area_id = BASEMENT OR area_id >= 34 THEN
+    ' Rats in the inn basement and the castle cellars (34-37), ghosts beyond.
+    IF area_id >= 38 THEN
+        DEFINE 25,1,ghost_bitmap
+    ELSEIF area_id = BASEMENT OR area_id >= 34 THEN
         DEFINE 25,1,rat_bitmap
     ELSE
         DEFINE 25,1,wolf_bitmap
@@ -5970,7 +5980,7 @@ END
 
 ' The combat poll's query (see api_post).
 p4_append_fight: PROCEDURE
-    FOR fn_i = 0 TO 60
+    FOR fn_i = 0 TO 64
         POKE FN_TX + fn_payload, fight_query(fn_i)
         fn_payload = fn_payload + 1
     NEXT fn_i
@@ -6197,7 +6207,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.62"
+    ASM @@version: STRING "v0.2.63"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -6793,6 +6803,7 @@ audio_query:
     DATA 102,61,49,38  ' f=1& (full health and energy)
     DATA 119,61,49,38  ' w=1& (six-letter names)
     DATA 108,61,49,38  ' l=1& (light radii)
+    DATA 103,61,49,38  ' g=1& (bosses and healers marked)
 
 rarity_query:
     DATA 63,114,97,114,105,116,121,61,49   ' ?rarity=1
@@ -6854,6 +6865,8 @@ wolf_bitmap:
     INCLUDE "forest_wolf.bas"
 rat_bitmap:
     INCLUDE "cellar_rat.bas"
+ghost_bitmap:
+    INCLUDE "ghost.bas"
 
 grave_bitmaps:
     ' GRAM 59: headstone. 60: cross. 61: statue on a plinth. 62: the angel.
@@ -7263,6 +7276,22 @@ coin_jingle: PROCEDURE
     RETURN
 END
 
+' Monster #wi's card: gray wolves, black rats on stone, white ghosts and
+' green healers in the Haunted Cellar (areas 38-49), a gold Fenris or boss.
+monster_art: PROCEDURE
+    #wolf_art = figure_words(2)
+    IF #room_ground = 8 THEN #wolf_art = $08C8
+    IF area_id >= 38 THEN
+        #wolf_art = $08CF
+        IF #wi < 16 THEN IF #heal_lo AND bit_of(#wi) THEN #wolf_art = $08CD
+        IF #wi >= 16 THEN IF #heal_hi AND bit_of(#wi - 16) THEN #wolf_art = $08CD
+    END IF
+    IF #wi = #fenris THEN #wolf_art = $08CE
+    RETURN
+END
+bit_of:
+    DATA 1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768
+
 ' The trip Home: a rising, sparkling sweep (jingle 5), waited out.
 hearth_jingle: PROCEDURE
     #jingle_t = 0 : #jingle = 5
@@ -7395,9 +7424,7 @@ wolf_art: PROCEDURE
             ' while mob_sprites has a sprite for it (#wolf_spr): the card shows
             ' the ground, as under a hero.
             IF area_id <> GROBERS_LAKE AND #wolf_spr(#wi) = 0 THEN
-                #room_art(ecell) = figure_words(2)
-                IF #room_ground = 8 THEN #room_art(ecell) = $08C8  ' Black rats: gray would vanish on stone
-                IF #wi = #fenris THEN #room_art(ecell) = $08CE  ' Gold wolf
+                GOSUB monster_art : #room_art(ecell) = #wolf_art
             END IF
             IF race = 1 THEN #room_art(NEAR_DARK + ecell) = EYES_CARD
             RETURN

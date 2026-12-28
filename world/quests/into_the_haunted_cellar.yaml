@@ -1,0 +1,17 @@
+id: into_the_haunted_cellar
+name: "Into the Haunted Cellar"
+description: "Through the iron door in the castle Wine Cellar: put the Crypt Keeper to rest. Bring a party."
+requirements:
+  min_level: 6
+objectives:
+  - type: defeat
+    monster_id: crypt_keeper
+    zone_id: haunted_cellar
+    count: 1
+turn_in_npc_id: quartermaster_tobin
+rewards:
+  copper: 300
+  experience: 600
+  items:
+    - item_id: health_potion
+      quantity: 3

@@ -1,0 +1,13 @@
+id: essence_of_the_dead
+name: "Essence of the Dead"
+description: "Bring Archmage Orrin eight Ectoplasm from the ghosts of the Haunted Cellar."
+requirements:
+  min_level: 6
+objectives:
+  - type: deliver
+    item_id: ectoplasm
+    count: 8
+turn_in_npc_id: archmage_orrin
+rewards:
+  copper: 200
+  experience: 400

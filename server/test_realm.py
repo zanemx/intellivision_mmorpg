@@ -154,7 +154,11 @@ class RealmTest(unittest.TestCase):
                 (29, "West Guard Tower", [32]), (30, "Royal Quarters", [28]), (31, "East Guard Tower", [33]),
                 (32, "Guest Rooms", [28, 29]), (33, "Barracks", [27, 28, 31]),
                 (34, "Cellar Stairs", [26, 35, 36]), (35, "Larder", [34, 37]), (36, "Grain Store", [34, 37]),
-                (37, "Wine Cellar", [35, 36]),
+                (37, "Wine Cellar", [35, 36, 38]), (38, "Cold Passage", [37, 39]), (39, "Drowned Cistern", [38, 40]),
+                (40, "Ossuary", [39, 41]), (41, "Weeping Gallery", [40, 42]), (42, "Old Crypt", [41, 43]),
+                (43, "Chapel of Ash", [42, 44]), (44, "Hall of Chains", [43, 45]), (45, "Forgotten Armory", [44, 46]),
+                (46, "Ghost Kitchen", [45, 47]), (47, "Servants' Rest", [46, 48]), (48, "Vault Stair", [47, 49]),
+                (49, "Grey Lady's Chamber", [35, 48]),
             ):
                 self.assertEqual(areas[area_id]["name"], name)
                 self.assertEqual(areas[area_id]["connections"], neighbors)
@@ -1195,13 +1199,55 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("characters/0/0/0/0/GUEST", token)
             post("characters/GUEST/enter", token)
             pid, = db.execute("SELECT player_id FROM characters WHERE name = 'GUEST'").fetchone()
-            db.execute("INSERT INTO player_positions VALUES (%s,72,16,21)", (pid,))  # below King Aldric (9,1)
+            db.execute("INSERT INTO player_positions VALUES (%s,104,72,19)", (pid,))  # below Brom (13,8)
             for query in ("", "?menu=1"):
-                reply = post("talk/21/9/1/0" + query, token)
-                self.assertEqual(reply[:21], b"A" + b"King Aldric".ljust(20))
-                self.assertIn(b"Finkeep endures", reply)
-            self.assertEqual(post("talk/21/9/1/1", token), b"BLOCKED")
-            self.assertEqual(post("accept/21/9/1", token), b"BLOCKED")
+                reply = post("talk/19/13/8/0" + query, token)
+                self.assertEqual(reply[:21], b"A" + b"Castellan Brom".ljust(20))
+                self.assertIn(b"Welcome to Castle", reply)
+            self.assertEqual(post("talk/19/13/8/1", token), b"BLOCKED")
+            self.assertEqual(post("accept/19/13/8", token), b"BLOCKED")
+
+    def test_each_party_plays_its_own_haunted_cellar(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            tokens, cids = {}, {}
+            for name in ("TANK", "HEAL", "SOLO"):
+                token = post("players")
+                post(f"characters/0/0/0/0/{name}", token)
+                post(f"characters/{name}/enter", token)
+                cid, pid = db.execute("SELECT character_id, player_id FROM characters WHERE name = %s",
+                                      (name,)).fetchone()
+                db.execute("INSERT INTO player_positions VALUES (%s,144,40,37)", (pid,))  # by the iron door
+                tokens[name], cids[name] = token, cid
+            party, = db.execute("INSERT INTO parties DEFAULT VALUES RETURNING party_id").fetchone()
+            for position, name in enumerate(("TANK", "HEAL")):
+                db.execute("INSERT INTO party_members VALUES (%s,%s,%s)", (cids[name], party, position))
+
+            def copy(name):
+                return db.execute("SELECT instance_id FROM characters WHERE name = %s", (name,)).fetchone()[0]
+            for name in ("TANK", "HEAL", "SOLO"):
+                self.assertEqual(post("cross/37/152/40/38", tokens[name]), b"OK")
+                self.assertEqual(post("play/38", tokens[name])[1:7], b"008040")
+            self.assertNotEqual(copy("TANK"), 0)
+            self.assertEqual(copy("HEAL"), copy("TANK"))
+            self.assertNotIn(copy("SOLO"), (0, copy("TANK")))
+            # Each copy sees only its own heroes, and keeps its own ghosts.
+            self.assertEqual(len(post("play/38", tokens["TANK"])), 16)
+            self.assertEqual(len(post("play/38", tokens["SOLO"])), 8)
+            for name in ("TANK", "SOLO"):
+                post("play/38?fight=1", tokens[name])
+            stores = {row[0] for row in db.execute("SELECT DISTINCT area_id FROM forest_wolves WHERE area_id % 1000 = 38")}
+            self.assertEqual(stores, {38 + 100000 * copy("TANK"), 38 + 100000 * copy("SOLO")})
+            # Stepping out and back keeps the copy; one left idle too long starts over.
+            first = copy("TANK")
+            self.assertEqual(post("cross/38/0/40/37", tokens["TANK"]), b"OK")
+            self.assertEqual(post("cross/37/152/40/38", tokens["TANK"]), b"OK")
+            self.assertEqual(copy("TANK"), first)
+            self.assertEqual(post("cross/38/0/40/37", tokens["TANK"]), b"OK")
+            db.execute("UPDATE instances SET last_seen = 0")
+            self.assertEqual(post("cross/37/152/40/38", tokens["TANK"]), b"OK")
+            self.assertNotIn(copy("TANK"), (0, first))
+            self.assertEqual(db.execute("SELECT count(*) FROM forest_wolves WHERE area_id / 100000 = %s",
+                                        (first,)).fetchone()[0], 0)
 
     def test_potion_vendor_sells_for_coin_once(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:

@@ -3,8 +3,8 @@ name: "Wine Cellar"
 zone_id: castle_cellars
 area_id: 37
 
-# Racks of casks. Behind the barred iron door in the east wall, something
-# weeps.
+# Racks of casks. The iron door in the east wall opens on the Haunted
+# Cellar, an instance: each party gets its own copy.
 terrain:
   - "#########d##########"
   - "#..................#"
@@ -19,9 +19,13 @@ terrain:
   - "####################"
 
 spawn_points:
+  from_haunted_cellar: {x: 18, y: 5}
   from_grain_store: {x: 1, y: 5}
   from_larder: {x: 9, y: 1}
 transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_cold_passage
+    to_spawn_id: from_wine_cellar
   - at: {x: 0, y: 5}
     to_map_id: castle_grain_store
     to_spawn_id: from_wine_cellar

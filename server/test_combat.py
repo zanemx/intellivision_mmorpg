@@ -402,3 +402,87 @@ class WolvesGiveWayTest(unittest.TestCase):
         forest.make_room(1, (5, 5), (5, 7))
         self.assertEqual(wolf.pos, (5, 4))
         self.assertEqual(forest.heroes[1].pos, (5, 5))
+
+
+class HauntedCellarTest(unittest.TestCase):
+    """Elites in the instance: packs, threat, casters, healers and boss wails."""
+    @classmethod
+    def setUpClass(cls):
+        cls.world = initialize_world()
+        cls.areas = build_areas(cls.world)
+
+    def room(self, area_id):
+        db = Mock()
+        db.execute.return_value = []
+        return Forest(db, self.world, self.areas[area_id], area_id, 0, 1, 7)
+
+    def test_the_rooms_form_one_instanced_ring(self):
+        self.assertEqual(self.areas[38].instance_zone, "haunted_cellar")
+        self.assertIsNone(self.areas[37].instance_zone)
+        self.assertEqual(self.room(38).store, 38 + 7 * 100_000)
+
+    def test_a_pack_comes_together_and_a_loner_stays(self):
+        forest = self.room(38)  # Cold Passage: a pack of two servants and one alone
+        a, b, loner = forest.wolves
+        forest.heroes[1] = Hero((11, 3), 8, 100, 17)
+        forest.advance(0)
+        self.assertEqual((a.target, b.target, loner.target), (1, 1, None))
+        self.assertEqual((a.pack, b.pack, loner.pack), (1, 1, None))
+
+    def test_a_warrior_holds_threat_over_a_mage(self):
+        forest = self.room(38)
+        a = forest.wolves[0]
+        forest.wolves[1].health = 0  # keep its pack-mate out of the line of fire
+        forest.wolves[1].next_step = 999
+        forest.heroes[1] = Hero((13, 2), 8, 100, 17)  # warrior beside the servant at (13, 3)
+        forest.heroes[2] = Hero((13, 6), 8, 100, 18)  # mage three cards below
+        forest.attack((13, 2), 1, 0, 8, 2, 0)          # one swing south: 2 damage, 6 threat
+        self.assertEqual(a.threat[1], 6)
+        for t in (0.5, 1.0):
+            forest.attack((13, 6), 2, 2, 8, 1, t)       # two bolts north: 4 threat
+        forest.advance(1.0)
+        self.assertEqual(a.target, 1)
+        for t in (1.5, 2.0):
+            forest.attack((13, 6), 2, 2, 8, 1, t)       # 8 threat now passes 6 by more than 10%
+        forest.advance(2.0)
+        self.assertEqual(a.target, 2)
+
+    def test_casters_strike_from_a_distance(self):
+        forest = self.room(39)  # Drowned Cistern
+        spirit = forest.wolves[0]
+        self.assertEqual(spirit.monster_id, "drowned_spirit")
+        forest.heroes[1] = Hero((7, 4), 8, 100, 17)
+        forest.advance(0)
+        self.assertEqual(spirit.target, 1)
+        self.assertLess(forest.heroes[1].health, 100)
+        self.assertNotEqual(abs(spirit.pos[0] - 7) + abs(spirit.pos[1] - 4), 1)
+
+    def test_a_healer_mends_its_pack(self):
+        forest = self.room(41)  # Weeping Gallery: two wailing spirits and a mourning shade
+        spirit = forest.wolves[0]
+        shade = next(w for w in forest.wolves if w.monster_id == "mourning_shade")
+        forest.heroes[1] = Hero((6, 3), 9, 100, 17)
+        spirit.health = 8
+        forest.advance(0)
+        self.assertEqual(shade.target, 1)
+        self.assertEqual(spirit.health, 14)
+        forest.advance(1)
+        self.assertEqual(spirit.health, 14)  # the next heal waits three seconds
+
+    def test_a_boss_wail_reaches_every_hero_and_an_empty_room_resets_it(self):
+        forest = self.room(42)  # Old Crypt
+        keeper, = forest.wolves
+        forest.heroes[1] = Hero((9, 3), 10, 100, 17)
+        forest.heroes[2] = Hero((15, 9), 10, 100, 18)  # far off, still in the room
+        keeper.threat[1] = 5
+        forest.advance(0)
+        self.assertEqual(forest.heroes[2].health, 96)
+        self.assertEqual(forest.heroes[1].health, 100 - 4 - 6)
+        keeper.health = 30
+        forest.heroes.clear()
+        forest.advance(1)
+        self.assertEqual((keeper.health, keeper.threat, keeper.pos), (80, {}, (9, 2)))
+
+    def test_elites_give_double_and_bosses_four_times_the_xp(self):
+        from combat import BOSS_XP, ELITE_XP
+        self.assertEqual((ELITE_XP, BOSS_XP), (2, 4))

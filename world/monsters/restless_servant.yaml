@@ -1,0 +1,10 @@
+id: restless_servant
+name: Restless Servant
+sprite: assets/sprites/monsters/ghost.png
+level: 8
+max_health: 20
+attack: 3
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: haunted_elite
+elite: true

@@ -1,0 +1,13 @@
+id: crypt_keeper
+name: The Crypt Keeper
+sprite: assets/sprites/monsters/ghost.png
+level: 10
+max_health: 80
+attack: 6
+move_seconds: 1.25
+respawn_seconds: 86400
+loot_table_id: crypt_keeper
+elite: true
+boss: true
+wail: 4
+wail_seconds: 6.0

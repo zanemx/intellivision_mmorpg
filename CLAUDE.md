@@ -109,10 +109,10 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.62): about 1 word at $5000, 150 at $A000 (after the DATA_RETURN
-  data), 400 at $C040, 100 at $D000, 54 at $F000, 79 in page 1, 940 in page 2,
+  now (v0.2.63): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
+  data), 330 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
   250 in page 3, 230 in page 4, 1,400 in page 5 and 2,680 in page 6. JLP RAM has
-  about 8 words left: check that the last `var_`/`array_` address plus its size
+  about 4 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
   FujiNet mailbox and the title shows FUJINET OFFLINE. Prefer 8-bit variables
   and arrays (scratch RAM) for new small state. New world code can go at

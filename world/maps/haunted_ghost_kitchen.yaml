@@ -1,0 +1,40 @@
+id: haunted_ghost_kitchen
+name: "Ghost Kitchen"
+zone_id: haunted_cellar
+area_id: 46
+
+# Pots clatter on their own. Phantom cooks work, and a poltergeist throws
+# things.
+terrain:
+  - "####################"
+  - "#.####....####.....#"
+  - "#..................#"
+  - "#.....######.......#"
+  - "#.....######.......#"
+  - "d.........S........d"
+  - "#..................#"
+  - "#...##........##...#"
+  - "#..................#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_forgotten_armory: {x: 1, y: 5}
+  from_servants_rest: {x: 18, y: 5}
+transitions:
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_forgotten_armory
+    to_spawn_id: from_ghost_kitchen
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_servants_rest
+    to_spawn_id: from_ghost_kitchen
+monster_spawns:
+  - monster_id: phantom_cook
+    pack: 1
+    positions:
+      - {x: 15, y: 4}
+      - {x: 16, y: 6}
+  - monster_id: poltergeist
+    pack: 1
+    positions:
+      - {x: 17, y: 2}

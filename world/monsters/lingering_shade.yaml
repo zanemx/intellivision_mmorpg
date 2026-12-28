@@ -1,0 +1,9 @@
+id: lingering_shade
+name: Lingering Shade
+sprite: assets/sprites/monsters/ghost.png
+level: 9
+max_health: 6
+attack: 2
+move_seconds: 1.25
+respawn_seconds: 600
+loot_table_id: haunted_shade

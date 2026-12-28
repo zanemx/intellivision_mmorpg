@@ -1,0 +1,18 @@
+id: the_grey_lady
+name: "The Grey Lady"
+description: "Beyond the Crypt Keeper, the Haunted Cellar ends in the Grey Lady's chamber. Silence her."
+requirements:
+  min_level: 7
+  completed_quest_ids: [into_the_haunted_cellar]
+objectives:
+  - type: defeat
+    monster_id: grey_lady
+    zone_id: haunted_cellar
+    count: 1
+turn_in_npc_id: king_aldric
+rewards:
+  copper: 600
+  experience: 1200
+  items:
+    - item_id: mourners_locket
+      quantity: 1

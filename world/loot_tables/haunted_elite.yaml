@@ -1,0 +1,12 @@
+id: haunted_elite
+name: Haunted Elite Loot
+# Every elite drops coin; ectoplasm most of the time, gear now and then.
+copper_min: 20
+copper_max: 40
+entries:
+  - {item_id: ectoplasm, quantity: 1, chance_percent: 60}
+  - {item_id: health_potion, quantity: 1, chance_percent: 15}
+  - {item_id: energy_potion, quantity: 1, chance_percent: 12}
+  - {item_id: wraith_chain_gloves, quantity: 1, chance_percent: 4}
+  - {item_id: ghostwalker_boots, quantity: 1, chance_percent: 3}
+  - {item_id: spectral_shroud, quantity: 1, chance_percent: 2}

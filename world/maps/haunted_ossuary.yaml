@@ -1,0 +1,38 @@
+id: haunted_ossuary
+name: "Ossuary"
+zone_id: haunted_cellar
+area_id: 40
+
+# Skulls stacked to the ceiling. The bone wardens let nothing pass.
+terrain:
+  - "####################"
+  - "#.##.##.##.##.##.#.#"
+  - "#..................#"
+  - "#.##.##.##.##.##.#.#"
+  - "#..................#"
+  - "d.........S........d"
+  - "#..................#"
+  - "#.##.##.##.##.##.#.#"
+  - "#..................#"
+  - "#.##.##.##.##.##.#.#"
+  - "####################"
+
+spawn_points:
+  from_drowned_cistern: {x: 18, y: 5}
+  from_weeping_gallery: {x: 1, y: 5}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_drowned_cistern
+    to_spawn_id: from_ossuary
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_weeping_gallery
+    to_spawn_id: from_ossuary
+monster_spawns:
+  - monster_id: bone_warden
+    pack: 1
+    positions:
+      - {x: 9, y: 2}
+      - {x: 10, y: 2}
+  - monster_id: bone_warden
+    positions:
+      - {x: 3, y: 6}

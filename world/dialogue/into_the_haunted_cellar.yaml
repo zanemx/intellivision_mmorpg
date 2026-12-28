@@ -1,0 +1,24 @@
+id: into_the_haunted_cellar
+name: "Into the Haunted Cellar Dialogue"
+quest_id: into_the_haunted_cellar
+offer:
+  lines:
+    - "Something walks past"
+    - "the iron door at"
+    - "night. The Crypt"
+    - "Keeper, they say."
+    - "Bring friends."
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "The iron door is in"
+    - "the Wine Cellar."
+turn_in:
+  lines:
+    - "You came back! The"
+    - "night is quiet."
+completed:
+  lines:
+    - "Mind the iron door."

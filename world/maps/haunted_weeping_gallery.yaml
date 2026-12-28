@@ -1,0 +1,40 @@
+id: haunted_weeping_gallery
+name: "Weeping Gallery"
+zone_id: haunted_cellar
+area_id: 41
+
+# Wailing spirits drift between broken portraits, and a mourning shade mends
+# them.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.#.#.#.#..#.#.#.#.#"
+  - "#..................#"
+  - "#..................#"
+  - "d.........S........d"
+  - "#..................#"
+  - "#..................#"
+  - "#.#.#.#.#..#.#.#.#.#"
+  - "#..................#"
+  - "####################"
+
+spawn_points:
+  from_ossuary: {x: 18, y: 5}
+  from_old_crypt: {x: 1, y: 5}
+transitions:
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_ossuary
+    to_spawn_id: from_weeping_gallery
+  - at: {x: 0, y: 5}
+    to_map_id: haunted_old_crypt
+    to_spawn_id: from_weeping_gallery
+monster_spawns:
+  - monster_id: wailing_spirit
+    pack: 1
+    positions:
+      - {x: 4, y: 3}
+      - {x: 4, y: 7}
+  - monster_id: mourning_shade
+    pack: 1
+    positions:
+      - {x: 2, y: 5}

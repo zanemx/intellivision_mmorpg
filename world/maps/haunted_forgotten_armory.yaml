@@ -1,0 +1,40 @@
+id: haunted_forgotten_armory
+name: "Forgotten Armory"
+zone_id: haunted_cellar
+area_id: 45
+
+# Racks of rusted arms. Spectral guards stand two by two.
+terrain:
+  - "####################"
+  - "#..................#"
+  - "#.###.###..###.###.#"
+  - "#..................#"
+  - "#..................#"
+  - "#.........S........d"
+  - "#..................#"
+  - "#..................#"
+  - "#.###.###..###.###.#"
+  - "#..................#"
+  - "#########d##########"
+
+spawn_points:
+  from_hall_of_chains: {x: 9, y: 9}
+  from_ghost_kitchen: {x: 18, y: 5}
+transitions:
+  - at: {x: 9, y: 10}
+    to_map_id: haunted_hall_of_chains
+    to_spawn_id: from_forgotten_armory
+  - at: {x: 19, y: 5}
+    to_map_id: haunted_ghost_kitchen
+    to_spawn_id: from_forgotten_armory
+monster_spawns:
+  - monster_id: spectral_guard
+    pack: 1
+    positions:
+      - {x: 15, y: 4}
+      - {x: 15, y: 6}
+  - monster_id: spectral_guard
+    pack: 2
+    positions:
+      - {x: 16, y: 1}
+      - {x: 17, y: 3}

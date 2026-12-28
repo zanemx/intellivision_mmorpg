@@ -105,8 +105,11 @@ stairs from the Great Hall and the Guardroom, the Upper Gallery, the two
 guard towers, the Royal Quarters, the Guest Rooms and the Barracks. Stairs in
 the Kitchen lead down to the **castle cellars** (areas 34-37, zone
 `castle_cellars`): Cellar Stairs, Larder, Grain Store (cellar rats) and Wine
-Cellar. The barred doors in the Larder and the Wine Cellar will open onto the
-Haunted Cellar instance. [The Finkeep layout](../docs/finkeep-layout.png) shows the
+Cellar. The Wine Cellar's iron door opens onto the **Haunted Cellar** (areas
+38-49, zone `haunted_cellar`), an instance: twelve rooms in a ring, walked all
+the way round, with the Crypt Keeper halfway and the Grey Lady at the end.
+Her chamber's west door leads out into the Larder; the Larder's east door
+does not open from its side. [The Finkeep layout](../docs/finkeep-layout.png) shows the
 whole plan, including the castle rooms still to come.
 
 The door under the bell in Village Exterior leads into
@@ -255,7 +258,15 @@ needs no dialogue: set `role` to `weapon_vendor`, `armor_vendor` or `trainer`
 its services. Vendors show their `greeting` lines (up to three of 20
 characters) until Lelia has coin. Trainers will teach new moves, and reset
 talents for heroes of their class (free for now). See the
-[Warrior Trainer](npcs/warrior_trainer.yaml). A townsperson with no
+[Warrior Trainer](npcs/warrior_trainer.yaml). Instanced zones set `instance: true` beside
+`combat_allowed` (see [haunted_cellar](zones/haunted_cellar.yaml)): each
+party plays its own copy. Monsters for them can set `elite: true` (a threat
+list and double XP), `boss: true` (four times the XP, a gold figure),
+`role: caster` with `reach` (strikes from up to that many cards), `role: healer`
+with `heal` and `heal_seconds`, `attack_seconds`, and a boss's `wail` with
+`wail_seconds` (damage to every hero in the room). A spawn group's `pack: 1`
+(up to 9) makes the room's spawns with that number fight together. See
+[the Grey Lady](monsters/grey_lady.yaml). A townsperson with no
 dialogue and no role just says its `greeting` (one page, up to three lines of
 20 characters), like [King Aldric](npcs/king_aldric.yaml). A `spirit_healer` (the
 [Angel of Rest](npcs/graveyard_angel.yaml)) offers **Return to life**, which

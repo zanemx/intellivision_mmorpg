@@ -3,7 +3,4 @@ name: King Aldric
 map_id: castle_throne_room
 position: {x: 9, y: 1}
 sprite: assets/sprites/npcs/village_elder.png
-greeting:
-  - "Finkeep endures"
-  - "because its people"
-  - "do. Serve her well."
+dialogue_id: the_grey_lady
