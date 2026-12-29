@@ -1,0 +1,30 @@
+# Natural NPC voices for the Intellivoice, made with Inty Voice Lab
+# (https://8bitwidgets.com/apps/intyvoicelab/intyvoicelab.html): Text to
+# speech with the voice and mood below, then "Recording or speech through the
+# chip" with LPC and Coarse (20 ms) frames. Each clip's data words are in
+# <npc>.b64 (16-bit little-endian, base64). tools/npc_voices.py turns this
+# list into the ROM's greeting table (page 5) and clip pages (7 and up).
+# `text` is what the message line shows (18 letters at most; the clip may
+# end with a period that the line drops). NPCs not listed keep the old allophone greetings.
+- {npc: king_aldric, text: "Hail, traveler.", voice: "Man, deeper", mood: Calm}
+- {npc: village_elder, text: "Welcome, traveler.", voice: "Man, older", mood: Calm}
+- {npc: bash, text: "Hey! Need work?", voice: "Man, deeper", mood: Excited}
+- {npc: drillmaster, text: "On your feet!", voice: "Man, deeper", mood: Urgent}
+- {npc: armorer, text: "Need armor?", voice: "Man (US)", mood: Neutral}
+- {npc: weapon_smith, text: "Sharp steel here!", voice: "Woman", mood: Neutral}
+- {npc: potion_seller, text: "Fresh potions!", voice: "Woman, brighter", mood: Excited}
+- {npc: innkeeper_branst, text: "Rest your bones!", voice: "Man (UK)", mood: Excited}
+- {npc: fishmonger, text: "Fresh fish!", voice: "Croaky", mood: Excited}
+- {npc: lake_fisherman, text: "Shh! They bite.", voice: "Whisper", mood: Calm}
+- {npc: graveyard_angel, text: "Rest now, spirit.", voice: "Woman", mood: Sad}
+- {npc: mage_trainer, text: "Knowledge is power", voice: "Man (UK)", mood: Calm}
+- {npc: priest_trainer, text: "The light guides.", voice: "Man, older", mood: Calm}
+- {npc: warrior_trainer, text: "Show me strength!", voice: "Man, deeper", mood: Urgent}
+- {npc: castellan_brom, text: "Welcome to Finkeep", voice: "Man (US)", mood: Neutral}
+- {npc: archmage_orrin, text: "Ah, a visitor!", voice: "Man, older", mood: Excited}
+- {npc: tinker_pell, text: "Gears and springs!", voice: "Croaky", mood: Excited}
+- {npc: cook_marta, text: "Out of my kitchen!", voice: "Woman", mood: Urgent}
+- {npc: physician_elsa, text: "Are you hurt?", voice: "Woman, brighter", mood: Calm}
+- {npc: lookout_wren, text: "Wolves out there!", voice: "Woman", mood: Urgent}
+- {npc: captain_rhys, text: "Stand tall!", voice: "Man (UK)", mood: Urgent}
+- {npc: quartermaster_tobin, text: "Mind the iron door", voice: "Croaky", mood: Menacing}

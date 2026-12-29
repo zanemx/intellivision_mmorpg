@@ -109,10 +109,10 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.63): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
-  data), 330 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
-  250 in page 3, 230 in page 4, 1,400 in page 5 and 2,680 in page 6. JLP RAM has
-  about 4 words left: check that the last `var_`/`array_` address plus its size
+  now (v0.2.64): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
+  data), 180 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
+  250 in page 3, 230 in page 4, 880 in page 5 and 2,680 in page 6. JLP RAM has
+  about 3 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
   FujiNet mailbox and the title shows FUJINET OFFLINE. Prefer 8-bit variables
   and arrays (scratch RAM) for new small state. New world code can go at
@@ -144,8 +144,20 @@ Text color tells players what it is. Follow this on every screen:
   `reset_world`, `terrain_art`, `wall_card`, `path_card`, `fire_now` and
   `unbar_40` behind unpaged calls, plus the Intellivoice NPC greetings and the
   music's on/off button (`music_frame`, called by `room_frame` while in the
-  world), `find_detour`, `try_corner` and `choose_peer_sprites` (about 2,300
-  words free). The music itself plays from the interrupt (`music_isr`, set
+  world), `find_detour`, `try_corner` and `choose_peer_sprites` (about 880
+  words free). NPC voices: an NPC listed in `client/voices/voices.yaml`
+  says its own Inty Voice Lab clip (LPC words in `<npc>.b64`); the rest keep
+  the allophone greetings. `tools/build_rom.py` runs `tools/npc_voices.py`,
+  which writes the greeting table (included in page 5), `NPC_VOICES`
+  (included at the top: a constant used before its CONST becomes a variable)
+  and the clips, packed 4,095 words per page into pages 7 and up ($7A57,
+  $7A58, ...; $7FFF is the page register, so nothing goes there). Pages 7-10
+  hold the 22 clips now, with about 3,200 words free in page 10. Clips play
+  through `voice_feed` ($C040), which switches in the clip's page while it
+  fills the Intellivoice FIFO and switches `v_back` back in afterwards. To
+  add a voice: make the line in Inty Voice Lab (Text to speech, then LPC
+  with Coarse 20 ms frames), save the data words as base64 and add the line
+  to voices.yaml. The music itself plays from the interrupt (`music_isr`, set
   by `ON FRAME GOSUB` when the title starts) so its tempo never depends on the
   main loop; it and the song data live unpaged at $C040 and use only their own
   variables. It owns PSG channels A and B at half volume; sound effects use
