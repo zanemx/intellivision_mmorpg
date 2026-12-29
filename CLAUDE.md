@@ -109,8 +109,8 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.64): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
-  data), 180 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
+  now (v0.2.65): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
+  data), 160 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
   250 in page 3, 230 in page 4, 880 in page 5 and 2,680 in page 6. JLP RAM has
   about 3 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
@@ -150,8 +150,11 @@ Text color tells players what it is. Follow this on every screen:
   the allophone greetings. `tools/build_rom.py` runs `tools/npc_voices.py`,
   which writes the greeting table (included in page 5), `NPC_VOICES`
   (included at the top: a constant used before its CONST becomes a variable)
-  and the clips, packed 4,095 words per page into pages 7 and up ($7A57,
-  $7A58, ...; $7FFF is the page register, so nothing goes there). Pages 7-10
+  and the clips, packed 4,095 words per page into pages 7 to 14 ($7A57,
+  $7A58, ...; $7FFF is the page register, so nothing goes there). Page 15
+  ($7A5F) holds menu 3's VOICES list (`p15_voice_test`, entered only through
+  `voice_test` at $C040, which sets `page_now = 15`; same rules as page 6)
+  and its copy of each voice's name, line and clip. Pages 7-10
   hold the 22 clips now, with about 3,200 words free in page 10. Clips play
   through `voice_feed` ($C040), which switches in the clip's page while it
   fills the Intellivoice FIFO and switches `v_back` back in afterwards. To

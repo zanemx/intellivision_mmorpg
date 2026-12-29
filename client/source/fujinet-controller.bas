@@ -2311,6 +2311,67 @@ END
     ' ---- Page 2 of the $7000 window: intro story and sale dialog ------------
     ' story_exit and npc_screen restore page 1 before returning to play.
     INCLUDE "npc_voice_clips.bas"
+
+    ' ---- Page 15 of the $7000 window: the VOICES list (keypad 3) ------------
+    ' Entered only through voice_test ($C040), which sets page_now = 15, so
+    ' api_post and read_map_keys come back here. Calls unpaged code only.
+    ASM ORG $7000:15
+p15_voice_test: PROCEDURE
+    vt_pick = 0
+    CLS
+    PRINT AT 1 COLOR 6,"VOICES"
+    ASM CALL say_text
+    ASM DECLE $200 + 220, 2
+    ASM STRING "BUTTON:PLAY CLR:BACK"
+    ASM DECLE 0
+p15_vt_draw:
+    ' Nine voices a page on rows 1-9, the picked one yellow; row 10 shows
+    ' the picked voice's line.
+    vt_top = vt_pick / 9 * 9
+    PRINT AT 15 COLOR 7,<>vt_top / 9 + 1,"/",<>(NPC_VOICES + 8) / 9,"  "
+    FOR vt_i = 0 TO 8
+        #pk = 20 + vt_i * 20
+        FOR #pr = 0 TO 19 : POKE $200 + #pk + #pr,0 : NEXT #pr
+        vt_n = vt_top + vt_i
+        IF vt_n < NPC_VOICES THEN
+            vt_c = 7 : IF vt_n = vt_pick THEN vt_c = 6 : POKE $200 + #pk,(62 - 32) * 8 + 6
+            vt_d = vt_n + 1
+            IF vt_d >= 10 THEN POKE $200 + #pk + 1,(48 + vt_d / 10 - 32) * 8 + vt_c
+            POKE $200 + #pk + 2,(48 + vt_d % 10 - 32) * 8 + vt_c
+            FOR #pr = 0 TO 15
+                POKE $200 + #pk + 4 + #pr,(vt_name(vt_n * 16 + #pr) - 32) * 8 + vt_c
+            NEXT #pr
+        END IF
+    NEXT vt_i
+    FOR #pr = 0 TO 19 : POKE $200 + 200 + #pr,(vt_words(vt_pick * 20 + #pr) - 32) * 8 + 7 : NEXT #pr
+p15_vt_wait:
+    GOSUB modal_input
+    IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN RETURN
+    IF input_code = IN_BUTTON THEN GOSUB p15_vt_play : GOTO p15_vt_wait
+    IF input_code = IN_UP AND vt_pick > 0 THEN vt_pick = vt_pick - 1 : GOTO p15_vt_draw
+    IF input_code = IN_DOWN AND vt_pick < NPC_VOICES - 1 THEN vt_pick = vt_pick + 1 : GOTO p15_vt_draw
+    IF input_code = IN_LEFT AND vt_pick >= 9 THEN vt_pick = vt_pick - 9 : GOTO p15_vt_draw
+    IF input_code = IN_RIGHT AND vt_top + 9 < NPC_VOICES THEN
+        vt_pick = vt_pick + 9 : IF vt_pick >= NPC_VOICES THEN vt_pick = NPC_VOICES - 1
+        GOTO p15_vt_draw
+    END IF
+    GOTO p15_vt_wait
+END
+
+' Plays the picked voice to the end (voice_feed switches its clip's page in
+' and page 15 back).
+p15_vt_play: PROCEDURE
+    IF voice_state <> 1 THEN PRINT AT 200 COLOR 2,"NO INTELLIVOICE     " : RETURN
+    POKE $0081,$0400
+    #v_ptr = vt_addr(vt_pick) : #v_len = vt_len(vt_pick) : v_page = vt_page(vt_pick)
+    v_need = 1 : #voice_at = 1 : v_last = FRAME
+    WHILE #voice_at
+        WAIT : v_back = 15 : GOSUB voice_feed
+    WEND
+    RETURN
+END
+
+    INCLUDE "npc_voice_test.bas"
     ASM ORG $7000:2
 
 ' ---- Intro story -------------------------------------------------------------
@@ -4147,6 +4208,7 @@ END
 ' Keypad 3: resume, confirm the trip Home, or leave for Character Select.
 game_menu: PROCEDURE
     #menu_pick = 0
+game_menu_show:
     CLS
     ASM CALL say_text
     ASM DECLE $200 + 1, 6
@@ -4164,13 +4226,14 @@ game_menu: PROCEDURE
     ASM DECLE $200 + 81, 7
     ASM STRING "CHARACTER SELECT"
     ASM DECLE 0
+    PRINT AT 121,"VOICES"
 game_menu_music:
     ' MUSIC: ON or OFF (the lower side buttons switch it too).
     PRINT AT 101,"MUSIC: "
     IF music_off THEN PRINT AT 108,"OFF" ELSE PRINT AT 108,"ON "
 game_menu_draw:
     ' The picked row is yellow with the marker, the other white.
-    FOR #pk = 40 TO 116
+    FOR #pk = 40 TO 136
         #pr = PEEK($200 + #pk) AND $FFF8
         IF #pk / 20 = #menu_pick + 2 THEN #pr = #pr + 6 ELSE #pr = #pr + 7
         IF #pk % 20 = 0 THEN #pr = 0
@@ -4179,11 +4242,13 @@ game_menu_draw:
     PRINT AT 40 + #menu_pick * 20 COLOR 6,">"
 game_menu_wait:
     GOSUB modal_input
+    IF #menu_release AND input_code <> IN_CLOSE_MENU THEN GOTO game_menu_wait  ' CLEAR from VOICES: let go first
     IF reload_area OR input_code = IN_CLOSE_MENU OR CONT.KEY = KEY_CLEAR THEN #menu_pick = 0 : RETURN
     IF input_code = IN_BUTTON AND #menu_pick = 3 THEN music_off = 1 - music_off : GOTO game_menu_music
+    IF input_code = IN_BUTTON AND #menu_pick = 4 THEN GOSUB voice_test : #menu_pick = 4 : #menu_release = 1 : GOTO game_menu_show
     IF input_code = IN_BUTTON THEN RETURN
     IF input_code = IN_UP AND #menu_pick > 0 THEN #menu_pick = #menu_pick - 1 : GOTO game_menu_draw
-    IF input_code = IN_DOWN AND #menu_pick < 3 THEN #menu_pick = #menu_pick + 1 : GOTO game_menu_draw
+    IF input_code = IN_DOWN AND #menu_pick < 4 THEN #menu_pick = #menu_pick + 1 : GOTO game_menu_draw
     GOTO game_menu_wait
 END
 
@@ -6199,7 +6264,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.64"
+    ASM @@version: STRING "v0.2.65"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7226,6 +7291,14 @@ place_peer: PROCEDURE
 END
 
 ' The screen viewer lives in page 6.
+' Menu 3's VOICES list (page 15).
+voice_test: PROCEDURE
+    POKE $7FFF,$7A5F : page_now = 15
+    GOSUB p15_voice_test
+    page_now = 0 : POKE $7FFF,$7A51
+    RETURN
+END
+
 screen_view: PROCEDURE
     POKE $7FFF,$7A56 : page_now = 6
     GOSUB p6_screen_view
