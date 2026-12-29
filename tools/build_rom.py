@@ -28,6 +28,9 @@ import tempfile
 
 from PIL import Image
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import npc_voices  # noqa: E402  (tools/npc_voices.py)
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "client" / "source"
 OUTPUT = ROOT / "client" / "intv-fujinet-controller"
@@ -75,6 +78,7 @@ def main() -> None:
                       "monsters/ghost"):
             sprite = SPRITES / (asset + ".png")
             (build / (sprite.stem + ".bas")).write_text(bitmap_rows(sprite), encoding="ascii")
+        npc_voices.generate(build)
         asm = build / "game.asm"
         subprocess.run([str(compiler), "--jlp", "fujinet-controller.bas", str(asm),
                         str(intybasic_dir)], cwd=build, check=True)

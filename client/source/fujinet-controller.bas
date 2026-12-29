@@ -32,6 +32,7 @@
     ' the displayed map. Queued writes point to live art, including moving actors.
     CONST NEAR_DARK = 512
     CONST FAR_DARK = 1024
+    INCLUDE "npc_voice_const.bas"  ' NPC_VOICES, from tools/npc_voices.py
     CONST STACK_EDGE = $2000
     CONST EDGE_PLANE = 256
     CONST DIM_PLANE = 1536   ' night's dim ring: the lit art on black, see show_card
@@ -2309,6 +2310,7 @@ END
 
     ' ---- Page 2 of the $7000 window: intro story and sale dialog ------------
     ' story_exit and npc_screen restore page 1 before returning to play.
+    INCLUDE "npc_voice_clips.bas"
     ASM ORG $7000:2
 
 ' ---- Intro story -------------------------------------------------------------
@@ -5270,33 +5272,8 @@ p5_moth_wings: PROCEDURE
     RETURN
 END
 
-' Plays the current greeting the way the Intellivoice expects (as IntyBASIC's
-' IV_ISR does): each allophone's speech data goes into the FIFO ($0081,
-' full while bit 15 is set), and an address load of 0 ($0080, when bit 15
-' asks for one) tells the SP0256 to speak from the FIFO. Loading an
-' allophone's number into $0080 instead would play the chip's built-in
-' samples (numbers) or noise.
-p5_voice_feed: PROCEDURE
-    ' If the main loop stopped calling here for a while (a long screen), the
-    ' FIFO may have run dry mid-word: reset it and drop the greeting rather
-    ' than let the SP0256 read garbage.
-    IF ((FRAME - v_last) AND 255) > 20 THEN POKE $0081,$0400 : #voice_at = 0 : v_len = 0 : v_need = 0 : RETURN
-    v_last = FRAME
-    WHILE v_len
-        IF PEEK($0081) AND $8000 THEN GOTO voice_ald
-        POKE $0081,PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : v_len = v_len - 1
-    WEND
-voice_ald:
-    IF (PEEK($0080) AND $8000) = 0 THEN RETURN
-    IF v_need THEN POKE $0080,0 : v_need = 0 : RETURN
-    IF v_len THEN RETURN
-    v_c = greet_sounds(#voice_at - 1)
-    IF v_c = 255 THEN #voice_at = 0 : RETURN
-    #voice_at = #voice_at + 1
-    #v_ptr = greet_allo(v_c)
-    v_len = PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : v_need = 1
-    RETURN
-END
+' The greeting's sound goes out through voice_feed ($C040), which plays it
+' the way the Intellivoice expects (as IntyBASIC's IV_ISR does).
 
 ' Speak through the Intellivoice, if one is plugged in: when the hero comes
 ' to stand beside an NPC, that NPC says its greeting once (until the hero
@@ -5308,7 +5285,7 @@ p5_greet_frame: PROCEDURE
         POKE $0081,$0400
         IF PEEK($0081) AND $4000 THEN voice_state = 2 ELSE voice_state = 1
     END IF
-    IF #voice_at THEN GOSUB p5_voice_feed : RETURN
+    IF #voice_at THEN v_back = 5 : GOSUB voice_feed : RETURN
     v_last = FRAME
     #gcell = me_row * 20 + me_col
     IF #gcell = #greet_seen THEN RETURN
@@ -5326,10 +5303,24 @@ p5_greet_frame: PROCEDURE
         IF greet_done(greet_i) = #gnpc THEN RETURN
     NEXT greet_i
     greet_done(greet_next) = #gnpc : greet_next = greet_next + 1 : IF greet_next >= 6 THEN greet_next = 0
+    ' An NPC with its own natural voice (client/voices) says its own line;
+    ' the rest keep one of five allophone greetings by where they stand.
+    FOR greet_i = 0 TO NPC_VOICES - 1
+        IF npc_voice_at(greet_i) = area_id * 256 + #gnpc THEN
+            FOR #gcell = 0 TO 19 : #notice_text(#gcell) = npc_voice_words(greet_i * 20 + #gcell) : NEXT #gcell
+            greet_say = 1
+            IF voice_state = 1 THEN
+                POKE $0081,$0400  ' a clean FIFO for the clip
+                #v_ptr = npc_voice_addr(greet_i) : #v_len = npc_voice_len(greet_i)
+                v_page = npc_voice_page(greet_i) : v_need = 1 : #voice_at = 1
+            END IF
+            RETURN
+        END IF
+    NEXT greet_i
     greet_i = #gnpc % 5
     FOR #gcell = 0 TO 19 : #notice_text(#gcell) = greet_words(greet_i * 20 + #gcell) : NEXT #gcell
     greet_say = 1
-    IF voice_state = 1 THEN #voice_at = greet_start(greet_i) + 1
+    IF voice_state = 1 THEN #voice_at = greet_start(greet_i) + 1 : v_page = 5
     RETURN
 END
 
@@ -5355,6 +5346,7 @@ greet_sounds:
 ' speech data is distributed with explicit permission from Microchip, Inc.
 ' All such redistributions must retain this notice of copyright.
 ' See http://spatula-city.org/~im14u2c/sp0256-al2/ for details.
+    INCLUDE "npc_voice_table.bas"
 greet_allo:
     ASM DECLE al_HH1,al_EH,al_LL,al_OW,al_PA3,al_DH1,al_XR2,al_PA4
     ASM DECLE al_WW,al_PA2,al_MM,al_TT2,al_GG1,al_RR1,al_IY,al_IH
@@ -5570,7 +5562,7 @@ p5_reset_world: PROCEDURE
     ' Leaving the room's play (a dialogue, a menu, another room): let a
     ' greeting finish first. Speech fed only from the play loop would stall
     ' mid-word and leave the SP0256 droning.
-    WHILE #voice_at : WAIT : v_last = FRAME : GOSUB p5_voice_feed : WEND
+    WHILE #voice_at : WAIT : v_last = FRAME : v_back = 5 : GOSUB voice_feed : WEND
     #greet_seen = ABSENT
     IF area_id <> greet_area THEN
         greet_area = area_id
@@ -6207,7 +6199,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.63"
+    ASM @@version: STRING "v0.2.64"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7291,6 +7283,38 @@ monster_art: PROCEDURE
 END
 bit_of:
     DATA 1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768
+
+' Feed the Intellivoice's FIFO from the clip or allophone being spoken:
+' #v_len words at #v_ptr in page v_page (5 for the allophone greetings, 7
+' and up for NPC clips), then switch page v_back back in for the caller.
+' After the data, address 0 tells the SP0256 to speak from the FIFO; an
+' allophone greeting then moves on to its next sound (page 5's tables).
+voice_feed: PROCEDURE
+    ' If the main loop stopped calling here for a while (a long screen), the
+    ' FIFO may have run dry mid-word: reset it and drop the greeting rather
+    ' than let the SP0256 read garbage.
+    IF ((FRAME - v_last) AND 255) > 20 THEN POKE $0081,$0400 : #voice_at = 0 : #v_len = 0 : v_need = 0 : RETURN
+    v_last = FRAME
+    IF #v_len THEN
+        POKE $7FFF,$7A50 + v_page
+        WHILE #v_len
+            IF PEEK($0081) AND $8000 THEN GOTO voice_full
+            POKE $0081,PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : #v_len = #v_len - 1
+        WEND
+voice_full:
+        POKE $7FFF,$7A50 + v_back
+    END IF
+    IF (PEEK($0080) AND $8000) = 0 THEN RETURN
+    IF v_need THEN POKE $0080,0 : v_need = 0 : RETURN
+    IF #v_len THEN RETURN
+    IF v_page <> 5 THEN #voice_at = 0 : RETURN  ' a clip is one long sound
+    v_c = greet_sounds(#voice_at - 1)
+    IF v_c = 255 THEN #voice_at = 0 : RETURN
+    #voice_at = #voice_at + 1
+    #v_ptr = greet_allo(v_c)
+    #v_len = PEEK(#v_ptr) : #v_ptr = #v_ptr + 1 : v_need = 1
+    RETURN
+END
 
 ' The trip Home: a rising, sparkling sweep (jingle 5), waited out.
 hearth_jingle: PROCEDURE
