@@ -134,6 +134,7 @@ CONST FIRE_FRAMES = 31     ' frames between attacks while the disc is held (the 
 CONST RELEASE_FRAMES = 30  ' longest wait for the disc to be let go after a menu
 CONST MENU_TOGGLE = 5      ' warrior stance or caster spell, without leaving the map
 CONST MENU_STATS = 7
+CONST MENU_MAP = 8         ' the map screen (screens 15-18)
 CONST MENU_BAG = 9
 CONST KEY_CLEAR = 10
 CONST KEY_ENTER = 11
@@ -466,6 +467,8 @@ open_map_menu:
         #scr_id = 6 : GOSUB screen_view
     ELSEIF menu_key = MENU_BAG THEN
         #scr_id = 10 : GOSUB screen_view
+    ELSEIF menu_key = MENU_MAP THEN
+        #scr_id = 15 : GOSUB screen_view
     ELSE
         GOSUB browse_list
     END IF
@@ -854,12 +857,6 @@ mob_sprites: PROCEDURE
 END
 
 
-
-level_line: PROCEDURE
-    #lc = level_no
-    POKE $7FFF,$7A54 : GOSUB p4_level_line : POKE $7FFF,$7A51
-    RETURN
-END
 
 grave_card: PROCEDURE
     POKE $7FFF,$7A54 : GOSUB p4_grave_card : POKE $7FFF,$7A51
@@ -1385,11 +1382,6 @@ fetch_menu_text: PROCEDURE
         NEXT cell
     END IF
     GOSUB api_close
-    RETURN
-END
-
-three_digits: PROCEDURE
-    POKE $7FFF,$7A54 : GOSUB p4_three_digits : POKE $7FFF,$7A51
     RETURN
 END
 
@@ -2141,6 +2133,7 @@ chat_text:
 p6_screen_view: PROCEDURE
     CLS
     #scr_home = #scr_id : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0 : #scr_cols = 0 : #scr_act = 0
+    IF #scr_id >= 15 THEN #scr_sel = 31  ' the map starts on the hero's room
     FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
 screen_fetch:
     request_kind = LOAD_SCREEN : GOSUB api_post
@@ -2172,6 +2165,8 @@ screen_fetch:
         #scr_target = (PEEK(FN_RX + 3) AND 255) - 48
         #scr_art = PEEK(FN_RX + 4) AND 255
         text_pos = 0 : text_color = 7 : #scr_ink = 7 : #pk = 5 : #scr_row = 0
+        ' "@" and a cell: the realm moved the selection (the map's own room).
+        IF (PEEK(FN_RX + 5) AND 255) = 64 THEN #scr_sel = (PEEK(FN_RX + 6) AND 255) - 48 : #pk = 7
         WHILE #pk < reply_len AND text_pos < 240
             key_char = PEEK(FN_RX + #pk) AND 255
             IF key_char = 124 THEN
@@ -2183,15 +2178,20 @@ screen_fetch:
             ELSEIF key_char = 123 THEN
                 #pk = #pk + 1 : #qi = #scr_row + (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB p6_blank_to
             ELSEIF key_char = 94 THEN
-                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48
-                IF #qi >= 17 THEN
-                    #card = $0800 + (#qi + 9) * 8 + #scr_ink  ' "A" (17) is GRAM card 26
-                ELSEIF #qi < 3 THEN
-                    #card = CLASS_CARD + #qi * 16 + text_color
-                ELSE
-                    #card = rarity_cards(#qi - 3)
-                END IF
+                #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB p6_card
                 PRINT AT text_pos,#card : text_pos = text_pos + 1
+            ELSEIF key_char = 96 THEN
+                ' "`", a count and one card or letter: that many of it.
+                #pk = #pk + 1 : rep_n = (PEEK(FN_RX + #pk) AND 255) - 48 : #pk = #pk + 1
+                key_char = PEEK(FN_RX + #pk) AND 255
+                IF key_char = 94 THEN
+                    #pk = #pk + 1 : #qi = (PEEK(FN_RX + #pk) AND 255) - 48 : GOSUB p6_card
+                ELSE
+                    #card = (key_char - 32) * 8 + text_color
+                END IF
+                FOR rep_i = 1 TO rep_n
+                    IF text_pos < 240 THEN PRINT AT text_pos,#card : text_pos = text_pos + 1
+                NEXT rep_i
             ELSE
                 IF key_char >= 97 AND key_char <= 122 THEN key_char = key_char - 32
                 GOSUB print_char : text_pos = text_pos + 1
@@ -2208,7 +2208,7 @@ screen_fetch:
     END IF
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
-    IF #scr_target < 0 OR #scr_target > 14 THEN #scr_target = 0
+    IF #scr_target < 0 OR #scr_target > 18 THEN #scr_target = 0
 screen_wait:
     GOSUB modal_input
     IF #scr_pick THEN GOTO pick_wait
@@ -2249,7 +2249,9 @@ screen_wait:
         END IF
 screen_enter:
         IF #scr_id = #scr_home THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
-        #scr_id = #scr_target : #scr_sel = 0 : GOTO screen_fetch
+        #scr_id = #scr_target : #scr_sel = 0
+        IF #scr_id >= 15 THEN #scr_sel = 31 : #scr_page = 0  ' the next map page, on the hero's room
+        GOTO screen_fetch
     END IF
     IF #scr_id = #scr_home THEN
         IF input_code = IN_RIGHT THEN #scr_page = (#scr_page + 1) % #scr_pages : #scr_sel = 0 : GOTO screen_fetch
@@ -2283,6 +2285,7 @@ p6_screen_art: PROCEDURE
     #art_id = #scr_id : #art_page = #scr_page : #scr_id = 1
     #art_base = 0 : IF #scr_art >= 97 THEN #art_base = 2
     IF #scr_art < 65 OR #scr_art > 255 THEN #art_base = 4
+    IF #scr_art >= 91 AND #scr_art <= 96 THEN #art_base = 6  ' map art ("[")
     FOR #art_pick = 0 TO 1
         #scr_page = #art_base + #art_pick
         request_kind = LOAD_SCREEN : GOSUB api_post
@@ -2298,6 +2301,18 @@ p6_screen_art: PROCEDURE
         END IF
     NEXT #art_pick
     #scr_id = #art_id : #scr_page = #art_page : #art_loaded = #scr_art
+    RETURN
+END
+
+' A screen card "^" and a character (in #qi, minus 48) as a BACKTAB word.
+p6_card: PROCEDURE
+    IF #qi >= 17 THEN
+        #card = $0800 + (#qi + 9) * 8 + #scr_ink  ' "A" (17) is GRAM card 26
+    ELSEIF #qi < 3 THEN
+        #card = CLASS_CARD + #qi * 16 + text_color
+    ELSE
+        #card = rarity_cards(#qi - 3)
+    END IF
     RETURN
 END
 
@@ -4583,7 +4598,7 @@ modal_input: PROCEDURE
         ' The debounced key lags release by a few frames; wait for it too.
         IF CONT1 = 0 AND CONT2 = 0 AND CONT.KEY = KEY_NONE THEN #menu_release = 0
         input_code = 0
-    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS OR menu_key = MENU_JOURNAL THEN
+    ELSEIF menu_key = MENU_BAG OR menu_key = MENU_EXIT OR menu_key = MENU_STATS OR menu_key = MENU_JOURNAL OR menu_key = MENU_MAP THEN
         GOSUB read_map_keys
         IF (#held_menu OR (#shoot_dir AND input_code <> IN_BUTTON) OR #pad_quiet) AND #pad_key <> KEY_ENTER THEN input_code = 0
         IF #held_menu = menu_key THEN #menu_release = 1 : input_code = IN_CLOSE_MENU
@@ -5663,7 +5678,7 @@ p4_read_map_keys: PROCEDURE
     ' Read the full keypad codes before interpreting their shared disc and side-button bits.
     #held_menu = 0 : #shoot_dir = 0
     GOSUB read_pad
-    IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 9 THEN #held_menu = #pad_key
+    IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 8 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
     ' The top side button attacks the way the hero faces (or fishes, at the
@@ -6264,7 +6279,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.65"
+    ASM @@version: STRING "v0.2.66"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7206,6 +7221,19 @@ END
 
     ASM ORG $C040
 
+level_line: PROCEDURE
+    #lc = level_no
+    POKE $7FFF,$7A54 : GOSUB p4_level_line : POKE $7FFF,$7A51
+    RETURN
+END
+
+
+three_digits: PROCEDURE
+    POKE $7FFF,$7A54 : GOSUB p4_three_digits : POKE $7FFF,$7A51
+    RETURN
+END
+
+
 ' Messages stack at the lower left: the newest on the bottom row, older ones
 ' pushed up, at most four. All of them go three seconds after the last push.
 ' Each cell keeps its color-stack bit so the room's lighting stays in step.
@@ -7260,12 +7288,12 @@ notice_letters: PROCEDURE
 END
 
 
-append_number: PROCEDURE  ' "/n" or "/1n" for 10-19
+append_number: PROCEDURE  ' "/n" or "/nn" for 10-99
     IF url_coord < 10 THEN
         POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord : fn_payload = fn_payload + 2
     ELSE
-        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 49
-        POKE FN_TX + fn_payload + 2, 38 + url_coord : fn_payload = fn_payload + 3
+        POKE FN_TX + fn_payload, 47 : POKE FN_TX + fn_payload + 1, 48 + url_coord / 10
+        POKE FN_TX + fn_payload + 2, 48 + url_coord % 10 : fn_payload = fn_payload + 3
     END IF
     RETURN
 END
