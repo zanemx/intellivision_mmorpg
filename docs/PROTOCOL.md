@@ -210,9 +210,9 @@ Content-Type, so browsers send them without a preflight.
 ### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated)
 
 The realm composes some cartridge screens so they can grow without ROM space.
-`screen` is 0-13 and `page` and `selection` are 0-15 (`1` and a digit spell
-10-15, as the cartridge sends `/1` and the character 48 + n − 10). A player
-without a character receives `NOCHR`.
+`screen` is 0-18, `page` 0-9 and `selection` 0-31, in decimal (cartridges
+before v0.2.66 spell 10-15 as `1` and the character 48 + n − 10, the same
+digits). A player without a character receives `NOCHR`.
 
 | Screen | Page | Reply |
 | --- | --- | --- |
@@ -231,6 +231,11 @@ without a character receives `NOCHR`.
 | 11 | bag 0-15 | Uses one of that bag item, then shows the result |
 | 12 | bag 0-15 | Asks before destroying the whole stack (ENTER opens screen 13, CLEAR returns to the bag) |
 | 13 | bag 0-15 | Destroys the whole stack, then confirms |
+| 1 | 6-7 | Map art: page 6 is the map's ten cards (GRAM 26-35: block, road across, road down, wide road across, wide road down, the hero, the cursor's left, middle and right, the cursor's middle with the hero), page 7 is blank (128 bytes each) |
+| 15 | 0 | Map (keypad **8**), FINKEEP LANDS: the lands' rooms as 3-card blocks in a 5 x 5 top-down grid (`We`, 25 cells), colored by kind, with yellow roads (wide for an open edge) between rooms a gate or edge joins; the hero's room carries the hero, the selected cell a yellow frame, row 11 its room's name. ENTER opens screen 16. Art version `[` loads screen 1 pages 6-7 |
+| 16 | 0 | Map, FINKEEP CASTLE: the ground floor (columns 0-2), upper floor (3-5, rows 0-1) and cellars (3-5, rows 2-3; every Haunted Cellar room is one block) as 2-card blocks in a 6 x 4 top-down grid (`Wf`, 24 cells). ENTER opens screen 17 |
+| 17 | 0 | Map, LELIA: the land as blocks, Finkeep in green with the hero, `?` for lands not yet reached. ENTER opens screen 18 |
+| 18 | 0 | Map, THIS ROOM: the caller's room, its exits by side (`N`, `S`, `W`, `E`, `DOOR`) with the rooms they lead to, the NPCs in it, and up to two party members' rooms. ENTER opens screen 15 |
 | 7 | choice | Invites that hero (`page` is the INVITE tab's line index), then confirms |
 | 14 | choice | Removes that member (`page` is the REMOVE line's index; leader only) or, for the line after them, leaves the party, then confirms |
 
@@ -241,8 +246,13 @@ then up to twelve rows joined by `|`. Inside a row, `~` and a hex digit set
 the color until changed again (text takes 0-7, icons all 16); `^` and a
 character draw one card: `0`-`2` the warrior, priest and mage figures, `3`-`9`
 the rarity gem for codes 0-6, and `A` onward GRAM cards 26 onward (the loaded
-icons); `{` and a character jump to column (character − 48). A row shows at
-most twenty cards.
+icons); `{` and a character jump to column (character − 48); `` ` ``, a count
+character (48 + n) and one card (`^` and its character) or letter draw it n
+times (cartridges v0.2.66 on). A row shows at most twenty cards.
+
+A map screen (15-16) asked for with selection 31 starts on the caller's room:
+its first row begins with `@` and the selected cell's character (48 + n),
+which the cartridge takes as its selection.
 
 A page count of `A` or later marks a grid of (letter − 64) columns instead of
 pages: the disc moves the selection (Up adds one row of columns, since grids

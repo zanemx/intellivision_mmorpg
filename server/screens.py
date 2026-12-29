@@ -51,7 +51,7 @@ SPECIALIZATION_LINES = {"Tough": "Hard to bring down.", "Quick": "Fast on their 
 
 
 def clean(text: str) -> str:
-    return "".join(c if " " <= c <= "}" and c not in "|~^" else "?" for c in text.upper())
+    return "".join(c if " " <= c <= "}" and c not in "|~^`{" else "?" for c in text.upper())
 
 
 def title_row(page: int, count: int) -> str:

@@ -109,9 +109,9 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.65): about 12 words at $5000, 130 at $A000 (after the DATA_RETURN
-  data), 160 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
-  250 in page 3, 230 in page 4, 880 in page 5 and 2,680 in page 6. JLP RAM has
+  now (v0.2.66): about 27 words at $5000, 40 at $A000 (after the DATA_RETURN
+  data), 110 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
+  250 in page 3, 215 in page 4, 880 in page 5 and 2,500 in page 6. JLP RAM has
   about 3 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
   FujiNet mailbox and the title shows FUJINET OFFLINE. Prefer 8-bit variables
@@ -169,7 +169,8 @@ Text color tells players what it is. Follow this on every screen:
   3 a quest accepted, 4 a quest done, 5 the trip Home; data at $C040) and ends a side button's
   tick (`m_fx`).
   Page 6 (`ASM ORG $7000:6`, $7A56) holds the server-composed screen viewer
-  (stats, party, bag, talents: `p6_screen_view`, its art loader and
+  (stats, party, bag, talents and the map on keypad 8, screens 15-18 composed
+  by `server/atlas.py`: `p6_screen_view`, its art loader, `p6_card` and
   `p6_blank_to`). It is entered only through `screen_view` ($C040), which
   writes $7A56 and sets `page_now = 6`; the viewer runs with `in_world` 0 and
   may call unpaged procedures only. The sale screen in page 2 sets

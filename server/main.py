@@ -27,6 +27,7 @@ import analytics
 import dashboard_access as access
 import beta
 import gear
+import atlas
 import screens
 import chapters
 import instances
@@ -1268,12 +1269,16 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, screen: Annotated[int, PathParam(ge=0, le=14)],
-               page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=15)],
+def rom_screen(world: LiveWorld, areas: LiveAreas, screen: Annotated[int, PathParam(ge=0, le=18)],
+               page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=31)],
                player: int = Depends(player_id)):
-    """A page of a server-composed cartridge screen (see screens.py)."""
+    """A page of a server-composed cartridge screen (see screens.py; 15-18 the map, atlas.py)."""
+    if screen == 1 and page >= 6:
+        return Response(content=atlas.art(page), media_type="application/octet-stream")
     with open_db() as connection:
-        if screen == 0:
+        if screen >= atlas.LANDS_SCREEN:
+            reply = atlas.map_screen(connection, areas, player, screen, selection)
+        elif screen == 0:
             reply = screens.character_screen(connection, world, player, page, active_sheet, selection)
         elif screen == 9:
             reply = screens.chapter_screen(connection, player, page, selection)
