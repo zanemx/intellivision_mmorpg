@@ -11,3 +11,4 @@ elite: true
 role: healer
 heal: 6
 heal_seconds: 3.0
+undead: true

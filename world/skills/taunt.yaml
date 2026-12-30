@@ -1,0 +1,10 @@
+id: taunt
+name: "Taunt"
+description: "The monster in line must attack you, and you top its threat."
+hero_class: warrior
+level: 4
+effect: taunt
+energy: 10
+cooldown_seconds: 8
+reach: 3
+seconds: 3

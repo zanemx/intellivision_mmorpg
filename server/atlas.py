@@ -63,7 +63,8 @@ LAND, FINKEEP_GREEN = 11, 5
 
 # GRAM cards 26-36 (screen 1 page 6): ^A block, ^B road across, ^C road down,
 # ^D wide road across, ^E wide road down, ^F the hero, ^G ^H ^I the cursor's
-# frame (left, middle, right), ^J the frame's middle with the hero in it.
+# frame (left, middle, right), ^J the frame's middle with the hero in it, ^K a
+# room not yet visited (a gray checker).
 CARDS = (
     ["########"] * 8,
     ["........"] * 3 + ["########"] * 2 + ["........"] * 3,
@@ -75,9 +76,11 @@ CARDS = (
     ["########", "........", "........", "........", "........", "........", "........", "########"],
     ["########", ".......#", ".......#", ".......#", ".......#", ".......#", ".......#", "########"],
     ["########", "...##...", "..####..", ".#.##.#.", "..####..", "..#..#..", "..#..#..", "########"],
+    ["#.#.#.#.", ".#.#.#.#"] * 4,
 )
-BLOCK, ROAD_H, ROAD_V, WIDE_H, WIDE_V, HERO, FRAME_L, FRAME_M, FRAME_R, FRAME_HERO = (
-    f"^{chr(65 + i)}" for i in range(10))
+BLOCK, ROAD_H, ROAD_V, WIDE_H, WIDE_V, HERO, FRAME_L, FRAME_M, FRAME_R, FRAME_HERO, UNSEEN = (
+    f"^{chr(65 + i)}" for i in range(11))
+UNSEEN_COLOR = 8  # gray
 
 
 def art(page: int) -> bytes:
@@ -123,6 +126,20 @@ def put(cells: dict, row: int, col: int, text: str, color: int = WHITE) -> None:
 def page_rows(title: str, page: int, cells: dict, start: str = "") -> list[str]:
     head = f"{start}~{YELLOW}{title:<17}~{WHITE}{page}/4"
     return [head] + [encode(cells, r) for r in range(1, 12)]
+
+
+def visited(db, player: int) -> set[int]:
+    """Areas the active hero has been to."""
+    return {area for area, in db.execute("""
+        SELECT v.area_id FROM character_visits v JOIN characters c ON c.character_id = v.character_id
+        WHERE c.player_id = %s AND c.active""", (player,))}
+
+
+def seen_keys(areas, layout, hosts, been: set[int], here) -> set[str]:
+    """The page's blocks the hero has been to (a host counts as seen with any
+    of its rooms), plus their own."""
+    keys = {placed(areas, layout, hosts, area_id) for area_id in been} | {here}
+    return {key for key in keys if key}
 
 
 def hero_area(db, player: int) -> int | None:
@@ -171,9 +188,11 @@ def names(areas, layout: dict) -> dict:
 
 
 def grid_page(areas, player_area, selection, *, layout, hosts, columns, rows, width, origin,
-              title, page, target, labels=(), road_color=False):
-    """A page of room blocks: (column, row) to card (x, y) by `origin`."""
+              title, page, target, labels=(), road_color=False, been=frozenset()):
+    """A page of room blocks: (column, row) to card (x, y) by `origin`. A room
+    the hero hasn't been to is a gray checker with "???" for its name."""
     here = placed(areas, layout, hosts, player_area)
+    seen = seen_keys(areas, layout, hosts, been, here)
     cell_of = {key: row * columns + col for key, (col, row, _) in layout.items()}
     count = columns * rows
     start = ""
@@ -186,14 +205,17 @@ def grid_page(areas, player_area, selection, *, layout, hosts, columns, rows, wi
         x, y = origin(col, row)
         chosen = cell_of[key] == selection
         middle = (FRAME_HERO if key == here else FRAME_M) if chosen else (HERO if key == here else BLOCK)
-        tokens = ([FRAME_L] + [middle] * (width - 2) + [FRAME_R]) if chosen else [BLOCK] * width
+        unseen = key not in seen
+        tokens = ([FRAME_L] + [middle] * (width - 2) + [FRAME_R]) if chosen else [UNSEEN if unseen else BLOCK] * width
         if not chosen and key == here:
             tokens[width // 2] = HERO
         for i, token in enumerate(tokens):
-            cells[(y, x + i)] = (token, YELLOW if chosen or token == HERO else color)
+            cells[(y, x + i)] = (token, YELLOW if chosen or token == HERO else UNSEEN_COLOR if unseen else color)
         if chosen:
-            label = names(areas, layout)[key]
+            label = "???" if unseen else names(areas, layout)[key]
     for (a, b), wide in links(areas, layout, hosts).items():
+        if a not in seen and b not in seen:
+            continue  # a road shows once the hero has been to one of its ends
         (ac, ar, _), (bc, br, _) = layout[a], layout[b]
         ax, ay = origin(ac, ar)
         bx, by = origin(bc, br)
@@ -213,6 +235,7 @@ def grid_page(areas, player_area, selection, *, layout, hosts, columns, rows, wi
 
 def lands_screen(db, areas, player: int, selection: int) -> str:
     header, rows = grid_page(areas, hero_area(db, player), selection, layout=LANDS, hosts=LANDS_HOSTS,
+                             been=visited(db, player),
                              columns=5, rows=5, width=3, origin=lambda c, r: (c * 4, 2 + r * 2),
                              title="FINKEEP LANDS", page=2, target=CASTLE_SCREEN)
     return screens.pack(header, rows)
@@ -220,6 +243,7 @@ def lands_screen(db, areas, player: int, selection: int) -> str:
 
 def castle_screen(db, areas, player: int, selection: int) -> str:
     header, rows = grid_page(areas, hero_area(db, player), selection, layout=CASTLE, hosts={},
+                             been=visited(db, player),
                              columns=6, rows=4, width=2,
                              origin=lambda c, r: (c * 3 if c < 3 else 11 + (c - 3) * 3, 2 + r * 2),
                              title="FINKEEP CASTLE", page=3, target=WORLD_SCREEN,

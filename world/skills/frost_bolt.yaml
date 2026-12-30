@@ -1,0 +1,11 @@
+id: frost_bolt
+name: "Frost Bolt"
+description: "A bolt that slows the monster it hits for 5 seconds."
+hero_class: mage
+level: 2
+effect: frost_bolt
+energy: 15
+cooldown_seconds: 3
+reach: 4
+damage: 2
+seconds: 5

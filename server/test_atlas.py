@@ -7,8 +7,9 @@ from world_data.initialization import initialize_world
 
 
 class FakeDb:
-    def __init__(self, area_id, party=()):
+    def __init__(self, area_id, party=(), visits=None):
         self.area_id, self.party = area_id, list(party)
+        self.visits = visits
 
     def execute(self, sql, args=()):
         self.sql = sql
@@ -22,19 +23,24 @@ class FakeDb:
     def fetchall(self):
         return self.party
 
+    def __iter__(self):
+        return iter([(a,) for a in (self.visits or [])])
+
 
 class AtlasTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.areas = build_areas(initialize_world())
 
-    def page(self, screen, area_id, selection=atlas.HERE, party=()):
-        return atlas.map_screen(FakeDb(area_id, party), self.areas, 1, screen, selection)
+    def page(self, screen, area_id, selection=atlas.HERE, party=(), visits="all"):
+        visits = list(self.areas) if visits == "all" else visits
+        return atlas.map_screen(FakeDb(area_id, party, visits), self.areas, 1, screen, selection)
 
     def test_every_page_fits_in_one_reply_from_every_room(self):
         for area_id in self.areas:
             for screen in range(atlas.LANDS_SCREEN, atlas.ROOM_SCREEN + 1):
-                reply = self.page(screen, area_id, party=[("ZBOT", 12)])
+              for visits in ("all", []):
+                reply = self.page(screen, area_id, party=[("ZBOT", 12)], visits=visits)
                 self.assertLessEqual(len(reply), 255, (screen, area_id, reply))
                 self.assertEqual(reply.count("|"), 11, (screen, area_id))
                 self.assertTrue(reply.isascii())
@@ -52,6 +58,18 @@ class AtlasTest(unittest.TestCase):
         self.assertTrue(reply[5:].startswith("@" + chr(48 + row * 5 + col)), reply)
         self.assertIn("VILLAGE EXTERIOR", reply)
         self.assertTrue(reply.startswith("We" + chr(48 + 25) + chr(48 + atlas.CASTLE_SCREEN) + atlas.ART_VERSION))
+
+    def test_rooms_not_visited_are_gray_question_marks(self):
+        village = next(i for i, a in self.areas.items() if a.map_id == "village_exterior")
+        lake = next(i for i, a in self.areas.items() if a.map_id == "grobers_lake")
+        col, row, _ = atlas.LANDS["grobers_lake"]
+        fresh = self.page(atlas.LANDS_SCREEN, village, row * 5 + col, visits=[])
+        self.assertIn("`3?", fresh)  # "???", as a run of three
+        self.assertIn(atlas.UNSEEN, fresh)
+        been = self.page(atlas.LANDS_SCREEN, village, row * 5 + col, visits=[lake])
+        self.assertIn("GROBERS LAKE", been)
+        # The hero's own room always shows.
+        self.assertIn("VILLAGE EXTERIOR", self.page(atlas.LANDS_SCREEN, village, visits=[]))
 
     def test_the_lake_and_backlands_are_joined_by_a_road(self):
         joined = atlas.links(self.areas, atlas.LANDS, atlas.LANDS_HOSTS)

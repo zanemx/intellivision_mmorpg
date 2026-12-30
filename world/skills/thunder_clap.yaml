@@ -1,0 +1,11 @@
+id: thunder_clap
+name: "Thunder Clap"
+description: "Every monster on the eight cards around you is hit and stunned."
+hero_class: warrior
+level: 6
+effect: area_stun
+energy: 20
+cooldown_seconds: 10
+reach: 1
+damage: 1
+seconds: 1

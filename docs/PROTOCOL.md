@@ -210,13 +210,13 @@ Content-Type, so browsers send them without a preflight.
 ### `POST /v1/screen/{screen}/{page}/{selection}` (authenticated)
 
 The realm composes some cartridge screens so they can grow without ROM space.
-`screen` is 0-18, `page` 0-9 and `selection` 0-31, in decimal (cartridges
+`screen` is 0-22, `page` 0-9 and `selection` 0-31, in decimal (cartridges
 before v0.2.66 spell 10-15 as `1` and the character 48 + n − 10, the same
 digits). A player without a character receives `NOCHR`.
 
 | Screen | Page | Reply |
 | --- | --- | --- |
-| 0 | 0-7 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY, TOOLS; `selection` is the highlighted gear slot or bag item |
+| 0 | 0-7 | Character screen (keypad **7**): SUMMARY, ATTRIBUTES, COMBAT, TALENTS, MOVES, GEAR, INVENTORY, TOOLS; `selection` is the highlighted gear slot, bag item or move. Page 4, MOVES, lists the special moves the hero knows with the key each is on (`4`, `2`, `6` or `-`) and opens screen 19 |
 | 1 | 0-1 | Icon art for gear slots 0-3 or 4-7: 128 raw bytes, four 16x16 icons of four GRAM cards (top left, top right, bottom left, bottom right), eight row bytes each |
 | 1 | 4-5 | Bag art: the icons of bag slots 0-3 / 4-7 on the bag page holding `selection` (selection ÷ 8), blank for empty slots (128 bytes each) |
 | 1 | 2-3 | Talent art: page 2 is the fifteen boxed 8x8 talent icons and the ladder arrow (GRAM 26-41), page 3 is blank (128 bytes each) |
@@ -231,11 +231,13 @@ digits). A player without a character receives `NOCHR`.
 | 11 | bag 0-15 | Uses one of that bag item, then shows the result |
 | 12 | bag 0-15 | Asks before destroying the whole stack (ENTER opens screen 13, CLEAR returns to the bag) |
 | 13 | bag 0-15 | Destroys the whole stack, then confirms |
-| 1 | 6-7 | Map art: page 6 is the map's ten cards (GRAM 26-35: block, road across, road down, wide road across, wide road down, the hero, the cursor's left, middle and right, the cursor's middle with the hero), page 7 is blank (128 bytes each) |
-| 15 | 0 | Map (keypad **8**), FINKEEP LANDS: the lands' rooms as 3-card blocks in a 5 x 5 top-down grid (`We`, 25 cells), colored by kind, with yellow roads (wide for an open edge) between rooms a gate or edge joins; the hero's room carries the hero, the selected cell a yellow frame, row 11 its room's name. ENTER opens screen 16. Art version `[` loads screen 1 pages 6-7 |
-| 16 | 0 | Map, FINKEEP CASTLE: the ground floor (columns 0-2), upper floor (3-5, rows 0-1) and cellars (3-5, rows 2-3; every Haunted Cellar room is one block) as 2-card blocks in a 6 x 4 top-down grid (`Wf`, 24 cells). ENTER opens screen 17 |
+| 1 | 6-7 | Map art: page 6 is the map's ten cards (GRAM 26-35: block, road across, road down, wide road across, wide road down, the hero, the cursor's left, middle and right, the cursor's middle with the hero) and an eleventh, GRAM 36, the unvisited checker; page 7 is blank (128 bytes each) |
+| 15 | 0 | Map (keypad **8**), FINKEEP LANDS: the lands' rooms as 3-card blocks (a room the active hero hasn't been to is a gray checker named `???`, and a road shows only once one of its ends has been visited) in a 5 x 5 top-down grid (`We`, 25 cells), colored by kind, with yellow roads (wide for an open edge) between rooms a gate or edge joins; the hero's room carries the hero, the selected cell a yellow frame, row 11 its room's name. ENTER opens screen 16. Art version `[` loads screen 1 pages 6-7 |
+| 16 | 0 | Map, FINKEEP CASTLE (unvisited rooms as on screen 15): the ground floor (columns 0-2), upper floor (3-5, rows 0-1) and cellars (3-5, rows 2-3; every Haunted Cellar room is one block) as 2-card blocks in a 6 x 4 top-down grid (`Wf`, 24 cells). ENTER opens screen 17 |
 | 17 | 0 | Map, LELIA: the land as blocks, Finkeep in green with the hero, `?` for lands not yet reached. ENTER opens screen 18 |
 | 18 | 0 | Map, THIS ROOM: the caller's room, its exits by side (`N`, `S`, `W`, `E`, `DOOR`) with the rooms they lead to, the NPCs in it, and up to two party members' rooms. ENTER opens screen 15 |
+| 19 | move 0-15 | A move from the MOVES page: its name, rank, energy, cooldown and description, then PUT ON KEY 4, PUT ON KEY 2 and PUT ON KEY 6; the selected choice opens screen 20, 21 or 22 |
+| 20-22 | move 0-15 | Puts that move on key 4, 2 or 6 (whatever was there comes off), then shows `NOW ON KEY n` |
 | 7 | choice | Invites that hero (`page` is the INVITE tab's line index), then confirms |
 | 14 | choice | Removes that member (`page` is the REMOVE line's index; leader only) or, for the line after them, leaves the party, then confirms |
 
@@ -950,6 +952,25 @@ when it lights farther than the one there, and otherwise does nothing. A vendor
 refuses to sell a light that is no better. A hero with an empty light slot
 carries the starter torch (radius 1). Character screen page 7, TOOLS, shows
 the slots.
+
+#### Special moves
+
+`&u=N` on a movement or poll request (cartridges v0.2.67 on) uses the move on
+key slot N: `1` keypad **4**, `2` keypad **2**, `3` keypad **6**, `0` none.
+It consumes the serial like an attack. The realm spends the move's energy and
+starts its cooldown only when the move goes off; the loot notice names the move
+(`POWER STRIKE`) or why it didn't (`NOT ENOUGH ENERGY`, `NOT READY`,
+`NOTHING AROUND YOU`, `TOO CLOSE TO CHARGE`, `ONLY THE UNDEAD`,
+`BOSSES RESIST IT`). The result digit is as for an attack, except that 10 or
+more (`:` onward) means the move carried the hero (result − 10) cards in the
+facing direction (Charge, Blink); the cartridge moves its hero there.
+
+Each class learns a move every two levels from its trainer's MOVES option,
+which costs 8 × level² copper; level-1 moves are known from the start. A new
+move goes on the first empty key. Moves and their numbers are in
+`world/skills/`; the realm keeps known moves, keys and cooldowns in
+`character_moves`. Rooms the hero enters are kept in `character_visits` for
+the map.
 
 Mages and priests spend 10 of their 100 energy on each spell. Energy refills
 only out of combat; a caster with less than 10 does not cast and gets the loot

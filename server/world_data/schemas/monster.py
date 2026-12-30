@@ -29,3 +29,5 @@ class MonsterDefinition(WorldDefinition):
     heal_seconds: Annotated[float, Field(gt=0, multiple_of=0.25)] = 3.0
     wail: NonNegativeInt = 0
     wail_seconds: Annotated[float, Field(gt=0, multiple_of=0.25)] = 8.0
+    # Ghosts and skeletons: a priest's Shackle Undead can hold them.
+    undead: bool = False

@@ -11,3 +11,4 @@ elite: true
 role: caster
 reach: 4
 attack_seconds: 2.0
+undead: true

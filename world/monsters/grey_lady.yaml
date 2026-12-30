@@ -12,3 +12,4 @@ boss: true
 reach: 2
 wail: 6
 wail_seconds: 7.0
+undead: true

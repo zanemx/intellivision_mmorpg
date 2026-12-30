@@ -1,0 +1,10 @@
+id: shackle_undead
+name: "Shackle Undead"
+description: "Holds a ghost in line still for 15 seconds, till hit."
+hero_class: priest
+level: 10
+effect: shackle
+energy: 15
+cooldown_seconds: 20
+reach: 4
+seconds: 15

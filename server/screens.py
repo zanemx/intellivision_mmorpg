@@ -26,6 +26,7 @@ import chapters
 import gear
 from coins import coins
 import inventory
+import moves
 import social
 import tools
 import talents
@@ -131,13 +132,40 @@ def source_lines(sources: list[tuple[str, dict[str, int]]], stats: set[str]) -> 
     return lines
 
 
-def moves_rows(world, hero_class: str, fishing_level: int) -> list[str]:
-    definition = world.classes.get(hero_class.lower())
-    skills = [world.skills[s] for s in (definition.skill_ids if definition else []) if s in world.skills]
-    rows = [f"~{YELLOW}SPECIAL MOVES"]
-    rows += [f"~{WHITE}" + clean(skill.name)[:20] for skill in skills[:4]] or [f"~{WHITE}NONE YET"]
+def moves_rows(known, selected: int, fishing_level: int) -> list[str]:
+    """The MOVES page: each known move with its key (4, 2, 6 or -), the
+    selected one yellow; ENTER opens it (screen 19) to give it a key."""
+    rows = []
+    for i, (move, slot, _) in enumerate(known[:6]):
+        key = moves.KEYS[slot] if slot is not None else "-"
+        rows.append(f"~{YELLOW if i == selected else WHITE}{key} " + clean(move.name)[:18])
+    rows = rows or [f"~{WHITE}NONE YET"]
     rows += ["", f"~{YELLOW}PROFESSIONS", stat_row("FISHING", f"LV {fishing_level}")]
     return rows
+
+
+SCREEN_MOVE = 19  # a known move; its choices (screens 20-22) put it on key 4, 2 or 6
+
+
+def move_screen(db, world, player: int, screen: int, index: int, selected: int) -> str | None:
+    """Screen 19: move `index` of the MOVES page, with KEY 4, KEY 2 and KEY 6;
+    screens 20-22 put it on that key, then confirm."""
+    row = active_hero(db, player)
+    if row is None:
+        return None
+    character_id, hero_class = row[0], row[1]
+    known = moves.known(db, world, character_id, hero_class)
+    if index >= len(known):
+        return detail_page("MOVES", [("NO SUCH MOVE", WHITE)], "")
+    move, slot, _ = known[index]
+    if screen > SCREEN_MOVE:
+        moves.assign(db, character_id, move.id, screen - SCREEN_MOVE - 1)
+        return detail_page(move.name, [("", WHITE), (f"NOW ON KEY {moves.KEYS[screen - SCREEN_MOVE - 1]}", GREEN)], "")
+    lines = [(line, WHITE) for line in textwrap.wrap(clean(move.description), 20)[:4]]
+    lines.append((f"ENERGY {move.energy}  WAIT {move.cooldown_seconds:g}S", GREEN))
+    lines.append((f"ON KEY {moves.KEYS[slot]}" if slot is not None else "NO KEY YET", YELLOW))
+    options = [(f"PUT ON KEY {key}", chr(48 + SCREEN_MOVE + 1 + i)) for i, key in enumerate(moves.KEYS)]
+    return options_page(move.name, lines, options, selected, "")
 
 
 def grid_rows(cells: dict) -> list[str]:
@@ -441,7 +469,11 @@ def character_screen(db, world, player: int, page: int, sheet_for, selected: int
             return pack(f"W{count}18{talents.ART_VERSION.get(sheet['hero_class'].lower(), '-')}",
                         rows + [f"~{WHITE}{'POINTS ' + str(points):>20}"])
     elif page == 4:
-        body = moves_rows(world, sheet["hero_class"], fishing_level)
+        known = moves.known(db, world, character_id, hero_class)
+        items = min(len(known), 6)
+        if items:
+            target = chr(48 + SCREEN_MOVE)
+        body = moves_rows(known, min(selected, max(items - 1, 0)), fishing_level)
     elif page == 0:
         body = summary_rows(sheet, hero_class)
     elif page == 7:
