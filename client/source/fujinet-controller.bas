@@ -1261,6 +1261,7 @@ begin_move:
     RETURN
 bump_npc:
     #npc_col = try_col : #npc_row = try_row : #npc_request = 1
+    #greet_seen = try_row * 20 + try_col  ' p5_greet_frame greets only an NPC bumped into
     RETURN
 END
 
@@ -5356,9 +5357,9 @@ END
 ' The greeting's sound goes out through voice_feed ($C040), which plays it
 ' the way the Intellivoice expects (as IntyBASIC's IV_ISR does).
 
-' Speak through the Intellivoice, if one is plugged in: when the hero comes
-' to stand beside an NPC, that NPC says its greeting once (until the hero
-' greets someone else or changes rooms). Each NPC keeps one of five
+' Speak through the Intellivoice, if one is plugged in: when the hero
+' presses into an NPC, that NPC says its greeting once per visit to the
+' room. Each NPC keeps one of five
 ' greetings by where it stands. The allophones go to the SP0256 one at a
 ' time whenever it asks for the next (bit 15 of $0080).
 p5_greet_frame: PROCEDURE
@@ -5368,15 +5369,10 @@ p5_greet_frame: PROCEDURE
     END IF
     IF #voice_at THEN v_back = 5 : GOSUB voice_feed : RETURN
     v_last = FRAME
-    #gcell = me_row * 20 + me_col
-    IF #gcell = #greet_seen THEN RETURN
-    #greet_seen = #gcell
-    #gnpc = ABSENT
-    IF me_col < 19 THEN IF #area_tiles(#gcell + 1) = NPC_TILE THEN #gnpc = #gcell + 1
-    IF me_col > 0 THEN IF #area_tiles(#gcell - 1) = NPC_TILE THEN #gnpc = #gcell - 1
-    IF me_row < 10 THEN IF #area_tiles(#gcell + 20) = NPC_TILE THEN #gnpc = #gcell + 20
-    IF me_row > 0 THEN IF #area_tiles(#gcell - 20) = NPC_TILE THEN #gnpc = #gcell - 20
-    IF #gnpc = ABSENT THEN RETURN
+    ' #greet_seen is the NPC card the hero last pressed into (bump_npc):
+    ' walking past an NPC says nothing.
+    IF #greet_seen = ABSENT THEN RETURN
+    #gnpc = #greet_seen : #greet_seen = ABSENT
     ' Each NPC greets once per visit to the room (greet_done, cleared in
     ' reset_world when the room changes), so a quest screen or stepping
     ' away and back doesn't repeat it.
@@ -6299,7 +6295,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.67"
+    ASM @@version: STRING "v0.2.68"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
