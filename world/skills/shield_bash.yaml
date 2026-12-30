@@ -1,0 +1,11 @@
+id: shield_bash
+name: "Shield Bash"
+description: "A small hit that stops a casting or healing monster for 4 seconds."
+hero_class: warrior
+level: 10
+effect: interrupt
+energy: 10
+cooldown_seconds: 10
+reach: 1
+damage: 1
+seconds: 4

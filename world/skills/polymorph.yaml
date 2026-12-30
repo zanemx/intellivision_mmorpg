@@ -1,0 +1,10 @@
+id: polymorph
+name: "Polymorph"
+description: "A monster in line is a sheep for 10 seconds, till hit. Not bosses."
+hero_class: mage
+level: 10
+effect: polymorph
+energy: 20
+cooldown_seconds: 20
+reach: 4
+seconds: 10

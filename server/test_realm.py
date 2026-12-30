@@ -1141,6 +1141,29 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("SELECT count(*) FROM character_talents").fetchone(), (0,))
             self.assertIn("POINTS 2", post("screen/8/0/0", fighter).decode())
 
+    def test_trainer_teaches_the_next_move_for_coin_and_it_takes_a_key(self):
+        with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
+            fighter = post("players")
+            post("characters/0/0/0/0/FIGHT", fighter)
+            db.execute("UPDATE characters SET experience = 1300, copper = 100")  # level 3
+            post("characters/FIGHT/enter", fighter)
+            post("play/1", fighter)
+            # Power Strike, the level 1 move, sits on key 4 from the start.
+            self.assertIn("4 POWER STRIKE", post("screen/0/4/0", fighter).decode())
+            db.execute("UPDATE player_positions SET area_id = 11, x = 32, y = 24")
+            menu = post("talk/11/4/2/0?menu=1", fighter).decode()
+            learn = re.findall(r"[0-9A-F]{12}", menu)[0]  # Learn new moves
+            offer = post(f"talk/11/4/2/0?q={learn}", fighter).decode()
+            self.assertIn("Charge", offer)
+            self.assertIn("32c", offer)
+            self.assertIn("It is on key 2.", post(f"accept/11/4/2?q={learn}", fighter).decode())
+            self.assertEqual(db.execute("SELECT copper FROM characters").fetchone(), (68,))
+            # Taunt is level 4: come back then.
+            self.assertIn("level 4", post(f"talk/11/4/2/0?q={learn}", fighter).decode())
+            self.assertIn("2 CHARGE", post("screen/0/4/1", fighter).decode())
+            self.assertIn("NOW ON KEY 6", post("screen/22/1/0", fighter).decode())
+            self.assertIn("6 CHARGE", post("screen/0/4/1", fighter).decode())
+
     def test_graveyard_angel_returns_a_spirit_to_life(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             token = post("players")

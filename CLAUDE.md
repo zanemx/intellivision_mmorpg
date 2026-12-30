@@ -109,9 +109,9 @@ Text color tells players what it is. Follow this on every screen:
   `ASM CALL say_text` followed by `ASM DECLE $200 + position, color`,
   `ASM STRING "TEXT"` and `ASM DECLE 0` (see `say_text`): an unrolled
   `PRINT AT` costs about four words per character, this about one. Free space
-  now (v0.2.66): about 27 words at $5000, 40 at $A000 (after the DATA_RETURN
-  data), 110 at $C040, 18 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
-  250 in page 3, 215 in page 4, 880 in page 5 and 2,500 in page 6. JLP RAM has
+  now (v0.2.67): about 24 words at $5000, 41 at $A000 (after the DATA_RETURN
+  data), 40 at $C040, 4 at $D000, 46 at $F000, 69 in page 1, 940 in page 2,
+  250 in page 3, 98 in page 4, 820 in page 5 and 2,470 in page 6. JLP RAM has
   about 3 words left: check that the last `var_`/`array_` address plus its size
   (RMB) stays at or below $9C00. An array that runs past it overwrites the
   FujiNet mailbox and the title shows FUJINET OFFLINE. Prefer 8-bit variables
@@ -144,7 +144,9 @@ Text color tells players what it is. Follow this on every screen:
   `reset_world`, `terrain_art`, `wall_card`, `path_card`, `fire_now` and
   `unbar_40` behind unpaged calls, plus the Intellivoice NPC greetings and the
   music's on/off button (`music_frame`, called by `room_frame` while in the
-  world), `find_detour`, `try_corner` and `choose_peer_sprites` (about 880
+  world), `find_detour`, `try_corner`, `choose_peer_sprites` and
+  `p5_hero_jump` (where Charge or Blink lands the hero; `hero_jump` at $C040
+  calls it and redraws) (about 820
   words free). NPC voices: an NPC listed in `client/voices/voices.yaml`
   says its own Inty Voice Lab clip (LPC words in `<npc>.b64`); the rest keep
   the allophone greetings. `tools/build_rom.py` runs `tools/npc_voices.py`,

@@ -1,0 +1,11 @@
+id: charge
+name: "Charge"
+description: "Dash up to 3 cards to a monster in line, hit it and stun it."
+hero_class: warrior
+level: 2
+effect: charge
+energy: 10
+cooldown_seconds: 15
+reach: 3
+damage: 2
+seconds: 1

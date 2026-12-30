@@ -1,0 +1,11 @@
+id: holy_sphere
+name: "Holy Sphere"
+description: "Heals heroes and hurts monsters on the eight cards around you."
+hero_class: priest
+level: 6
+effect: holy_sphere
+energy: 25
+cooldown_seconds: 10
+reach: 1
+damage: 1
+heal: 6

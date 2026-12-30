@@ -1,0 +1,11 @@
+id: renew
+name: "Renew"
+description: "Heals the first hero in line, or you, every 3 seconds for 12 seconds."
+hero_class: priest
+level: 8
+effect: renew
+energy: 15
+cooldown_seconds: 6
+reach: 4
+heal: 5
+seconds: 12

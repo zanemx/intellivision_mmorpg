@@ -1,0 +1,11 @@
+id: rend
+name: "Rend"
+description: "The monster in front of you bleeds for 9 seconds."
+hero_class: warrior
+level: 8
+effect: bleed
+energy: 10
+cooldown_seconds: 6
+reach: 1
+damage: 1
+seconds: 9

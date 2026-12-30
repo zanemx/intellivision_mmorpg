@@ -1,0 +1,11 @@
+id: frost_nova
+name: "Frost Nova"
+description: "Every monster on the eight cards around you is hit and frozen in place."
+hero_class: mage
+level: 6
+effect: area_freeze
+energy: 25
+cooldown_seconds: 20
+reach: 1
+damage: 1
+seconds: 2

@@ -1,0 +1,10 @@
+id: fire_blast
+name: "Fire Blast"
+description: "An instant hit on a monster up to 2 cards away."
+hero_class: mage
+level: 4
+effect: blast
+energy: 15
+cooldown_seconds: 6
+reach: 2
+damage: 3

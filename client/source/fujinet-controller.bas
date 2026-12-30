@@ -404,7 +404,7 @@ sync_step:
         IF me_col = 19 THEN target_x = target_x - 8
         IF me_col = 0 THEN target_x = target_x + 8
     END IF
-    #sent_shot = #shot : #queued_steps = 0
+    #sent_shot = #shot : #queued_steps = 0 : use_sent = use_key : use_key = 0
     IF #has_dummies AND #shot <> 0 THEN #quest_tick = 8
 retry_step:
     request_kind = MOVE_IN_ROOM
@@ -641,7 +641,9 @@ END
 ' it gathers (HERE). Holding the button keeps the hero in place.
 attack_input: PROCEDURE
     IF #fire_wait THEN #fire_wait = #fire_wait - 1
-    IF #held_menu OR #spirit THEN #button_held = 1 : RETURN  ' A spirit can neither fight nor fish.
+    IF #held_menu OR #spirit THEN #button_held = 1 : use_key = 0 : RETURN  ' A spirit can neither fight nor fish.
+    ' Keypad 4, 2 or 6: that key's special move, aimed the way the hero faces.
+    IF use_key AND #shot = 0 AND gate_request = 0 THEN #shot = #facing : #fire_wait = FIRE_FRAMES : RETURN
     ' Fishing works like combat: hold the top button and push toward the water
     ' (out of combat only). ENTER no longer casts.
     IF #shoot_dir = 0 THEN #button_held = 0 : RETURN
@@ -999,13 +1001,6 @@ hero_card: PROCEDURE
     RETURN
 END
 
-' Show the stride pose through the middle four pixels of each eight-pixel step.
-walking_hero_card: PROCEDURE
-    GOSUB hero_card
-    IF #hero_class(eh) < 6 THEN #ecard = #ecard + ((#walk_phase AND 4) * 2)
-    RETURN
-END
-
 draw_cell: PROCEDURE
     IF #party_n THEN IF ecell < 64 THEN IF party_cells(ecell) <= #party_n THEN RETURN  ' party vitals
     IF #notice_at THEN IF ecell + 20 >= #notice_at THEN RETURN  ' messages cover these rows
@@ -1046,12 +1041,6 @@ draw_cell: PROCEDURE
         #room_art(NEAR_DARK + ecell) = #gcard : #room_art(FAR_DARK + ecell) = #gcard
     END IF
     GOSUB show_card
-    RETURN
-END
-
-overlay_art: PROCEDURE
-    #room_art(ecell) = #ecard
-    #room_art(NEAR_DARK + ecell) = #ecard : #room_art(FAR_DARK + ecell) = #ecard
     RETURN
 END
 
@@ -1507,6 +1496,12 @@ END
     ' Page 1 of the $7000 window: hidden at power-up (the EXEC probes $7000),
     ' switched in once at start (select_pages) and kept. ECS-style page flip.
     ASM ORG $7000:1
+
+
+
+' The screen viewer lives in page 6.
+' Menu 3's VOICES list (page 15).
+
 
 
 step_peer: PROCEDURE
@@ -2133,7 +2128,7 @@ chat_text:
 p6_screen_view: PROCEDURE
     CLS
     #scr_home = #scr_id : #scr_page = 0 : #scr_sel = 0 : #art_loaded = 0 : #scr_cols = 0 : #scr_act = 0
-    IF #scr_id >= 15 THEN #scr_sel = 31  ' the map starts on the hero's room
+    IF #scr_id >= 15 AND #scr_id <= 18 THEN #scr_sel = 31  ' the map starts on the hero's room
     FOR mob = 0 TO 7 : SPRITE mob,0 : NEXT mob
 screen_fetch:
     request_kind = LOAD_SCREEN : GOSUB api_post
@@ -2208,7 +2203,7 @@ screen_fetch:
     END IF
     GOSUB api_close
     IF #scr_pages < 1 OR #scr_pages > 9 THEN #scr_pages = 1
-    IF #scr_target < 0 OR #scr_target > 18 THEN #scr_target = 0
+    IF #scr_target < 0 OR #scr_target > 22 THEN #scr_target = 0
 screen_wait:
     GOSUB modal_input
     IF #scr_pick THEN GOTO pick_wait
@@ -2250,7 +2245,7 @@ screen_wait:
 screen_enter:
         IF #scr_id = #scr_home THEN #scr_back_page = #scr_page : #scr_back_sel = #scr_sel : #scr_page = #scr_sel
         #scr_id = #scr_target : #scr_sel = 0
-        IF #scr_id >= 15 THEN #scr_sel = 31 : #scr_page = 0  ' the next map page, on the hero's room
+        IF #scr_id >= 15 AND #scr_id <= 18 THEN #scr_sel = 31 : #scr_page = 0  ' the next map page, on the hero's room
         GOTO screen_fetch
     END IF
     IF #scr_id = #scr_home THEN
@@ -4105,9 +4100,13 @@ combat_roster:
             IF #result = 5 THEN #catch_pending = 1 : #quest_tick = 8
         ELSE
             IF hero_cls AND (#bolt_pixels = 0) THEN SPRITE 7,0
-            IF #result THEN GOSUB start_effect
+            IF #result >= 10 THEN
+                GOSUB hero_jump
+            ELSEIF #result THEN
+                GOSUB start_effect
+            END IF
         END IF
-        #shot = 0 : #sent_shot = 0
+        #shot = 0 : #sent_shot = 0 : use_sent = 0
     END IF
     #combat = 1
     IF #ordered = 0 OR #entering_area OR request_kind = MOVE_IN_ROOM THEN #serial = #next_serial
@@ -4587,7 +4586,9 @@ dialog_wait:
         ' goes back to the menu.
         IF #dialog_kind = 65 AND picked THEN picked = 0 : #npc_query = 1 : #dialog_page = 0 : request_kind = TALK_NPC : GOTO fetch_dialog
         IF #dialog_kind <> 79 OR #dialog_pick THEN RETURN
-        #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
+        ' The answer to an accept (a quest taken, a move learned) closes with
+        ' one press, not back to the NPC's menu.
+        picked = 0 : #dialog_page = 0 : request_kind = ACCEPT_QUEST : GOTO fetch_dialog
     END IF
     GOTO dialog_wait
 END
@@ -5611,6 +5612,13 @@ p5_fire_now: PROCEDURE
     RETURN
 END
 
+p5_hero_jump: PROCEDURE  ' see hero_jump (no drawing here)
+    #qi = ecell + fx_deltas(#sent_shot - 1) * (#result - 10)
+    me_row = #qi / 20 : me_col = #qi % 20
+    target_x = me_col * 8 : target_y = me_row * 8 : moving = 1
+    RETURN
+END
+
 p5_unbar_40: PROCEDURE
     FOR #lx = 0 TO 99
         IF (PEEK($200 + #lx) AND $09F8) = $0940 THEN POKE $200 + #lx,0
@@ -5681,6 +5689,16 @@ p4_read_map_keys: PROCEDURE
     IF #pad_key = 1 OR #pad_key = 3 OR #pad_key = 5 OR #pad_key = 7 OR #pad_key = 8 OR #pad_key = 9 THEN #held_menu = #pad_key
     IF #pad_key = 0 THEN #held_menu = MENU_CHAT
     IF #held_menu <> MENU_TOGGLE AND #held_menu <> MENU_CHAT THEN #toggle_held = 0
+    ' Keypad 4, 2 and 6 are the special move keys (slots 1-3), once per press.
+    IF #pad_key = 4 OR #pad_key = 2 OR #pad_key = 6 THEN
+        IF use_held = 0 AND #spirit = 0 THEN
+            use_key = 1 : IF #pad_key = 2 THEN use_key = 2
+            IF #pad_key = 6 THEN use_key = 3
+        END IF
+        use_held = 1
+    ELSE
+        use_held = 0
+    END IF
     ' The top side button attacks the way the hero faces (or fishes, at the
     ' shore). Either lower side button turns the music off or on (music_frame).
     IF (#pad_now AND $E0) = $A0 AND #pad_key = KEY_NONE THEN #shoot_dir = #facing
@@ -6072,7 +6090,9 @@ p4_append_fight: PROCEDURE
         POKE FN_TX + fn_payload + 9,48 + #serial % 10
         POKE FN_TX + fn_payload + 10,38 : POKE FN_TX + fn_payload + 11,116  ' &t= stance
         POKE FN_TX + fn_payload + 12,61 : POKE FN_TX + fn_payload + 13,48 + #stance
-        fn_payload = fn_payload + 14
+        POKE FN_TX + fn_payload + 14,38 : POKE FN_TX + fn_payload + 15,117  ' &u= move key
+        POKE FN_TX + fn_payload + 16,61 : POKE FN_TX + fn_payload + 17,48 + use_sent
+        fn_payload = fn_payload + 18
     END IF
     RETURN
 END
@@ -6279,7 +6299,7 @@ show_splash: PROCEDURE
     ' Center the ROM release version below the title at assembly time.
     ASM CALL say_text
     ASM DECLE $200 + 160 + (20 - (@@version_end - @@version)) / 2, 7
-    ASM @@version: STRING "v0.2.66"
+    ASM @@version: STRING "v0.2.67"
     ASM @@version_end: DECLE 0
     ASM CALL say_text
     ASM DECLE $200 + 201, 7
@@ -7221,6 +7241,21 @@ END
 
     ASM ORG $C040
 
+' Show the stride pose through the middle four pixels of each eight-pixel step.
+walking_hero_card: PROCEDURE
+    GOSUB hero_card
+    IF #hero_class(eh) < 6 THEN #ecard = #ecard + ((#walk_phase AND 4) * 2)
+    RETURN
+END
+
+
+overlay_art: PROCEDURE
+    #room_art(ecell) = #ecard
+    #room_art(NEAR_DARK + ecell) = #ecard : #room_art(FAR_DARK + ecell) = #ecard
+    RETURN
+END
+
+
 level_line: PROCEDURE
     #lc = level_no
     POKE $7FFF,$7A54 : GOSUB p4_level_line : POKE $7FFF,$7A51
@@ -7318,8 +7353,16 @@ place_peer: PROCEDURE
     RETURN
 END
 
-' The screen viewer lives in page 6.
-' Menu 3's VOICES list (page 15).
+' A Charge or Blink moved the hero #result - 10 cards the way it attacked:
+' slide there (step_local) and send that card from now on.
+hero_jump: PROCEDURE
+    ecell = me_row * 20 + me_col
+    POKE $7FFF,$7A55 : GOSUB p5_hero_jump : POKE $7FFF,$7A51
+    GOSUB draw_cell
+    IF #night THEN GOSUB start_relight
+    RETURN
+END
+
 voice_test: PROCEDURE
     POKE $7FFF,$7A5F : page_now = 15
     GOSUB p15_voice_test

@@ -11,3 +11,4 @@ elite: true
 boss: true
 wail: 4
 wail_seconds: 6.0
+undead: true

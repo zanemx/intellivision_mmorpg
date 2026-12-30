@@ -137,10 +137,16 @@ def player_id(token: bytes = Depends(read_token)) -> int:
 
 
 def write_position(connection: psycopg.Connection, player: int, x: int, y: int, area_id: int) -> None:
+    before = connection.execute("SELECT area_id FROM player_positions WHERE player_id = %s", (player,)).fetchone()
     connection.execute("""
         INSERT INTO player_positions (player_id, x, y, area_id) VALUES (%s, %s, %s, %s)
         ON CONFLICT(player_id) DO UPDATE SET x = excluded.x, y = excluded.y, area_id = excluded.area_id
     """, (player, x, y, area_id))
+    if before is None or before[0] != area_id:
+        # A room the hero hasn't been to shows as "?" on the map (atlas.py).
+        connection.execute("""INSERT INTO character_visits (character_id, area_id)
+                              SELECT character_id, %s FROM characters WHERE player_id = %s AND active
+                              ON CONFLICT DO NOTHING""", (area_id, player))
 
 
 def get_areas(request: Request) -> Areas:
@@ -156,17 +162,17 @@ def sync_room(areas: Areas, player: int, move: tuple[int, int] | None = None, ar
               audio: bool = False, ordered: bool = False, hero_name: str | None = None,
               elite: bool = False, stance: int = 0, bodies: bool = False, spots: bool = False, roles: bool = False,
               combat_flag: bool = False, party: int = 0, light: bool = False,
-              ping: int | None = None) -> str:
+              ping: int | None = None, use: int = 0) -> str:
     started = time.perf_counter()
     try:
         return _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
-                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles)
+                          hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles, use)
     finally:
         social.server_time((time.perf_counter() - started) * 1000)
 
 
 def _sync_room(areas, player, move, area_id, combat_world, direction, serial, audio, ordered,
-               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles=False) -> str:
+               hero_name, elite, stance, bodies, spots, combat_flag, party, light, ping, roles=False, use=0) -> str:
     """Keep color slots realm-wide and show the heroes in the current area."""
     with open_db() as connection:
         connection.execute("LOCK TABLE room_presence IN EXCLUSIVE MODE")
@@ -306,7 +312,7 @@ def _sync_room(areas, player, move, area_id, combat_world, direction, serial, au
             forest.make_room(cid, (position[0] // CARD, position[1] // CARD),
                              (previous[0] // CARD, previous[1] // CARD) if previous else None)
             prefix = forest.packet(player, (position[0] // CARD, position[1] // CARD),
-                                   direction, serial, now, audio, ordered, command, elite, stance, roles)
+                                   direction, serial, now, audio, ordered, command, elite, stance, roles, use)
             if forest.quests_to_complete:
                 journal = read_journal(connection, combat_world, cid, for_update=True)
                 for quest_id in forest.quests_to_complete:
@@ -570,7 +576,7 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept, qty)
         if selected in npc_services.KEYS and npc.role:
             return npc_services.respond(connection, npc, hero[0], hero[6], selected, accept,
-                                        spirit=hero[8] is not None)
+                                        spirit=hero[8] is not None, world=world)
         if not npc.dialogue_ids and npc.role is None and not npc.wares and not services(npc) and npc.greeting:
             # A townsperson who only talks: the greeting, one page.
             if selected or accept or page:
@@ -792,15 +798,17 @@ def area_move(areas: LiveAreas, world: LiveWorld, area_id: int, x: int, y: int,
               t: Annotated[int, Query(ge=0, le=1)] = 0, b: bool = False, n: bool = False,
               k: bool = False, p: Annotated[int, Query(ge=0, le=2)] = 0, l: bool = False,
               m: Annotated[int | None, Query(ge=0, le=99)] = None, f: bool = False,
-              w: bool = False, g: bool = False, player: int = Depends(player_id)) -> str:
-    """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice."""
+              w: bool = False, g: bool = False, u: Annotated[int, Query(ge=0, le=3)] = 0,
+              player: int = Depends(player_id)) -> str:
+    """`t` is the hero's stance (keypad 5): priest 1 = holy (heals), mage 1 = ice.
+    `u` 1-3 makes the `d` attack the special move on key 4, 2 or 6 instead."""
     if fight and order and s is None:
         raise HTTPException(status_code=422, detail="Ordered moves require a serial")
     return sync_room(areas, player, (x, y), area_id, world if fight else None, d, s or 0, audio,
                      ordered=fight and order, hero_name=h, elite=elite, stance=t, bodies=fight and b,
                      spots=fight and b and n, combat_flag=fight and b and n and k,
                      party=(3 if f and w else 2 if f else p) if fight and b and n and k and p else 0, light=fight and b and n and k and p and l,
-                     ping=m, roles=g)
+                     ping=m, roles=g, use=u)
 
 
 def edge_exit(area, x: int, y: int, edge: str) -> Exit | None:
@@ -1269,14 +1277,17 @@ def active_sheet(connection, player: int) -> dict:
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
-def rom_screen(world: LiveWorld, areas: LiveAreas, screen: Annotated[int, PathParam(ge=0, le=18)],
+def rom_screen(world: LiveWorld, areas: LiveAreas, screen: Annotated[int, PathParam(ge=0, le=22)],
                page: Annotated[int, PathParam(ge=0, le=9)], selection: Annotated[int, PathParam(ge=0, le=31)],
                player: int = Depends(player_id)):
-    """A page of a server-composed cartridge screen (see screens.py; 15-18 the map, atlas.py)."""
+    """A page of a server-composed cartridge screen (see screens.py; 15-18 the map, atlas.py;
+    19-22 a special move and its key)."""
     if screen == 1 and page >= 6:
         return Response(content=atlas.art(page), media_type="application/octet-stream")
     with open_db() as connection:
-        if screen >= atlas.LANDS_SCREEN:
+        if screen >= screens.SCREEN_MOVE:
+            reply = screens.move_screen(connection, world, player, screen, page, selection)
+        elif screen >= atlas.LANDS_SCREEN:
             reply = atlas.map_screen(connection, areas, player, screen, selection)
         elif screen == 0:
             reply = screens.character_screen(connection, world, player, page, active_sheet, selection)

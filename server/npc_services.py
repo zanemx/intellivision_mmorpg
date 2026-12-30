@@ -1,10 +1,11 @@
 """Menus for vendors and class trainers (world NPCs with a `role`).
 
-Vendors with `wares` sell them for coin (shop.py); the rest only greet. A trainer will teach new
-moves as heroes reach their levels, and resets talents for its own class
+Vendors with `wares` sell them for coin (shop.py); the rest only greet. A trainer teaches its
+class's special moves as heroes reach their levels (moves.py), and resets talents for its own class
 (free while there is no money).
 """
 from combat import FULL_HEALTH
+import moves
 from lakeside import services as lakeside_services
 from service_orders import dialogue
 from quest_dialogue import choice_key
@@ -35,7 +36,7 @@ def services(npc):
 
 
 def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: bool,
-            spirit: bool = False) -> str:
+            spirit: bool = False, world=None) -> str:
     """The reply for a chosen service; `accept` confirms a reset or a revival."""
     greeting = list(npc.greeting or ())
     if selected == REVIVE and npc.role == "spirit_healer":
@@ -51,7 +52,10 @@ def respond(db, npc, character_id: int, hero_class: int, selected: str, accept: 
     if CLASS_IDS[hero_class] != npc.trainer_class:
         return dialogue(npc.name, ["I train only", f"{npc.trainer_class}s.", "Find your own trainer."])
     if selected == MOVES:
-        return dialogue(npc.name, ["No new moves yet.", "Come back as you", "grow stronger."])
+        level, = db.execute("SELECT LEAST(level, chapter * 10) FROM characters WHERE character_id = %s",
+                            (character_id,)).fetchone()
+        lines, confirm = moves.learn(db, world, character_id, hero_class, level, accept)
+        return dialogue(npc.name, lines, confirm)
     if not accept:
         return dialogue(npc.name, ["Forget every talent?", "Your points return", "for you to spend."], "Reset talents")
     db.execute("DELETE FROM character_talents WHERE character_id = %s", (character_id,))

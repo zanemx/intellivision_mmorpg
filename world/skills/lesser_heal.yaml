@@ -1,0 +1,10 @@
+id: lesser_heal
+name: "Lesser Heal"
+description: "Heals the first hero in line, or you."
+hero_class: priest
+level: 2
+effect: heal
+energy: 20
+cooldown_seconds: 2
+reach: 4
+heal: 15

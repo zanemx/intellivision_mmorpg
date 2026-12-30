@@ -1,0 +1,10 @@
+id: power_word_shield
+name: "Power Word: Shield"
+description: "A shield that soaks damage, on the first hero in line or you."
+hero_class: priest
+level: 4
+effect: shield
+energy: 20
+cooldown_seconds: 15
+reach: 4
+heal: 15

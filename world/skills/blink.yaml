@@ -1,0 +1,9 @@
+id: blink
+name: "Blink"
+description: "Jump 2 cards the way you face. Walls stop you."
+hero_class: mage
+level: 8
+effect: blink
+energy: 15
+cooldown_seconds: 15
+reach: 2
