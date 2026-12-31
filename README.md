@@ -8,17 +8,32 @@ The ROM boots to a title screen, asks the server for its list of realms
 ("find a server"), connects, plays the intro story the first time, and has you create a hero (name, gender,
 race, class and specialization) or pick your existing one. You then walk
 the Training Grounds and enter Finkeep Courtyard through the north gate.
-Drillmaster Vale stands in the center of the Training Grounds. Walk into Vale
-to accept **The Gate Trial**. Stand beside a straw dummy, face it (push the
-disc toward it) and press the **top side button**. Each press makes one attack the
-way your hero faces. For example, stand directly below a fresh dummy, push up
-once and press the top side button three times, at least half a second apart, to
-break it.
-When Vale's marker turns into a gold **?**, walk into Vale again to collect
-**50 copper and 20 XP** and open both leaves of the north gate for your hero.
-Speak to Vale again for **Meet the Elder**. Go north through the courtyard
-to Village Exterior and speak to the Village Elder to finish it. Follow the
-village road north to Forest Entrance. Its east trail leads to Grobers Lake.
+Drillmaster Vale stands in the center of the Training Grounds, under a gold
+**!**. Walk into Vale to start the new player lessons, written for players who
+have never tried an online role-playing game:
+
+| Lesson | From | Teaches |
+| --- | --- | --- |
+| **Welcome to Lelia** | Vale | Quests, XP, and keys **1** (journal), **7** (hero) and **8** (map) |
+| **Pack and Gear** | Vale | The bag (**9**), wearing gear, using a potion |
+| **The Gate Trial** | Vale | Attacking, energy and stances (**5**), in your class's own words. Opens the north and east gates |
+| **Meet the Elder** | Vale | The way to the village |
+| **A Warm Bed** | Village Elder, then Innkeeper Branst | Setting a Home, selling goods, what coins are worth |
+| **Stronger Together** | Village Elder | Parties, quick chat (**0**), and the tank, healer and damage roles |
+| **Cellar Rats** | Innkeeper Branst | The first real fight: which monsters chase you, resting, what happens if you fall |
+| **Market Day** | Innkeeper Branst, then Herbalist Wren | Buying from a vendor |
+| **New Tricks** | Innkeeper Branst, at level 2 | Talent points, learning a move from a trainer, using it (**4**) |
+
+The lessons and Cellar Rats give enough XP to reach level 2. A line at the
+lower left counts each step (**LESSON: 2 OF 3 DONE**), and the quest's page in
+the journal repeats the instructions.
+
+**Played before?** Walk into Vale and choose **Skip training**. It finishes
+Vale's lessons and opens the gates at once, without their rewards. The village
+lessons are ordinary quests you can leave alone.
+
+From the north gate, the village road runs through Finkeep Courtyard to Forest
+Entrance. Its east trail leads to Grobers Lake.
 
 From Forest Entrance, head north to **Pine Hollow** or west to **Briarwood**.
 Both trails lead to **Fenris Den** in the northwest. Look for the
@@ -116,7 +131,8 @@ otherwise you stop where you are.
 | Key | In the world |
 | --- | --- |
 | **Top side button** (Right Shift, Space on the web) | Hold it and push the disc to attack that way (up, down, left or right); keep both held to keep attacking at the attack speed. While it is held the disc turns you without walking. A press with the disc centered never attacks (on a harvest spot it gathers). Out of combat, pushing toward water from the shore casts a line instead. Warriors hit the adjacent tile, priests and mages shoot up to four tiles. Enemies block the way. The two lower side buttons are kept free for later uses and don't attack |
-| **2** / **4** / **6** / **8** | Free for future actions |
+| **2** / **4** / **6** | Your class's moves, once a trainer has taught them (each class starts with one on **4**) |
+| **8** | Map |
 | **1** | Quest journal |
 | **3** | **RESUME**, **RETURN HOME** or **CHARACTER SELECT** (**CLEAR** or **3** closes the menu) |
 | **5** | Switch stance, shown at the lower left with a tink. Warrior: offensive / defensive (not yet used by combat). Priest: **Shadow** (bolts harm) / **Holy** (bolts heal the first hero in line, or you). Mage: **Fire** (full damage) / **Ice** (half damage, freezes the wolf for 2 seconds). Bolts take the stance's colors |

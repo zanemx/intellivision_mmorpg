@@ -349,13 +349,34 @@ on turn-in.
 | Catch | `{type: catch, item_id: yellow_perch, count: 6}` | Each successful fishing cast that lands the named species after acceptance adds one. The hero keeps the fish. |
 | Deliver | `{type: deliver, item_id: yellow_perch, count: 3}` | The journal uses the hero's current inventory, including items owned before acceptance. Spending or discarding items reduces readiness. |
 
-[The Gate Trial](quests/gate_trial.yaml) uses a `break_dummy` objective and
-the standard NPC turn-in. At 1/1, Vale shows a gold question mark. Turning in
+| Practice | `{type: practice, action: open_bag}` | The hero does the named thing once after acceptance. The actions are listed in [`server/tutorial.py`](../server/tutorial.py). Spending a talent, learning a move and setting a Home also count if already done. |
+
+[The Gate Trial](quests/gate_trial.yaml) uses a `break_dummy` and a `practice`
+objective and the standard NPC turn-in. At 2/2, Vale shows a gold question mark. Turning in
 the quest pays 50 copper and 20 XP and satisfies both north gate tiles'
 `required_quest_id`. Emulator views show the
 [barred gate after the kill](../docs/screenshots/training-gate-closed.png),
 [Vale’s reward](../docs/screenshots/training-gate-reward.png), and the
 [open gate after turn-in](../docs/screenshots/training-gate-open.png).
+
+### New player lessons
+
+Set `tutorial: true` on a quest that teaches the game. Its journal page then
+repeats the giver's `active` lines, so the player can reread the instructions.
+Each finished `practice` step shows `LESSON: n OF m DONE` at the lower left.
+Players may never have tried an MMO: explain the idea before the button, and
+avoid genre words such as "aggro" or "tank" without saying what they mean.
+
+Vale's lessons run in order through `completed_quest_ids`:
+[Welcome to Lelia](quests/training_basics.yaml), [Pack and Gear](quests/pack_and_gear.yaml),
+The Gate Trial and Meet the Elder. `skips_tutorial: true` on
+[Vale](npcs/drillmaster.yaml) adds **Skip training** between lessons. It marks
+the tutorial quests that NPC gives as completed, without rewards. In the
+village the Elder gives [Stronger Together](quests/stronger_together.yaml) and
+[A Warm Bed](quests/a_warm_bed.yaml), and Innkeeper Branst gives
+[Market Day](quests/market_day.yaml) and [New Tricks](quests/new_tricks.yaml).
+No later quest should require a village lesson, so experienced players can
+leave them alone.
 
 Turning in the trial unlocks [Meet the Elder](quests/meet_the_elder.yaml)
 at Vale. A quest with just one `speak_to` objective aimed at its turn-in NPC
@@ -457,7 +478,8 @@ Ties use the NPC's dialogue order. Already accepted quests can still progress
 and turn in if their requirements change. For a hero with an empty journal,
 Bash offers his wolf hunt at levels 1–2, The Copper Mines at 3–4, and The
 Mountain Expedition at 5 and up. The Elder offers The Wolf Problem first
-at level 1, A Village Request after it, and The Forgotten Ruins from level 5.
+at
+level 1 once the lessons are done or left in the journal, A Village Request after it, and The Forgotten Ruins from level 5.
 
 The cartridge draws a marker one map card above a quest NPC. Leave a visible
 map card above their head, clear of another NPC and the top-row gauges. A gold
@@ -491,7 +513,8 @@ from 0 through 100, inclusive.
 Each model accepts its declared fields and checks their types. Names and
 descriptions must contain text when supplied. IDs start with a lowercase
 ASCII letter and use lowercase letters, digits and single underscores
-between words. Quest objectives support `defeat`, `speak_to`, `collect`, and `catch`. Counts and
+between words. Quest objectives support `break_dummy`, `defeat`,
+`speak_to`, `collect`, `catch`, `deliver` and `practice`. Counts and
 quantities must be positive. Map validation checks the dimensions, terrain
 symbols and walkability of local placements. Two transitions cannot start
 on the same tile, and each monster spawn position must be distinct.

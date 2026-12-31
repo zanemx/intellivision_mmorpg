@@ -82,6 +82,17 @@ def fishers(db):
                   SELECT character_id, 'fishing_rod', 1 FROM characters ON CONFLICT DO NOTHING""")
 
 
+def greeted(db):
+    """Every hero has already read the TALK TO VALE line that greets a new one."""
+    db.execute("UPDATE characters SET loot_notice_id=NULL, loot_message=NULL")
+
+
+def finish(db, name, *quest_ids):
+    """The named hero has turned these quests in."""
+    for quest_id in quest_ids:
+        db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
+                      SELECT character_id,%s,true FROM characters WHERE name=%s""", (quest_id, name))
+
 
 @unittest.skipUnless(os.getenv("PARALELLIA_TEST_DATABASE") == "1", "requires disposable database")
 class RealmTest(unittest.TestCase):
@@ -753,8 +764,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(marker(), 3)
             self.assertEqual(self.inn_choice(post(talk + "menu=1", token), b"? Cellar Rats"), key)
             before = db.execute("SELECT copper,experience FROM characters").fetchone()
-            self.assertIn(b"50c / 20 XP", post(quest, token))
-            post(quest, token)
+            self.assertIn(b"Five fewer mouths", post(quest, token))
+            reward = quest.replace("/0?", "/1?")
+            self.assertIn(b"50c / 20 XP", post(reward, token))
+            post(reward, token)
             self.assertEqual(db.execute("SELECT copper,experience FROM characters").fetchone(),
                              (before[0] + 50, before[1] + 20))
             self.assertEqual(marker(), 0)
@@ -901,6 +914,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             data = (root / directory / f"{source}.yaml").read_text()
             data = data.replace("copper_bell_inn", "pine_inn").replace("innkeeper_branst", "pine_keeper")
             data = data.replace("The Copper Bell Inn", "Pine Inn").replace("area_id: 12", "area_id: 98")
+            if dest == "pine_keeper":  # The quests stay with Branst.
+                data = data[:data.index("dialogue_id:")]
             (root / directory / f"{dest}.yaml").write_text(data)
         with server(root) as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
             tokens = [post("players") for _ in range(3)]
@@ -1754,6 +1769,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post(f"characters/0/0/{hero_class}/0/{name}", token)
                 post("play/1", token)
                 self.assertEqual(states(post, token, name), (0, 0, 0, 1))
+                finish(db, name, "training_basics", "pack_and_gear")
+            greeted(db)
 
             def check_gate(token, allowed):
                 for x in (72, 80):
@@ -1771,9 +1788,9 @@ class QuestAndRecoveryTest(unittest.TestCase):
             for token in (hero, peer):
                 post("play/1/72/32", token)
                 post("play/1/72/40", token)
-                self.assertTrue(post("talk/1/10/5/0", token).startswith(b"ODrillmaster Vale"))
+                self.assertTrue(post("talk/1/10/5/0", token).startswith(b"MDrillmaster Vale"))
                 post("accept/1/10/5", token)
-                self.assertIn(b"The Gate Trial 0/1", post("journal/0", token))
+                self.assertIn(b"The Gate Trial 0/2", post("journal/0", token))
                 active = post("talk/1/10/5/0", token)
                 # Each class reads its own how-to (the peer is a mage).
                 if token == hero:
@@ -1795,10 +1812,15 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 self.assertEqual(strike(serial, 3), reply)  # Lost reply replays only the effect.
                 if serial < 4:
                     self.assertEqual(states(post, hero, "CADET"), (0, 0, 0, 2))
+            self.assertIn(b"The Gate Trial 1/2", post("journal/0", hero))
+            db.execute("UPDATE characters SET attack_ready=0 WHERE name='CADET'")
+            post("play/1/64/16?fight=1&order=1&h=CADET&s=5&d=1&t=1", hero)  # Any attack in the second stance.
+            self.assertEqual(post("discovery/1/0?h=CADET", hero)[13:33].strip(), b"DONE! TALK TO VALE")
+            greeted(db)
             journal = post("journal/0", hero)
-            self.assertIn(b"The Gate Trial 1/1", journal)
+            self.assertIn(b"The Gate Trial 2/2", journal)
             entry = journal[2:12].decode()
-            detail = post(f"quest/{entry}/0", hero)
+            detail = b"".join(post(f"quest/{entry}/{page}", hero) for page in range(4))
             self.assertIn(b"Ready to turn in", detail)
             self.assertIn(b"Drillmaster Vale", detail)
             self.assertIn(b"50c / 20 XP", detail)
@@ -1817,7 +1839,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(states(post, hero, "CADET"), (1, 1, 1, 1))
             self.assertEqual(post("discovery/1/0?h=CADET", hero)[13:33].strip(), b"QUEST: VALE")
             self.assertEqual(states(post, peer, "SQUIRE"), (0, 0, 1, 2))
-            self.assertIn(b"meet the Elder?", post("talk/1/10/5/0?menu=1", hero))
+            self.assertIn(b"Skip training", post("talk/1/10/5/0?menu=1", hero))
+            post("talk/1/10/5/0", hero)
             self.assertIn(b"Go north", post("accept/1/10/5", hero))
             self.assertIn(b"Meet the Elder", post("journal/0", hero))
             check_gate(peer, False)
@@ -1850,7 +1873,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertEqual(db.execute("""SELECT completed,objective_counts FROM character_quests
                                            WHERE quest_id='meet_the_elder'""").fetchone(),
                              (True, {"speak_to/village_elder": 1}))
-            self.assertIn(b"Wolves stalk", post("talk/3/8/4/0", hero))
+            self.assertIn(b"Every hero needs a", post("talk/3/8/4/0", hero))
 
     def test_previous_gate_trial_kill_is_ready_for_vales_reward(self):
         with server() as (post, _), psycopg.connect(os.environ["INTV_DATABASE_URL"], autocommit=True) as db:
@@ -1859,11 +1882,12 @@ class QuestAndRecoveryTest(unittest.TestCase):
             post("play/1", token)
             post("play/1/72/40", token)
             db.execute("""INSERT INTO character_quests(character_id,quest_id,completed,objective_counts)
-                          SELECT character_id,'gate_trial',true,'{"break_dummy/training_grounds":1}'
+                          SELECT character_id,'gate_trial',true,
+                                 '{"break_dummy/training_grounds":1,"practice/second_stance":1}'
                           FROM characters WHERE name='VETRAN'""")
             db.execute("DELETE FROM schema_migrations WHERE version='023_gate_trial_turn_in.sql'")
             migrate()
-            self.assertIn(b"The Gate Trial 1/1", post("journal/0", token))
+            self.assertIn(b"The Gate Trial 2/2", post("journal/0", token))
             post("play/1/72/8", token)
             self.assertEqual(post("cross/1/72/0/3", token), b"BLOCKED")
             post("play/1/72/40", token)
@@ -2212,6 +2236,10 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 post("characters/0/0/0/0/MINER", owner)
                 post("characters/0/0/0/0/SCOUT", owner)
                 route = "discovery/1/0?h=MINER"
+                greeting = post(route, owner)
+                self.assertEqual(greeting[13:33].strip(), b"TALK TO VALE: SEE !")
+                post(f"discovery/1/{int(greeting[3:13])}?h=MINER", owner)
+                greeted(db)
                 self.assertEqual(post(route, owner)[3:33], b"0000000000" + b" " * 20)
                 db.execute("UPDATE characters SET experience=1299 WHERE name='MINER'")
                 self.assertEqual(post(route, owner)[3:13], b"0000000000")
@@ -2247,6 +2275,8 @@ class QuestAndRecoveryTest(unittest.TestCase):
                 for quest_id in ("wolf_problem", "village_request"):
                     db.execute("""INSERT INTO character_quests(character_id,quest_id,completed)
                                   SELECT character_id,%s,true FROM characters WHERE name=%s""", (quest_id, name))
+            greeted(db)
+            finish(db, "MINER", "meet_the_elder", "a_warm_bed", "market_day", "stronger_together", "new_tricks")
             cid, = db.execute("SELECT character_id FROM characters WHERE name='MINER'").fetchone()
             elder, bash = "talk/3/8/4/", "talk/3/10/4/"
             discover = "discovery/3/0?h=MINER"
@@ -2681,6 +2711,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             with server(custom) as (post, _):
                 token = post("players")
                 post("characters/0/0/0/0/CHAIN", token)
+                greeted(db)
                 cid, pid = db.execute("""UPDATE characters SET experience=2700 WHERE name='CHAIN'
                                          RETURNING character_id,player_id""").fetchone()
                 db.execute("INSERT INTO player_positions(player_id,x,y,area_id) VALUES (%s,72,32,3)", (pid,))
@@ -2832,8 +2863,20 @@ class QuestAndRecoveryTest(unittest.TestCase):
         for relative in ("quests/copper_bell.yaml", "dialogue/copper_bell.yaml", "dialogue/copper_bell_foundry.yaml",
                          "quests/perch_for_the_village.yaml", "dialogue/perch_for_the_village.yaml",
                          "dialogue/perch_delivery_elder.yaml", "quests/meet_the_elder.yaml",
-                         "dialogue/meet_the_elder.yaml", "dialogue/vales_recruit.yaml"):
+                         "dialogue/meet_the_elder.yaml", "dialogue/vales_recruit.yaml",
+                         *(f"quests/{key}.yaml" for key in ("a_warm_bed", "stronger_together", "market_day", "new_tricks")),
+                         *(f"dialogue/{key}.yaml" for key in ("a_warm_bed", "a_warm_bed_branst", "stronger_together",
+                                                              "market_day", "market_day_wren", "new_tricks"))):
             (custom / relative).unlink()
+        for name, old, new in (("village_elder", "dialogue_id: vales_recruit", "dialogue_id: village_elder"),
+                               ("village_elder", "  - a_warm_bed\n  - stronger_together\n", ""),
+                               ("innkeeper_branst", "a_warm_bed_branst", "cellar_rats"),
+                               ("innkeeper_branst", "additional_dialogue_ids: [market_day, cellar_rats, new_tricks]\n", ""),
+                               ("innkeeper_branst", "  - market_day\n", ""), ("innkeeper_branst", "  - new_tricks\n", ""),
+                               ("potion_seller", "dialogue_id: market_day_wren\n", "")):
+            path = custom / "npcs" / f"{name}.yaml"
+            self.assertIn(old, path.read_text())
+            path.write_text(path.read_text().replace(old, new))
         for name in ("village_elder", "bash", "lake_fisherman", "drillmaster"):
             path = custom / "npcs" / f"{name}.yaml"
             npc = yaml.safe_load(path.read_text())
@@ -3056,6 +3099,7 @@ class QuestAndRecoveryTest(unittest.TestCase):
             self.assertTrue(150 <= copper <= 300 + 8 * 8)  # Fenris's coin, plus any from the den's wolves
             self.assertEqual(dict(db.execute("SELECT name, defeats FROM characters JOIN character_quests "
                                              "USING(character_id)")), {"HUNT": 1, "LOOK": 0})
+            db.execute("UPDATE characters SET loot_notice_id=NULL, loot_message=NULL WHERE name='LOOK'")
             notice = post("discovery/9/0?h=HUNT", fighter)
             self.assertEqual(len(notice), 107)
             self.assertRegex(notice[13:33], rb"^\+[0-9]S")

@@ -7,6 +7,7 @@ the first free key by itself; the MOVES page (screens.py) moves it to another.
 The moves themselves happen in combat.py (Forest.use_move).
 """
 from coins import coins
+import tutorial
 
 CLASS_IDS = ("warrior", "priest", "mage")
 KEYS = ("4", "2", "6")
@@ -67,6 +68,7 @@ def learn(db, world, character_id: int, hero_class: int, level: int, accept: boo
         return ["You need", f"{coins(cost)} for", move.name[:20] + "."], None
     db.execute("UPDATE characters SET copper = copper - %s WHERE character_id = %s", (cost, character_id))
     slot = add(db, character_id, move.id)
+    tutorial.did(db, world, character_id, "learn_move")
     where = f"It is on key {KEYS[slot]}." if slot is not None else "Give it a key: 7."
     return ["You learned", move.name[:19] + "!", where], None
 

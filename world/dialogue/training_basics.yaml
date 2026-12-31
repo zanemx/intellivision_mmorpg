@@ -1,0 +1,59 @@
+id: training_basics
+name: Vale Welcomes a Recruit
+quest_id: training_basics
+offer:
+  lines:
+    - "Welcome, recruit! I"
+    - "am Vale. I teach new"
+    - "heroes to survive."
+    - "Lelia is a world you"
+    - "share. Gray heroes"
+    - "are real players."
+    - "There is no final"
+    - "score. You grow your"
+    - "hero, day by day."
+    - "Your hero is saved"
+    - "all the time. Stop"
+    - "when you like."
+    - 'People with a "!"'
+    - "over them have work"
+    - "for you: a QUEST."
+    - 'A gold "?" means you'
+    - "are done. Go to them"
+    - "for your reward."
+    - "Rewards are coins,"
+    - "gear and XP. Enough"
+    - "XP raises your LEVEL"
+    - "and makes you"
+    - "stronger. Ready for"
+    - "your first lesson?"
+  choices:
+    accept: "Yes, teach me!"
+    decline: "Not yet."
+active:
+  lines:
+    - "Your keypad opens"
+    - "everything. Try"
+    - "three keys now."
+    - "KEY 1: your JOURNAL."
+    - "Open this quest. It"
+    - "repeats my advice."
+    - "KEY 7: your HERO."
+    - "Disc left and right"
+    - "turns the pages."
+    - "KEY 8: the MAP. A"
+    - "gray block is a room"
+    - "you have not seen."
+    - "The same key closes"
+    - "it. Then walk into"
+    - "me to talk again."
+turn_in:
+  lines:
+    - "Good! Forget a key?"
+    - "KEY 1 always shows"
+    - "what to do next."
+completed:
+  lines:
+    - "KEY 1: journal."
+    - "KEY 7: hero."
+    - "KEY 8: map."

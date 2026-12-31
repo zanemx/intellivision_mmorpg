@@ -1,0 +1,12 @@
+id: market_day
+name: Market Day
+description: "Visit Herbalist Wren in the Village Market and buy a potion."
+tutorial: true
+requirements:
+  completed_quest_ids: [a_warm_bed]
+objectives:
+  - {type: practice, action: buy_item}
+turn_in_npc_id: potion_seller
+rewards:
+  copper: 50
+  experience: 30

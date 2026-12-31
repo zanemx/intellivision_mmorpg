@@ -3,15 +3,20 @@ name: Village Elder
 map_id: village_exterior
 position: {x: 8, y: 4}
 sprite: assets/sprites/npcs/village_elder.png
-dialogue_id: village_elder
+# Level 1 offers keep this order, so the new player lessons come first.
+dialogue_id: vales_recruit
 additional_dialogue_ids:
-  - vales_recruit
+  - a_warm_bed
+  - stronger_together
+  - village_elder
   - village_request
   - forgotten_ruins
   - miners_return
   - copper_bell
   - perch_delivery_elder
 quest_ids:
+  - a_warm_bed
+  - stronger_together
   - wolf_problem
   - village_request
   - forgotten_ruins

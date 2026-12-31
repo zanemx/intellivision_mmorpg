@@ -3,6 +3,8 @@ name: Drillmaster Vale
 map_id: training_grounds
 position: {x: 10, y: 5}
 sprite: assets/sprites/classes/warrior.png
-dialogue_id: gate_trial
-additional_dialogue_ids: [meet_the_elder]
-quest_ids: [gate_trial, meet_the_elder]
+dialogue_id: training_basics
+additional_dialogue_ids: [pack_and_gear, gate_trial, meet_the_elder]
+quest_ids: [training_basics, pack_and_gear, gate_trial, meet_the_elder]
+# His menu can skip the whole new player tutorial.
+skips_tutorial: true

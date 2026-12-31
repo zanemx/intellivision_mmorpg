@@ -1,8 +1,15 @@
 id: gate_trial
 name: The Gate Trial
+description: "Break a straw dummy, and attack once in your second stance."
+tutorial: true
+requirements:
+  completed_quest_ids: [pack_and_gear]
 objectives:
-  - type: break_dummy
-    map_id: training_grounds
-    count: 1
+  - {type: break_dummy, map_id: training_grounds, count: 1}
+  - {type: practice, action: second_stance}
 turn_in_npc_id: drillmaster
-rewards: {copper: 50, experience: 20}
+rewards:
+  copper: 50
+  experience: 20
+  items:
+    - {item_id: straw_bundle, quantity: 3}

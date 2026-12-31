@@ -14,6 +14,18 @@ active:
     - "Take the stairs in"
     - "the southeast corner"
     - "and slay five rats."
+    - "Come near a monster"
+    - "and it chases you."
+    - "One at a time, now."
+    - "Hurt? Walk out and"
+    - "rest. Health comes"
+    - "back on its own."
+    - "If you fall, you"
+    - "wake as a spirit in"
+    - "the graveyard."
+    - "Walk back to your"
+    - "body to live again."
+    - "You lose no gear."
 turn_in:
   lines:
     - "Five fewer mouths to"

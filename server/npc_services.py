@@ -4,8 +4,11 @@ Vendors with `wares` sell them for coin (shop.py); the rest only greet. A traine
 class's special moves as heroes reach their levels (moves.py), and resets talents for its own class
 (free while there is no money).
 """
+from psycopg.types.json import Jsonb
+
 from combat import FULL_HEALTH
 import moves
+import tutorial
 from lakeside import services as lakeside_services
 from service_orders import dialogue
 from quest_dialogue import choice_key
@@ -15,6 +18,8 @@ MOVES = choice_key("service/moves")
 RESET = choice_key("service/reset_talents")
 REVIVE = choice_key("service/revive")
 LOST = choice_key("service/lost")
+SKIP = choice_key("service/skip_tutorial")
+SKIP_LABEL = "Skip training"
 KEYS = {WARES, MOVES, RESET, REVIVE, LOST}  # SELL_FISH is the vendor's (shop.py)
 REVIVE_HEALTH = FULL_HEALTH // 2  # as when a spirit reaches its body
 CLASS_IDS = ("warrior", "priest", "mage")
@@ -76,3 +81,35 @@ def revive(db, npc, character_id: int, accept: bool, spirit: bool) -> str:
                   corpse_y = NULL, corpse_touch_ms = NULL WHERE character_id = %s AND corpse_area IS NOT NULL""",
                (REVIVE_HEALTH, character_id))
     return dialogue(npc.name, ["Rise, and walk in", "the light again."])
+
+
+def offers_skip(npc, world, journal) -> bool:
+    """The guide offers it between its lessons, not while one is under way or
+    waiting for its reward, so those conversations open in one press."""
+    if not npc.skips_tutorial:
+        return False
+    here = [quest for quest in tutorial.unfinished(world, journal) if quest.id in npc.quest_ids]
+    return bool(here) and not any(quest.id in journal for quest in here)
+
+
+def skip_tutorial(db, world, npc, cid, journal, accept):
+    """Count every lesson left as finished, with no rewards. Lessons go to
+    quest_first_completions, so gates and follow-ups open while the analytics
+    don't mistake a skipped lesson for one that was accepted."""
+    left = tutorial.unfinished(world, journal)
+    if not left:  # also the answer to a confirmation sent twice
+        return dialogue(npc.name, ["As you wish. The", "north gate is open.", "Good hunting!"])
+    if not accept:
+        return dialogue(npc.name, ["Played before? The", "gate opens now, but", "no lesson rewards."], SKIP_LABEL)
+    for quest in left:
+        db.execute("""INSERT INTO quest_first_completions (character_id,quest_id,entry_id) VALUES (%s,%s,%s)
+                      ON CONFLICT (character_id,quest_id) DO NOTHING""",
+                   (cid, quest.id, journal[quest.id].entry_id if quest.id in journal else 0))
+    db.execute("DELETE FROM character_quests WHERE character_id=%s AND NOT completed AND quest_id=ANY(%s)",
+               (cid, [quest.id for quest in left]))
+    db.execute("DELETE FROM npc_conversations WHERE character_id=%s AND quest_id=ANY(%s)",
+               (cid, [quest.id for quest in left]))
+    db.execute("""INSERT INTO analytics_events (player_id,character_id,kind,detail)
+                  SELECT player_id,character_id,'tutorial_skip',%s FROM characters WHERE character_id=%s""",
+               (Jsonb({"lessons": len(left)}), cid))
+    return dialogue(npc.name, ["As you wish. The", "north gate is open.", "Good hunting!"])

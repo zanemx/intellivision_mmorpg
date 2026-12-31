@@ -1,0 +1,46 @@
+id: a_warm_bed
+name: A Warm Bed Dialogue
+quest_id: a_warm_bed
+offer:
+  lines:
+    - "Every hero needs a"
+    - "HOME: an inn you can"
+    - "return to by magic."
+    - "Will you go to the"
+    - "Copper Bell Inn and"
+    - "ask for a bed?"
+  choices:
+    accept: "I'll go."
+    decline: "Not now."
+active:
+  lines:
+    - "The inn is the house"
+    - "to the northeast. Go"
+    - "in under the bell."
+    - "Walk into Branst and"
+    - "choose SET AS HOME,"
+    - "then say yes."
+    - "Far away and tired?"
+    - "KEY 3, RETURN HOME,"
+    - "brings you back."
+    - "It works once every"
+    - "ten minutes, but not"
+    - "in a fight."
+    - "Then choose SELL"
+    - "GOODS and sell him"
+    - "Vale's straw."
+    - "Most loot is only"
+    - "good for coin. 100"
+    - "copper is 1 silver."
+turn_in:
+  lines:
+    - "A bed and a sale! An"
+    - "innkeeper buys most"
+    - "of what you find."
+    - "Bag full of pelts?"
+    - "Bring them to me on"
+    - "your way home."
+completed:
+  lines:
+    - "Your bed is ready"
+    - "whenever you are."

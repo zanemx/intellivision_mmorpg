@@ -1,0 +1,47 @@
+id: pack_and_gear
+name: Pack and Gear Dialogue
+quest_id: pack_and_gear
+offer:
+  lines:
+    - "I put a cap and a"
+    - "potion in your bag."
+    - "Do you see them?"
+    - "Gear only helps when"
+    - "you WEAR it. A cap"
+    - "in a bag is no use."
+    - "Better gear is half"
+    - "of getting stronger."
+    - "Shall we try it?"
+  choices:
+    accept: "Show me."
+    decline: "Later."
+active:
+  lines:
+    - "Press KEY 9 for your"
+    - "BAG. The disc moves"
+    - "the arrow."
+    - "Pick the cap, press"
+    - "the top button, then"
+    - "choose EQUIP."
+    - "Then pick the potion"
+    - "and choose USE. It"
+    - "heals your wounds."
+    - "You are not hurt, so"
+    - "you will keep it."
+    - "Trying is enough."
+    - "Potions are for when"
+    - "your HEALTH bar runs"
+    - "low in a fight."
+    - "KEY 7 has a GEAR"
+    - "page. It shows all"
+    - "that you wear."
+turn_in:
+  lines:
+    - "Now you look like a"
+    - "hero! Keep potions"
+    - "for a hard fight."
+completed:
+  lines:
+    - "KEY 9 is your bag."
+    - "Wear the best gear"
+    - "that you find."

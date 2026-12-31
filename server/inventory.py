@@ -7,6 +7,7 @@ from coins import coins
 from quest_progress import credit_objective
 from world_data.schemas import ConsumableDefinition, ToolDefinition
 import tools
+import tutorial
 
 MEAL_DURATION_MS = 5 * 60 * 1000
 
@@ -120,6 +121,7 @@ def act_on_stack(db, world, player, handle, use):
             return "Auto-used per cast"
         if not isinstance(item, ConsumableDefinition):
             return "Cannot use this item"
+        tutorial.did(db, world, character_id, "use_item")  # A full hero has still learned how.
         gained = min(item.heal_amount, 100 - health)
         energized = min(item.energy_amount, 100 - energy)
         now_ms = int(time.time() * 1000)

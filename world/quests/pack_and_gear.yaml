@@ -1,0 +1,16 @@
+id: pack_and_gear
+name: Pack and Gear
+description: "Open your bag, wear the cap Vale gave you and try a potion."
+tutorial: true
+requirements:
+  completed_quest_ids: [training_basics]
+objectives:
+  - {type: practice, action: open_bag}
+  - {type: practice, action: equip_item}
+  - {type: practice, action: use_item}
+turn_in_npc_id: drillmaster
+rewards:
+  copper: 0
+  experience: 20
+  items:
+    - {item_id: energy_potion, quantity: 1}

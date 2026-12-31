@@ -1,0 +1,17 @@
+id: new_tricks
+name: New Tricks
+description: "You reached level 2. Spend a talent point, learn a move from your trainer and use it."
+tutorial: true
+requirements:
+  min_level: 2
+  completed_quest_ids: [a_warm_bed]
+objectives:
+  - {type: practice, action: spend_talent}
+  - {type: practice, action: learn_move}
+  - {type: practice, action: use_move}
+turn_in_npc_id: innkeeper_branst
+rewards:
+  copper: 100
+  experience: 60
+  items:
+    - {item_id: health_potion, quantity: 2}

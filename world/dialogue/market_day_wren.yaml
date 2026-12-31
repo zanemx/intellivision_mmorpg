@@ -1,0 +1,32 @@
+id: market_day_wren
+name: Market Day with Wren
+quest_id: market_day
+offer:
+  lines:
+    - "Speak to Branst."
+  choices:
+    accept: "All right."
+    decline: "Later."
+active:
+  lines:
+    - "Welcome! Choose"
+    - "BROWSE WARES and buy"
+    - "any one thing."
+turn_in:
+  lines:
+    - "Wise buy! One"
+    - "potion heals. One"
+    - "brings ENERGY."
+    - "Drink in a fight:"
+    - "KEY 9, pick it, USE."
+    - "Then fight on."
+    - "My lanterns light"
+    - "more at night than"
+    - "your torch does."
+    - "Trainers teach next"
+    - "door, through the"
+    - "east gate."
+completed:
+  lines:
+    - "Fresh potions, any"
+    - "time you need them."

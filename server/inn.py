@@ -6,6 +6,7 @@ from inventory import remove_from_stack
 from quest_dialogue import choice_key, choice_menu, menu_field
 import service_orders
 from service_orders import dialogue
+import tutorial
 from world import CARD, HERO_HEIGHT, HERO_WIDTH
 
 SELL = choice_key("service/sell")
@@ -69,6 +70,7 @@ def innkeeper(db, world, npc, cid, copper, home, selected, page, accept, qty=Non
             return dialogue(room.name, ["Make this inn", "your new Home?",
                                         "Replaces old Home." if home else ""], "Yes")
         db.execute("UPDATE characters SET home_map_id=%s WHERE character_id=%s", (room.id, cid))
+        tutorial.did(db, world, cid, "set_home")
         reply = dialogue(npc.name, ["Welcome home!", room.name, "is now your Home."])
         service_orders.remember(db, cid, selected, reply)
         return reply
@@ -126,6 +128,7 @@ def sell(db, world, npc, cid, copper, revision, selected, accept, allowed=None, 
                                         f"Keep {quantity - amount}"], "Sell")
         remove_from_stack(db, cid, item.id, quantity, amount)
         db.execute("UPDATE characters SET copper=copper+%s WHERE character_id=%s", (total, cid))
+        tutorial.did(db, world, cid, "sell_goods")
         reply = dialogue(npc.name, [f"{item.name} x{amount}", f"+{coins(total)}", f"{coins(copper + total)} total"])
         service_orders.remember(db, cid, selection, reply)
         return reply
