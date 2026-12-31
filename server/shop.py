@@ -13,6 +13,7 @@ from service_orders import dialogue
 from screens import restores
 from world_data.schemas import ToolDefinition
 import tools
+import tutorial
 
 
 def offer_key(revision, item):
@@ -75,6 +76,7 @@ def vendor(db, world, npc, cid, copper, selected, page, accept, qty=None):
                         f"Buy {coins(item.price, short=True)}")
     db.execute("UPDATE characters SET copper = copper - %s WHERE character_id = %s", (item.price, cid))
     grant_item(db, world, cid, item.id, 1)
+    tutorial.did(db, world, cid, "buy_item")
     reply = dialogue(npc.name, [f"One {item.name}."[:20], "Thank you!", f"{coins(copper - item.price)} left."[:20]])
     service_orders.remember(db, cid, selected, reply)
     return reply

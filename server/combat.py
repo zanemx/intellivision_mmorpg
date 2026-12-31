@@ -7,6 +7,7 @@ from instances import store_key
 import moves
 from inventory import MEAL_DURATION_MS, grant_item, grant_loot, remove_from_stack
 from quest_progress import credit_defeat, credit_objective
+import tutorial
 from world import CARD, COMBAT_MONSTER_IDS
 from world_data.schemas.map import WALKABLE
 
@@ -692,6 +693,8 @@ class Forest:
                 if message:
                     self.db.execute("""UPDATE characters SET loot_notice_id=nextval('quest_notices_notice_id_seq'),
                         loot_message=%s WHERE character_id=%s""", (message, cid))
+                if spent:
+                    tutorial.did(self.db, self.world, cid, "use_move")
                 hp, = self.db.execute("SELECT health FROM characters WHERE character_id=%s", (cid,)).fetchone()
             elif direction > 4:
                 dx, dy = DIRECTIONS[direction - 5]
@@ -711,6 +714,8 @@ class Forest:
                 en -= SPELL_ENERGY if cls in CASTERS else WARRIOR_ENERGY
                 self.db.execute("UPDATE characters SET energy=%s WHERE character_id=%s", (en, cid))
                 result = self.attack(pos, cid, cls, level, direction, now, stance)
+                if stance:
+                    tutorial.did(self.db, self.world, cid, "second_stance")
                 ready = now + STEP
                 if self.healed == cid:  # a holy bolt with no one else in line
                     healed = random.randint(*HOLY_HEAL)

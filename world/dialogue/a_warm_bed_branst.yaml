@@ -1,0 +1,29 @@
+id: a_warm_bed_branst
+name: A Warm Bed at the Copper Bell
+quest_id: a_warm_bed
+offer:
+  lines:
+    - "Speak to the Elder."
+  choices:
+    accept: "All right."
+    decline: "Later."
+active:
+  lines:
+    - "A new face! Choose"
+    - "SET AS HOME for your"
+    - "bed. Then choose"
+    - "SELL GOODS and sell"
+    - "me that straw. My"
+    - "stable needs it."
+turn_in:
+  lines:
+    - "A bed and a sale! An"
+    - "innkeeper buys most"
+    - "of what you find."
+    - "Bag full of pelts?"
+    - "Bring them to me on"
+    - "your way home."
+completed:
+  lines:
+    - "Your bed is ready"
+    - "whenever you are."

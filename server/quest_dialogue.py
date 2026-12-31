@@ -47,12 +47,14 @@ def read_journal(db, world, cid, *, for_update=False):
     return journal
 
 
-def initial_counts(db, cid, quest):
+def initial_counts(db, world, cid, quest):
+    import tutorial  # It builds on this module's selectors.
     # Snapshot once. Future grants add credit, and spending items keeps it.
     goals = [obj for obj in quest.objectives if obj.type == "collect" and obj.include_owned]
     stacks = item_stacks(db, cid, {obj.item_id for obj in goals}, for_update=True)
-    return {objective_key(obj): min(stacks[obj.item_id], obj.count)
-            for obj in goals if obj.item_id in stacks}
+    owned = {objective_key(obj): min(stacks[obj.item_id], obj.count)
+             for obj in goals if obj.item_id in stacks}
+    return {**owned, **tutorial.already_done(db, world, cid, quest)}
 
 
 def can_offer(npc, quest, level, journal):
@@ -184,7 +186,7 @@ def resolve_conversation(db, world, npc, cid, level, journal, page, accept, sele
             row = db.execute("""
                 INSERT INTO character_quests (character_id,quest_id,objective_counts) VALUES (%s,%s,%s)
                 RETURNING quest_id,entry_id,defeats,completed,objective_counts
-            """, (cid, quest_id, Jsonb(initial_counts(db, cid, quest)))).fetchone()
+            """, (cid, quest_id, Jsonb(initial_counts(db, world, cid, quest)))).fetchone()
             entry = JournalState(*row, carried={})
     if bind and (starting or accept):
         db.execute("""

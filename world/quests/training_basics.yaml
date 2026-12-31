@@ -1,0 +1,15 @@
+id: training_basics
+name: Welcome to Lelia
+description: "Learn the keys every hero uses, then report to Drillmaster Vale."
+tutorial: true
+objectives:
+  - {type: practice, action: read_journal}
+  - {type: practice, action: open_character}
+  - {type: practice, action: open_map}
+turn_in_npc_id: drillmaster
+rewards:
+  copper: 0
+  experience: 20
+  items:
+    - {item_id: recruits_cap, quantity: 1}
+    - {item_id: health_potion, quantity: 1}

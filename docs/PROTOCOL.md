@@ -447,6 +447,10 @@ replaces an unread loot summary. All items are already in the killer's bag.
 Coin comes first, as `+2S50C` (gold `G`, silver `S`, copper `C`; 100 copper
 make a silver and 100 silver a gold). A final `+N` counts other dropped stacks.
 
+The new player lessons use the same field: `LESSON: n OF m DONE` or
+`DONE! TALK TO <NAME>` after a `practice` step, and `TALK TO VALE: SEE !` for a
+newly created hero.
+
 With `&audio=1`, discovery appends one byte at offset 107. Subtract 33 to get
 the hero's quest-ready serial (0–63). It advances once when discovery finds
 one or more newly ready quest acceptances anywhere in the hero's journal.
@@ -594,6 +598,18 @@ for the landed species by one. Replaying a cast serial preserves its original
 credit. The journal displays the number caught, and the hero keeps the fish
 after turn-in.
 
+`practice` objectives need no route of their own. The realm credits them when
+it answers the request that performs the action: `/v1/quest` (reading a lesson's
+journal page), `/v1/screen` pages for the hero, bag, map and party screens, equip and
+talent screens, item use, quick chat, combat, shop, trainer and innkeeper
+exchanges. A repeated request credits an objective once.
+
+Drillmaster Vale's menu ends with **Skip training** while a hero is between
+Vale's lessons. It is a service: page zero answers an `O` offer, and `accept`
+marks Vale's remaining lessons completed, without rewards, and replies `A`.
+Retrying is safe. A vendor that takes part in a quest lists that quest beside
+**Browse wares** while it is active there.
+
 ### Quest journal
 
 From the map, keypad 1 opens the journal after the last movement sync. The
@@ -610,7 +626,8 @@ Both lists and details use zero-based pages. Entries are ordered by acceptance I
 Each active list row reserves the end of its 20-character label for current/required
 progress (for example, `The Wolf Problem 1/6`). For several objectives the list
 sums their capped counts. Detail pages show each objective’s individual counts,
-the turn-in NPC, and the authored reward. At 6/6,
+the turn-in NPC, and the authored reward. A `practice` objective reads
+`Done!` or `Not yet`, and a lesson's pages end with its how-to text. At 6/6,
 the wolf quest shows “Ready to turn in.” Talking to the Elder delivers the
 authored turn-in text and credits the reward on its final page. The same
 transaction removes the quest from the active journal and records completion.

@@ -13,6 +13,7 @@ class ObjectiveType(str, Enum):
     COLLECT = "collect"
     CATCH = "catch"
     DELIVER = "deliver"
+    PRACTICE = "practice"
 
 
 class QuestObjective(ContentModel):
@@ -57,13 +58,26 @@ class DeliverObjective(ItemObjective):
     type: Literal[ObjectiveType.DELIVER]
 
 
+class PracticeObjective(ContentModel):
+    """Do something with the controls once (server/tutorial.py credits it)."""
+    type: Literal[ObjectiveType.PRACTICE]
+    action: Literal["read_journal", "open_character", "open_map", "open_bag", "equip_item", "use_item",
+                    "second_stance", "set_home", "sell_goods", "buy_item", "open_party", "quick_chat",
+                    "spend_talent", "learn_move", "use_move"]
+
+    @property
+    def count(self) -> int:
+        return 1
+
+
 class RewardItem(ContentModel):
     item_id: WorldId
     quantity: PositiveInt
 
 
 Objective = Annotated[
-    QuestObjective | BreakDummyObjective | SpeakToObjective | CollectObjective | CatchObjective | DeliverObjective,
+    QuestObjective | BreakDummyObjective | SpeakToObjective | CollectObjective | CatchObjective | DeliverObjective
+    | PracticeObjective,
     Field(discriminator="type"),
 ]
 
@@ -84,6 +98,8 @@ class QuestRequirements(ContentModel):
 class QuestDefinition(WorldDefinition):
     repeatable: bool = False
     complete_on_defeat: bool = False
+    # A new player lesson: skipping the tutorial counts it as finished.
+    tutorial: bool = False
     requirements: QuestRequirements = Field(default_factory=QuestRequirements)
     objectives: Annotated[WorldSequence[Objective], Field(min_length=1)]
     turn_in_npc_id: WorldId

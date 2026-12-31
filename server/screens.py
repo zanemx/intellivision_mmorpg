@@ -30,6 +30,7 @@ import moves
 import social
 import tools
 import talents
+import tutorial
 
 WHITE, YELLOW, RED, GREEN, GRAY = 7, 6, 2, 5, 8
 FOOTER = ""  # no control hints: the top button selects, CLEAR goes back
@@ -576,6 +577,7 @@ def item_screen(db, world, player: int, screen: int, page: int, selected: int = 
     wearable = gear.gear_item(world, item_id)
     if screen == 5 and wearable is not None:
         slot = gear.equip_item(db, wearable, character_id, item_id, equipped)
+        tutorial.did(db, world, character_id, "equip_item")
         return detail_page(gear.SLOT_NAMES[slot], [("EQUIPPED", WHITE), (clean(wearable.name), WHITE)],
                            "")
     if item is None:
@@ -642,6 +644,7 @@ def talent_screen(db, world, player: int, page: int, selected: int) -> str | Non
     note = None
     if page == 1 and chosen is not None and talents.learn(db, character_id, tree, chosen, ranks, points):
         points -= 1
+        tutorial.did(db, world, character_id, "spend_talent")
         ranks = talents.learned(db, character_id)
         note = ("LEARNED!", GREEN)
     tier, path = divmod(selected, talents.PATHS)

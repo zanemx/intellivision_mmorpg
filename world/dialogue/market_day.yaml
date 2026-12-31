@@ -1,0 +1,34 @@
+id: market_day
+name: Market Day Dialogue
+quest_id: market_day
+offer:
+  lines:
+    - "Coins in your purse?"
+    - "Then learn to spend"
+    - "them well."
+    - "People who sell are"
+    - "VENDORS. Wren sells"
+    - "potions. Visit her?"
+  choices:
+    accept: "Good idea."
+    decline: "Not now."
+active:
+  lines:
+    - "Leave the inn. Take"
+    - "the east gate to the"
+    - "Village Market."
+    - "Walk into Wren and"
+    - "choose BROWSE WARES."
+    - "Buy one potion."
+    - "A Health Potion is"
+    - "100 copper. That is"
+    - "the same as 1s."
+    - "Short of coin? Clear"
+    - "my cellar first, or"
+    - "sell me some loot."
+turn_in:
+  lines:
+    - "Wise buy."
+completed:
+  lines:
+    - "Good trading!"

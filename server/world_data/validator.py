@@ -192,6 +192,8 @@ class WorldValidator:
                 if room is None or not any("X" in row for row in room.terrain):
                     yield f"{field}.map_id", f"Map {objective.map_id!r} must contain a training dummy (X)."
                 continue
+            if objective.type == "practice":
+                continue  # The schema lists the actions the server can see.
             if objective.type in ("collect", "catch", "deliver"):
                 yield from _reference(f"{field}.item_id", objective.item_id, self.world.items, "Item")
                 continue

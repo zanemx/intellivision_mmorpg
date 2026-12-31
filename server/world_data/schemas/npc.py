@@ -13,6 +13,8 @@ class NpcDefinition(WorldDefinition):
     dialogue_id: WorldId | None = None
     additional_dialogue_ids: IdList = ()
     quest_ids: IdList = ()
+    # Offers to skip every tutorial lesson the hero has left.
+    skips_tutorial: bool = False
     fishing_shop: bool = False
     # Teaches fishing (heroes must train before they can fish).
     fishing_trainer: bool = False

@@ -1,0 +1,13 @@
+id: stronger_together
+name: Stronger Together
+description: "Learn how heroes fight as a party, then open the party screen and say hello."
+tutorial: true
+requirements:
+  completed_quest_ids: [meet_the_elder]
+objectives:
+  - {type: practice, action: open_party}
+  - {type: practice, action: quick_chat}
+turn_in_npc_id: village_elder
+rewards:
+  copper: 25
+  experience: 30

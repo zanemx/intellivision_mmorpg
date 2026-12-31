@@ -1,9 +1,12 @@
 id: meet_the_elder
 name: Meet the Elder
+description: "Go through the north gate to the village and speak to the Village Elder."
+tutorial: true
 requirements:
   completed_quest_ids: [gate_trial]
 objectives:
-  - type: speak_to
-    npc_id: village_elder
+  - {type: speak_to, npc_id: village_elder}
 turn_in_npc_id: village_elder
-rewards: {copper: 25, experience: 10}
+rewards:
+  copper: 25
+  experience: 10

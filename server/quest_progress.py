@@ -7,6 +7,8 @@ def objective_key(obj):
         return f"break_dummy/{obj.map_id}"
     if obj.type == "speak_to":
         return f"speak_to/{obj.npc_id}"
+    if obj.type == "practice":
+        return f"practice/{obj.action}"
     if obj.type in ("collect", "catch", "deliver"):
         return f"{obj.type.value}/{obj.item_id}"
     if getattr(obj, "map_id", None):

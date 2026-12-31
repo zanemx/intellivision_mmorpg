@@ -38,6 +38,7 @@ import inn
 import service_orders
 import social
 import tools
+import tutorial
 from inventory import act_on_stack, delivery_stacks, grant_item, inventory_page, item_label, remove_from_stack
 from lakeside import lakeside_dialogue
 import npc_services
@@ -510,12 +511,12 @@ def turn_in_lines(npc, dialogue, quest, world, hero_class=0):
     return lines + reward_lines(quest.rewards, world)
 
 
-def conversation_menu(npc, world, level, choices, journal, page, *, prefix=()):
+def conversation_menu(npc, world, level, choices, journal, page, *, prefix=(), suffix=()):
     options = list(prefix)
     for quest_id in choices:
         mark = "!" if has_offer(npc, world.quests[quest_id], level, journal) else "?"
         options.append((f"{mark} {world.quests[quest_id].name}", choice_key(quest_id)))
-    return choice_menu(npc.name, options + services(npc), page)
+    return choice_menu(npc.name, options + services(npc) + list(suffix), page)
 
 
 def complete_quest(connection, areas, world, cid, definition, journal):
@@ -570,7 +571,8 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if qty:
                 return "BLOCKED"
         if (npc.wares or npc.buys_fish) and selected is not None and (
-                selected == npc_services.WARES or selected not in npc_services.KEYS):
+                selected == npc_services.WARES or selected not in npc_services.KEYS) and (
+                selected not in {choice_key(key) for key in npc_dialogues(npc, world)}):
             if hero[8] is not None:
                 return "BLOCKED"  # spirits don't shop
             return shop.vendor(connection, world, npc, hero[0], hero[5], selected, page, accept, qty)
@@ -590,10 +592,15 @@ def npc_dialogue(areas: Areas, world: WorldRegistry, player: int, area_id: int,
             if selected not in {choice_key(key) for key in npc_dialogues(npc, world)}:
                 return lakeside_dialogue(connection, world, npc, hero[0], hero[5], selected, page, accept)
         journal = read_journal(connection, world, hero[0], for_update=True)
-        if browse:
-            choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal)
-            if len(choices) > 1 or page or services(npc):
-                return conversation_menu(npc, world, hero[4], choices, journal, page)
+        if npc.skips_tutorial and selected == npc_services.SKIP:
+            return "BLOCKED" if page else npc_services.skip_tutorial(connection, world, npc, hero[0], journal, accept)
+        # A vendor's finished quest gives way to the wares.
+        choices = conversation_choices(npc, world, hero[4], npc_dialogues(npc, world), journal,
+                                       include_completed=not npc.wares)
+        if browse or (npc.wares and not choices and selected is None and not accept):
+            suffix = [(npc_services.SKIP_LABEL, npc_services.SKIP)] if npc_services.offers_skip(npc, world, journal) else []
+            if len(choices) > 1 or page or services(npc) or suffix:
+                return conversation_menu(npc, world, hero[4], choices, journal, page, suffix=suffix)
         dialogue, active = resolve_conversation(connection, world, npc, hero[0], hero[4], journal, page, accept, selected)
         if dialogue is None:
             if page == 0 and not accept and selected is None:
@@ -727,6 +734,9 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
         """, (player, entry)).fetchone()
         if row is None:
             return "GONE"
+        if row[0] in tutorial.waiting(connection, world, row[3], "read_journal"):
+            tutorial.did(connection, world, row[3], "read_journal")
+            row = (*row[:2], {**row[2], "practice/read_journal": 1}, *row[3:])
         carried = delivery_stacks(connection, world, row[3], [row[0]])
     quest = world.quests.get(row[0])
     if quest is None:
@@ -743,6 +753,9 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             elif objective.type == "speak_to":
                 lines.extend(textwrap.wrap(f"Speak to {world.npcs[objective.npc_id].name}", 20))
                 lines.append(f"{done}/{need} spoken to")
+            elif objective.type == "practice":
+                lines.extend(textwrap.wrap(tutorial.ACTIONS[objective.action], 20))
+                lines.append("Done!" if done else "Not yet")
             elif objective.type == "collect":
                 lines.extend(textwrap.wrap(f"Collect {world.items[objective.item_id].name}", 20))
                 lines.append(f"{done}/{need} collected")
@@ -766,12 +779,10 @@ def review_quest(world: LiveWorld, entry: MenuEntry, page: MenuPage,
             lines.extend(textwrap.wrap(world.npcs[quest.turn_in_npc_id].name, 20))
         if not quest.complete_on_defeat or any((quest.rewards.copper, quest.rewards.experience, quest.rewards.items)):
             lines.extend(reward_lines(quest.rewards, world))
-        if any(objective.type == "break_dummy" for objective in quest.objectives):
+        if quest.tutorial:
             # The how-to for the hero's class, as the quest giver tells it, last.
-            for dialogue in world.dialogue.values():
-                if dialogue.quest_id == quest.id:
-                    lines.extend(section_lines(dialogue.active, row[4]))
-                    break
+            giver = next(npc for npc in world.npcs.values() if quest.id in npc.quest_ids)
+            lines.extend(section_lines(npc_dialogues(giver, world)[quest.id].active, row[4]))
     start = page * 5
     if start >= len(lines):
         return "GONE"
@@ -1112,6 +1123,7 @@ def create_character(
             (player, name, gender, race, hero_class, specialization, active, *stats.values()),
         ).fetchone()[0]
         gear.wear_starting_gear(connection, world, character_id, HERO_CLASSES[hero_class])
+        tutorial.notice(connection, character_id, "TALK TO VALE: SEE !")
         return character_list(connection, player)
 
 
@@ -1243,7 +1255,7 @@ def rom_character_sheet(page: Annotated[int, PathParam(ge=0, le=1)], xp: bool = 
 
 
 @router.post("/v1/say/{phrase}", response_class=PlainTextResponse)
-def rom_say(phrase: Annotated[int, PathParam(ge=0, le=6)], player: int = Depends(player_id)) -> str:
+def rom_say(world: LiveWorld, phrase: Annotated[int, PathParam(ge=0, le=6)], player: int = Depends(player_id)) -> str:
     """Quick chat: everyone in the room sees the phrase for a few seconds."""
     with open_db() as connection:
         row = connection.execute("SELECT character_id FROM characters WHERE player_id = %s AND active",
@@ -1251,6 +1263,7 @@ def rom_say(phrase: Annotated[int, PathParam(ge=0, le=6)], player: int = Depends
         if row is None:
             return "NOCHR"
         social.say(connection, row[0], phrase)
+        tutorial.did(connection, world, row[0], "quick_chat")
     return "OK"
 
 
@@ -1274,6 +1287,10 @@ def active_sheet(connection, player: int) -> dict:
     row = connection.execute("SELECT *" + SHEET_FROM + " WHERE player_id = %s AND active", (player,)).fetchone()
     connection.row_factory = tuple_row
     return character_sheet(row)
+
+
+# Opening one of these screens is a tutorial step.
+SCREEN_LESSONS = {0: "open_character", 6: "open_party", 10: "open_bag", atlas.LANDS_SCREEN: "open_map"}
 
 
 @router.post("/v1/screen/{screen}/{page}/{selection}", response_class=PlainTextResponse)
@@ -1305,6 +1322,8 @@ def rom_screen(world: LiveWorld, areas: LiveAreas, screen: Annotated[int, PathPa
             reply = screens.party_screen(connection, player, screen, page, selection)
         else:
             reply = screens.item_screen(connection, world, player, screen, page, selection)
+        if screen in SCREEN_LESSONS:
+            tutorial.player_did(connection, world, player, SCREEN_LESSONS[screen])
     if isinstance(reply, bytes):
         return Response(content=reply, media_type="application/octet-stream")
     return "NOCHR" if reply is None else reply

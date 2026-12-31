@@ -6,3 +6,5 @@ position: {x: 10, y: 3}
 sprite: assets/sprites/npcs/village_elder.png
 role: potion_vendor
 wares: [health_potion, energy_potion, lantern, bright_lantern]
+# Branst sends new heroes to her for their first purchase.
+dialogue_id: market_day_wren

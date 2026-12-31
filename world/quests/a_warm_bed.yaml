@@ -1,0 +1,13 @@
+id: a_warm_bed
+name: A Warm Bed
+description: "Make the Copper Bell Inn your Home and sell the straw there."
+tutorial: true
+requirements:
+  completed_quest_ids: [meet_the_elder]
+objectives:
+  - {type: practice, action: set_home}
+  - {type: practice, action: sell_goods}
+turn_in_npc_id: innkeeper_branst
+rewards:
+  copper: 60
+  experience: 30
